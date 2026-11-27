@@ -4,6 +4,7 @@ import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { getCurrentUser } from "@/lib/auth";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { CreateCoApplicantInviteForm } from "../CoApplicantForms";
 import { ApplicationSupplementForm } from "./ApplicationSupplementForm";
 import { WithdrawApplicationForm } from "./WithdrawApplicationForm";
 
@@ -30,6 +31,7 @@ type ApplicationDetail = {
   city: string;
   submittedAt: string | null;
   canWithdraw: boolean;
+  isMainApplicant: boolean;
   supplementRequest: string | null;
   answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
 };
@@ -84,6 +86,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         </section>
       )}
 
+      {detail.isMainApplicant && ["SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT"].includes(detail.status) && (
+        <CreateCoApplicantInviteForm applicationId={detail.id} />
+      )}
       {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
     </div>
   );

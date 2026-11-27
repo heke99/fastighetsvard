@@ -50,7 +50,7 @@ export function ApplicationForm({
 
       <fieldset className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Önskemål</legend>
-        <p className="text-sm text-stone-700">Det går för närvarande bara att ansöka som ensam sökande i formuläret.</p>
+        <p className="text-sm text-stone-700">Efter att du skickat in ansökan kan du bjuda in en medsökande från Mina ansökningar.</p>
         <div>
           <label htmlFor="desiredMoveInDate" className="label">Önskat inflyttningsdatum</label>
           <input id="desiredMoveInDate" {...answerField("desiredMoveInDate")} type="date" className="input max-w-xs" />
@@ -177,7 +177,6 @@ export function ApplicationForm({
         )}
       </fieldset>
 
-      <p className="text-sm text-stone-600">Medsökande kan ännu inte läggas till i det digitala formuläret.</p>
 
       <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
         {pending ? "Skickar ansökan …" : "Skicka ansökan"}

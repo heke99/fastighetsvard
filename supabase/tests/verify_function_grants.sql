@@ -124,6 +124,8 @@ BEGIN
     'public.current_contract_signing_source(text)',
     'public.finalize_contract_signing_source(text,text)',
     'public.extend_partial_contract_signing(text,text)',
+    'public.create_application_coapplicant_invite(text,text)',
+    'public.accept_application_coapplicant_invite(text)',
     'public.verify_contract_source_signing_challenge(text,text,text,text,text,text)',
     'public.current_person_upcoming_viewings(integer)',
     'public.toggle_favorite(text)',

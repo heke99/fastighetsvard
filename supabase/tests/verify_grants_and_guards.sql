@@ -48,7 +48,7 @@ DECLARE
     'current_person_contract_catalog','current_person_upcoming_viewings','current_person_has_active_application',
     'record_current_login','toggle_favorite','set_favorite','current_person_application_detail','submit_rental_application','withdraw_rental_application',
     'current_person_document_catalog','current_person_viewing_bookings','run_admin_move_workflow','schedule_listing_viewing',
-    'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing',
+    'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing','create_application_coapplicant_invite','accept_application_coapplicant_invite',
     'create_viewing_booking','cancel_viewing_booking','accept_rental_offer','decline_rental_offer',
     'request_contract_termination','verify_signing_challenge',
     'send_rental_offer','change_application_status','change_listing_status','complete_unit_listings',

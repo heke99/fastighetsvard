@@ -63,6 +63,8 @@ const postLockAuthenticatedRpcNames = new Set([
   "current_contract_signing_source",
   "finalize_contract_signing_source",
   "extend_partial_contract_signing",
+  "create_application_coapplicant_invite",
+  "accept_application_coapplicant_invite",
   "verify_contract_source_signing_challenge",
   "set_favorite",
 ]);

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { formatSek } from "@/components/ListingCard";
 import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
+import { AcceptCoApplicantInviteForm } from "./CoApplicantForms";
 import { OfferResponseForm } from "./OfferResponseForm";
 import { listMyApplications } from "@/lib/repositories/portal-records";
 
@@ -44,6 +45,8 @@ export default async function MyApplicationsPage({
           Din ansökan är inskickad! Vi återkommer så snart den har granskats.
         </div>
       )}
+
+      <AcceptCoApplicantInviteForm />
 
       {applications.length === 0 ? (
         <div className="card p-10 text-center">
