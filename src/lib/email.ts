@@ -65,7 +65,10 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     : "FaddeBo <info@faddebo.se>";
 
   if (!apiKey) {
-    if (process.env.NODE_ENV !== "production" || process.env.EMAIL_LOG_LINKS === "true") {
+    if (
+      process.env.VERCEL_ENV !== "production" &&
+      (process.env.NODE_ENV !== "production" || process.env.EMAIL_LOG_LINKS === "true")
+    ) {
       console.info(`[email-disabled] to=${input.to} subject=${cleanSubject(input.subject)}`);
       if (input.text) console.info(input.text);
       return;

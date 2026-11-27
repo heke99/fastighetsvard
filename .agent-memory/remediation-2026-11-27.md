@@ -43,9 +43,11 @@ CI uses the repository's Node 22.16.0. The combined command passed lint, typeche
 
 ## Remaining release gates
 
-- The Supabase branch `release-verification-20261127` now has the release schema. The hosted schema, RLS, function grants, table guards, contract source, viewing/move and retention SQL checks pass. The full browser journey still needs a Vercel preview connected to this branch and disposable owner, scoped employee, applicant and tenant accounts.
+- The Supabase branch `release-verification-20261127` now has the release schema and all 27 SQL suites pass. The full browser journey still needs a Vercel preview connected to this branch and disposable owner, scoped employee, applicant and tenant accounts.
 - Exercise real 15 MB listing and 10 MB maintenance uploads, media cache invalidation, email and webhook delivery. Validate desktop and mobile interaction and actual contention in the test environment.
 - The signing source and finalization migrations cover document/version binding in the hosted SQL suite. Verify the signer and counter-signer journey, delivery and retrieval of the signed PDF and evidence report in the deployed application before sign-off (FAD-28, FAD-34).
 - Review remaining findings against the master plan and distinguish code changes from hosted acceptance. Production deployment remains pending.
 
 The release adds a forward migration moving `btree_gist` out of the public API schema and distinguishes the application migration role from Supabase's managed role when asserting default function privileges. The application function allowlists still cover all functions in `public`.
+
+Hosted queue tests found that timestamp rounding at insert could delay a job's first claim in the same transaction. The queue defaults now truncate to millisecond precision and both hosted retry/dispatch suites pass. The Vercel production signing pepper is configured. Production app mail requires a verified FaddeBo sender and a Resend API key, and now fails explicitly without the key instead of logging the message as a substitute for delivery on Vercel production.
