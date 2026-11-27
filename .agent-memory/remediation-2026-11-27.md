@@ -59,3 +59,5 @@ Hosted queue tests found that timestamp rounding at insert could delay a job's f
 - FAD-12: Bokning, väntelista, avbokning, schemaläggning och in-/utflyttningschecklistor finns i applikationen. SQL-sviten för visning och flyttflöde passerar. Inloggad acceptans i den driftsatta appen återstår.
 - FAD-85: Formuläret anger uttryckligen att digital ansökan gäller en ensam sökande. Det uppfyller det dokumenterade alternativet för tydlighet. En verifierad digital medsökandeprocess återstår.
 - FAD-06, 36, 88, 126 och 128 har kvarstående behov. Nästa steg är att komplettera verkliga fastighetsfoton och verifiera fastighetsidentiteter, fastställa hur signeringsbevis hanteras vid avbruten signering och fastställa vad som får gallras samt när.
+
+- FAD-126: Den publika katalogen grupperar poster med samma gatuadress och ort. Namn, byggnadsår och individuella länkar finns kvar för varje post. Faktisk fastighetsidentitet behöver bekräftas innan några poster ändras i databasen.
