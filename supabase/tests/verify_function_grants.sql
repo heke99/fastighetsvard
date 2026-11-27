@@ -259,15 +259,23 @@ $null_actor_guard$;
 
 DO $default_privileges$
 DECLARE
+  v_migration_owner oid;
   v_unsafe integer;
   v_service integer;
 BEGIN
+  SELECT proowner INTO STRICT v_migration_owner
+  FROM pg_catalog.pg_proc
+  WHERE oid = 'public.write_audit_event(text,text,text,text,jsonb,jsonb,text,text,text)'::regprocedure;
+
+  -- Supabase also maintains defaults for its managed role. Check the role
+  -- that owns the application migrations and test all existing functions above.
   SELECT count(*) INTO v_unsafe
   FROM pg_catalog.pg_default_acl d
   JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace
   CROSS JOIN LATERAL pg_catalog.aclexplode(d.defaclacl) acl
   LEFT JOIN pg_catalog.pg_roles r ON r.oid = acl.grantee
   WHERE n.nspname = 'public'
+    AND d.defaclrole = v_migration_owner
     AND d.defaclobjtype = 'f'
     AND acl.privilege_type = 'EXECUTE'
     AND (acl.grantee = 0 OR r.rolname IN ('anon', 'authenticated'));
@@ -282,6 +290,7 @@ BEGIN
   CROSS JOIN LATERAL pg_catalog.aclexplode(d.defaclacl) acl
   JOIN pg_catalog.pg_roles r ON r.oid = acl.grantee
   WHERE n.nspname = 'public'
+    AND d.defaclrole = v_migration_owner
     AND d.defaclobjtype = 'f'
     AND acl.privilege_type = 'EXECUTE'
     AND r.rolname = 'service_role';
