@@ -15,20 +15,20 @@ export default function ContactPage() {
         <div className="card p-5">
           <h2 className="font-semibold text-stone-900">Kundtjänst</h2>
           <p className="mt-1 text-sm text-stone-600">Vardagar 08–11</p>
-          <p className="mt-2 text-sm">
-            <a href={`tel:${brand.phoneHref}`} className="font-medium text-brand-700">{brand.phone}</a>
-          </p>
+          {brand.phone && <p className="mt-2 text-sm">
+            <a href={`tel:${brand.phone.href}`} className="font-medium text-brand-700">{brand.phone.display}</a>
+          </p>}
           <p className="text-sm">
             <a href={`mailto:${brand.supportEmail}`} className="font-medium text-brand-700">{brand.supportEmail}</a>
           </p>
         </div>
-        <div className="card p-5">
+        {brand.emergencyPhone && <div className="card p-5">
           <h2 className="font-semibold text-stone-900">Jour – akuta fel</h2>
           <p className="mt-1 text-sm text-stone-600">Dygnet runt</p>
           <p className="mt-2 text-sm">
-            <a href={`tel:${brand.emergencyPhoneHref}`} className="font-medium text-brand-700">{brand.emergencyPhone}</a>
+            <a href={`tel:${brand.emergencyPhone.href}`} className="font-medium text-brand-700">{brand.emergencyPhone.display}</a>
           </p>
-        </div>
+        </div>}
         <div className="card p-5">
           <h2 className="font-semibold text-stone-900">Uthyrning</h2>
           <p className="mt-2 text-sm">

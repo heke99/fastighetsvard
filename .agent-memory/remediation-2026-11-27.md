@@ -51,3 +51,11 @@ CI uses the repository's Node 22.16.0. The combined command passed lint, typeche
 The release adds a forward migration moving `btree_gist` out of the public API schema and distinguishes the application migration role from Supabase's managed role when asserting default function privileges. The application function allowlists still cover all functions in `public`.
 
 Hosted queue tests found that timestamp rounding at insert could delay a job's first claim in the same transaction. The queue defaults now truncate to millisecond precision and both hosted retry/dispatch suites pass. The Vercel production signing pepper is configured. Production app mail requires a verified FaddeBo sender and a Resend API key, and now fails explicitly without the key instead of logging the message as a substitute for delivery on Vercel production.
+
+## Uppföljning på main
+
+- FAD-01: Koden visar kontors- och journummer endast när ett matchande, konfigurerat nummer finns. De tidigare platshållarna filtreras bort på felanmälan, kontaktsidan och i sidfoten. Riktiga nummer behöver fortfarande bekräftas för att visas.
+- FAD-11: Den alternativa acceptansen i åtgärdsplanen är uppfylld. Portalen visar Sparade sökningar och länkar till aktuella träffar. Aviseringsstatus har tagits bort.
+- FAD-12: Bokning, väntelista, avbokning, schemaläggning och in-/utflyttningschecklistor finns i applikationen. SQL-sviten för visning och flyttflöde passerar. Inloggad acceptans i den driftsatta appen återstår.
+- FAD-85: Formuläret anger uttryckligen att digital ansökan gäller en ensam sökande. Det uppfyller det dokumenterade alternativet för tydlighet. En verifierad digital medsökandeprocess återstår.
+- FAD-06, 36, 88, 126 och 128 har kvarstående behov. Nästa steg är att komplettera verkliga fastighetsfoton och verifiera fastighetsidentiteter, fastställa hur signeringsbevis hanteras vid avbruten signering och fastställa vad som får gallras samt när.

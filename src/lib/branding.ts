@@ -15,11 +15,21 @@ export interface BrandingConfig {
   privacyEmail: string;
   leasingEmail: string;
   faultReportEmail: string;
-  phone: string;
-  phoneHref: string;
-  emergencyPhone: string;
-  emergencyPhoneHref: string;
+  phone: ContactPhone | null;
+  emergencyPhone: ContactPhone | null;
   postalAddress: string;
+}
+
+type ContactPhone = { display: string; href: string };
+
+function contactPhone(name: string): ContactPhone | null {
+  const display = cleanEnvValue(process.env[name]);
+  const href = cleanEnvValue(process.env[`${name}_HREF`]);
+  if (!display || !href || !/^\+[1-9]\d{6,14}$/.test(href)) return null;
+  const digits = display.replace(/[\s().-]/g, "");
+  const normalized = digits.startsWith("0") ? `+46${digits.slice(1)}` : digits;
+  if (normalized !== href || /^\+46(?:70|13)0+$/.test(href)) return null;
+  return { display, href };
 }
 
 function value(name: string, fallback: string): string {
@@ -59,10 +69,8 @@ export function getBranding(): BrandingConfig {
     privacyEmail: GENERAL_EMAIL,
     leasingEmail: GENERAL_EMAIL,
     faultReportEmail: FAULT_REPORT_EMAIL,
-    phone: value("BRAND_PHONE", "070-000 00 00"),
-    phoneHref: value("BRAND_PHONE_HREF", "+46700000000"),
-    emergencyPhone: value("BRAND_EMERGENCY_PHONE", "013-000 00"),
-    emergencyPhoneHref: value("BRAND_EMERGENCY_PHONE_HREF", "+461300000"),
+    phone: contactPhone("BRAND_PHONE"),
+    emergencyPhone: contactPhone("BRAND_EMERGENCY_PHONE"),
     postalAddress: value("BRAND_POSTAL_ADDRESS", "Vadstenagatan 5A, 596 33, Skänninge"),
   };
 }

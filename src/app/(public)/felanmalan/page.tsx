@@ -19,11 +19,20 @@ export default async function PublicMaintenancePage() {
 
       <div className="card mt-6 border-l-4 border-l-red-500 p-5">
         <h2 className="font-semibold text-stone-900">Akuta fel</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          Vid akuta fel som vattenläckor, elavbrott eller inbrott – ring oss direkt
-          på <a href={`tel:${brand.phoneHref}`} className="font-semibold text-brand-700">{brand.phone}</a> (kontorstid)
-          eller <a href={`tel:${brand.emergencyPhoneHref}`} className="font-semibold text-brand-700">{brand.emergencyPhone}</a> (jour, dygnet runt).
-        </p>
+        {brand.phone && (
+          <p className="mt-1 text-sm text-stone-600">
+            Kontorstid: <a href={`tel:${brand.phone.href}`} className="font-semibold text-brand-700">{brand.phone.display}</a>
+          </p>
+        )}
+        {brand.emergencyPhone ? (
+          <p className="mt-1 text-sm text-stone-600">
+            Jour dygnet runt: <a href={`tel:${brand.emergencyPhone.href}`} className="font-semibold text-brand-700">{brand.emergencyPhone.display}</a>
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-stone-600">
+            Använd jouruppgifterna för din fastighet om du har dem. Vid omedelbar fara, ring 112.
+          </p>
+        )}
       </div>
 
       <div className="card mt-4 p-5">

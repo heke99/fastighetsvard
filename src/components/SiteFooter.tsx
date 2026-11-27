@@ -36,12 +36,12 @@ export function SiteFooter() {
             <ul className="space-y-2 text-sm">
               <li>{brand.legalName}</li>
               <li>{brand.postalAddress}</li>
-              <li><a className="hover:text-white" href={`tel:${brand.phoneHref}`}>{brand.phone}</a></li>
+              {brand.phone && <li><a className="hover:text-white" href={`tel:${brand.phone.href}`}>{brand.phone.display}</a></li>}
               <li><a className="hover:text-white" href={`mailto:${brand.supportEmail}`}>{brand.supportEmail}</a></li>
-              <li className="pt-2 text-xs text-stone-400">
+              {brand.emergencyPhone && <li className="pt-2 text-xs text-stone-400">
                 Akuta fel utanför kontorstid:{" "}
-                <a className="underline hover:text-white" href={`tel:${brand.emergencyPhoneHref}`}>{brand.emergencyPhone}</a>
-              </li>
+                <a className="underline hover:text-white" href={`tel:${brand.emergencyPhone.href}`}>{brand.emergencyPhone.display}</a>
+              </li>}
             </ul>
           </address>
         </div>
