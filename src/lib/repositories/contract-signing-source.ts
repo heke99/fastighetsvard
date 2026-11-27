@@ -55,6 +55,14 @@ export async function getAdminSigningSource(organizationId: string, contractId: 
   return { contract, versionId: version?.id, versionNumber: version?.versionNumber, assets: (version?.sourceAssets as SigningAsset[] | null) ?? [] };
 }
 
+export async function getAdminSigningDeadline(organizationId: string, contractId: string, versionId: string) {
+  const { data, error } = await createAdminClient().from("SigningSession").select("expiresAt")
+    .eq("organizationId", organizationId).eq("contractId", contractId).eq("contractVersionId", versionId)
+    .in("status", ["OPEN", "EXPIRED"]).order("expiresAt", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("Signeringsfristen kunde inte hämtas.");
+  return data?.expiresAt ?? null;
+}
+
 export async function readAdminSigningAsset(organizationId: string, contractId: string, versionId: string, index: number) {
   const source = await getAdminSigningSource(organizationId, contractId);
   return source?.versionId === versionId ? readBoundSigningAsset(organizationId, contractId, source.assets[index]) : null;

@@ -61,3 +61,5 @@ Hosted queue tests found that timestamp rounding at insert could delay a job's f
 - FAD-06, 36, 88, 126 och 128 har kvarstående behov. Nästa steg är att komplettera verkliga fastighetsfoton och verifiera fastighetsidentiteter, fastställa hur signeringsbevis hanteras vid avbruten signering och fastställa vad som får gallras samt när.
 
 - FAD-126: Den publika katalogen grupperar poster med samma gatuadress och ort. Namn, byggnadsår och individuella länkar finns kvar för varje post. Faktisk fastighetsidentitet behöver bekräftas innan några poster ändras i databasen.
+
+- FAD-36: Admin kan öppna signeringsunderlaget även för delvis signerade avtal och se om den aktuella signeringsversionens tidsfrist har passerat. Underlaget och signaturerna bevaras. Ett delvis signerat ärende frisläpps fortfarande aldrig automatiskt. Nästa steg är att besluta om arbetsflödet för avslut eller förlängning av dessa ärenden.

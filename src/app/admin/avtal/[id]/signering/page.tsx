@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { requirePermission } from "@/lib/auth";
-import { getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
+import { getAdminSigningDeadline, getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
 import { finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
 
 export const metadata = { title: "Admin – Signeringsunderlag" };
@@ -14,6 +14,12 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
   const source = await getAdminSigningSource(user.organizationId, id);
   if (!source) notFound();
   const { contract: data, versionId, versionNumber, assets } = source;
+
+  const deadline = data.status === "PARTIALLY_SIGNED" && versionId
+    ? await getAdminSigningDeadline(user.organizationId, id, versionId)
+    : null;
+  const deadlineDate = deadline ? new Date(`${deadline}Z`) : null;
+  const deadlineExpired = deadlineDate !== null && deadlineDate.getTime() <= Date.now();
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -48,6 +54,18 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
             <input type="file" name="attachments" accept="application/pdf,.pdf" multiple className="input" />
           </label>
         </ActionForm>
+      ) : data.status === "PARTIALLY_SIGNED" ? (
+        <section className="card space-y-2 p-5">
+          <h2 className="font-semibold">Delvis signerat</h2>
+          {deadlineDate && <p className="text-sm text-stone-600">
+            Signeringsfrist: {deadlineDate.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" })}
+          </p>}
+          <p className="text-sm text-stone-600">
+            {deadlineExpired
+              ? "Signeringsfristen har passerat. Granska ärendet och de befintliga signaturerna innan objektet erbjuds igen."
+              : "Minst en part har signerat. Avtalsfilen och befintliga signaturer bevaras medan övriga signaturer inväntas."}
+          </p>
+        </section>
       ) : data.status === "SIGNED" && !data.landlordCountersignedAt ? (
         <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">
           <input type="hidden" name="contractId" value={data.id} />
