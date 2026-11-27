@@ -109,6 +109,16 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   PERFORM set_config('request.jwt.claim.sub', approver::text, true);
+  BEGIN
+    PERFORM public.close_partial_contract_signing(contract_id, replacement->>'versionId', 'Test av kontrollerat avslut');
+    IF (SELECT status FROM public."Contract" c WHERE c.id = contract_id) <> 'RESCINDED'
+      OR (SELECT status FROM public."SigningSession" WHERE id = session_id) <> 'CANCELLED'
+      OR (SELECT status FROM public."Reservation" WHERE "contractId" = contract_id) <> 'RELEASED'
+      OR (SELECT count(*) FROM public."ContractSignature" WHERE "signingSessionId" = session_id) <> 1
+    THEN RAISE EXCEPTION 'partial_signing_close_failed'; END IF;
+    RAISE EXCEPTION 'close_fixture_restore' USING ERRCODE = 'P9999';
+  EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
+  END;
   deadline := public.extend_partial_contract_signing(contract_id, replacement->>'versionId');
   IF deadline <= LOCALTIMESTAMP OR
      (SELECT "expiresAt" FROM public."Reservation" WHERE "contractId" = contract_id) IS DISTINCT FROM deadline OR

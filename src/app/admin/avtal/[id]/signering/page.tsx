@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { requirePermission } from "@/lib/auth";
 import { getAdminSigningDeadline, getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
-import { extendPartialSigningAction, finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
+import { closePartialSigningAction, extendPartialSigningAction, finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
 
 export const metadata = { title: "Admin – Signeringsunderlag" };
 
@@ -75,7 +75,23 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
               </label>
             </ActionForm>
           )}
+          {deadlineExpired && versionId && (
+            <ActionForm action={closePartialSigningAction} submitLabel="Avsluta signeringen" className="space-y-3 border-t pt-4">
+              <input type="hidden" name="contractId" value={data.id} />
+              <input type="hidden" name="versionId" value={versionId} />
+              <label className="block text-sm">
+                Orsak till avslut
+                <textarea className="input mt-1" name="reason" minLength={5} maxLength={500} required />
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="confirm" value="1" required className="mt-1" />
+                <span>Jag bekräftar att signeringen ska stängas och att en eventuell aktiv reservation ska frisläppas.</span>
+              </label>
+            </ActionForm>
+          )}
         </section>
+      ) : data.status === "RESCINDED" ? (
+        <p className="card p-5">Avtalet är avslutat. Sparat signeringsunderlag finns kvar för granskning.</p>
       ) : data.status === "SIGNED" && !data.landlordCountersignedAt ? (
         <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">
           <input type="hidden" name="contractId" value={data.id} />

@@ -66,7 +66,7 @@ export default async function AdminContractsPage({
                   <td className="px-4 py-3">{new Date(c.startDate).toLocaleDateString("sv-SE")}</td>
                   <td className="px-4 py-3"><ContractStatusBadge status={c.status} /></td>
                   <td className="px-4 py-3">
-                    {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED"].includes(c.status) && (
+                    {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "RESCINDED"].includes(c.status) && (
                       <Link href={`/admin/avtal/${c.id}/signering`} className="mb-2 inline-block text-brand-700 underline">
                         Signeringsunderlag
                       </Link>

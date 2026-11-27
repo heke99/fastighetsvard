@@ -68,3 +68,26 @@ export async function extendPartialSigningAction(
   revalidatePath(`/mina-sidor/avtal/${contractId}`);
   return { status: "success", message: "Signeringsfristen har förlängts med sju dagar. Tidigare signaturer finns kvar." };
 }
+
+export async function closePartialSigningAction(
+  _previous: AdminFormState,
+  formData: FormData
+): Promise<AdminFormState> {
+  await requirePermission("contracts", "approve");
+  const contractId = String(formData.get("contractId") ?? "");
+  const versionId = String(formData.get("versionId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (formData.get("confirm") !== "1" || reason.length < 5 || reason.length > 500 ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(contractId) || !/^[a-zA-Z0-9_-]{1,128}$/.test(versionId)) {
+    return { status: "error", message: "Bekräfta avslutet och ange en orsak på 5–500 tecken." };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc("close_partial_contract_signing", {
+    p_contract_id: contractId, p_version_id: versionId, p_reason: reason,
+  });
+  if (error) return { status: "error", message: "Signeringen kunde inte avslutas. Kontrollera att fristen har passerat och att avtalet fortfarande är delvis signerat." };
+  revalidatePath("/admin/avtal");
+  revalidatePath(`/admin/avtal/${contractId}/signering`);
+  revalidatePath(`/mina-sidor/avtal/${contractId}`);
+  return { status: "success", message: "Signeringen avslutades. Befintliga signaturer har bevarats." };
+}

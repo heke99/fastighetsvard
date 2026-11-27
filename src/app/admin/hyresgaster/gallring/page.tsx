@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { purgeMaintenanceDocument, purgeRetiredWebhookPayloads } from "./actions";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -12,6 +14,8 @@ type ReviewItem = {
   type: string;
   retentionUntil: string;
   archived: boolean;
+  canPurge: boolean | null;
+  purgePending: boolean;
 };
 
 const dateFormat = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeZone: "Europe/Stockholm" });
@@ -53,6 +57,7 @@ export default async function RetentionReviewPage({
               <th scope="col" className="px-4 py-3">Dokumenttyp</th>
               <th scope="col" className="px-4 py-3">Bevarandedatum</th>
               <th scope="col" className="px-4 py-3">Status</th>
+              <th scope="col" className="px-4 py-3">Åtgärd</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-200">
@@ -61,12 +66,23 @@ export default async function RetentionReviewPage({
                 <td className="px-4 py-3 font-mono text-xs">{item.id}</td>
                 <td className="px-4 py-3">{item.type}</td>
                 <td className="px-4 py-3">{dateFormat.format(new Date(`${item.retentionUntil}Z`))}</td>
-                <td className="px-4 py-3">{item.archived ? "Arkiverat" : "Aktivt"}</td>
+                <td className="px-4 py-3">{item.purgePending ? "Gallring påbörjad" : item.archived ? "Arkiverat" : "Aktivt"}</td>
+                <td className="px-4 py-3">
+                  {item.canPurge ? (
+                    <ActionForm action={purgeMaintenanceDocument} submitLabel={item.purgePending ? "Slutför gallring" : "Gallra bilagan"}>
+                      <input type="hidden" name="id" value={item.id} />
+                      <label className="flex items-start gap-2 text-xs">
+                        <input type="checkbox" name="confirm" value="1" required />
+                        Jag har bedömt att filen och dokumentposten får tas bort permanent.
+                      </label>
+                    </ActionForm>
+                  ) : "Manuell översyn"}
+                </td>
               </tr>
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-stone-600">
+                <td colSpan={5} className="px-4 py-6 text-center text-stone-600">
                   {total ? "Inga dokument på den här sidan." : "Inga dokument med passerat bevarandedatum hittades."}
                 </td>
               </tr>
@@ -75,6 +91,18 @@ export default async function RetentionReviewPage({
         </table>
       </div>
       <AdminPagination page={page} total={total} />
+      <ActionForm action={purgeRetiredWebhookPayloads} submitLabel="Gallra webhookinnehåll" className="card space-y-3 p-5">
+        <h2 className="font-semibold">Webhookinnehåll</h2>
+        <p className="text-sm text-stone-600">Gallra innehåll och feltexter i slutbehandlade leveranser från avslutade prenumerationer. Leveransstatus och tidsstämplar finns kvar.</p>
+        <label className="block text-sm">
+          Gallra leveranser före datumet (UTC)
+          <input className="input mt-1" name="before" type="date" required />
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="confirm" value="1" required />
+          Jag har bedömt att innehållet får tas bort permanent.
+        </label>
+      </ActionForm>
     </section>
   );
 }
