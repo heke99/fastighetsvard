@@ -9,6 +9,8 @@ DECLARE
   verifier uuid := gen_random_uuid();
   approver uuid := gen_random_uuid();
   final_key text;
+  session_id text;
+  deadline timestamp;
   source jsonb;
   replacement jsonb;
   challenge jsonb;
@@ -25,7 +27,7 @@ BEGIN
   INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city)
   VALUES (org || '-unit', org, org || '-property', '1', 'APARTMENT', 'Testgatan 1', 'Teststad');
   INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
-  VALUES (person_id, org, 'Test', 'Hyresgäst');
+  VALUES (person_id, org, 'Test', 'Hyresgäst'), (org || '-other-tenant', org, 'Test', 'Medhyresgäst');
   INSERT INTO auth.users (id, email)
   VALUES (verifier, org || '@example.invalid'), (approver, org || '-staff@example.invalid');
   INSERT INTO public."User" (id, "authUserId", "organizationId", "personId", email, "emailVerifiedAt", "isActive")
@@ -39,7 +41,7 @@ BEGIN
   INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", status, rent)
   VALUES (contract_id, org, org || '-unit', 'TEST', CURRENT_DATE, 'APPROVED', 5000);
   INSERT INTO public."ContractParty" ("contractId", "personId", role, "requiredSignature")
-  VALUES (contract_id, person_id, 'TENANT', true);
+  VALUES (contract_id, person_id, 'TENANT', true), (contract_id, org || '-other-tenant', 'CO_TENANT', true);
   INSERT INTO public."ContractVersion" (id, "contractId", "versionNumber", content, "documentHash")
   VALUES (org || '-old-version', contract_id, 1, '{}', repeat('b', 64));
   PERFORM public.create_signing_session(contract_id, org || '-old-version', LOCALTIMESTAMP + interval '1 day');
@@ -96,7 +98,32 @@ BEGIN
      WHERE "contractId" = contract_id AND "documentHash" = replacement->>'documentHash') THEN
     RAISE EXCEPTION 'source_manifest_hash_missing_from_signature';
   END IF;
+  SELECT id INTO STRICT session_id FROM public."SigningSession"
+    WHERE "contractId" = contract_id AND status = 'OPEN';
+  UPDATE public."SigningSession" SET "expiresAt" = LOCALTIMESTAMP - interval '1 day' WHERE id = session_id;
+  INSERT INTO public."Reservation" ("organizationId","unitId","contractId","expiresAt")
+  VALUES (org, org || '-unit', contract_id, LOCALTIMESTAMP - interval '1 day');
+  BEGIN
+    PERFORM public.extend_partial_contract_signing(contract_id, replacement->>'versionId');
+    RAISE EXCEPTION 'unprivileged_signer_could_extend';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
   PERFORM set_config('request.jwt.claim.sub', approver::text, true);
+  deadline := public.extend_partial_contract_signing(contract_id, replacement->>'versionId');
+  IF deadline <= LOCALTIMESTAMP OR
+     (SELECT "expiresAt" FROM public."Reservation" WHERE "contractId" = contract_id) IS DISTINCT FROM deadline OR
+     (SELECT count(*) FROM public."ContractSignature" WHERE "signingSessionId" = session_id) <> 1 THEN
+    RAISE EXCEPTION 'signing_extension_did_not_preserve_signature_or_reservation';
+  END IF;
+  BEGIN
+    PERFORM public.extend_partial_contract_signing(contract_id, replacement->>'versionId');
+    RAISE EXCEPTION 'fresh_deadline_could_be_extended_again';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'expired_partial_signing_required' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM public.record_contract_signature(session_id, org || '-other-tenant', replacement->>'documentHash', 'email_otp');
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   final_key := org || '/' || contract_id || '/' || (replacement->>'versionId') || '.pdf';
   INSERT INTO storage.objects (id, bucket_id, name, metadata)
   VALUES (gen_random_uuid(), 'signed-contracts', final_key, '{"size":500}');

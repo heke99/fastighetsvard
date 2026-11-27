@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth";
 import { finalizeSigningSource, publishSigningSource } from "@/lib/repositories/contract-signing-source";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { AdminFormState } from "@/app/admin/actions";
 
 export async function publishSigningSourceAction(
@@ -42,4 +43,28 @@ export async function finalizeSigningSourceAction(
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Kontrasigneringen misslyckades." };
   }
+}
+
+export async function extendPartialSigningAction(
+  _previous: AdminFormState,
+  formData: FormData
+): Promise<AdminFormState> {
+  await requirePermission("contracts", "approve");
+  const contractId = String(formData.get("contractId") ?? "");
+  const versionId = String(formData.get("versionId") ?? "");
+  if (formData.get("confirm") !== "1" || !/^[a-zA-Z0-9_-]{1,128}$/.test(contractId) ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(versionId)) {
+    return { status: "error", message: "Bekräfta förlängningen för den aktuella avtalsversionen." };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc("extend_partial_contract_signing", {
+    p_contract_id: contractId, p_version_id: versionId,
+  });
+  if (error) {
+    return { status: "error", message: "Förlängningen kunde inte sparas. Kontrollera att fristen har passerat och att avtalet har en aktiv reservation." };
+  }
+  revalidatePath("/admin/avtal");
+  revalidatePath(`/admin/avtal/${contractId}/signering`);
+  revalidatePath(`/mina-sidor/avtal/${contractId}`);
+  return { status: "success", message: "Signeringsfristen har förlängts med sju dagar. Tidigare signaturer finns kvar." };
 }

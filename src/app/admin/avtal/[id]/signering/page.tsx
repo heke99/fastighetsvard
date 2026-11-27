@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { requirePermission } from "@/lib/auth";
 import { getAdminSigningDeadline, getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
-import { finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
+import { extendPartialSigningAction, finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
 
 export const metadata = { title: "Admin – Signeringsunderlag" };
 
@@ -65,6 +65,16 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
               ? "Signeringsfristen har passerat. Granska ärendet och de befintliga signaturerna innan objektet erbjuds igen."
               : "Minst en part har signerat. Avtalsfilen och befintliga signaturer bevaras medan övriga signaturer inväntas."}
           </p>
+          {deadlineExpired && versionId && (
+            <ActionForm action={extendPartialSigningAction} submitLabel="Förläng signeringsfristen" className="space-y-3">
+              <input type="hidden" name="contractId" value={data.id} />
+              <input type="hidden" name="versionId" value={versionId} />
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="confirm" value="1" required className="mt-1" />
+                <span>Jag vill ge de återstående signatärerna sju dagar att signera samma avtalsversion.</span>
+              </label>
+            </ActionForm>
+          )}
         </section>
       ) : data.status === "SIGNED" && !data.landlordCountersignedAt ? (
         <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">

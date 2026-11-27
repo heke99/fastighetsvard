@@ -123,6 +123,7 @@ BEGIN
     'public.submit_application_supplement(text,text)',
     'public.current_contract_signing_source(text)',
     'public.finalize_contract_signing_source(text,text)',
+    'public.extend_partial_contract_signing(text,text)',
     'public.verify_contract_source_signing_challenge(text,text,text,text,text,text)',
     'public.current_person_upcoming_viewings(integer)',
     'public.toggle_favorite(text)',
