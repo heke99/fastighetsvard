@@ -2,9 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { listMySavedSearches } from "@/lib/repositories/portal-records";
+import { normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
 import { DeleteSavedSearchButton } from "./DeleteSavedSearchButton";
 
-export const metadata = { title: "Mina bevakningar" };
+export const metadata = { title: "Sparade sökningar" };
 
 export default async function SavedSearchesPage() {
   const user = await getCurrentUser();
@@ -15,30 +16,25 @@ export default async function SavedSearchesPage() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-stone-900">Mina bevakningar</h1>
+        <h1 className="text-2xl font-bold text-stone-900">Sparade sökningar</h1>
         <p className="mt-1 text-stone-500">
-          Vi meddelar dig via e-post när nya objekt matchar dina sparade sökningar.
+          Öppna dina sparade sökningar för att se aktuella objekt som matchar filtren.
         </p>
       </header>
       {searches.length === 0 ? (
         <div className="card p-10 text-center">
-          <p className="font-semibold text-stone-700">Du har inga bevakningar.</p>
+          <p className="font-semibold text-stone-700">Du har inga sparade sökningar.</p>
           <p className="mt-1 text-sm text-stone-500">
-            Gör en sökning och klicka på &quot;Spara sökning som bevakning&quot;.
+            Använd &quot;Spara sökning&quot; när du har valt de filter du vill spara.
           </p>
           <Link href="/lediga-bostader" className="btn-primary mt-4">Sök bostad</Link>
         </div>
       ) : (
         <ul className="space-y-3">
           {searches.map((s) => {
-            const criteria = s.criteria as Record<string, string>;
-            const basePath = criteria.basePath ?? "/lediga-bostader";
-            const sp = new URLSearchParams();
-            for (const [k, v] of Object.entries(criteria)) {
-              if (k !== "basePath" && v) sp.set(k, v);
-            }
+            const criteria = normalizeSavedSearch(s.criteria ?? {});
             const filterText = Object.entries(criteria)
-              .filter(([k]) => k !== "basePath")
+              .filter(([k]) => k !== "basePath" && k !== "sort")
               .map(([k, v]) => `${k}: ${v}`)
               .join(", ");
             return (
@@ -46,12 +42,9 @@ export default async function SavedSearchesPage() {
                 <div className="min-w-0">
                   <p className="font-semibold text-stone-900">{s.name}</p>
                   <p className="truncate text-sm text-stone-500">{filterText || "Alla publicerade objekt"}</p>
-                  <p className="text-xs text-stone-400">
-                    E-postnotis: {s.emailAlerts ? "på" : "av"} · SMS: {s.smsAlerts ? "på" : "av"}
-                  </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Link href={`${basePath}?${sp.toString()}`} className="btn-secondary">Visa träffar</Link>
+                  <Link href={savedSearchHref(criteria)} className="btn-secondary">Visa träffar</Link>
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
               </li>

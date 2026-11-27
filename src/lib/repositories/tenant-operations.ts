@@ -1,4 +1,5 @@
 import "server-only";
+import { TenantIdentityConflictError } from "@/lib/repositories/tenant-import-records";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function registerExistingTenantCommand(input: {
@@ -49,6 +50,7 @@ export async function registerExistingTenantCommand(input: {
   });
   if (error) {
     const combined = `${error.message} ${error.details ?? ""}`;
+    if (combined.includes("tenant_identity_conflict")) throw new TenantIdentityConflictError();
     if (combined.includes("unit_not_found")) throw new Error("Objektet hittades inte.");
     if (combined.includes("unit_has_binding_contract")) {
       throw new Error("Objektet har redan ett aktivt eller bindande avtal.");

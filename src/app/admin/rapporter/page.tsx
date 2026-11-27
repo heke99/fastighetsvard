@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { formatSek } from "@/components/ListingCard";
-import { getAdminReportMetrics } from "@/lib/repositories/admin-records";
+import { formatInvoiceAmount } from "@/lib/invoice-money";
+import { getAdminInvoiceCurrencyMetrics, getAdminReportMetrics } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Rapporter" };
 
@@ -13,10 +14,14 @@ export default async function AdminReportsPage() {
   }
   const organizationId = user.organizationId;
 
+  const [metrics, invoiceTotals] = await Promise.all([
+    getAdminReportMetrics(organizationId),
+    getAdminInvoiceCurrencyMetrics(organizationId),
+  ]);
   const {
-    unitsByStatus, applicationsByStatus, invoiceAgg, overdueAgg,
-    maintenanceByStatus, workOrderCosts, moveIns, moveOuts, listingStats,
-  } = await getAdminReportMetrics(organizationId);
+    unitsByStatus, applicationsByStatus, maintenanceByStatus,
+    workOrderCosts, moveIns, moveOuts, listingStats,
+  } = metrics;
 
   const totalUnits = unitsByStatus.reduce((s, u) => s + u._count, 0);
   const rented = unitsByStatus.find((u) => u.status === "RENTED")?._count ?? 0;
@@ -25,9 +30,9 @@ export default async function AdminReportsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">Rapporter</h1>
-        <a href="/admin/rapporter/export" className="btn-secondary" download>
-          Exportera CSV
-        </a>
+        {hasPermission(user.permissions, "reports", "export") && (
+          <a href="/admin/rapporter/export" className="btn-secondary" download>Exportera CSV</a>
+        )}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -43,11 +48,11 @@ export default async function AdminReportsPage() {
               <dd className="font-medium">{totalUnits ? Math.round((rented / totalUnits) * 100) : 0} %</dd>
             </div>
             <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Inflyttningar (90 dgr)</dt>
+              <dt className="text-stone-500">Slutförda inflyttningar (90 dgr)</dt>
               <dd className="font-medium">{moveIns}</dd>
             </div>
             <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Uppsägningar (90 dgr)</dt>
+              <dt className="text-stone-500">Registrerade uppsägningar (90 dgr)</dt>
               <dd className="font-medium">{moveOuts}</dd>
             </div>
             <div className="flex justify-between py-1.5">
@@ -68,25 +73,31 @@ export default async function AdminReportsPage() {
 
         <section aria-labelledby="ekonomi" className="card p-5">
           <h2 id="ekonomi" className="font-semibold text-stone-900">Ekonomi (extern reskontra)</h2>
+          {invoiceTotals.length === 0 && <p className="mt-3 text-sm text-stone-600">Inga utställda fakturor.</p>}
+          {invoiceTotals.map((total) => (
+            <div key={total.currency} className="mt-4">
+              <h3 className="text-sm font-semibold text-stone-900">{total.currency}</h3>
+              <dl className="mt-2 space-y-1 text-sm">
+                <div className="flex justify-between gap-3 border-b border-stone-100 py-1.5">
+                  <dt className="text-stone-500">Antal utställda fakturor</dt>
+                  <dd className="font-medium">{total.invoiceCount}</dd>
+                </div>
+                <div className="flex justify-between gap-3 border-b border-stone-100 py-1.5">
+                  <dt className="text-stone-500">Fakturerat efter krediter</dt>
+                  <dd className="font-medium">{formatInvoiceAmount(total.totalAmount, total.currency)}</dd>
+                </div>
+                <div className="flex justify-between gap-3 border-b border-stone-100 py-1.5">
+                  <dt className="text-stone-500">Inbetalt netto</dt>
+                  <dd className="font-medium">{formatInvoiceAmount(total.paidAmount, total.currency)}</dd>
+                </div>
+                <div className="flex justify-between gap-3 border-b border-stone-100 py-1.5">
+                  <dt className="text-stone-500">Förfallet ({total.overdueCount} fakturor)</dt>
+                  <dd className="font-medium text-red-700">{formatInvoiceAmount(total.overdueBalance, total.currency)}</dd>
+                </div>
+              </dl>
+            </div>
+          ))}
           <dl className="mt-3 space-y-1.5 text-sm">
-            <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Antal fakturor</dt>
-              <dd className="font-medium">{invoiceAgg._count}</dd>
-            </div>
-            <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Fakturerat totalt</dt>
-              <dd className="font-medium">{formatSek(invoiceAgg._sum.totalAmount ?? 0)} kr</dd>
-            </div>
-            <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Inbetalt totalt</dt>
-              <dd className="font-medium">{formatSek(invoiceAgg._sum.paidAmount ?? 0)} kr</dd>
-            </div>
-            <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Förfallet ({overdueAgg._count} fakturor)</dt>
-              <dd className="font-medium text-red-700">
-                {formatSek(Number(overdueAgg._sum.totalAmount ?? 0) - Number(overdueAgg._sum.paidAmount ?? 0))} kr
-              </dd>
-            </div>
             <div className="flex justify-between py-1.5">
               <dt className="text-stone-500">Arbetsorderkostnader ({workOrderCosts._count} order)</dt>
               <dd className="font-medium">{formatSek(workOrderCosts._sum.cost ?? 0)} kr</dd>

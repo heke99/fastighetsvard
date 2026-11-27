@@ -3,8 +3,11 @@ import {
   getPersonRoleLabels,
   getRoleDisplayNames,
   hasPermission,
+  hasOperationalPermission,
   hasApiScope,
   isValidPermission,
+  propertyScopeForPermission,
+  propertyScopeIncludes,
   SYSTEM_ROLES,
 } from "@/lib/permissions";
 
@@ -38,6 +41,34 @@ describe("RBAC-behörigheter", () => {
     expect(hasPermission(finance.permissions, "invoices", "update")).toBe(true);
     expect(hasPermission(finance.permissions, "users", "create")).toBe(false);
     expect(hasPermission(finance.permissions, "roles", "create")).toBe(false);
+  });
+
+  it("fastighetsägaren kan hantera annonser, ansökningar och erbjudanden", () => {
+    const owner = SYSTEM_ROLES.find((role) => role.slug === "property-owner")!;
+    expect(hasPermission(owner.permissions, "listings", "create")).toBe(true);
+    expect(hasPermission(owner.permissions, "listings", "update")).toBe(true);
+    expect(hasPermission(owner.permissions, "applications", "read")).toBe(true);
+    expect(hasPermission(owner.permissions, "applications", "update")).toBe(true);
+    expect(hasPermission(owner.permissions, "offers", "create")).toBe(true);
+    expect(hasPermission(owner.permissions, "roles", "create")).toBe(false);
+  });
+
+  it("håller varje åtgärds fastighetsgräns separat från organisationsrättigheter", () => {
+    const user = {
+      permissions: ["listings:read"],
+      propertyPermissions: [
+        { propertyId: "property-a", permissions: ["listings:update", "applications:*"] },
+        { propertyId: "property-b", permissions: ["listings:delete", "reports:*"] },
+      ],
+    };
+    expect(propertyScopeForPermission(user, "listings", "read")).toBeNull();
+    const updateScope = propertyScopeForPermission(user, "listings", "update");
+    expect(updateScope).toEqual(["property-a"]);
+    expect(propertyScopeIncludes(updateScope, "property-a")).toBe(true);
+    expect(propertyScopeIncludes(updateScope, "property-b")).toBe(false);
+    expect(propertyScopeForPermission(user, "listings", "delete")).toEqual(["property-b"]);
+    expect(propertyScopeForPermission(user, "applications", "update")).toEqual(["property-a"]);
+    expect(hasOperationalPermission(user, "reports", "read")).toBe(false);
   });
 
   it("visar tydliga canonical rollnamn", () => {

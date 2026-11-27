@@ -5,7 +5,23 @@ import { WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { changeWorkOrderStatusAction } from "../actions";
 import { workOrderTransitions } from "@/lib/state-machines";
 import { formatSek } from "@/components/ListingCard";
-import { listAdminWorkOrders } from "@/lib/repositories/admin-records";
+import { ActionForm } from "@/components/admin/ActionForm";
+import type { WorkOrderStatus } from "@/lib/database-types";
+import { formatViewingDateTime } from "@/lib/viewing-time";
+import { listAdminSuppliers, listAdminWorkOrders } from "@/lib/repositories/admin-records";
+
+const orderActions: Record<WorkOrderStatus, string> = {
+  CREATED: "Skapa",
+  OFFERED: "Erbjud",
+  ACCEPTED: "Acceptera",
+  REJECTED: "Avvisa",
+  BOOKED: "Boka",
+  IN_PROGRESS: "Påbörja",
+  DONE: "Markera som klar",
+  APPROVED: "Godkänn",
+  INVOICED: "Markera som fakturerad",
+  CANCELLED: "Avbryt",
+};
 
 export const metadata = { title: "Admin – Arbetsorder" };
 
@@ -15,9 +31,11 @@ export default async function AdminWorkOrdersPage() {
     redirect("/admin");
   }
 
-  const workOrders = await listAdminWorkOrders(user.organizationId);
-
   const canUpdate = hasPermission(user.permissions, "workorders", "update");
+  const [workOrders, suppliers] = await Promise.all([
+    listAdminWorkOrders(user.organizationId),
+    canUpdate ? listAdminSuppliers(user.organizationId, true) : Promise.resolve([]),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -45,25 +63,62 @@ export default async function AdminWorkOrdersPage() {
             {workOrders.map((wo) => (
               <tr key={wo.id} className="hover:bg-stone-50">
                 <td className="px-4 py-3 font-medium text-stone-900">#{wo.orderNumber}</td>
-                <td className="px-4 py-3">{wo.title}</td>
+                <td className="px-4 py-3">
+                  {wo.title}
+                  {(["DONE", "APPROVED", "INVOICED"].includes(wo.status) || wo.materialsUsed || wo.notes) && (
+                    <details className="mt-2 text-sm">
+                      <summary className="cursor-pointer font-medium text-brand-700">Arbetsrapport</summary>
+                      <dl className="mt-2 space-y-1">
+                        <div><dt className="font-medium">Material</dt><dd className="whitespace-pre-wrap">{wo.materialsUsed || "–"}</dd></div>
+                        <div><dt className="font-medium">Kommentar</dt><dd className="whitespace-pre-wrap">{wo.notes || "–"}</dd></div>
+                      </dl>
+                    </details>
+                  )}
+                </td>
                 <td className="px-4 py-3">{wo.supplier?.name ?? "Intern"}</td>
                 <td className="px-4 py-3">
                   {wo.request ? `#${wo.request.requestNumber} · ${wo.request.unit?.address ?? ""}` : "–"}
                 </td>
-                <td className="px-4 py-3 text-right">{wo.timeReported ? Number(wo.timeReported) : "–"}</td>
-                <td className="px-4 py-3 text-right">{wo.cost ? `${formatSek(wo.cost)} kr` : "–"}</td>
-                <td className="px-4 py-3"><WorkOrderStatusBadge status={wo.status} /></td>
+                <td className="px-4 py-3 text-right">{wo.timeReported != null ? Number(wo.timeReported) : "–"}</td>
+                <td className="px-4 py-3 text-right">{wo.cost != null ? `${formatSek(wo.cost)} kr` : "–"}</td>
+                <td className="px-4 py-3">
+                  <WorkOrderStatusBadge status={wo.status} />
+                  {wo.scheduledAt && (
+                    <p className="mt-1 text-xs text-stone-500">{formatViewingDateTime(wo.scheduledAt)}</p>
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   {canUpdate && (
                     <div className="flex flex-wrap gap-1.5">
                       {(workOrderTransitions[wo.status] ?? []).map((next) => (
-                        <form key={next} action={changeWorkOrderStatusAction}>
+                        <ActionForm key={next} action={changeWorkOrderStatusAction}
+                          submitLabel={orderActions[next]} submitClassName="btn-secondary"
+                          className="space-y-2">
                           <input type="hidden" name="workOrderId" value={wo.id} />
+                          <input type="hidden" name="expectedStatus" value={wo.status} />
                           <input type="hidden" name="toStatus" value={next} />
-                          <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                            → {next}
-                          </button>
-                        </form>
+                          {next === "OFFERED" && (
+                            <div>
+                              <label className="label" htmlFor={`supplier-${wo.id}`}>Entreprenör för erbjudandet</label>
+                              <select id={`supplier-${wo.id}`} name="offeredSupplierId"
+                                defaultValue={wo.supplierId ?? ""} required className="input">
+                                <option value="">Välj entreprenör</option>
+                                {suppliers.map((supplier) => (
+                                  <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                          {next === "BOOKED" && (
+                            <div>
+                              <label className="label" htmlFor={`booking-${wo.id}`}>
+                                {wo.scheduledAt ? "Ny bokningstid (valfritt)" : "Datum och tid (svensk tid)"}
+                              </label>
+                              <input id={`booking-${wo.id}`} name="scheduledAt" type="datetime-local"
+                                required={!wo.scheduledAt} className="input" />
+                            </div>
+                          )}
+                        </ActionForm>
                       ))}
                     </div>
                   )}

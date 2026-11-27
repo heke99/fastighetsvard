@@ -1,0 +1,107 @@
+-- Run against an isolated Supabase test database. All writes are rolled back.
+BEGIN;
+
+DO $test$
+DECLARE
+  v_prefix text := gen_random_uuid()::text;
+  v_org text := v_prefix || '-org';
+  v_auth_id uuid := gen_random_uuid();
+  v_owner_role text;
+  v_context jsonb;
+  v_message text;
+BEGIN
+  SELECT id INTO STRICT v_owner_role FROM public."Role"
+  WHERE slug = 'property-owner' AND "organizationId" IS NULL;
+  INSERT INTO public."Organization" (id, name, "legalName")
+  VALUES (v_org, 'Scope test', 'Scope test AB');
+  INSERT INTO public."Brand" ("organizationId", name, slug, "legalDisplayName", "isPrimary")
+  VALUES (v_org, 'Scope test', 'scope-test', 'Scope test AB', true);
+  INSERT INTO auth.users (id, email) VALUES (v_auth_id, v_prefix || '@example.test');
+  INSERT INTO public."User" (id, "authUserId", "organizationId", email, "isActive")
+  VALUES (v_prefix || '-owner', v_auth_id, v_org, v_prefix || '@example.test', true);
+  INSERT INTO public."Property" (id, "organizationId", name, address, city)
+  VALUES (v_prefix || '-a', v_org, 'A', 'Testgatan 1', 'Teststad'),
+         (v_prefix || '-b', v_org, 'B', 'Testgatan 2', 'Teststad');
+  INSERT INTO public."UserRole" ("userId", "roleId", "propertyId")
+  VALUES (v_prefix || '-owner', v_owner_role, v_prefix || '-a');
+  INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city, rent)
+  VALUES (v_prefix || '-unit-a', v_org, v_prefix || '-a', '1', 'APARTMENT', 'Testgatan 1', 'Teststad', 5000),
+         (v_prefix || '-unit-b', v_org, v_prefix || '-b', '2', 'APARTMENT', 'Testgatan 2', 'Teststad', 5000);
+  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category)
+  VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL'),
+         (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL');
+  INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
+  VALUES (v_prefix || '-applicant', v_org, 'Test', 'Sökande');
+  INSERT INTO public."Application" (id, "organizationId", "listingId", status)
+  VALUES (v_prefix || '-application-a', v_org, v_prefix || '-listing-a', 'SUBMITTED'),
+         (v_prefix || '-application-b', v_org, v_prefix || '-listing-b', 'SUBMITTED');
+  INSERT INTO public."ApplicationMember" ("applicationId", "personId", role)
+  VALUES (v_prefix || '-application-a', v_prefix || '-applicant', 'MAIN_APPLICANT');
+
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', v_auth_id::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
+
+  v_context := public.current_user_context();
+  IF v_context->'permissions' IS DISTINCT FROM '[]'::jsonb
+      OR v_context->'roleSlugs' IS DISTINCT FROM '["property-scoped-staff"]'::jsonb
+      OR NOT COALESCE(v_context->'propertyPermissions' @> jsonb_build_array(jsonb_build_object(
+        'propertyId', v_prefix || '-a', 'permissions', jsonb_build_array('listings:create', 'applications:update')
+      )), false) THEN
+    RAISE EXCEPTION 'property role did not produce a separate scoped context';
+  END IF;
+  IF public.app_has_permission('listings:update') OR public.app_has_permission('reports:read') THEN
+    RAISE EXCEPTION 'property role granted organization-wide access';
+  END IF;
+
+  IF public.change_listing_status(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
+    RAISE EXCEPTION 'owner could not publish an assigned property';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."OutboxEvent" WHERE "organizationId" = v_org
+      AND "eventType" = 'listing.published' AND "aggregateId" = v_prefix || '-listing-a'
+      AND "webhookEligible"
+  ) THEN
+    RAISE EXCEPTION 'publication_did_not_enqueue_documented_event';
+  END IF;
+  IF public.change_application_status(v_prefix || '-application-a', 'SUBMITTED', 'RECEIVED')->>'status' <> 'RECEIVED' THEN
+    RAISE EXCEPTION 'owner could not review an assigned application';
+  END IF;
+  PERFORM public.change_application_status(v_prefix || '-application-a', 'RECEIVED', 'UNDER_REVIEW');
+  IF public.send_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'status' <> 'SENT' THEN
+    RAISE EXCEPTION 'owner could not send an offer on the assigned property';
+  END IF;
+
+  BEGIN
+    PERFORM public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED');
+    RAISE EXCEPTION 'scoped owner published outside the assigned property';
+  EXCEPTION WHEN insufficient_privilege THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'permission_denied' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.change_application_status(v_prefix || '-application-b', 'SUBMITTED', 'RECEIVED');
+    RAISE EXCEPTION 'scoped owner reviewed outside the assigned property';
+  EXCEPTION WHEN insufficient_privilege THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'permission_denied' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.send_rental_offer(v_prefix || '-application-b', (CURRENT_TIMESTAMP + interval '1 day')::timestamp);
+    RAISE EXCEPTION 'scoped owner offered outside the assigned property';
+  EXCEPTION WHEN insufficient_privilege THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'permission_denied' THEN RAISE; END IF;
+  END;
+
+  INSERT INTO public."UserRole" ("userId", "roleId") VALUES (v_prefix || '-owner', v_owner_role);
+  IF NOT public.app_has_permission('listings:create') OR NOT public.app_has_permission('applications:read') THEN
+    RAISE EXCEPTION 'organization owner lacks operational permissions';
+  END IF;
+  IF public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
+    RAISE EXCEPTION 'organization owner could not publish across properties';
+  END IF;
+END;
+$test$;
+
+ROLLBACK;

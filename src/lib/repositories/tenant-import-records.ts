@@ -8,39 +8,33 @@ function fail(operation: string, error: { code?: string; message?: string } | nu
   throw new Error(`${operation} misslyckades (${error?.code ?? "database_error"}).`);
 }
 
+export class TenantIdentityConflictError extends Error {
+  constructor() {
+    super("E-postadressen och personnumret stämmer inte överens. Kontrollera personuppgifterna innan import.");
+    this.name = "TenantIdentityConflictError";
+  }
+}
+
 export async function findTenantPerson(
   organizationId: string,
   input: { email?: string | null; personalNumber?: string | null }
 ) {
-  const admin = createAdminClient();
-  if (input.email) {
-    const { data, error } = await admin
-      .from("Person")
-      .select("id,organizationId,firstName,lastName,email,phone,personalNumber,address,postalCode,city")
-      .eq("organizationId", organizationId)
-      .eq("email", input.email.toLowerCase().trim())
-      .limit(2);
-    if (error) fail("Personmatchning via e-post", error);
-    if ((data ?? []).length === 1) {
-      return { person: data![0] as unknown as Row, matchedBy: "email" as const };
-    }
-  }
-  if (input.personalNumber) {
-    const normalized = input.personalNumber.replace(/[^0-9]/g, "");
-    if (normalized.length >= 10) {
-      const { data, error } = await admin
-        .from("Person")
-        .select("id,organizationId,firstName,lastName,email,phone,personalNumber,address,postalCode,city")
-        .eq("organizationId", organizationId)
-        .eq("personalNumber", normalized)
-        .limit(2);
-      if (error) fail("Personmatchning via personnummer", error);
-      if ((data ?? []).length === 1) {
-        return { person: data![0] as unknown as Row, matchedBy: "personalNumber" as const };
-      }
-    }
-  }
-  return null;
+  if (!input.email && !input.personalNumber) return null;
+  const { data, error } = await createAdminClient().rpc("resolve_tenant_import_identity", {
+    p_organization_id: organizationId,
+    p_email: input.email ?? null,
+    p_personal_number: input.personalNumber ?? null,
+  });
+  if (error?.message.includes("tenant_identity_conflict")) throw new TenantIdentityConflictError();
+  if (error) fail("Personmatchning för import", error);
+  if (!data) return null;
+  const { matchedBy, ...person } = data as {
+    matchedBy: "email" | "personalNumber";
+    id: string;
+    firstName: string;
+    lastName: string;
+  };
+  return { person, matchedBy };
 }
 
 export async function getImportUnitState(organizationId: string, unitNumber: string) {

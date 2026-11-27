@@ -1,9 +1,13 @@
+import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
+import { updateListingAction } from "../listing-edit-actions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
+import { scheduleViewingAction } from "./viewing-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
+import { ListingUploadForm } from "@/components/admin/ListingUploadForm";
 import { ListingMediaManager } from "@/components/admin/ListingMediaManager";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import {
@@ -14,6 +18,7 @@ import {
 } from "../actions";
 import { listNotesForEntities } from "@/lib/repositories/notes";
 import { listingTransitions } from "@/lib/state-machines";
+import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { listAdminListings } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Annonser" };
@@ -23,13 +28,19 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage() {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[] }> }) {
   const user = await getCurrentUser();
-  if (!user?.organizationId || !hasPermission(user.permissions, "listings", "read")) {
-    redirect("/admin");
-  }
+  if (!user?.organizationId) redirect("/admin");
+  const readScope = propertyScopeForPermission(user, "listings", "read");
+  if (readScope?.length === 0) redirect("/admin");
 
-  const { listings, units } = await listAdminListings(user.organizationId);
+  const { q: search, sida } = await searchParams;
+  const q = typeof search === "string" ? search.trim() : undefined;
+  const page = parseAdminPage(sida);
+  const createScope = propertyScopeForPermission(user, "listings", "create");
+  const { listings, units, total } = await listAdminListings(
+    user.organizationId, q, (page - 1) * ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZE, readScope, createScope,
+  );
 
   const notesByListing = await listNotesForEntities({
     organizationId: user.organizationId,
@@ -37,13 +48,21 @@ export default async function AdminListingsPage() {
     entityIds: listings.map((listing) => listing.id),
   });
 
-  const canUpdate = hasPermission(user.permissions, "listings", "update");
-  const canCreate = hasPermission(user.permissions, "listings", "create");
-  const canDelete = hasPermission(user.permissions, "listings", "delete");
+  const updateScope = propertyScopeForPermission(user, "listings", "update");
+  const applicationsScope = propertyScopeForPermission(user, "applications", "read");
+  const deleteScope = propertyScopeForPermission(user, "listings", "delete");
+  const canCreate = createScope === null || createScope.length > 0;
+  const canWriteNotes = hasPermission(user.permissions, "listings", "update");
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Annonser</h1>
+
+      <form method="GET" className="flex max-w-md gap-2">
+        <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
+        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" />
+        <button type="submit" className="btn-secondary">Sök</button>
+      </form>
 
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
@@ -62,12 +81,17 @@ export default async function AdminListingsPage() {
           </thead>
           <tbody className="divide-y divide-stone-100">
             {listings.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga annonser ännu.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
             )}
-            {listings.map((l) => (
+            {listings.map((l) => {
+              const propertyId = l.unit?.propertyId;
+              const canUpdate = propertyScopeIncludes(updateScope, propertyId);
+              const canDelete = propertyScopeIncludes(deleteScope, propertyId);
+              const canReadApplications = propertyScopeIncludes(applicationsScope, propertyId);
+              return (
               <tr key={l.id} className="hover:bg-stone-50">
                 <td className="px-4 py-3 font-medium text-stone-900">
-                  <Link href={`/annons/${l.slug}`} className="hover:underline">{l.title}</Link>
+                  <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
                 </td>
                 <td className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
                 <td className="px-4 py-3">{l.category}</td>
@@ -76,28 +100,64 @@ export default async function AdminListingsPage() {
                     {statusLabels[l.status]}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">{l._count.applications}</td>
+                <td className="px-4 py-3 text-right">
+                  {canReadApplications ? (
+                    <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
+                      {l._count.applications}
+                    </Link>
+                  ) : l._count.applications}
+                </td>
                 <td className="px-4 py-3 text-right">{l._count.favorites}</td>
                 <td className="px-4 py-3 text-right">{l.unit.media.length}</td>
                 <td className="px-4 py-3">
                   {canUpdate && (
                     <div className="space-y-2">
+                      <AdminEditDetails id={l.id} action={updateListingAction}>
+                        <EditTextField id={`title-${l.id}`} name="title" label="Rubrik" value={l.title} required />
+                        <div>
+                          <label htmlFor={`description-${l.id}`} className="label">Beskrivning</label>
+                          <textarea id={`description-${l.id}`} name="description" className="input" rows={4} defaultValue={l.description} required />
+                        </div>
+                      </AdminEditDetails>
+                      {l.status === "DRAFT" && (
+                        <p className="text-xs text-stone-600">Publicering görs manuellt.</p>
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                       {(listingTransitions[l.status] ?? []).map((next) => (
-                        <form key={next} action={changeListingStatusAction}>
+                        <ActionForm key={next} action={changeListingStatusAction}
+                          submitLabel={statusLabels[next]} className="space-y-1"
+                          submitClassName="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-60">
                           <input type="hidden" name="listingId" value={l.id} />
                           <input type="hidden" name="expectedStatus" value={l.status} />
                           <input type="hidden" name="toStatus" value={next} />
-                          <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                            → {statusLabels[next]}
-                          </button>
-                        </form>
+                        </ActionForm>
                       ))}
                       </div>
+                      {["DRAFT", "SCHEDULED", "PUBLISHED"].includes(l.status) && (
+                        <details>
+                          <summary className="cursor-pointer text-xs font-semibold text-brand-700">Lägg till visning</summary>
+                          <ActionForm action={scheduleViewingAction} submitLabel="Spara visning" className="mt-2 min-w-60 space-y-2">
+                            <input type="hidden" name="listingId" value={l.id} />
+                            <label className="block">
+                              <span className="label">Visningstyp</span>
+                              <select name="kind" className="input" defaultValue="GROUP">
+                                <option value="GROUP">Gruppvisning</option>
+                                <option value="INDIVIDUAL">Individuell visning</option>
+                                <option value="DIGITAL">Digital visning</option>
+                                <option value="SELF_SERVICE">Självvisning</option>
+                              </select>
+                            </label>
+                            <label className="block"><span className="label">Start (svensk tid)</span><input type="datetime-local" name="startsAt" className="input" required /></label>
+                            <label className="block"><span className="label">Slut (svensk tid)</span><input type="datetime-local" name="endsAt" className="input" required /></label>
+                            <label className="block"><span className="label">Antal platser</span><input type="number" name="capacity" className="input" min="1" max="500" required /></label>
+                            <label className="block"><span className="label">Offentlig mötesplats (valfritt)</span><input name="location" className="input" maxLength={200} /></label>
+                          </ActionForm>
+                        </details>
+                      )}
                       <details>
                         <summary className="cursor-pointer text-xs font-semibold text-brand-700">Lägg till media</summary>
                         <div className="mt-2 min-w-[260px]">
-                          <ActionForm action={uploadListingMediaAction} submitLabel="Ladda upp">
+                          <ListingUploadForm action={uploadListingMediaAction} submitLabel="Ladda upp">
                             <input type="hidden" name="listingId" value={l.id} />
                             <input type="hidden" name="unitId" value={l.unitId} />
                             <div>
@@ -108,7 +168,7 @@ export default async function AdminListingsPage() {
                               <label htmlFor={`floorplans-${l.id}`} className="label">Planritningar</label>
                               <input id={`floorplans-${l.id}`} name="floorplans" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="input" />
                             </div>
-                          </ActionForm>
+                          </ListingUploadForm>
                         </div>
                       </details>
                       <details>
@@ -128,7 +188,7 @@ export default async function AdminListingsPage() {
                             entityType="LISTING"
                             entityId={l.id}
                             notes={notesByListing.get(l.id) ?? []}
-                            canWrite={canUpdate}
+                            canWrite={canWriteNotes}
                           />
                         </div>
                       </details>
@@ -147,10 +207,12 @@ export default async function AdminListingsPage() {
                   )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={q ? { q } : undefined} />
 
       {canCreate && (
         <section aria-labelledby="ny-annons" className="card p-5">
@@ -158,7 +220,7 @@ export default async function AdminListingsPage() {
           {units.length === 0 ? (
             <p className="text-sm text-stone-500">Inga publicerbara objekt. Skapa ett objekt först.</p>
           ) : (
-            <ActionForm action={createListingAction} submitLabel="Skapa annons (utkast)">
+            <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="unitId" className="label">Objekt</label>
@@ -187,11 +249,11 @@ export default async function AdminListingsPage() {
                 </div>
                 <div>
                   <label htmlFor="rent" className="label">Hyra (kr/mån, lämna tomt för objektets)</label>
-                  <input id="rent" name="rent" type="number" className="input" />
+                  <input id="rent" name="rent" type="number" min="0.01" step="0.01" className="input" />
                 </div>
                 <div>
-                  <label htmlFor="price" className="label">Pris (kr, vid försäljning)</label>
-                  <input id="price" name="price" type="number" className="input" />
+                  <label htmlFor="price" className="label">Pris (kr, lämna tomt för objektets)</label>
+                  <input id="price" name="price" type="number" min="0.01" step="0.01" className="input" />
                 </div>
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
@@ -225,7 +287,7 @@ export default async function AdminListingsPage() {
                 <input type="checkbox" name="featured" value="1" className="h-4 w-4 rounded border-stone-300 text-brand-700" />
                 Visa som utvalt objekt på startsidan
               </label>
-            </ActionForm>
+            </ListingUploadForm>
           )}
         </section>
       )}

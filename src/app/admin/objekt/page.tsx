@@ -1,3 +1,5 @@
+import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
+import { updateUnitAction } from "../listing-edit-actions";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -107,6 +109,14 @@ export default async function AdminUnitsPage({
                   </td>
                   <td className="px-4 py-3">
                     <div className="space-y-3">
+                      {canUpdate && (
+                        <AdminEditDetails id={u.id} action={updateUnitAction}>
+                          <EditTextField id={`address-${u.id}`} name="address" label="Adress" value={u.address} required />
+                          <EditTextField id={`city-${u.id}`} name="city" label="Ort" value={u.city} required />
+                          <EditTextField id={`rent-${u.id}`} name="rent" label="Hyra (kr/mån)" value={u.rent} step="0.01" />
+                          <EditTextField id={`price-${u.id}`} name="price" label="Försäljningspris (kr)" value={u.price} step="0.01" />
+                        </AdminEditDetails>
+                      )}
                       <details>
                         <summary className="cursor-pointer text-xs font-semibold text-brand-700">
                           Anteckningar ({notesByUnit.get(u.id)?.length ?? 0})

@@ -39,14 +39,14 @@ export interface ExternalInvoice {
   periodStart?: string;
   periodEnd?: string;
   totalAmount: number;
-  vatAmount: number;
-  paidAmount: number;
-  currency: string;
+  vatAmount?: number;
+  paidAmount?: number;
+  currency?: string;
   status: "draft" | "sent" | "partially_paid" | "paid" | "overdue" | "reminded" | "collection" | "credited" | "cancelled";
   ocr?: string;
   bankgiro?: string;
   reference?: string;
-  lines: ExternalInvoiceLine[];
+  lines?: ExternalInvoiceLine[];
   isCreditNote?: boolean;
   creditsExternalInvoiceId?: string;
   sourceUpdatedAt?: string;

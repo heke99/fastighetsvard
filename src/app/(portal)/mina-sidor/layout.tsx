@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { getCurrentUser } from "@/lib/auth";
-import { defaultDashboardForRoles, isTenantPerson } from "@/lib/role-routing";
+import { defaultDashboardForRoles } from "@/lib/role-routing";
+import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { PortalNav } from "./PortalNav";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -12,20 +12,21 @@ export default async function PortalLayout({ children }: { children: React.React
   const dashboardHref = defaultDashboardForRoles(user.roleSlugs);
   if (dashboardHref !== "/mina-sidor") redirect(dashboardHref);
 
+  const isTenant = Boolean(user.personId && await getCurrentActiveTenancy());
+
   return (
     <>
       <SiteHeader
         user={{
           name: user.person ? user.person.firstName : user.email,
-          isTenant: isTenantPerson(user.person?.roles ?? []),
+          isTenant,
           dashboardHref,
         }}
       />
       <main id="huvudinnehall" className="flex-1 bg-stone-50">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[240px_1fr]">
+        <div className="mx-auto grid max-w-7xl gap-4 px-4 py-8 sm:px-6 lg:grid-cols-[240px_1fr] lg:gap-8">
           <aside aria-label="Mina sidor-meny">
-            <PortalNav personRoles={user.person?.roles ?? []} />
-            <div className="mt-4 lg:hidden" />
+            <PortalNav isTenant={isTenant} />
           </aside>
           <div className="min-w-0">{children}</div>
         </div>

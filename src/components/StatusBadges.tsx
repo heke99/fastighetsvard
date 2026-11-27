@@ -44,6 +44,11 @@ const applicationLabels: Record<ApplicationStatus, [string, string]> = {
   WITHDRAWN: ["Återkallad", "bg-stone-100 text-stone-600"],
 };
 
+export const applicationStatusOptions = Object.entries(applicationLabels).map(([value, [label]]) => ({
+  value: value as ApplicationStatus,
+  label,
+}));
+
 export function ApplicationStatusBadge({ status }: { status: ApplicationStatus }) {
   const [label, cls] = applicationLabels[status];
   return <span className={`badge ${cls}`}>{label}</span>;

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { createSupplierAction } from "../actions";
+import { addSupplierPortalAccountAction, createSupplierAction } from "../actions";
 import { listAdminSuppliers } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Entreprenörer" };
@@ -15,6 +15,7 @@ export default async function AdminSuppliersPage() {
 
   const suppliers = await listAdminSuppliers(user.organizationId);
 
+  const canAddAccount = hasPermission(user.permissions, "suppliers", "update");
   const canCreate = hasPermission(user.permissions, "suppliers", "create");
 
   return (
@@ -43,7 +44,20 @@ export default async function AdminSuppliersPage() {
                 <td className="px-4 py-3 font-medium text-stone-900">{s.name}</td>
                 <td className="px-4 py-3">{s.specialty ?? "–"}</td>
                 <td className="px-4 py-3">{[s.email, s.phone].filter(Boolean).join(" · ") || "–"}</td>
-                <td className="px-4 py-3">{s.users.map((u) => u.email).join(", ") || "–"}</td>
+                <td className="px-4 py-3">
+                  {s.users.map((u) => u.email).join(", ") || "–"}
+                  {canAddAccount && s.isActive && s.users.length === 0 && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer font-medium text-brand-700">Lägg till portalkonto</summary>
+                      <ActionForm action={addSupplierPortalAccountAction} submitLabel="Skicka inbjudan" className="mt-2 space-y-2">
+                        <input type="hidden" name="supplierId" value={s.id} />
+                        <label className="label" htmlFor={`portal-email-${s.id}`}>Inloggnings-e-post</label>
+                        <input className="input" id={`portal-email-${s.id}`} name="email" type="email"
+                          required defaultValue={s.email ?? ""} />
+                      </ActionForm>
+                    </details>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-right">{s._count.workOrders}</td>
                 <td className="px-4 py-3">
                   <span className={`badge ${s.isActive ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-600"}`}>

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { sendInvitationAction } from "../actions";
+import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { listAdminPersons } from "@/lib/repositories/admin-records";
 import { listNotesForEntities } from "@/lib/repositories/notes";
 
@@ -12,15 +13,21 @@ export const metadata = { title: "Admin – Hyresgäster & personer" };
 export default async function AdminTenantsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; skyddade?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "persons", "read")) {
     redirect("/admin");
   }
-  const { q } = await searchParams;
+  const { q: search, sida, skyddade } = await searchParams;
+  const q = typeof search === "string" ? search.trim() : undefined;
+  const page = parseAdminPage(sida);
 
-  const persons = await listAdminPersons(user.organizationId, q);
+  const canViewProtected = user.roleSlugs.includes("superadmin");
+  const protectedOnly = canViewProtected && skyddade === "1";
+  const { persons, total } = await listAdminPersons(
+    user.organizationId, q, (page - 1) * ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZE, protectedOnly,
+  );
 
   const notesByPerson = await listNotesForEntities({
     organizationId: user.organizationId,
@@ -38,12 +45,19 @@ export default async function AdminTenantsPage({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">Hyresgäster & personer</h1>
         <div className="flex flex-wrap gap-2">
+          {canViewProtected && (
+            <Link href={protectedOnly ? "/admin/hyresgaster" : "/admin/hyresgaster?skyddade=1"} className="btn-secondary">
+              {protectedOnly ? "Alla övriga personer" : "Skyddade personer"}
+            </Link>
+          )}
+          {canViewProtected && <Link href="/admin/hyresgaster/gallring" className="btn-secondary">Gallringsöversyn</Link>}
           {canImport && <Link href="/admin/hyresgaster/import" className="btn-secondary">CSV-import</Link>}
           {canCreateTenant && <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>}
         </div>
       </header>
 
       <form method="GET" className="flex max-w-md gap-2">
+        {protectedOnly && <input type="hidden" name="skyddade" value="1" />}
         <label htmlFor="q" className="sr-only">Sök person</label>
         <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök namn eller e-post …" className="input" />
         <button type="submit" className="btn-secondary">Sök</button>
@@ -73,7 +87,7 @@ export default async function AdminTenantsPage({
             {persons.map((p) => (
               <tr key={p.id} className="align-top hover:bg-stone-50">
                 <td className="px-4 py-3 font-medium text-stone-900">
-                  {p.firstName} {p.lastName}
+                  <Link href={`/admin/hyresgaster/${p.id}`} className="text-brand-700 underline">{p.firstName} {p.lastName}</Link>
                   {p.protectedIdentity && <span className="badge ml-2 bg-red-100 text-red-800">Skyddad</span>}
                 </td>
                 <td className="px-4 py-3">{p.email ?? "–"}</td>
@@ -141,6 +155,7 @@ export default async function AdminTenantsPage({
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={{ ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}) }} />
     </div>
   );
 }

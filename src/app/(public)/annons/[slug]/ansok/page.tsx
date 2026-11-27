@@ -66,6 +66,7 @@ export default async function ApplyPage({
             </div>
           )}
           <ApplicationForm
+            key={listing.id}
             listingId={listing.id}
             slug={listing.slug}
             hasActiveContract={Boolean(activeContract)}

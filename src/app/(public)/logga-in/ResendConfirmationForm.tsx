@@ -8,7 +8,7 @@ import {
 
 const initialState: AuthFormState = { status: "idle" };
 
-export function ResendConfirmationForm() {
+export function ResendConfirmationForm({ next }: { next?: string }) {
   const [state, formAction, pending] = useActionState(resendConfirmationAction, initialState);
 
   return (
@@ -17,6 +17,7 @@ export function ResendConfirmationForm() {
         Skicka bekräftelsemejlet igen
       </summary>
       <form action={formAction} className="mt-3 space-y-3" noValidate>
+        {next && <input type="hidden" name="next" value={next} />}
         {state.message && (
           <div
             role={state.status === "error" ? "alert" : "status"}

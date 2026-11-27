@@ -117,27 +117,40 @@ export async function listApiInvoices(input: PageInput & {
 async function attachInvoiceRelations(organizationId: string, rows: Record<string, any>[]) {
   const ids = rows.map((row) => String(row.id));
   if (ids.length === 0) return [];
-  const admin = createAdminClient();
-  const [{ data: lineData, error: lineError }, refs] = await Promise.all([
-    admin
-      .from("InvoiceLine")
-      .select("id,invoiceId,description,quantity,unitPrice,vatRate,amount,sortOrder")
-      .in("invoiceId", ids)
-      .order("sortOrder", { ascending: true })
-      .limit(5000),
+  const [lines, refs] = await Promise.all([
+    fetchInvoiceLines(ids),
     externalReferences(organizationId, "invoice", "invoiceId", ids),
   ]);
-  if (lineError) databaseError("Fakturarader", lineError);
-  const lines = new Map<string, Record<string, any>[]>();
-  for (const line of (lineData ?? []) as unknown as Record<string, any>[]) {
-    const key = String(line.invoiceId);
-    lines.set(key, [...(lines.get(key) ?? []), line]);
-  }
   return rows.map((row) => ({
     ...row,
     lines: lines.get(String(row.id)) ?? [],
     externalReferences: refs.get(String(row.id)) ?? [],
   }));
+}
+
+async function fetchInvoiceLines(ids: string[]) {
+  const admin = createAdminClient();
+  const lines = new Map<string, Record<string, any>[]>();
+  const pageSize = 500;
+  let offset = 0;
+  while (true) {
+    const { data, error, count } = await admin
+      .from("InvoiceLine")
+      .select("id,invoiceId,description,quantity,unitPrice,vatRate,amount,sortOrder", { count: "exact" })
+      .in("invoiceId", ids)
+      .order("sortOrder", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) databaseError("Fakturarader", error);
+    const page = data ?? [];
+    for (const line of page) {
+      const existing = lines.get(line.invoiceId);
+      if (existing) existing.push(line);
+      else lines.set(line.invoiceId, [line]);
+    }
+    offset += page.length;
+    if (page.length === 0 || offset >= (count ?? offset)) return lines;
+  }
 }
 
 export async function getApiInvoice(organizationId: string, invoiceId: string) {
@@ -153,42 +166,12 @@ export async function getApiInvoice(organizationId: string, invoiceId: string) {
 }
 
 export async function listApiTenants(input: PageInput & { activeOnly: boolean }) {
-  const admin = createAdminClient();
-  const { data: roleData, error: roleError } = await admin
-    .from("PersonRole")
-    .select("personId")
-    .eq("role", "TENANT")
-    .limit(5000);
-  if (roleError) databaseError("Hyresgästroller", roleError);
-  let personIds = [...new Set((roleData ?? []).map((row) => row.personId))];
-
-  if (input.activeOnly && personIds.length > 0) {
-    const { data: contractData, error: contractError } = await admin
-      .from("Contract")
-      .select("id")
-      .eq("organizationId", input.organizationId)
-      .eq("status", "ACTIVE")
-      .limit(5000);
-    if (contractError) databaseError("Aktiva avtal", contractError);
-    const contractIds = (contractData ?? []).map((row) => row.id);
-    if (contractIds.length === 0) return { items: [], total: 0 };
-    const { data: partyData, error: partyError } = await admin
-      .from("ContractParty")
-      .select("personId")
-      .in("contractId", contractIds)
-      .in("role", ["TENANT", "CO_TENANT"])
-      .limit(5000);
-    if (partyError) databaseError("Aktiva avtalsparter", partyError);
-    const active = new Set((partyData ?? []).map((row) => row.personId));
-    personIds = personIds.filter((id) => active.has(id));
-  }
-  if (personIds.length === 0) return { items: [], total: 0 };
-
-  const { data, error, count } = await admin
-    .from("Person")
+  let query = createAdminClient()
+    .from("api_tenant_catalog")
     .select("id,organizationId,firstName,lastName,email,phone,isCompany,companyName,address,postalCode,city,country,createdAt,updatedAt", { count: "exact" })
-    .eq("organizationId", input.organizationId)
-    .in("id", personIds)
+    .eq("organizationId", input.organizationId);
+  if (input.activeOnly) query = query.eq("hasActiveContract", true);
+  const { data, error, count } = await query
     .order("lastName", { ascending: true })
     .order("id", { ascending: true })
     .range(input.skip, input.skip + input.take - 1);
@@ -212,6 +195,7 @@ export async function listApiWebhookSubscriptions(input: PageInput) {
   const { data, error, count } = await createAdminClient()
     .from("WebhookSubscription")
     .select(WEBHOOK_COLUMNS, { count: "exact" })
+    .is("retiredAt", null)
     .eq("organizationId", input.organizationId)
     .order("createdAt", { ascending: false })
     .order("id", { ascending: true })
@@ -245,6 +229,7 @@ export async function getApiWebhookSubscription(organizationId: string, id: stri
   const { data, error } = await createAdminClient()
     .from("WebhookSubscription")
     .select(WEBHOOK_COLUMNS)
+    .is("retiredAt", null)
     .eq("organizationId", organizationId)
     .eq("id", id)
     .maybeSingle();
@@ -253,9 +238,11 @@ export async function getApiWebhookSubscription(organizationId: string, id: stri
 }
 
 export async function deleteApiWebhookSubscription(organizationId: string, id: string) {
+  const retiredAt = new Date().toISOString();
   const { data, error } = await createAdminClient()
     .from("WebhookSubscription")
-    .delete()
+    .update({ isActive: false, retiredAt, disabledAt: retiredAt, disabledReason: "Avslutad via API" })
+    .is("retiredAt", null)
     .eq("organizationId", organizationId)
     .eq("id", id)
     .select("id")

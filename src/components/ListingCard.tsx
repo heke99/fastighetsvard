@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Listing, Unit, UnitMedia } from "@/lib/database-types";
 import { FavoriteButton } from "./FavoriteButton";
+import { ListingPhoto } from "./ListingPhoto";
 
 export type ListingWithUnit = Listing & {
   unit: Unit & { media?: UnitMedia[] };
@@ -43,18 +44,19 @@ export function ListingCard({
   showFavorite?: boolean;
 }) {
   const { unit } = listing;
-  const image = unit.media?.[0];
+  const image = unit.media?.find((media) => media.kind === "IMAGE");
   const isSale = listing.category === "SALE";
+  const listingHref = `/annons/${listing.slug}`;
 
   return (
     <article className="card group relative flex flex-col overflow-hidden transition hover:shadow-md">
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-gradient-to-br from-brand-100 to-brand-200">
         {image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ListingPhoto
             src={image.url}
             alt={image.caption ?? `Bild på ${listing.title}`}
-            className="h-full w-full object-cover transition group-hover:scale-105"
+            sizes="(min-width: 1280px) 400px, (min-width: 1024px) 48vw, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition group-hover:scale-105"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center" aria-hidden="true">
@@ -66,13 +68,15 @@ export function ListingCard({
         <span className="badge absolute left-3 top-3 bg-white/95 text-stone-700 shadow-sm">
           {typeLabels[unit.type] ?? unit.type}
         </span>
-        {showFavorite && <FavoriteButton listingId={listing.id} initialFavorite={isFavorite ?? false} />}
+        {showFavorite && <FavoriteButton listingId={listing.id} listingHref={listingHref} initialFavorite={isFavorite ?? false} />}
       </div>
-      <div className="flex flex-1 flex-col p-4">
+      <Link
+        href={listingHref}
+        className="flex flex-1 flex-col p-4 after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-600"
+        aria-label={`Läs mer om ${listing.title}`}
+      >
         <h3 className="text-base font-semibold text-stone-900">
-          <Link href={`/annons/${listing.slug}`} className="after:absolute after:inset-0">
-            {listing.title}
-          </Link>
+          {listing.title}
         </h3>
         <p className="mt-0.5 text-sm text-stone-500">
           {unit.address}
@@ -105,11 +109,11 @@ export function ListingCard({
               ? `${formatSek(listing.price ?? unit.price)} kr`
               : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}
           </p>
-          <span className="relative z-10 text-sm font-semibold text-brand-700 group-hover:underline">
+          <span className="text-sm font-semibold text-brand-700 group-hover:underline">
             Läs mer →
           </span>
         </div>
-      </div>
+      </Link>
     </article>
   );
 }

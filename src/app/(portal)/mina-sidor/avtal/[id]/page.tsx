@@ -6,6 +6,7 @@ import { formatSek } from "@/components/ListingCard";
 import { ContractStatusBadge } from "@/components/StatusBadges";
 import { calculateEarliestEndDate } from "@/lib/services/contracts";
 import { SignContractForm, TerminateContractForm } from "./forms";
+import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { getMyContract } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Avtal" };
@@ -19,16 +20,16 @@ export default async function ContractDetailPage({
   if (!user?.personId) redirect("/logga-in");
   const { id } = await params;
 
-  const contract = await getMyContract(id);
+  const [contract, signingSource] = await Promise.all([getMyContract(id), getCurrentSigningSource(id)]);
   if (!contract) notFound();
 
   const myParty = contract.parties.find((p) => p.personId === user.personId);
-  const canSign =
+  const pendingSign =
     ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status) &&
     myParty &&
     !myParty.signedAt;
   const canTerminate =
-    contract.status === "ACTIVE" &&
+    contract.isCurrentTenancy &&
     myParty &&
     ["TENANT", "CO_TENANT"].includes(myParty.role) &&
     contract.terminations.length === 0;
@@ -49,14 +50,27 @@ export default async function ContractDetailPage({
         <ContractStatusBadge status={contract.status} />
       </header>
 
-      {canSign && (
+      {(signingSource || pendingSign) && (
         <section aria-labelledby="signera" className="card border-l-4 border-l-brand-600 p-5">
-          <h2 id="signera" className="font-semibold text-stone-900">Avtalet väntar på din signering</h2>
-          <p className="mt-1 text-sm text-stone-600">
-            Läs igenom avtalsvillkoren nedan. Genom att signera bekräftar du att du
-            accepterar villkoren.
-          </p>
-          <SignContractForm contractId={contract.id} />
+          <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
+          {signingSource ? (
+            <>
+              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}. Läs avtalsfilen och bilagorna före signering.</p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {signingSource.assets.map((asset, index) => (
+                  <li key={asset.key}>
+                    <a className="text-brand-700 underline"
+                       href={`/mina-sidor/avtal/${contract.id}/signeringsunderlag/${signingSource.versionId}/${index}`}>
+                      {index === 0 ? "Avtalsfil" : "Bilaga"} · {asset.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {signingSource.canSign && (
+                <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
+              )}
+            </>
+          ) : <p className="mt-1 text-sm text-stone-600">Uthyraren behöver lägga upp avtalsfilen innan du kan signera.</p>}
         </section>
       )}
 
@@ -131,7 +145,9 @@ export default async function ContractDetailPage({
           <ul className="mt-3 divide-y divide-stone-100 text-sm">
             {contract.documents.map((doc) => (
               <li key={doc.id} className="flex items-center justify-between py-2.5">
-                <span className="font-medium text-stone-900">{doc.title}</span>
+                {doc.signStatus === "signed" && doc.type === "CONTRACT" ? (
+                  <a className="font-medium text-brand-700 underline" href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`}>{doc.title}</a>
+                ) : <span className="font-medium text-stone-900">{doc.title}</span>}
                 <span className="text-stone-500">v{doc.version}</span>
               </li>
             ))}
@@ -145,7 +161,7 @@ export default async function ContractDetailPage({
           <p className="mt-1 text-sm text-stone-600">
             Din uppsägningstid är {contract.noticePeriodMonths} månader. Tidigaste
             möjliga slutdatum är{" "}
-            <strong>{earliestEnd.toLocaleDateString("sv-SE")}</strong>. Efter
+            <strong>{earliestEnd.toLocaleDateString("sv-SE", { timeZone: "UTC" })}</strong>. Efter
             uppsägningen bokar vi förbesiktning och slutbesiktning, och du får
             information om nyckelåterlämning och slutfaktura.
           </p>
@@ -167,9 +183,14 @@ export default async function ContractDetailPage({
                 <dd className="font-medium">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</dd>
               </div>
               <div className="flex justify-between border-b border-stone-100 py-1.5">
-                <dt className="text-stone-500">Avtalet upphör</dt>
+                <dt className="text-stone-500">
+                  {t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
+                </dt>
                 <dd className="font-medium">
                   {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
+                  {t.status === "REQUESTED" && (
+                    <span className="block text-xs font-normal text-stone-600">Väntar på bekräftelse</span>
+                  )}
                 </dd>
               </div>
               {t.isInternalTransfer && (

@@ -1,4 +1,5 @@
 import "server-only";
+import type { MaintenanceEmailInput } from "@/lib/email";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface MaintenanceNotificationContext {
@@ -10,6 +11,11 @@ export interface MaintenanceNotificationContext {
   category: string;
   isEmergency: boolean;
   createdAt: string;
+  contactPhone: string | null;
+  property: {
+    address: string;
+    city: string;
+  } | null;
   person: {
     id: string;
     firstName: string;
@@ -32,14 +38,14 @@ export async function getMaintenanceNotificationContext(
   const admin = createAdminClient();
   const { data: request, error } = await admin
     .from("MaintenanceRequest")
-    .select("id,personId,unitId,requestNumber,title,description,status,category,isEmergency,createdAt")
+    .select("id,personId,unitId,propertyId,requestNumber,title,description,status,category,isEmergency,createdAt,contactPhone")
     .eq("organizationId", organizationId)
     .eq("id", requestId)
     .maybeSingle();
   if (error) throw new Error(`Felanmälans e-postunderlag kunde inte hämtas (${error.code}).`);
   if (!request) return null;
 
-  const [personResult, unitResult] = await Promise.all([
+  const [personResult, unitResult, propertyResult] = await Promise.all([
     request.personId
       ? admin
           .from("Person")
@@ -56,13 +62,57 @@ export async function getMaintenanceNotificationContext(
           .eq("id", request.unitId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    !request.unitId && request.propertyId
+      ? admin
+          .from("Property")
+          .select("address,city")
+          .eq("organizationId", organizationId)
+          .eq("id", request.propertyId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (personResult.error) throw new Error(`Felanmälans person kunde inte hämtas (${personResult.error.code}).`);
   if (unitResult.error) throw new Error(`Felanmälans objekt kunde inte hämtas (${unitResult.error.code}).`);
 
+  if (propertyResult.error) throw new Error(`Felanmälans fastighet kunde inte hämtas (${propertyResult.error.code}).`);
+
   return {
     ...request,
+    property: propertyResult.data,
     person: personResult.data,
     unit: unitResult.data,
   } as MaintenanceNotificationContext;
+}
+
+export function toMaintenanceEmailInput(context: NonNullable<Awaited<ReturnType<typeof getMaintenanceNotificationContext>>>): MaintenanceEmailInput {
+  return {
+    requestId: context.id,
+    requestNumber: context.requestNumber,
+    title: context.title,
+    description: context.description,
+    category: context.category,
+    status: context.status,
+    isEmergency: context.isEmergency,
+    reporterName: context.person
+      ? `${context.person.firstName} ${context.person.lastName}`.trim()
+      : undefined,
+    reporterEmail: context.person?.email,
+    reporterPhone: context.contactPhone?.trim() || context.person?.phone,
+    location: context.unit
+      ? `${context.unit.unitNumber} · ${context.unit.address}, ${context.unit.city}`
+      : context.property
+        ? `Gemensamt utrymme · ${context.property.address}, ${context.property.city}`
+        : "Plats saknas",
+  };
+}
+
+export async function listMaintenanceMailStates(organizationId: string, requestIds: string[]) {
+  if (!requestIds.length) return [];
+  const { data, error } = await createAdminClient().from("OutboxEvent")
+    .select("aggregateId,eventType,status")
+    .eq("organizationId", organizationId)
+    .in("eventType", ["maintenance.mail.internal", "maintenance.mail.receipt"])
+    .in("aggregateId", requestIds);
+  if (error) throw new Error("Felanmälningarnas aviseringsstatus kunde inte hämtas.");
+  return data ?? [];
 }

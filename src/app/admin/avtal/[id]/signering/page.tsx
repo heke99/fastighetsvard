@@ -1,0 +1,63 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { requirePermission } from "@/lib/auth";
+import { getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
+import { finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
+
+export const metadata = { title: "Admin – Signeringsunderlag" };
+
+export default async function AdminSigningSourcePage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requirePermission("contracts", "approve");
+  const { id } = await params;
+  if (!user.organizationId) notFound();
+  const source = await getAdminSigningSource(user.organizationId, id);
+  if (!source) notFound();
+  const { contract: data, versionId, versionNumber, assets } = source;
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <header className="space-y-2">
+        <Link href="/admin/avtal" className="text-sm text-brand-700 underline">Avtal</Link>
+        <h1 className="text-2xl font-bold text-stone-900">Signeringsunderlag för {data.contractNumber}</h1>
+      </header>
+      {assets.length > 0 && (
+        <section className="card space-y-3 p-5">
+          <h2 className="font-semibold">Avtalsversion {versionNumber}</h2>
+          <ul className="space-y-2 text-sm">
+            {assets.map((asset, index) => (
+              <li key={asset.key}>
+                <a href={`/admin/avtal/${id}/signering/${versionId}/${index}`} className="text-brand-700 underline">
+                  {index === 0 ? "Avtalsfil" : "Bilaga"} · {asset.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {["APPROVED", "SENT_FOR_SIGNING"].includes(data.status) ? (
+        <ActionForm action={publishSigningSourceAction} submitLabel="Publicera signeringsunderlag" className="card space-y-4 p-5">
+          <input type="hidden" name="contractId" value={data.id} />
+          <p className="text-sm text-stone-600">Välj avtalsfilen och högst fyra bilagor. Filerna ska vara i PDF-format och får vara högst 4 MB tillsammans.</p>
+          <label className="block">
+            <span className="label">Avtalsfil</span>
+            <input type="file" name="source" accept="application/pdf,.pdf" required className="input" />
+          </label>
+          <label className="block">
+            <span className="label">Bilagor</span>
+            <input type="file" name="attachments" accept="application/pdf,.pdf" multiple className="input" />
+          </label>
+        </ActionForm>
+      ) : data.status === "SIGNED" && !data.landlordCountersignedAt ? (
+        <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">
+          <input type="hidden" name="contractId" value={data.id} />
+          <p className="text-sm text-stone-600">Kontrasigneringen sparar den verifierade avtalsfilen och ett separat signeringsbevis.</p>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" name="confirm" value="1" required className="mt-1" />
+            <span>Jag har granskat den signerade avtalsversionen och kontrasignerar för hyresvärden.</span>
+          </label>
+        </ActionForm>
+      ) : <p className="card p-5">{data.landlordCountersignedAt ? "Avtalet är kontrasignerat." : "Avtalet behöver vara godkänt innan signeringsunderlaget kan publiceras."}</p>}
+    </div>
+  );
+}

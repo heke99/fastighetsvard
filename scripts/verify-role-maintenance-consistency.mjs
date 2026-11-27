@@ -30,6 +30,8 @@ const adminNav = read("src/app/admin/AdminNav.tsx");
 const portalNav = read("src/app/(portal)/mina-sidor/PortalNav.tsx");
 const maintenanceAction = read("src/app/(portal)/mina-sidor/felanmalan/ny/actions.ts");
 const maintenanceService = read("src/lib/services/maintenance.ts");
+const maintenanceMail = read("src/lib/services/maintenance-mail.ts");
+const maintenanceMailMigration = read("supabase/migrations/20261127000863_maintenance_mail_queue.sql");
 const maintenanceFiles = read("src/lib/repositories/maintenance-files.ts");
 const adminMaintenance = read("src/app/admin/felanmalan/page.tsx");
 const portalMaintenance = read("src/app/(portal)/mina-sidor/felanmalan/[id]/page.tsx");
@@ -55,10 +57,19 @@ check("Personalrollnamn filtreras till global eller aktuell organisation", admin
 check("Hyresgästknappar är behörighetsstyrda", tenantsPage.includes("canImport") && tenantsPage.includes("canCreateTenant") && tenantsPage.includes("canInvite"));
 check("Avstängda portalkonton visas korrekt", tenantsPage.includes("Avstängt konto") && tenantsPage.includes("p.user.isActive"));
 check("Felanmälan finns i båda sidomenyerna", adminNav.includes('/admin/felanmalan') && portalNav.includes('/mina-sidor/felanmalan'));
-check("Felanmälan sparas före bilagehantering", maintenanceAction.indexOf("createMaintenanceRequest(") < maintenanceAction.indexOf("uploadMaintenanceFiles({"));
-check("Bilagor valideras och kopplas till felanmälan", maintenanceFiles.includes("validateMaintenanceFiles") && maintenanceFiles.includes("maintenanceRequestId"));
+const createMaintenanceRequestAt = maintenanceAction.indexOf("await createMaintenanceRequest(");
+const finalizeMaintenanceUploadsAt = maintenanceAction.indexOf("await finalizeMaintenanceUploads(");
+check("Felanmälan sparas före koppling av bilagor", createMaintenanceRequestAt >= 0 && finalizeMaintenanceUploadsAt > createMaintenanceRequestAt);
+check("Bilagor valideras och kopplas till felanmälan", maintenanceFiles.includes("detectImageMimeType") && maintenanceFiles.includes("data.size !== claim.size") && maintenanceFiles.includes("maintenanceRequestId"));
 check("Bilagor kräver rätt organisation och anmälare", maintenanceFiles.includes('.eq("organizationId", input.organizationId)') && maintenanceFiles.includes('.eq("personId", input.personId)'));
-check("Felanmälan skickar intern och hyresgäst-e-post", maintenanceService.includes("sendMaintenanceInternalAlertEmail") && maintenanceService.includes("sendMaintenanceReceiptEmail"));
+check("Felanmälan köar intern avisering och hyresgästkvittens vid samma skrivning",
+  maintenanceMailMigration.includes('AFTER INSERT ON public."MaintenanceRequest"')
+  && maintenanceMailMigration.includes("'maintenance.mail.internal'")
+  && maintenanceMailMigration.includes("'maintenance.mail.receipt'"));
+check("Arbetaren skickar köade felanmälningsmejl med en stabil nyckel",
+  maintenanceMail.includes("sendMaintenanceInternalAlertEmail")
+  && maintenanceMail.includes("sendMaintenanceReceiptEmail")
+  && maintenanceMail.includes("maintenance-mail/${job.id}"));
 check("Eftereffekter kan inte rulla tillbaka portalärendet", maintenanceService.includes("runPostCommitEffects") && maintenanceService.includes("Promise.allSettled") && maintenanceService.includes("created webhook"));
 check("Bilagor syns för både personal och hyresgäst", adminMaintenance.includes("r.attachments") && portalMaintenance.includes("request.attachments"));
 check("Objektvyn visar både hyresgäst och medhyresgäst", unitsPage.includes('"CO_TENANT"') && unitsPage.includes("medhyresgäst"));

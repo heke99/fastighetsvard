@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { authReturnHref, authReturnPath } from "@/lib/auth-return";
 import { LoginForm } from "./LoginForm";
 import { ResendConfirmationForm } from "./ResendConfirmationForm";
 
@@ -12,9 +13,11 @@ export default async function LoginPage({
     verifiering?: string;
     authfel?: string;
     aterstallt?: string;
+    aktiverat?: string;
   }>;
 }) {
-  const { next, verifiering, authfel, aterstallt } = await searchParams;
+  const { next: requestedNext, verifiering, authfel, aterstallt, aktiverat } = await searchParams;
+  const next = authReturnPath(requestedNext);
   return (
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-bold text-stone-900">Logga in</h1>
@@ -26,13 +29,17 @@ export default async function LoginPage({
           <p role="status" className="font-medium">
             Kontrollera din e-post och öppna bekräftelselänken innan du loggar in.
           </p>
-          <ResendConfirmationForm />
         </div>
       )}
-      {authfel === "1" && (
+      {authfel && (
         <div role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           Länken kunde inte verifieras eller har gått ut. Begär en ny länk och försök igen.
         </div>
+      )}
+      {aktiverat === "1" && (
+        <p role="status" className="mt-5 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">
+          Ditt konto är aktiverat. Logga in med lösenordet du valde.
+        </p>
       )}
       {aterstallt === "1" && (
         <div role="status" className="mt-5 rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800">
@@ -40,6 +47,7 @@ export default async function LoginPage({
         </div>
       )}
       <LoginForm next={next} />
+      <ResendConfirmationForm next={next} />
       <div className="mt-6 space-y-2 text-sm">
         <p>
           <Link href="/glomt-losenord" className="font-medium text-brand-700 hover:underline">
@@ -48,7 +56,7 @@ export default async function LoginPage({
         </p>
         <p className="text-stone-600">
           Inget konto?{" "}
-          <Link href="/skapa-konto" className="font-medium text-brand-700 hover:underline">
+          <Link href={authReturnHref("/skapa-konto", next)} className="font-medium text-brand-700 hover:underline">
             Skapa konto
           </Link>
         </p>

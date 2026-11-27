@@ -2,104 +2,145 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { hmacSha256, safeEqual } from "@/lib/crypto";
+import { getSupabaseSecretKey } from "@/lib/supabase/env";
+import { detectImageMimeType } from "@/lib/repositories/listing-media";
+import {
+  MAINTENANCE_FILE_EXTENSIONS,
+  MAINTENANCE_STAGING_BUCKET,
+  type MaintenanceUploadFile,
+} from "@/lib/maintenance-upload";
+
 const BUCKET = "maintenance-files";
-const MAX_FILES = 5;
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "application/pdf",
-]);
 
-function extensionFor(file: File): string {
-  const fromName = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (fromName && fromName.length <= 8) return fromName;
-  return file.type === "application/pdf" ? "pdf" : file.type.split("/")[1] || "bin";
+type UploadScope = { organizationId: string; personId: string; operationId: string };
+type UploadClaim = UploadScope & MaintenanceUploadFile & {
+  objectId: string;
+  slot: number;
+  expiresAt: number;
+};
+
+function signClaim(claim: UploadClaim) {
+  const body = Buffer.from(JSON.stringify(claim)).toString("base64url");
+  return `${body}.${hmacSha256(getSupabaseSecretKey(), `maintenance-upload:${body}`)}`;
 }
 
-function isFile(value: FormDataEntryValue): value is File {
-  return typeof value !== "string" && typeof value.arrayBuffer === "function";
+function readClaim(token: string, scope: UploadScope): UploadClaim | null {
+  const [body, signature, extra] = token.split(".");
+  if (!body || !signature || extra !== undefined) return null;
+  if (!safeEqual(signature, hmacSha256(getSupabaseSecretKey(), `maintenance-upload:${body}`))) return null;
+  const claim = JSON.parse(Buffer.from(body, "base64url").toString()) as UploadClaim;
+  return claim.organizationId === scope.organizationId && claim.personId === scope.personId
+    && claim.operationId === scope.operationId && claim.expiresAt > Date.now() ? claim : null;
 }
 
-export function readMaintenanceFiles(formData: FormData): File[] {
-  return formData
-    .getAll("attachments")
-    .filter(isFile)
-    .filter((file) => file.size > 0);
-}
-
-export function validateMaintenanceFiles(files: File[]): string | null {
-  if (files.length > MAX_FILES) return `Du kan bifoga högst ${MAX_FILES} filer.`;
-  for (const file of files) {
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      return `Filtypen för ${file.name} stöds inte. Tillåtna format är JPG, PNG, WebP och PDF.`;
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      return `${file.name} är större än 10 MB.`;
-    }
+export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[]) {
+  const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
+  const { data: oldest, error: listError } = await staging.list("", {
+    limit: 100,
+    sortBy: { column: "created_at", order: "asc" },
+  });
+  if (listError) console.error("FaddeBo maintenance staging listing failed", listError);
+  const cutoff = Date.now() - 3 * 3_600_000;
+  const expired = (oldest ?? [])
+    .filter((file) => file.id && Date.parse(file.created_at ?? "") < cutoff)
+    .map((file) => file.name);
+  if (expired.length > 0) {
+    const { error } = await staging.remove(expired);
+    if (error) console.error("FaddeBo maintenance staging cleanup failed", error);
   }
-  return null;
+  return Promise.all(files.map(async (file, slot) => {
+    const objectId = randomUUID();
+    const { data, error } = await staging.createSignedUploadUrl(objectId, { upsert: false });
+    if (error || !data) return null;
+    const claim = signClaim({ ...scope, ...file, objectId, slot, expiresAt: Date.now() + 7_200_000 });
+    return { path: objectId, token: data.token, claim };
+  }));
 }
 
-export async function uploadMaintenanceFiles(input: {
-  organizationId: string;
-  personId: string;
+export async function finalizeMaintenanceUploads(input: UploadScope & {
   requestId: string;
-  propertyId?: string;
-  unitId?: string;
   uploadedByUserId: string;
-  files: File[];
-}): Promise<{ uploaded: number; failed: string[] }> {
+  unitId?: string;
+  propertyId: string;
+  claims: string[];
+}): Promise<{ uploaded: number; failed: number }> {
   const admin = createAdminClient();
-  const failed: string[] = [];
-  let uploaded = 0;
-
-  const { data: request, error: requestError } = await admin
-    .from("MaintenanceRequest")
-    .select("id")
+  const { data: request, error: requestError } = await admin.from("MaintenanceRequest")
+    .select("id,propertyId,unitId")
     .eq("id", input.requestId)
     .eq("organizationId", input.organizationId)
     .eq("personId", input.personId)
     .maybeSingle();
-  if (requestError || !request) {
+  if (requestError || !request || request.propertyId !== input.propertyId
+    || request.unitId !== (input.unitId ?? null)) {
     throw new Error("Felanmälan kunde inte verifieras för bilageuppladdning.");
   }
+  const staging = admin.storage.from(MAINTENANCE_STAGING_BUCKET);
+  const destination = admin.storage.from(BUCKET);
+  let uploaded = 0;
+  let failed = 0;
+  const slots = new Set<number>();
 
-  for (const file of input.files) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const storageKey = `${input.organizationId}/${input.personId}/${input.requestId}/${randomUUID()}.${extensionFor(file)}`;
-    const { error: uploadError } = await admin.storage
-      .from(BUCKET)
-      .upload(storageKey, buffer, { contentType: file.type, upsert: false });
-
-    if (uploadError) {
-      failed.push(file.name);
+  for (const token of input.claims) {
+    const claim = readClaim(token, input);
+    if (!claim || slots.has(claim.slot)) {
+      failed += 1;
       continue;
     }
-
-    const { error: documentError } = await admin.from("Document").insert({
-      organizationId: input.organizationId,
-      type: "OTHER",
-      title: `Bilaga till felanmälan: ${file.name}`,
-      fileName: file.name,
-      mimeType: file.type,
-      sizeBytes: file.size,
-      storageKey,
-      sha256: createHash("sha256").update(buffer).digest("hex"),
-      personId: input.personId,
-      unitId: input.unitId ?? null,
-      propertyId: input.propertyId ?? null,
-      maintenanceRequestId: input.requestId,
-      uploadedByUserId: input.uploadedByUserId,
-    });
-
-    if (documentError) {
-      await admin.storage.from(BUCKET).remove([storageKey]);
-      failed.push(file.name);
+    slots.add(claim.slot);
+    const documentId = `${input.requestId}-attachment-${claim.slot}`;
+    const temporaryKey = claim.objectId;
+    try {
+      const { data: existing, error: existingError } = await admin.from("Document")
+        .select("id").eq("id", documentId).eq("maintenanceRequestId", input.requestId).maybeSingle();
+      if (existingError) throw existingError;
+      if (!existing) {
+        const { data, error } = await staging.download(temporaryKey);
+        if (error || !data || data.size !== claim.size) throw new Error("Bilagan saknas eller har fel storlek.");
+        const buffer = Buffer.from(await data.arrayBuffer());
+        const detectedType = buffer.subarray(0, 5).toString("ascii") === "%PDF-"
+          ? "application/pdf" : detectImageMimeType(buffer);
+        if (detectedType !== claim.type) throw new Error("Bilagan har fel filtyp.");
+        const digest = createHash("sha256").update(buffer).digest("hex");
+        const storageKey = `${input.organizationId}/${input.personId}/${input.requestId}/${claim.slot}-${digest}.${MAINTENANCE_FILE_EXTENSIONS[claim.type]}`;
+        const { error: uploadError } = await destination.upload(storageKey, buffer, {
+          contentType: claim.type, upsert: true,
+        });
+        if (uploadError) throw uploadError;
+        const { data: document, error: documentError } = await admin.from("Document").upsert({
+          id: documentId,
+          organizationId: input.organizationId,
+          type: "OTHER",
+          title: `Bilaga till felanmälan: ${claim.name}`,
+          fileName: claim.name,
+          mimeType: claim.type,
+          sizeBytes: claim.size,
+          storageKey,
+          storageBucket: BUCKET,
+          sha256: digest,
+          personId: input.personId,
+          unitId: input.unitId ?? null,
+          propertyId: input.propertyId,
+          maintenanceRequestId: input.requestId,
+          uploadedByUserId: input.uploadedByUserId,
+        }, { onConflict: "id", ignoreDuplicates: true }).select("id").maybeSingle();
+        if (documentError) throw documentError;
+        if (!document) {
+          const { data: winner, error: winnerError } = await admin.from("Document")
+            .select("storageKey").eq("id", documentId).maybeSingle();
+          if (winnerError || !winner) throw winnerError ?? new Error("Bilagan kunde inte verifieras.");
+          if (winner.storageKey !== storageKey) await destination.remove([storageKey]);
+        }
+      }
+      uploaded += 1;
+    } catch (error) {
+      console.error("FaddeBo maintenance attachment finalization failed", error);
+      failed += 1;
       continue;
     }
-    uploaded += 1;
+    const { error: cleanupError } = await staging.remove([temporaryKey]);
+    if (cleanupError) console.error("FaddeBo maintenance staging cleanup failed", cleanupError);
   }
 
   return { uploaded, failed };

@@ -6,6 +6,7 @@ import { login, getClientIp, AuthError } from "@/lib/auth";
 import { registerAccount, activateInvitation } from "@/lib/services/accounts";
 import { audit } from "@/lib/audit";
 import { getAppUrl } from "@/lib/app-url";
+import { authReturnHref, authReturnPath } from "@/lib/auth-return";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   findUserByAuthId,
@@ -17,11 +18,6 @@ export interface AuthFormState {
   status: "idle" | "error" | "success";
   message?: string;
   fieldErrors?: Record<string, string>;
-}
-
-function safeNext(next: unknown, fallback = "/mina-sidor"): string {
-  if (typeof next === "string" && next.startsWith("/") && !next.startsWith("//")) return next;
-  return fallback;
 }
 
 export async function loginAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -36,7 +32,7 @@ export async function loginAction(_prev: AuthFormState, formData: FormData): Pro
     if (error instanceof AuthError) return { status: "error", message: error.message };
     return { status: "error", message: "Inloggningen misslyckades." };
   }
-  redirect(safeNext(formData.get("next"), dashboard));
+  redirect(authReturnPath(formData.get("next")) ?? dashboard);
 }
 
 const registerSchema = z.object({
@@ -50,6 +46,7 @@ const registerSchema = z.object({
 });
 
 export async function registerAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const next = authReturnPath(formData.get("next"));
   const parsed = registerSchema.safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
@@ -66,11 +63,12 @@ export async function registerAction(_prev: AuthFormState, formData: FormData): 
       email: parsed.data.email,
       phone: parsed.data.phone,
       password: parsed.data.password,
+      next,
     });
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Registreringen misslyckades." };
   }
-  redirect("/logga-in?verifiering=skickad");
+  redirect(authReturnHref("/logga-in?verifiering=skickad", next));
 }
 
 export async function activateAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -79,12 +77,14 @@ export async function activateAction(_prev: AuthFormState, formData: FormData): 
   const passwordConfirm = String(formData.get("passwordConfirm") ?? "");
   if (password.length < 10) return { status: "error", fieldErrors: { password: "Lösenordet måste vara minst 10 tecken." }, message: "Kontrollera fälten." };
   if (password !== passwordConfirm) return { status: "error", fieldErrors: { passwordConfirm: "Lösenorden stämmer inte överens." }, message: "Kontrollera fälten." };
+  let signedIn: boolean;
   try {
-    await activateInvitation(token, password, await getClientIp());
+    const { session } = await activateInvitation(token, password, await getClientIp());
+    signedIn = Boolean(session);
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Aktiveringen misslyckades." };
   }
-  redirect("/mina-sidor");
+  redirect(signedIn ? "/mina-sidor" : "/logga-in?aktiverat=1");
 }
 
 export async function requestPasswordResetAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -128,16 +128,25 @@ export async function resendConfirmationAction(
     return { status: "error", message: "Ange en giltig e-postadress." };
   }
 
-  const supabase = await createServerSupabaseClient();
-  await supabase.auth.resend({
-    type: "signup",
-    email,
-    options: { emailRedirectTo: `${getAppUrl()}/auth/callback?next=/mina-sidor` },
-  });
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: {
+        emailRedirectTo: `${getAppUrl()}${authReturnHref("/auth/callback", authReturnPath(formData.get("next")) ?? "/mina-sidor")}`,
+      },
+    });
+    if (error) {
+      console.error("FaddeBo confirmation resend failed", { status: error.status, code: error.code });
+    }
+  } catch {
+    console.error("FaddeBo confirmation resend could not connect to Auth");
+  }
 
   return {
     status: "success",
-    message: "Om kontot väntar på verifiering har vi skickat ett nytt bekräftelsemejl.",
+    message: "Om ditt konto behöver verifieras kan du få ett nytt bekräftelsemejl. Kontrollera inkorgen och försök igen senare om inget mejl kommer.",
   };
 }
 

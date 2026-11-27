@@ -143,7 +143,7 @@ describe("image upload validation", () => {
   it("records the storage key so images can actually be deleted", () => {
     expect(allMigrations).toContain('ALTER TABLE public."UnitMedia" ADD COLUMN IF NOT EXISTS "storageKey"');
     expect(read("src/lib/repositories/listing-media.ts")).toContain("storageKey,");
-    expect(read("src/lib/repositories/media-operations.ts")).toContain("storage.from(BUCKET).remove");
+    expect(read("src/lib/repositories/listing-media-deletion.ts")).toContain("storage.remove([storageKey])");
   });
 });
 

@@ -1,41 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 
-export function SaveSearchButton({
-  searchParams,
-  basePath,
-}: {
-  searchParams: Record<string, string | string[] | undefined>;
-  basePath: string;
-}) {
+export function SaveSearchButton({ criteria }: { criteria: Record<string, string> }) {
   const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestInFlight = useRef(false);
 
   async function save() {
+    if (requestInFlight.current || saved) return;
+    requestInFlight.current = true;
+    setPending(true);
     setError(null);
-    const criteria: Record<string, string> = { basePath };
-    for (const [k, v] of Object.entries(searchParams)) {
-      if (typeof v === "string" && v) criteria[k] = v;
+    try {
+      const response = await fetch("/api/auth/saved-searches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `Sökning ${new Date().toLocaleDateString("sv-SE")}`,
+          criteria,
+        }),
+      });
+      if (!response.ok) throw new Error();
+      setSaved(true);
+    } catch {
+      setError("Kunde inte spara sökningen. Försök igen.");
+    } finally {
+      requestInFlight.current = false;
+      setPending(false);
     }
-    const res = await fetch("/api/auth/saved-searches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: `Sökning ${new Date().toLocaleDateString("sv-SE")}`, criteria }),
-    });
-    if (res.ok) setSaved(true);
-    else setError("Kunde inte spara sökningen.");
   }
 
   return (
     <div className="mt-3">
-      <button type="button" onClick={save} disabled={saved} className="btn-secondary w-full">
-        {saved ? "Bevakning sparad ✓" : "Spara sökning som bevakning"}
+      <button type="button" onClick={save} disabled={saved || pending} className="btn-secondary w-full">
+        {saved ? "Sökningen är sparad" : pending ? "Sparar sökningen …" : "Spara sökning"}
       </button>
-      {error && <p className="form-error">{error}</p>}
-      <p className="mt-1.5 text-xs text-stone-500">
-        Du får e-post när nya objekt matchar din sökning.
-      </p>
+      {error && <p role="alert" className="form-error">{error}</p>}
+      {saved && (
+        <p role="status" className="mt-1.5 text-sm text-stone-600">
+          Öppna sökningen igen från <Link href="/mina-sidor/bevakningar" className="underline">Sparade sökningar</Link>.
+        </p>
+      )}
     </div>
   );
 }

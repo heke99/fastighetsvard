@@ -109,3 +109,11 @@ prenumerationens secret, avvisa gamla tidsstämplar.
 - Idempotens hos mottagaren: deduplicera på `X-OET-Event-Id`.
 - Kön processas av `POST /api/internal/webhooks/process`
   (cron med `Authorization: Bearer $CRON_SECRET`, eller manuellt från admin).
+
+### Avslut och leveranshistorik
+
+`DELETE /api/v1/webhook-subscriptions/{id}` avslutar prenumerationen. Den
+försvinner från aktiva API-listor och får inga nya leveranser. Admin visar den
+avslutade prenumerationen och de senaste leveranserna. Databasen skyddar
+historiken när en prenumeration tas bort. En eventuell tidsstyrd gallring
+förutsätter ett beslutat bevarandeschema.

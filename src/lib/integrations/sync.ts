@@ -239,7 +239,7 @@ export async function syncInvoices(
 }
 
 /**
- * Idempotent upsert av extern faktura. Returnerar "created" | "updated" | "review".
+ * Idempotent upsert av extern faktura. Returnerar "created" | "updated" | "skipped" | "review".
  * Används både av batchsynk och inkommande webhooks – samma kodväg, samma skydd.
  */
 export async function upsertExternalInvoice(
@@ -247,7 +247,7 @@ export async function upsertExternalInvoice(
   externalSystem: string,
   inv: ExternalInvoice,
   opts: { syncJobId?: string } = {}
-): Promise<"created" | "updated" | "review"> {
+): Promise<"created" | "updated" | "skipped" | "review"> {
   const entityType = inv.isCreditNote ? "credit_note" : "invoice";
   const existingRef = await findExternalReferenceRecord(
     organizationId,
@@ -340,6 +340,11 @@ export async function upsertExternalInvoice(
     sourceUpdatedAt: inv.sourceUpdatedAt ? new Date(inv.sourceUpdatedAt) : null,
   });
   if (result.status === "review") {
+    const reason = result.reason === "currency_mismatch"
+      ? "Fakturans valuta skiljer sig från en bokförd betalning."
+      : result.reason === "changed_invoice_number"
+        ? "Den externa fakturan har fått ett annat fakturanummer."
+        : `Fakturanummer ${inv.invoiceNumber} finns redan internt.`;
     await queueForReview(
       organizationId,
       opts.syncJobId ?? null,
@@ -347,7 +352,7 @@ export async function upsertExternalInvoice(
       externalSystem,
       inv.externalId,
       inv,
-      `Fakturanummer ${inv.invoiceNumber} finns redan internt.`
+      reason
     );
   }
   if (result.statusConflict) {
@@ -382,8 +387,8 @@ export async function syncPayments(
     try {
       const result = await upsertExternalPayment(organizationId, connection.provider, p, opts);
       if (result === "created") counters.created++;
-      else if (result === "skipped") counters.skipped++;
-      else counters.updated++;
+      else if (result === "updated") counters.updated++;
+      else counters.skipped++;
     } catch {
       counters.failed++;
     }
@@ -416,7 +421,11 @@ export async function upsertExternalPayment(
       externalSystem,
       p.externalId,
       p,
-      `Betalningen refererar till okänd faktura (${p.externalInvoiceId}).`
+      result.reason === "currency_mismatch"
+        ? "Betalningens valuta skiljer sig från fakturans. Kontrollera underlaget innan betalningen bokförs."
+        : result.reason === "invoice_mismatch"
+          ? "Betalningen är redan kopplad till en annan faktura. Kontrollera underlaget."
+          : `Betalningen refererar till okänd faktura (${p.externalInvoiceId}).`
     );
     return "review";
   }
@@ -517,6 +526,11 @@ export async function resolveReviewItem(
     });
   }
 
+  if (resolution.personId && (item.entityType === "customer" || item.entityType === "invoice")) {
+    const matches = await findIntegrationPersonMatches(organizationId, "id", resolution.personId);
+    if (matches.length !== 1) throw new Error("Välj en person i den här organisationen.");
+  }
+
   if (item.entityType === "customer" && resolution.personId) {
     await upsertExternalReferenceRecord({
       organizationId,
@@ -537,11 +551,17 @@ export async function resolveReviewItem(
         personId: resolution.personId,
         syncStatus: "synced",
       });
-      await upsertExternalInvoice(organizationId, item.externalSystem, payload);
+      const result = await upsertExternalInvoice(organizationId, item.externalSystem, payload);
+      if (result === "review") throw new Error("Fakturan kräver fortfarande granskning.");
+    } else {
+      throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
     }
   } else if (item.entityType === "payment") {
     const payload = item.payload as unknown as ExternalPayment;
-    await upsertExternalPayment(organizationId, item.externalSystem, payload);
+    const result = await upsertExternalPayment(organizationId, item.externalSystem, payload);
+    if (result === "review") throw new Error("Betalningen kräver fortfarande granskning.");
+  } else {
+    throw new Error("Posten saknar uppgifterna som krävs för att slutföra granskningen.");
   }
 
   const resolved = await resolveSyncReviewRecord({

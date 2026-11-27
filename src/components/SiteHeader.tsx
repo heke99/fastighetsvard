@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 
 interface HeaderUser {
@@ -15,6 +15,8 @@ const publicNav = [
   { href: "/", label: "Startsida" },
   { href: "/lediga-bostader", label: "Lediga bostäder" },
   { href: "/lokaler", label: "Lokaler" },
+  { href: "/till-salu", label: "Till salu" },
+  { href: "/parkering", label: "Parkering" },
   { href: "/vara-fastigheter", label: "Våra fastigheter" },
   { href: "/felanmalan", label: "Felanmälan" },
   { href: "/kontakt", label: "Kontakt" },
@@ -24,7 +26,7 @@ const portalNav = [
   { href: "/mina-sidor", label: "Mina sidor" },
   { href: "/mina-sidor/ansokningar", label: "Mina ansökningar" },
   { href: "/mina-sidor/favoriter", label: "Mina favoriter" },
-  { href: "/mina-sidor/bevakningar", label: "Mina bevakningar" },
+  { href: "/mina-sidor/bevakningar", label: "Sparade sökningar" },
   { href: "/mina-sidor/avtal", label: "Mina avtal", tenantOnly: true },
   { href: "/mina-sidor/fakturor", label: "Mina fakturor", tenantOnly: true },
   { href: "/mina-sidor/felanmalan", label: "Mina felanmälningar", tenantOnly: true },
@@ -39,6 +41,13 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
   const mobileRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileButtonRef = useRef<HTMLButtonElement>(null);
+  const userMenuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileOpen(false);
+    mobileButtonRef.current?.focus();
+  }, []);
 
   // Stäng menyer vid navigering.
   useEffect(() => {
@@ -51,7 +60,10 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
     if (!mobileOpen) return;
     closeButtonRef.current?.focus();
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMobileMenu();
+      }
       if (e.key === "Tab" && mobileRef.current) {
         const focusables = mobileRef.current.querySelectorAll<HTMLElement>(
           'a, button, [tabindex]:not([tabindex="-1"])'
@@ -70,7 +82,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [mobileOpen]);
+  }, [closeMobileMenu, mobileOpen]);
 
   // Klick utanför stänger användarmenyn.
   useEffect(() => {
@@ -127,12 +139,25 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
 
         <div className="hidden items-center gap-2 xl:flex">
           {user ? (
-            <div className="relative" ref={userMenuRef}>
+            <div
+              className="relative"
+              ref={userMenuRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setUserMenuOpen(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !userMenuOpen) return;
+                event.preventDefault();
+                setUserMenuOpen(false);
+                userMenuButtonRef.current?.focus();
+              }}
+            >
               <button
+                ref={userMenuButtonRef}
                 type="button"
                 className="btn-secondary"
                 aria-expanded={userMenuOpen}
-                aria-haspopup="menu"
+                aria-controls="kontonavigation"
                 onClick={() => setUserMenuOpen((o) => !o)}
               >
                 <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-800">
@@ -143,32 +168,34 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                   <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
                 </svg>
               </button>
-              {userMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-56 rounded-xl border border-stone-200 bg-white py-2 shadow-lg"
-                >
-                  {accountNav.map((item) => (
-                    <Link
-                      key={item.href}
-                      role="menuitem"
-                      href={item.href}
-                      className="block px-4 py-2 text-sm text-stone-700 hover:bg-stone-50"
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                  <form action="/api/auth/logout" method="POST" className="border-t border-stone-100">
-                    <button
-                      role="menuitem"
-                      type="submit"
-                      className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50"
-                    >
-                      Logga ut
-                    </button>
-                  </form>
-                </div>
-              )}
+              <nav
+                id="kontonavigation"
+                aria-label="Kontonavigation"
+                hidden={!userMenuOpen}
+                className="absolute right-0 mt-2 w-56 rounded-xl border border-stone-200 bg-white py-2 shadow-lg"
+              >
+                {accountNav.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      if (pathname === item.href) userMenuButtonRef.current?.focus();
+                    }}
+                    className="block px-4 py-2 text-sm text-stone-700 hover:bg-stone-50"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+                <form action="/api/auth/logout" method="POST" className="border-t border-stone-100">
+                  <button
+                    type="submit"
+                    className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50"
+                  >
+                    Logga ut
+                  </button>
+                </form>
+              </nav>
             </div>
           ) : (
             <>
@@ -183,6 +210,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
         </div>
 
         <button
+          ref={mobileButtonRef}
           type="button"
           className="btn-secondary xl:hidden"
           aria-expanded={mobileOpen}
@@ -199,7 +227,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
       {mobileOpen && (
         <div
           className="fixed inset-0 z-50 bg-stone-900/50 xl:hidden"
-          onClick={() => setMobileOpen(false)}
+          onClick={closeMobileMenu}
           aria-hidden="true"
         />
       )}
@@ -220,7 +248,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
             ref={closeButtonRef}
             type="button"
             className="btn-secondary"
-            onClick={() => setMobileOpen(false)}
+            onClick={closeMobileMenu}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

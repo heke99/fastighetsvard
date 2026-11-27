@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ApplicationStatusBadge } from "@/components/StatusBadges";
+import { getCurrentUser } from "@/lib/auth";
+import type { ApplicationStatus } from "@/lib/database-types";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { ApplicationSupplementForm } from "./ApplicationSupplementForm";
+import { WithdrawApplicationForm } from "./WithdrawApplicationForm";
+
+export const metadata = { title: "Ansökningsdetaljer" };
+
+const answerFields = [
+  ["desiredMoveInDate", "Önskat inflyttningsdatum"],
+  ["currentLandlord", "Nuvarande hyresvärd"],
+  ["employer", "Arbetsgivare"],
+  ["monthlyIncome", "Månadsinkomst före skatt (kr)"],
+  ["otherIncome", "Övriga inkomster"],
+  ["references", "Referenser"],
+  ["pets", "Husdjur"],
+  ["vehicles", "Fordon"],
+  ["specialNeeds", "Särskilda behov"],
+  ["message", "Meddelande till uthyraren"],
+] as const;
+
+type ApplicationDetail = {
+  id: string;
+  title: string;
+  status: ApplicationStatus;
+  address: string;
+  city: string;
+  submittedAt: string | null;
+  canWithdraw: boolean;
+  supplementRequest: string | null;
+  answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
+};
+
+export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  if (!user?.personId) redirect("/logga-in");
+
+  const { id } = await params;
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("current_person_application_detail", { p_application_id: id });
+  if (error) throw new Error("Kunde inte läsa ansökan.");
+  if (!data) notFound();
+
+  const detail = data as ApplicationDetail;
+  const answers = answerFields.flatMap(([key, label]) => {
+    const value = detail.answers?.[key];
+    return typeof value === "number" || (typeof value === "string" && value.trim())
+      ? [{ key, label, value }]
+      : [];
+  });
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <Link href="/mina-sidor/ansokningar" className="text-sm text-brand-700 underline">Mina ansökningar</Link>
+        <h1 className="mt-2 text-2xl font-bold text-stone-900">{detail.title}</h1>
+        <p className="mt-1 text-stone-500">{detail.address}, {detail.city}</p>
+        <div className="mt-2"><ApplicationStatusBadge status={detail.status} /></div>
+        {detail.submittedAt && <p className="mt-2 text-sm text-stone-500">Inskickad {new Date(detail.submittedAt).toLocaleDateString("sv-SE")}</p>}
+      </header>
+
+      {answers.length > 0 && (
+        <section className="card p-5" aria-labelledby="submitted-answers">
+          <h2 id="submitted-answers" className="font-semibold">Inskickade uppgifter</h2>
+          <dl className="mt-3 space-y-3 text-sm">
+            {answers.map(({ key, label, value }) => (
+              <div key={key}>
+                <dt className="font-medium text-stone-700">{label}</dt>
+                <dd className="whitespace-pre-wrap break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {detail.supplementRequest && (
+        <section className="card space-y-3 p-5">
+          <h2 className="font-semibold">Begäran om komplettering</h2>
+          <p className="whitespace-pre-wrap break-words text-sm">{detail.supplementRequest}</p>
+          {detail.status === "NEEDS_SUPPLEMENT" && <ApplicationSupplementForm applicationId={detail.id} />}
+        </section>
+      )}
+
+      {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
+    </div>
+  );
+}

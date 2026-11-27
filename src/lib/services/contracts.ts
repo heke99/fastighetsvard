@@ -1,12 +1,14 @@
 import { randomInt } from "crypto";
 import { hmacSha256, sha256 } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
+import { calculateEarliestEndDate } from "@/lib/termination-date";
 import { getBranding } from "@/lib/branding";
 import {
   activateSignedRentalContract,
   changeRentalContractStatus,
   createRentalContractVersion,
   createEmailSigningChallenge,
+  confirmSigningChallengeDelivery,
   requestRentalContractTermination,
   verifyEmailSigningChallenge,
 } from "@/lib/repositories/rental-operations";
@@ -55,6 +57,7 @@ export async function requestContractSigningCode(input: {
   contractId: string;
   personId: string;
   verifiedEmail: string;
+  documentHash: string;
 }) {
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -66,6 +69,13 @@ export async function requestContractSigningCode(input: {
     expiresAt,
   });
 
+  if (challenge.documentHash !== input.documentHash) {
+    throw new Error("Avtalsunderlaget har ändrats. Ladda om sidan och läs den nya versionen.");
+  }
+  if (challenge.email.toLowerCase().trim() !== input.verifiedEmail.toLowerCase().trim()) {
+    throw new Error("E-postadressen har ändrats. Logga in igen för att signera.");
+  }
+
   const brand = getBranding().brandName;
   await sendEmail({
     to: input.verifiedEmail,
@@ -73,6 +83,8 @@ export async function requestContractSigningCode(input: {
     text: `Din signeringskod är ${code}. Koden gäller i 10 minuter och kan bara användas en gång.`,
     html: `<p>Din signeringskod är <strong>${code}</strong>.</p><p>Koden gäller i 10 minuter och kan bara användas en gång.</p>`,
   });
+
+  await confirmSigningChallengeDelivery(challenge.challengeId);
 
   return {
     challengeId: challenge.challengeId,
@@ -84,7 +96,8 @@ export async function requestContractSigningCode(input: {
 /** Verifierar OTP och registrerar signaturen atomiskt mot exakt dokumenthash. */
 export async function verifyContractSigningCode(input: {
   challengeId: string;
-  personId: string;
+  contractId: string;
+  documentHash: string;
   code: string;
   ip?: string;
   userAgent?: string;
@@ -92,7 +105,8 @@ export async function verifyContractSigningCode(input: {
   if (!/^\d{6}$/.test(input.code)) throw new Error("Signeringskoden ska bestå av sex siffror.");
   return verifyEmailSigningChallenge({
     challengeId: input.challengeId,
-    personId: input.personId,
+    contractId: input.contractId,
+    documentHash: input.documentHash,
     codeHash: signingOtpHash(input.code),
     ip: input.ip,
     userAgent: input.userAgent,
@@ -114,9 +128,7 @@ export async function createContractVersion(
   });
 }
 
-export function calculateEarliestEndDate(noticePeriodMonths: number, from: Date = new Date()): Date {
-  return new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1 + noticePeriodMonths, 0));
-}
+export { calculateEarliestEndDate };
 
 /**
  * Registrerar en uppsägningsbegäran men lämnar kontraktet ACTIVE under hela

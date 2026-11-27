@@ -38,6 +38,7 @@ export function ContractorWorkOrderActions({
         {simpleActions.filter((a) => a.show).map((a) => (
           <form key={a.toStatus} action={formAction}>
             <input type="hidden" name="workOrderId" value={workOrderId} />
+          <input type="hidden" name="expectedStatus" value={status} />
             <input type="hidden" name="toStatus" value={a.toStatus} />
             <button type="submit" disabled={pending} className={a.toStatus === "REJECTED" ? "btn-secondary" : "btn-primary"}>
               {a.label}
@@ -49,9 +50,10 @@ export function ContractorWorkOrderActions({
       {["ACCEPTED"].includes(status) && (
         <form action={formAction} className="mt-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="workOrderId" value={workOrderId} />
+          <input type="hidden" name="expectedStatus" value={status} />
           <input type="hidden" name="toStatus" value="BOOKED" />
           <div>
-            <label htmlFor={`book-${workOrderId}`} className="label">Boka tid</label>
+            <label htmlFor={`book-${workOrderId}`} className="label">Datum och tid (svensk tid)</label>
             <input id={`book-${workOrderId}`} name="scheduledAt" type="datetime-local" required className="input" />
           </div>
           <button type="submit" disabled={pending} className="btn-secondary">Boka</button>
@@ -61,6 +63,7 @@ export function ContractorWorkOrderActions({
       {status === "IN_PROGRESS" && (
         <form action={formAction} className="mt-3 grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="workOrderId" value={workOrderId} />
+          <input type="hidden" name="expectedStatus" value={status} />
           <input type="hidden" name="toStatus" value="DONE" />
           <div>
             <label htmlFor={`time-${workOrderId}`} className="label">Arbetad tid (timmar)</label>

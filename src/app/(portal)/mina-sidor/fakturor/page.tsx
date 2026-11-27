@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatSek } from "@/components/ListingCard";
+import { formatInvoiceAmount, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
-import { listMyInvoices } from "@/lib/repositories/portal-records";
+import { listMyInvoices, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina fakturor" };
 
@@ -14,7 +14,16 @@ export default async function MyInvoicesPage() {
   const invoices = await listMyInvoices(user.personId, 50);
 
   const unpaid = invoices.filter((i) =>
-    ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"].includes(i.status)
+    UNPAID_INVOICE_STATUSES.includes(i.status)
+  );
+
+  const unpaidAmounts = unpaid.map(({ currency, totalAmount, paidAmount }) => ({
+    currency,
+    totalAmount,
+    paidAmount,
+  }));
+  const subtotals = Array.from(unpaidInvoiceTotals(unpaidAmounts), ([currency, amount]) =>
+    formatInvoiceAmount(amount, currency)
   );
 
   return (
@@ -22,7 +31,7 @@ export default async function MyInvoicesPage() {
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Mina fakturor</h1>
         <p className="mt-1 text-stone-500">
-          Fakturor hämtas automatiskt från vårt ekonomisystem. Kontakta oss om
+          Här visas fakturor som finns tillgängliga för ditt konto. Kontakta oss om
           något inte stämmer.
         </p>
       </header>
@@ -30,8 +39,7 @@ export default async function MyInvoicesPage() {
       {unpaid.length > 0 && (
         <div className="card border-l-4 border-l-accent-500 p-4 text-sm">
           <p className="font-semibold text-stone-900">
-            Du har {unpaid.length} obetald{unpaid.length > 1 ? "a" : ""} faktur{unpaid.length > 1 ? "or" : "a"} på totalt{" "}
-            {formatSek(unpaid.reduce((s, i) => s + Number(i.totalAmount) - Number(i.paidAmount), 0))} kr.
+            Obetalt bland fakturorna som visas ({unpaid.length}): {subtotals.join(" · ")}.
           </p>
         </div>
       )}
@@ -68,9 +76,9 @@ export default async function MyInvoicesPage() {
                       ? `${new Date(inv.periodStart).toLocaleDateString("sv-SE")} – ${new Date(inv.periodEnd).toLocaleDateString("sv-SE")}`
                       : "–"}
                   </td>
-                  <td className="px-4 py-3 text-right">{formatSek(inv.totalAmount)} kr</td>
+                  <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount, inv.currency)}</td>
                   <td className="px-4 py-3 text-right font-medium">
-                    {formatSek(Number(inv.totalAmount) - Number(inv.paidAmount))} kr
+                    {formatInvoiceAmount(invoiceBalance(inv.totalAmount, inv.paidAmount), inv.currency)}
                   </td>
                   <td className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
                   <td className="px-4 py-3 text-right">

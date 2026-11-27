@@ -94,7 +94,14 @@ CREATE INDEX IF NOT EXISTS "User_supplierId_idx" ON public."User"("supplierId");
 CREATE INDEX IF NOT EXISTS "UserRole_roleId_idx" ON public."UserRole"("roleId");
 CREATE INDEX IF NOT EXISTS "UserRole_propertyId_idx" ON public."UserRole"("propertyId");
 CREATE INDEX IF NOT EXISTS "AuditEvent_userId_idx" ON public."AuditEvent"("userId");
-CREATE INDEX IF NOT EXISTS "PasswordResetToken_userId_idx" ON public."PasswordResetToken"("userId");
+-- Legacy imports may still carry this table. Supabase Auth owns reset tokens on clean installs.
+DO $legacy_reset_index$
+BEGIN
+  IF to_regclass('public."PasswordResetToken"') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS "PasswordResetToken_userId_idx" ON public."PasswordResetToken"("userId");
+  END IF;
+END
+$legacy_reset_index$;
 
 -- Integrations and delivery queues
 CREATE INDEX IF NOT EXISTS "IntegrationSyncJob_connectionId_idx" ON public."IntegrationSyncJob"("connectionId");

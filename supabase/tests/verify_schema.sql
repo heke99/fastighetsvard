@@ -85,13 +85,19 @@ BEGIN
   SELECT array_agg(required.name ORDER BY required.name)
   INTO missing
   FROM (VALUES
-    ('listing-media'), ('application-documents'), ('contract-drafts'),
+    ('listing-media'), ('listing-media-staging'), ('application-documents'), ('contract-drafts'),
     ('signed-contracts'), ('tenant-documents'), ('maintenance-files'),
     ('inspection-files'), ('invoice-files'), ('exports')
   ) AS required(name)
   WHERE NOT EXISTS (SELECT 1 FROM storage.buckets b WHERE b.id = required.name);
   IF missing IS NOT NULL THEN
     RAISE EXCEPTION 'Missing Storage buckets: %', missing;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets
+    WHERE id = 'listing-media-staging' AND NOT public AND file_size_limit = 15728640
+  ) THEN
+    RAISE EXCEPTION 'Listing staging bucket must be private and limit objects to 15 MiB';
   END IF;
 END $$;
 

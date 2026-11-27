@@ -9,19 +9,33 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   organization_mismatch: "Åtgärden tillhör en annan organisation.",
   permission_denied: "Du saknar behörighet för åtgärden.",
   listing_not_found: "Annonsen hittades inte.",
+  listing_not_publishable: "Annonsen behöver ett giltigt objekt, en rubrik och en beskrivning före publicering.",
+  listing_price_required: "Ange ett positivt försäljningspris på annonsen eller objektet före publicering.",
+  listing_rent_required: "Ange en positiv månadshyra på annonsen eller objektet före publicering.",
   listing_not_open: "Annonsen är inte öppen för ansökningar.",
   application_deadline_passed: "Sista ansökningsdatum har passerat.",
+  application_has_active_offer: "Besvara det utestående erbjudandet innan du återkallar ansökan. Kontakta FaddeBo om svarstiden har passerat.",
+  application_cannot_be_withdrawn: "Ansökan kan inte återkallas i sitt nuvarande läge.",
+  active_application_exists: "Du har redan en aktiv ansökan för det här objektet.",
+  co_applicants_not_supported: "Medsökande kan ännu inte läggas till digitalt.",
   application_not_found: "Ansökan hittades inte.",
   application_not_offerable: "Ansökan är inte i ett läge där erbjudande kan skickas.",
   optimistic_lock_conflict: "Uppgifterna har ändrats av någon annan. Ladda om sidan och försök igen.",
   offer_not_found: "Erbjudandet hittades inte.",
   offer_person_mismatch: "Erbjudandet tillhör inte dig.",
+  offer_already_open: "Det finns redan ett öppet erbjudande för ansökan.",
+  offer_terms_unavailable: "Erbjudandet saknar sparade villkor. Kontakta uthyraren för ett nytt erbjudande.",
+  offer_start_date_conflict: "Tillträdesdatumet har ändrats. Kontakta uthyraren för ett nytt erbjudande.",
   offer_not_open: "Erbjudandet är redan besvarat eller återkallat.",
   offer_expired: "Svarstiden för erbjudandet har gått ut.",
   unit_already_reserved: "Bostaden har redan reserverats.",
   unit_has_binding_contract: "Bostaden har redan ett bindande avtalsärende.",
+  maintenance_no_current_tenancy: "Felanmälan kräver ett pågående avtal för platsen.",
+  invalid_contract_period: "Ange en giltig avtalsperiod.",
+  unit_type_not_rentable: "Det går inte att skapa ett hyresavtal för den här typen av objekt.",
   unit_not_available: "Bostaden är inte längre tillgänglig.",
   idempotency_key_reused_with_different_request: "Samma begäran har återanvänts med ändrade uppgifter.",
+  contract_signing_source_required: "Läs den aktuella avtalsfilen och bilagorna. Om underlaget saknas, kontakta uthyraren.",
   signing_challenge_not_found: "Signeringskoden hittades inte.",
   signing_challenge_already_used: "Signeringskoden har redan använts.",
   signing_challenge_cancelled: "Signeringskoden har ersatts av en ny kod.",
@@ -39,6 +53,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   invitation_not_found: "Inbjudan är ogiltig.",
   invitation_already_used: "Inbjudan har redan använts.",
   invitation_expired: "Inbjudan har gått ut.",
+  invitation_revoked: "Inbjudan gäller inte längre. Be administratören om en ny inbjudan.",
   invitation_locked: "Inbjudan är låst efter för många försök.",
   auth_user_not_found: "Auth-kontot hittades inte.",
   auth_email_not_verified: "E-postadressen är inte verifierad.",
@@ -49,7 +64,6 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   invalid_application_transition: "Ansökningens statusövergång är inte tillåten.",
   invalid_listing_transition: "Annonsens statusövergång är inte tillåten.",
   invalid_contract_transition: "Avtalets statusövergång är inte tillåten.",
-  listing_not_publishable: "Annonsen saknar obligatoriskt publiceringsinnehåll.",
   contract_not_signed: "Endast ett färdigsignerat avtal kan aktiveras.",
   countersign_or_final_pdf_missing: "Avtalet saknar motunderskrift eller låst slutlig PDF.",
   signature_or_evidence_chain_invalid: "Avtalets signeringsbevis är inte komplett.",
@@ -94,6 +108,14 @@ export async function submitRentalApplication(input: {
     p_payload: input.payload,
     p_idempotency_key: input.idempotencyKey,
     p_request_hash: input.requestHash,
+  });
+}
+
+export async function withdrawRentalApplication(applicationId: string, personId: string) {
+  const client = await createServerSupabaseClient();
+  return rpc<{ applicationId: string; status: "WITHDRAWN" }>(client, "withdraw_rental_application", {
+    p_application_id: applicationId,
+    p_person_id: personId,
   });
 }
 
@@ -191,6 +213,13 @@ export interface SigningChallengeResult {
   expiresAt: string;
 }
 
+export async function confirmSigningChallengeDelivery(challengeId: string) {
+  const delivered = await rpc<boolean>(createAdminClient(), "confirm_signing_challenge_delivery", {
+    p_challenge_id: challengeId,
+  });
+  if (!delivered) throw new Error("Signeringskoden hann bli inaktuell. Begär en ny kod.");
+}
+
 export async function createEmailSigningChallenge(input: {
   contractId: string;
   personId: string;
@@ -209,7 +238,8 @@ export async function createEmailSigningChallenge(input: {
 
 export async function verifyEmailSigningChallenge(input: {
   challengeId: string;
-  personId: string;
+  contractId: string;
+  documentHash: string;
   codeHash: string;
   ip?: string;
   userAgent?: string;
@@ -217,10 +247,11 @@ export async function verifyEmailSigningChallenge(input: {
   const client = await createServerSupabaseClient();
   const result = await rpc<{ ok?: boolean; error?: string; [key: string]: unknown }>(
     client,
-    "verify_signing_challenge",
+    "verify_contract_source_signing_challenge",
     {
       p_challenge_id: input.challengeId,
-      p_person_id: input.personId,
+      p_contract_id: input.contractId,
+      p_document_hash: input.documentHash,
       p_code_hash: input.codeHash,
       p_ip: input.ip ?? null,
       p_user_agent: input.userAgent ?? null,
@@ -231,6 +262,8 @@ export async function verifyEmailSigningChallenge(input: {
   }
   return result;
 }
+
+export class InvitationClaimRejected extends Error {}
 
 export async function claimInvitation(input: { tokenHash: string; authUserId: string }) {
   const result = await rpc<{
@@ -244,9 +277,12 @@ export async function claimInvitation(input: { tokenHash: string; authUserId: st
     p_token_hash: input.tokenHash,
     p_auth_user_id: input.authUserId,
   });
-  if (!result.ok || !result.userId || !result.personId || !result.organizationId || !result.invitationId) {
+  if (!result.ok) {
     const message = result.error ? DOMAIN_ERROR_MESSAGES[result.error] : undefined;
-    throw new Error(message ?? "Inbjudan kunde inte aktiveras.");
+    throw new InvitationClaimRejected(message ?? "Inbjudan kunde inte aktiveras.");
+  }
+  if (!result.userId || !result.personId || !result.organizationId || !result.invitationId) {
+    throw new Error("Aktiveringen kunde inte bekräftas.");
   }
   return {
     userId: result.userId,

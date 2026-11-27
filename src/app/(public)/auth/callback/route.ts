@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+import { authReturnHref, authReturnPath, signupReturnPath } from "@/lib/auth-return";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 const otpTypes = new Set<EmailOtpType>([
@@ -11,13 +12,9 @@ const otpTypes = new Set<EmailOtpType>([
   "email",
 ]);
 
-function safeNext(value: string | null): string {
-  return value?.startsWith("/") && !value.startsWith("//") ? value : "/mina-sidor";
-}
-
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
-  const next = safeNext(url.searchParams.get("next"));
+  const next = authReturnPath(url.searchParams.get("next"));
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
   const rawType = url.searchParams.get("type") as EmailOtpType | null;
@@ -25,15 +22,18 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    if (!error) return NextResponse.redirect(new URL(next ?? "/mina-sidor", url.origin));
     console.error("FaddeBo Supabase PKCE callback failed", error.message);
   }
 
   if (tokenHash && rawType && otpTypes.has(rawType)) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: rawType });
-    if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: rawType });
+    if (!error) {
+      const destination = rawType === "signup" ? signupReturnPath(next, data.user?.user_metadata.signup_next) : next;
+      return NextResponse.redirect(new URL(destination ?? "/mina-sidor", url.origin));
+    }
     console.error("FaddeBo Supabase token callback failed", error.message);
   }
 
-  return NextResponse.redirect(new URL("/logga-in?authfel=1", url.origin));
+  return NextResponse.redirect(new URL(authReturnHref("/logga-in?authfel=1", next), url.origin));
 }

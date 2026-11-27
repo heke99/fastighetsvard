@@ -29,6 +29,37 @@ const errorResponse = {
   },
 };
 
+const textField = { type: "string" };
+const requiredText = { ...textField, minLength: 1 };
+const numberField = { type: "number" };
+const currencyField = { ...textField, default: "SEK" };
+const externalIdentity = {
+  external_system: requiredText,
+  external_id: requiredText,
+};
+
+function batchBody(key: string, required: string[], properties: Record<string, unknown>) {
+  return {
+    required: true,
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          required: [key],
+          properties: {
+            [key]: {
+              type: "array",
+              minItems: 1,
+              maxItems: 500,
+              items: { type: "object", required, properties },
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
 const brand = getBranding();
 const spec = {
   openapi: "3.0.3",
@@ -140,8 +171,52 @@ const spec = {
         summary: "Pusha fakturor från bokföringssystem (idempotent)",
         description:
           "Fakturor identifieras med (external_system, external_id). Befintliga uppdateras, nya skapas. " +
-          "Fakturor utan matchad kund hamnar i granskningskön. Dubbletter skapas aldrig.",
+          "Äldre tidsstämplar hoppas över. Utelämnade frivilliga fält behåller tidigare värden. " +
+          "Angivna fakturarader ersätter tidigare rader. Fakturor utan matchad kund skickas till granskning.",
         parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
+        requestBody: batchBody("invoices", [
+          "external_system", "external_id", "invoice_number", "external_customer_id",
+          "invoice_date", "due_date", "total_amount", "status",
+        ], {
+          ...externalIdentity,
+          invoice_number: requiredText,
+          external_customer_id: requiredText,
+          external_contract_id: textField,
+          invoice_date: textField,
+          due_date: textField,
+          period_start: textField,
+          period_end: textField,
+          total_amount: numberField,
+          vat_amount: numberField,
+          paid_amount: numberField,
+          currency: { ...textField, description: "Standardvaluta för nya fakturor är SEK." },
+          status: {
+            ...textField,
+            enum: ["draft", "sent", "partially_paid", "paid", "overdue",
+              "reminded", "collection", "credited", "cancelled"],
+          },
+          ocr: textField,
+          bankgiro: textField,
+          reference: textField,
+          is_credit_note: { type: "boolean", default: false },
+          credits_external_invoice_id: textField,
+          source_version: textField,
+          source_updated_at: textField,
+          lines: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["description", "quantity", "unit_price", "vat_rate", "amount"],
+              properties: {
+                description: requiredText,
+                quantity: numberField,
+                unit_price: numberField,
+                vat_rate: numberField,
+                amount: numberField,
+              },
+            },
+          },
+        }),
         responses: { "200": { description: "Resultat per faktura" }, "422": errorResponse },
       },
     },
@@ -151,7 +226,19 @@ const spec = {
     "/payments/sync": {
       post: {
         summary: "Pusha betalningar (idempotent per externt betalnings-ID)",
+        description: "Ändrade betalningsuppgifter uppdaterar betalningen och dess fördelning. Fakturans betalda belopp och status kommer från fakturasynken.",
         parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
+        requestBody: batchBody("payments", [
+          "external_system", "external_id", "external_invoice_id", "amount", "paid_at",
+        ], {
+          ...externalIdentity,
+          external_invoice_id: requiredText,
+          amount: numberField,
+          currency: currencyField,
+          paid_at: textField,
+          method: textField,
+          reference: textField,
+        }),
         responses: { "200": { description: "Resultat per betalning" } },
       },
     },
@@ -188,7 +275,31 @@ const spec = {
       post: {
         summary: "Skapa felanmälan",
         parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
-        responses: { "201": { description: "Skapad" } },
+        responses: {
+          "201": {
+            description: "Ärendet är sparat. Svaret är en kvittens. Hela ärendeposten återfinns i läslistan.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["data"],
+                  properties: {
+                    data: {
+                      type: "object",
+                      required: ["id", "request_number", "title", "status"],
+                      properties: {
+                        id: { type: "string" },
+                        request_number: { type: "integer" },
+                        title: { type: "string" },
+                        status: { type: "string", enum: ["RECEIVED"] },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     },
     "/webhook-subscriptions": {

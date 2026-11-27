@@ -37,14 +37,14 @@ export default async function ProfilePage() {
       <section aria-labelledby="gdpr" className="card p-5">
         <h2 id="gdpr" className="font-semibold text-stone-900">Dina uppgifter (GDPR)</h2>
         <p className="mt-1 text-sm text-stone-600">
-          Du kan när som helst begära ett registerutdrag med alla uppgifter vi har om
-          dig. Uppgifter som krävs enligt bokförings- eller hyreslagstiftning kan inte
-          raderas under lagstadgad lagringstid, men vi anonymiserar det som är möjligt.
+          Ladda ner ett utdrag med profiluppgifter, ansökningshistorik, avtal, fakturor,
+          felanmälningar, meddelanden, notiser, favoriter, bevakningar och dokumentuppgifter.
+          Kontakta oss om du vill begära ett fullständigt registerutdrag.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <DataExportButton />
           <a href={`mailto:${brand.privacyEmail}?subject=Begäran om rättelse eller radering`} className="btn-secondary">
-            Begär rättelse eller radering
+            Begär registerutdrag, rättelse eller radering
           </a>
         </div>
       </section>

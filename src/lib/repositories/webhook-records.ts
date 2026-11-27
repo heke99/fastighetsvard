@@ -104,3 +104,11 @@ export async function resetWebhookDelivery(deliveryId: string) {
   if (error) fail("Återställ webhook-leverans", error);
   return data as unknown as Row | null;
 }
+
+export async function dispatchOutboxWebhooks(limit = 25) {
+  const { data, error } = await createAdminClient().rpc("dispatch_outbox_webhooks", {
+    p_limit: limit,
+  }).single();
+  if (error) fail("Skapa leveranser från händelsekön", error);
+  return data as { processed: number; deliveries: number; failed: number };
+}

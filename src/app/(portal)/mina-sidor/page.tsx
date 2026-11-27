@@ -1,14 +1,14 @@
+import { formatViewingDateTime } from "@/lib/viewing-time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatSek } from "@/components/ListingCard";
-import { isTenantPerson } from "@/lib/role-routing";
+import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
+import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import {
   getMyPortalCounts,
   listMyApplications,
   listMyContracts,
   listMyInvoices,
-  listMyMaintenanceRequests,
   listMyUpcomingViewings,
 } from "@/lib/repositories/portal-records";
 
@@ -18,37 +18,24 @@ export default async function PortalOverviewPage() {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
   const personId = user.personId;
-  const isTenant = isTenantPerson(user.person?.roles ?? []);
+  const isTenant = Boolean(await getCurrentActiveTenancy());
 
-  const [activeContracts, invoices, requests, applications, unsignedContracts, counts, upcomingViewings] =
+  const [activeContracts, unpaidInvoices, applications, unsignedContracts, counts, upcomingViewings] =
     await Promise.all([
       isTenant
         ? listMyContracts({
             statuses: ["ACTIVE"],
             roles: ["TENANT", "CO_TENANT"],
-          })
+          }).then((rows) => rows.filter((contract) => contract.isCurrentTenancy))
         : Promise.resolve([]),
-      isTenant ? listMyInvoices(personId, 50) : Promise.resolve([]),
-      isTenant ? listMyMaintenanceRequests(personId) : Promise.resolve([]),
+      isTenant ? listMyInvoices(personId, 5, { unpaidOnly: true }) : Promise.resolve([]),
       listMyApplications({ limit: 50 }),
-      isTenant
-        ? listMyContracts({
-            statuses: ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"],
-          })
-        : Promise.resolve([]),
-      getMyPortalCounts(personId),
+      listMyContracts({
+        statuses: ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"],
+      }),
+      getMyPortalCounts(personId, isTenant),
       listMyUpcomingViewings(3),
     ]);
-  const unpaidInvoices = invoices
-    .filter((invoice) => ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED"].includes(invoice.status))
-    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
-    .slice(0, 5);
-  const activeRequests = requests
-    .filter((request) => !["CLOSED", "REJECTED"].includes(request.status))
-    .slice(0, 5);
-  const activeApplications = applications
-    .filter((application) => !["CLOSED", "WITHDRAWN"].includes(application.status))
-    .slice(0, 5);
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
     (application.offers as Record<string, any>[])
       .filter((offer) => offer.status === "SENT" && new Date(offer.expiresAt) >= new Date())
@@ -60,6 +47,9 @@ export default async function PortalOverviewPage() {
     )
   );
   const {
+    unpaidInvoiceCount,
+    activeRequestCount,
+    activeApplicationCount,
     unreadMessages,
     notifications,
     favoritesCount,
@@ -138,8 +128,8 @@ export default async function PortalOverviewPage() {
             </Link>
             <Link href="/mina-sidor/fakturor" className="card p-4 transition hover:shadow-md">
               <p className="text-sm text-stone-500">Obetalda fakturor</p>
-              <p className={`mt-1 text-xl font-bold ${unpaidInvoices.length > 0 ? "text-red-700" : "text-stone-900"}`}>
-                {unpaidInvoices.length} st
+              <p className={`mt-1 text-xl font-bold ${unpaidInvoiceCount > 0 ? "text-red-700" : "text-stone-900"}`}>
+                {unpaidInvoiceCount} st
               </p>
               {unpaidInvoices[0] && (
                 <p className="text-xs text-stone-500">
@@ -149,7 +139,7 @@ export default async function PortalOverviewPage() {
             </Link>
             <Link href="/mina-sidor/felanmalan" className="card p-4 transition hover:shadow-md">
               <p className="text-sm text-stone-500">Aktiva felanmälningar</p>
-              <p className="mt-1 text-xl font-bold text-stone-900">{activeRequests.length} st</p>
+              <p className="mt-1 text-xl font-bold text-stone-900">{activeRequestCount} st</p>
             </Link>
           </>
         ) : (
@@ -170,7 +160,7 @@ export default async function PortalOverviewPage() {
         )}
         <Link href="/mina-sidor/ansokningar" className="card p-4 transition hover:shadow-md">
           <p className="text-sm text-stone-500">Pågående ansökningar</p>
-          <p className="mt-1 text-xl font-bold text-stone-900">{activeApplications.length} st</p>
+          <p className="mt-1 text-xl font-bold text-stone-900">{activeApplicationCount} st</p>
         </Link>
       </section>
 
@@ -182,7 +172,7 @@ export default async function PortalOverviewPage() {
             <Link href="/mina-sidor/fakturor" className="text-sm font-medium text-brand-700 hover:underline">Visa alla</Link>
           </div>
           {unpaidInvoices.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">Du har inga obetalda fakturor. Bra jobbat!</p>
+            <p className="mt-3 text-sm text-stone-500">Du har inga obetalda fakturor.</p>
           ) : (
             <ul className="mt-3 divide-y divide-stone-100">
               {unpaidInvoices.map((inv) => (
@@ -194,7 +184,7 @@ export default async function PortalOverviewPage() {
                     </span>
                   </span>
                   <span className="font-semibold text-stone-900">
-                    {formatSek(Number(inv.totalAmount) - Number(inv.paidAmount))} kr
+                    {formatInvoiceAmount(invoiceBalance(inv.totalAmount, inv.paidAmount), inv.currency)}
                   </span>
                 </li>
               ))}
@@ -234,7 +224,7 @@ export default async function PortalOverviewPage() {
               <li key={va.id} className="py-2.5 text-sm">
                 <p className="font-medium text-stone-900">{va.listingTitle}</p>
                 <p className="text-stone-500">
-                  {new Date(va.startsAt).toLocaleString("sv-SE", { dateStyle: "full", timeStyle: "short" })}
+                  {formatViewingDateTime(va.startsAt)}
                 </p>
               </li>
             ))}

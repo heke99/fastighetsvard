@@ -24,8 +24,8 @@ export default function PrivacyPage() {
         <p className="mt-2 text-sm leading-relaxed">
           Behandling sker med stöd av avtal (hyresförhållande), rättslig förpliktelse
           (bokföringslagen – ekonomiska uppgifter sparas i minst 7 år) och berättigat
-          intresse (ansökningar). Uppgifter som inte längre behövs gallras eller
-          anonymiseras. Juridiskt och bokföringsmässigt obligatoriska uppgifter
+          intresse (ansökningar). Vi bedömer behovet av fortsatt lagring vid gallringsöversyn
+          och när vi hanterar en begäran om radering. Juridiskt och bokföringsmässigt obligatoriska uppgifter
           raderas inte under lagstadgad lagringstid.
         </p>
         <h2 className="mt-6 text-lg font-semibold text-stone-900">Dina rättigheter</h2>

@@ -1,5 +1,6 @@
 "use server";
 
+import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getClientIp, getCurrentUser } from "@/lib/auth";
@@ -28,11 +29,17 @@ export async function signContractAction(
   const operation = String(formData.get("operation") ?? "request_code");
 
   try {
+    const documentHash = String(formData.get("documentHash") ?? "");
+    const source = await getCurrentSigningSource(contractId);
+    if (!source?.canSign || source.documentHash !== documentHash) {
+      return { status: "error", message: "Avtalsunderlaget har ändrats. Ladda om sidan och läs den aktuella versionen." };
+    }
     if (operation === "request_code") {
       const result = await requestContractSigningCode({
         contractId,
         personId: user.personId,
         verifiedEmail: user.email,
+        documentHash,
       });
       return {
         status: "code_sent",
@@ -51,7 +58,8 @@ export async function signContractAction(
     const requestHeaders = await headers();
     await verifyContractSigningCode({
       challengeId,
-      personId: user.personId,
+      contractId,
+      documentHash,
       code,
       ip: await getClientIp(),
       userAgent: requestHeaders.get("user-agent") ?? undefined,

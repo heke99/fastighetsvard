@@ -56,9 +56,13 @@ export function ImportWizard() {
   const [previewState, previewAction, previewPending] = useActionState(previewImportAction, initialState);
   const [runState, runAction, runPending] = useActionState(runImportAction, initialState);
 
+  const previewCsv = typeof previewState.data?.csv === "string" ? previewState.data.csv : "";
+  const previewProof = typeof previewState.data?.previewProof === "string" ? previewState.data.previewProof : "";
   const previewResults = (previewState.data?.results as RowResult[] | undefined) ?? [];
   const runResults = (runState.data?.results as RowResult[] | undefined) ?? [];
-  const previewOk = previewState.status === "success";
+  const previewStale = previewState.status === "success" && previewCsv !== csv;
+  const previewOk = previewState.status === "success" && Boolean(previewProof) && !previewStale && !previewPending;
+  const currentRunStatus = runState.data?.previewProof === previewProof ? runState.status : "idle";
 
   return (
     <div className="space-y-5">
@@ -71,18 +75,29 @@ export function ImportWizard() {
             rows={8}
             value={csv}
             onChange={(e) => setCsv(e.target.value)}
+            disabled={runPending}
+            aria-describedby="csv-help"
             className="input font-mono text-xs"
             placeholder={EXAMPLE}
           />
+          <p id="csv-help" className="mt-1.5 text-sm text-stone-600">
+            Använd semikolon eller kommatecken mellan kolumner. En hyra kan skrivas som 8 500,50.
+            Sätt citattecken runt fält som innehåller kolumnavgränsaren.
+          </p>
         </div>
         {previewState.status === "error" && (
           <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
             {previewState.message}
           </div>
         )}
-        <button type="submit" disabled={previewPending || !csv.trim()} className="btn-secondary">
+        <button type="submit" disabled={previewPending || runPending || !csv.trim()} className="btn-secondary">
           {previewPending ? "Granskar …" : "1. Förhandsgranska"}
         </button>
+        {previewStale && (
+          <p role="status" className="text-sm font-medium text-stone-700">
+            Innehållet har ändrats. Förhandsgranska igen innan du kör importen.
+          </p>
+        )}
         {previewOk && (
           <>
             <p className="text-sm font-medium text-stone-700">{previewState.message}</p>
@@ -93,17 +108,18 @@ export function ImportWizard() {
 
       {previewOk && (
         <form action={runAction} className="card space-y-4 p-5" noValidate>
-          <input type="hidden" name="csv" value={csv} />
+          <input type="hidden" name="csv" value={previewCsv} />
+          <input type="hidden" name="previewProof" value={previewProof} />
           <p className="text-sm text-stone-600">
             Kör importen för raderna ovan. Rader med fel hoppas över och redovisas i
             felrapporten – övriga skapas. Varje rad importeras transaktionssäkert.
           </p>
-          {runState.status === "error" && (
+          {currentRunStatus === "error" && (
             <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
               {runState.message}
             </div>
           )}
-          {runState.status === "success" && (
+          {currentRunStatus === "success" && (
             <>
               <div role="status" className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800">
                 {runState.message}
@@ -111,7 +127,7 @@ export function ImportWizard() {
               <ResultTable results={runResults} />
             </>
           )}
-          {runState.status !== "success" && (
+          {currentRunStatus !== "success" && (
             <button type="submit" disabled={runPending} className="btn-primary">
               {runPending ? "Importerar …" : "2. Kör import"}
             </button>

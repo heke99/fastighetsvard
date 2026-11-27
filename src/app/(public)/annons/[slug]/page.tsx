@@ -1,8 +1,16 @@
+import { formatViewingDateTime } from "@/lib/viewing-time";
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
+import { authReturnHref } from "@/lib/auth-return";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatSek, formatDate } from "@/components/ListingCard";
 import { FavoriteButton } from "@/components/FavoriteButton";
+import { formatListingDeadline } from "@/lib/listing-deadline";
+import { ViewingBookingForm } from "@/components/ViewingBookingForm";
+import { listMyViewingBookings } from "@/lib/repositories/portal-records";
+import { ListingPhoto } from "@/components/ListingPhoto";
 import {
   getCurrentActiveTenancy,
   getPublicListingBySlug,
@@ -11,28 +19,53 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function ListingDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+type ListingPageProps = { params: Promise<{ slug: string }> };
+
+const loadListing = cache(getPublicListingBySlug);
+
+export async function generateMetadata({ params }: ListingPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const listing = await getPublicListingBySlug(slug);
+  const listing = await loadListing(slug);
+  if (!listing) return { robots: { index: false } };
+
+  const title = String(listing.seoTitle ?? "").trim() || String(listing.title);
+  const description = String(listing.seoDescription ?? "").trim()
+    || String(listing.description ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+  return {
+    title,
+    description,
+    alternates: { canonical: `/annons/${encodeURIComponent(slug)}` },
+  };
+}
+
+export default async function ListingDetailPage({ params }: ListingPageProps) {
+  const { slug } = await params;
+  const listing = await loadListing(slug);
   if (!listing) notFound();
 
   const user = await getCurrentUser();
-  const [isFavorite, activeTenancy] = user?.personId
+  const [isFavorite, activeTenancy, viewingBookings] = user?.personId
     ? await Promise.all([
         isFavoriteListing(user.personId, String(listing.id)),
         getCurrentActiveTenancy(),
-      ])
-    : [false, null];
+        listing.viewings.length ? listMyViewingBookings({ listingId: listing.id }) : [],
+      ] as const)
+    : [false, null, []] as const;
+  const bookingByViewing = new Map(viewingBookings.map((booking) => [booking.viewingId, booking] as const));
   const hasActiveContract = Boolean(activeTenancy);
 
   const { unit } = listing;
+  const applicationHref = `/annons/${listing.slug}/ansok`;
+  const categoryNavigation = {
+    RENTAL: { href: "/lediga-bostader", label: "Lediga bostäder" },
+    COMMERCIAL: { href: "/lokaler", label: "Lokaler" },
+    SALE: { href: "/till-salu", label: "Till salu" },
+    PARKING: { href: "/parkering", label: "Parkering" },
+  }[listing.category];
   const isSale = listing.category === "SALE";
   const images = unit.media.filter((m) => m.kind === "IMAGE");
   const floorplans = unit.media.filter((m) => m.kind === "FLOORPLAN");
+  const [cover, ...otherPhotos] = images;
 
   const facts: [string, string][] = [
     ["Objektsnummer", unit.unitNumber],
@@ -78,10 +111,10 @@ export default async function ListingDetailPage({
           <li aria-hidden="true">/</li>
           <li>
             <Link
-              href={listing.category === "COMMERCIAL" ? "/lokaler" : "/lediga-bostader"}
+              href={categoryNavigation.href}
               className="hover:text-brand-700"
             >
-              {listing.category === "COMMERCIAL" ? "Lokaler" : "Lediga bostäder"}
+              {categoryNavigation.label}
             </Link>
           </li>
           <li aria-hidden="true">/</li>
@@ -89,18 +122,23 @@ export default async function ListingDetailPage({
         </ol>
       </nav>
 
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200">
-        {images.length > 0 ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={images[0].url} alt={images[0].caption ?? listing.title} className="aspect-[16/8] w-full object-cover" />
+      <div className="relative aspect-[16/8] overflow-hidden rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200">
+        {cover ? (
+          <ListingPhoto
+            src={cover.url}
+            alt={cover.caption ?? `Bild på ${listing.title}`}
+            sizes="(min-width: 1152px) 1104px, 100vw"
+            className="object-cover"
+            priority
+          />
         ) : (
-          <div className="flex aspect-[16/8] items-center justify-center" aria-hidden="true">
+          <div className="flex h-full items-center justify-center" aria-hidden="true">
             <svg width="72" height="72" viewBox="0 0 24 24" fill="none" className="text-brand-400">
               <path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
             </svg>
           </div>
         )}
-        <FavoriteButton listingId={listing.id} initialFavorite={isFavorite} />
+        <FavoriteButton listingId={listing.id} listingHref={`/annons/${listing.slug}`} initialFavorite={isFavorite} />
       </div>
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
@@ -139,13 +177,31 @@ export default async function ListingDetailPage({
             </dl>
           </section>
 
+          {otherPhotos.length > 0 && (
+            <section aria-labelledby="annonsbilder" className="mt-6">
+              <h2 id="annonsbilder" className="text-lg font-semibold text-stone-900">Fler bilder</h2>
+              <ul className="mt-3 grid gap-4 sm:grid-cols-2">
+                {otherPhotos.map((photo, index) => (
+                  <li key={photo.id} className="relative aspect-[4/3] overflow-hidden rounded-lg bg-stone-100">
+                    <ListingPhoto
+                      src={photo.url}
+                      alt={photo.caption ?? `Bild ${index + 2} på ${listing.title}`}
+                      sizes="(min-width: 1152px) 350px, (min-width: 640px) 48vw, 100vw"
+                      className="object-contain"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {floorplans.length > 0 && (
             <section aria-labelledby="planritning" className="mt-6">
               <h2 id="planritning" className="text-lg font-semibold text-stone-900">Planritning</h2>
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
                 {floorplans.map((f) => (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={f.id} src={f.url} alt={f.caption ?? "Planritning"} className="rounded-lg border border-stone-200" />
+                  <img key={f.id} src={f.url} alt={f.caption ?? "Planritning"} loading="lazy" decoding="async" className="rounded-lg border border-stone-200" />
                 ))}
               </div>
             </section>
@@ -156,14 +212,25 @@ export default async function ListingDetailPage({
               <h2 id="visningar" className="text-lg font-semibold text-stone-900">Kommande visningar</h2>
               <ul className="mt-3 space-y-2">
                 {listing.viewings.map((v) => (
-                  <li key={v.id} className="card flex items-center justify-between p-4 text-sm">
+                  <li key={v.id} className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
                     <span>
-                      {new Date(v.startsAt).toLocaleString("sv-SE", { dateStyle: "full", timeStyle: "short" })}
+                      {formatViewingDateTime(v.startsAt)}
                       {v.location ? ` · ${v.location}` : ""}
                     </span>
                     <span className="badge bg-brand-50 text-brand-800">
                       {v.kind === "GROUP" ? "Gruppvisning" : v.kind === "DIGITAL" ? "Digital" : v.kind === "SELF_SERVICE" ? "Självvisning" : "Individuell"}
                     </span>
+                    {bookingByViewing.has(v.id) ? (
+                      <Link className="btn-secondary" href="/mina-sidor/visningar">
+                        {bookingByViewing.get(v.id)?.status === "WAITLISTED" ? "På väntelista" : "Bokad"}
+                      </Link>
+                    ) : user?.personId ? (
+                      <ViewingBookingForm id={v.id} intent="book" />
+                    ) : !user ? (
+                      <Link className="btn-secondary" href={authReturnHref("/logga-in", `/annons/${listing.slug}`)}>
+                        Logga in för att boka
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -180,26 +247,26 @@ export default async function ListingDetailPage({
             </p>
             {listing.applicationDeadline && (
               <p className="mt-1 text-sm text-stone-500">
-                Sista ansökningsdag {formatDate(listing.applicationDeadline)}
+                Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}
               </p>
             )}
             <div className="mt-5 flex flex-col gap-2">
               {user ? (
-                <Link href={`/annons/${listing.slug}/ansok`} className="btn-primary w-full">
-                  {isSale ? "Anmäl intresse" : "Ansök om bostaden"}
+                <Link href={applicationHref} className="btn-primary w-full">
+                  {isSale ? "Anmäl intresse" : "Ansök om objektet"}
                 </Link>
               ) : (
                 <>
-                  <Link href={`/logga-in?next=/annons/${listing.slug}/ansok`} className="btn-primary w-full">
+                  <Link href={authReturnHref("/logga-in", applicationHref)} className="btn-primary w-full">
                     Logga in för att ansöka
                   </Link>
-                  <Link href="/skapa-konto" className="btn-secondary w-full">
+                  <Link href={authReturnHref("/skapa-konto", applicationHref)} className="btn-secondary w-full">
                     Skapa konto
                   </Link>
                 </>
               )}
             </div>
-            {hasActiveContract && (
+            {hasActiveContract && listing.category === "RENTAL" && (
               <p className="mt-3 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">
                 Du hyr redan hos oss – du kan så klart ändå söka den här bostaden.
                 Ansökan markeras som intern omflyttning.

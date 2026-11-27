@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
+import { runMoveWorkflowAction } from "../move-workflow-actions";
 import { listAdminTerminations } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Uppsägningar" };
@@ -19,6 +22,7 @@ export default async function AdminTerminationsPage() {
     redirect("/admin");
   }
 
+  const canUpdate = hasPermission(user.permissions, "contracts", "update");
   const terminations = await listAdminTerminations(user.organizationId);
 
   return (
@@ -44,9 +48,9 @@ export default async function AdminTerminationsPage() {
             )}
             {terminations.map((t) => (
               <tr key={t.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">{t.contract.contractNumber}</td>
-                <td className="px-4 py-3">{t.contract.unit.unitNumber} · {t.contract.unit.address}</td>
-                <td className="px-4 py-3">{t.requestedBy.firstName} {t.requestedBy.lastName}</td>
+                <td className="px-4 py-3 font-medium text-stone-900">{t.contract?.contractNumber ?? "–"}</td>
+                <td className="px-4 py-3">{t.contract?.unit ? `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
+                <td className="px-4 py-3">{t.requestedBy ? `${t.requestedBy.firstName} ${t.requestedBy.lastName}` : "–"}</td>
                 <td className="px-4 py-3">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</td>
                 <td className="px-4 py-3 font-medium">
                   {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
@@ -60,6 +64,20 @@ export default async function AdminTerminationsPage() {
                 </td>
                 <td className="px-4 py-3">
                   <span className="badge bg-stone-100 text-stone-700">{statusLabels[t.status]}</span>
+                  {canUpdate && t.status === "REQUESTED" && (
+                    <ActionForm action={runMoveWorkflowAction} submitLabel="Bekräfta uppsägning"
+                      submitClassName="btn-secondary" className="mt-2 space-y-1">
+                      <input type="hidden" name="id" value={t.id} />
+                      <input type="hidden" name="version" value={t.version} />
+                      <input type="hidden" name="intent" value="confirm_termination" />
+                    </ActionForm>
+                  )}
+                  {canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)
+                    && ["PENDING", "IN_PROGRESS"].includes(t.moveOut?.status) && (
+                    t.effectiveEndDate && Date.parse(t.effectiveEndDate + (/Z$/.test(t.effectiveEndDate) ? "" : "Z")) <= Date.now()
+                      ? <MoveChecklistForm id={t.moveOut.id} intent="move_out" version={t.version} />
+                      : <p className="mt-1 text-xs text-stone-600">Kan slutföras från slutdatumet.</p>
+                  )}
                 </td>
               </tr>
             ))}

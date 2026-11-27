@@ -1,10 +1,20 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { formatSek } from "@/components/ListingCard";
 import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { OfferResponseForm } from "./OfferResponseForm";
 import { listMyApplications } from "@/lib/repositories/portal-records";
+
+const offerStatusLabels: Record<string, string> = {
+  SENT: "Skickat",
+  ACCEPTED: "Accepterat",
+  DECLINED: "Avböjt",
+  EXPIRED: "Utgånget",
+  WITHDRAWN: "Återkallat",
+  CANCELLED: "Återkallat",
+};
 
 export const metadata = { title: "Mina ansökningar" };
 
@@ -18,6 +28,7 @@ export default async function MyApplicationsPage({
   const { skickad } = await searchParams;
 
   const applications = await listMyApplications();
+  const now = Date.now();
 
   return (
     <div className="space-y-6">
@@ -42,14 +53,16 @@ export default async function MyApplicationsPage({
       ) : (
         <ul className="space-y-4">
           {applications.map((app) => {
-            const activeOffer = app.offers.find((o) => o.personId === user.personId && new Date(o.expiresAt) > new Date());
+            const activeOffer = app.offers.find(
+              (o) => o.personId === user.personId && o.status === "SENT" && new Date(o.expiresAt).getTime() > now
+            );
             const isMain = app.members.some((m) => m.personId === user.personId && m.role === "MAIN_APPLICANT");
             return (
-              <li key={app.id} className="card p-5">
+              <li key={app.id} id={`ansokan-${app.id}`} className="card scroll-mt-24 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-semibold text-stone-900">
-                      <Link href={`/annons/${app.listing.slug}`} className="hover:underline">
+                      <Link href={`/mina-sidor/ansokningar/${app.id}`} className="hover:underline">
                         {app.listing.title}
                       </Link>
                     </h2>
@@ -63,6 +76,23 @@ export default async function MyApplicationsPage({
                   <ApplicationStatusBadge status={app.status} />
                 </div>
 
+                {app.offers.length > 0 && (
+                  <details className="mt-3 text-sm text-stone-600">
+                    <summary className="cursor-pointer font-medium">Erbjudandehistorik</summary>
+                    <ul className="mt-2 space-y-1">
+                      {app.offers.map((offer) => (
+                        <li key={offer.id}>
+                          {offer.status === "SENT" && new Date(offer.expiresAt).getTime() <= now
+                            ? "Utgånget"
+                            : (offerStatusLabels[offer.status] ?? offer.status)}
+                          {" · Svarstid: "}{new Date(offer.expiresAt).toLocaleDateString("sv-SE")}
+                          {offer.respondedAt && ` · Svarat: ${new Date(offer.respondedAt).toLocaleDateString("sv-SE")}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
                 {activeOffer && isMain && (
                   <div className="mt-4 rounded-xl border border-accent-500/40 bg-accent-500/10 p-4">
                     <p className="font-semibold text-stone-900">
@@ -73,7 +103,19 @@ export default async function MyApplicationsPage({
                       {app.isInternalTransfer &&
                         " Om du accepterar förblir ditt nuvarande avtal aktivt tills det nya avtalet är bindande och flytten kan samordnas säkert."}
                     </p>
-                    <OfferResponseForm offerId={activeOffer.id} idempotencyKey={randomUUID()} />
+                    {activeOffer.offeredStartDate && activeOffer.offeredRent != null ? (
+                      <>
+                        <dl className="mt-3 grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
+                          <div><dt>Månadshyra</dt><dd className="font-semibold">{formatSek(activeOffer.offeredRent)} kr</dd></div>
+                          <div><dt>Tillträde</dt><dd className="font-semibold">{new Date(activeOffer.offeredStartDate).toLocaleDateString("sv-SE")}</dd></div>
+                          {activeOffer.offeredDeposit != null && <div><dt>Deposition</dt><dd className="font-semibold">{formatSek(activeOffer.offeredDeposit)} kr</dd></div>}
+                          <div><dt>Uppsägningstid</dt><dd className="font-semibold">{activeOffer.offeredNoticePeriodMonths} mån</dd></div>
+                        </dl>
+                        <OfferResponseForm offerId={activeOffer.id} idempotencyKey={randomUUID()} />
+                      </>
+                    ) : (
+                      <p className="mt-3 text-sm font-medium">Kontakta uthyraren för ett nytt erbjudande med sparade villkor.</p>
+                    )}
                   </div>
                 )}
               </li>

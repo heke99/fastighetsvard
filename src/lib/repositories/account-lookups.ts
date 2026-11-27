@@ -11,6 +11,7 @@ export async function getInvitationPreview(tokenHash: string) {
     .from("Invitation")
     .select("personId,acceptedAt,expiresAt")
     .eq("tokenHash", tokenHash)
+    .is("revokedAt", null)
     .maybeSingle();
   if (error) failure("Inbjudningskontroll", error.code);
   if (!invitation) return null;
@@ -82,6 +83,7 @@ export async function getInvitationClaimDetails(tokenHash: string) {
     .from("Invitation")
     .select("id,personId,email,acceptedAt,expiresAt")
     .eq("tokenHash", tokenHash)
+    .is("revokedAt", null)
     .maybeSingle();
   if (error) failure("Inbjudningsclaim", error.code);
   if (!invitation) return null;

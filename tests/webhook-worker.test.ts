@@ -1,0 +1,130 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/internal/webhooks/process/route";
+import { attemptDelivery, processPendingDeliveries } from "@/lib/services/webhooks";
+
+const mocks = vi.hoisted(() => ({
+  claim: vi.fn(),
+  dispatchOutbox: vi.fn(),
+  inboundAccounting: vi.fn(),
+  maintenanceMail: vi.fn(),
+  retryListingMediaDeletions: vi.fn(),
+  getCurrentUser: vi.fn(),
+  getDelivery: vi.fn(),
+  recordAttempt: vi.fn(),
+}));
+
+vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
+vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
+vi.mock("@/lib/services/inbound-accounting", () => ({ processInboundAccountingWebhooks: mocks.inboundAccounting }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/repositories/webhook-records", () => ({
+  claimWebhookDeliveries: mocks.claim,
+  dispatchOutboxWebhooks: mocks.dispatchOutbox,
+  dispatchWebhookEventRecords: vi.fn(),
+  getWebhookDelivery: mocks.getDelivery,
+  recordWebhookDeliveryAttempt: mocks.recordAttempt,
+  resetWebhookDelivery: vi.fn(),
+}));
+
+const url = "https://example.test/api/internal/webhooks/process";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("CRON_SECRET", "test-cron-secret");
+  mocks.claim.mockResolvedValue([]);
+  mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
+  mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
+  mocks.inboundAccounting.mockResolvedValue({ processed: 0, discarded: 0, failed: 0 });
+  mocks.dispatchOutbox.mockResolvedValue({ processed: 2, deliveries: 3, failed: 0 });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("webhook queue routes", () => {
+  it("accepts the cron secret on GET and does not grant GET to an admin session", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"] });
+
+    const denied = await GET(new NextRequest(url));
+    expect(denied.status).toBe(403);
+    expect(mocks.getCurrentUser).not.toHaveBeenCalled();
+    expect(mocks.claim).not.toHaveBeenCalled();
+
+    const accepted = await GET(new NextRequest(url, {
+      headers: { authorization: "Bearer test-cron-secret" },
+    }));
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toEqual({
+      data: {
+        delivered: 0, failed: 0,
+        outbox: { processed: 2, deliveries: 3, failed: 0 },
+        accounting: { processed: 0, discarded: 0, failed: 0 },
+        maintenanceMail: { sent: 0, failed: 0 },
+      },
+    });
+    expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
+    expect(mocks.claim).toHaveBeenCalledWith(5);
+    expect(mocks.retryListingMediaDeletions).toHaveBeenCalledOnce();
+  });
+
+  it("retains permission-based manual POST processing", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ permissions: [] });
+    expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
+    expect(mocks.claim).not.toHaveBeenCalled();
+
+    mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"] });
+    expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(200);
+    expect(mocks.claim).toHaveBeenCalledWith(5);
+  });
+});
+
+describe("webhook queue processing", () => {
+  it("caps the batch and skips a subscription disabled after claiming", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    mocks.claim.mockResolvedValue(["paused-delivery"]);
+    mocks.getDelivery.mockResolvedValue({ status: "PENDING", subscription: { isActive: false } });
+
+    expect(await processPendingDeliveries(50)).toEqual({ delivered: 0, failed: 1 });
+    expect(mocks.claim).toHaveBeenCalledWith(5);
+    expect(send).not.toHaveBeenCalled();
+    expect(mocks.recordAttempt).not.toHaveBeenCalled();
+  });
+
+  it("continues to other deliveries even when fetching one record fails", async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.claim.mockResolvedValue(["broken-record", "working-record"]);
+    mocks.getDelivery.mockRejectedValueOnce(new Error("Database unavailable"));
+    mocks.getDelivery.mockResolvedValueOnce({
+      id: "working-record",
+      eventId: "test-event",
+      eventType: "contract.signed",
+      status: "PENDING",
+      attempts: 0,
+      payload: {},
+      subscription: { isActive: true, url: "https://example.test/deliver", secret: "test-secret" },
+    });
+    mocks.recordAttempt.mockResolvedValue({ status: "delivered" });
+
+    try {
+      expect(await processPendingDeliveries()).toEqual({ delivered: 1, failed: 1 });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("does not deliver a paused subscription on an explicit attempt either", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    mocks.getDelivery.mockResolvedValue({ status: "PENDING", subscription: { isActive: false } });
+    expect(await attemptDelivery("paused-delivery")).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+});

@@ -1,3 +1,4 @@
+import { formatViewingDateTime } from "@/lib/viewing-time";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { WorkOrderStatusBadge } from "@/components/StatusBadges";
@@ -39,7 +40,7 @@ export default async function ContractorPage() {
                   </h2>
                   <p className="text-sm text-stone-500">
                     {wo.request?.unit ? `${wo.request.unit.address}, ${wo.request.unit.city}` : "Adress via beskrivning"}
-                    {wo.scheduledAt && ` · Bokad ${new Date(wo.scheduledAt).toLocaleString("sv-SE")}`}
+                    {wo.scheduledAt && ` · Bokad ${formatViewingDateTime(wo.scheduledAt)}`}
                   </p>
                 </div>
                 <WorkOrderStatusBadge status={wo.status} />

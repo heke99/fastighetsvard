@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getBranding } from "@/lib/branding";
 import { getCurrentUser } from "@/lib/auth";
 import { formatSek } from "@/components/ListingCard";
+import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { listMyContracts } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mitt boende" };
@@ -12,10 +13,12 @@ export default async function MyHousingPage() {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
+  if (!await getCurrentActiveTenancy()) redirect("/mina-sidor/avtal");
+
   const contracts = await listMyContracts({
-    statuses: ["ACTIVE", "TERMINATED"],
+    statuses: ["ACTIVE"],
     roles: ["TENANT", "CO_TENANT"],
-  });
+  }).then((rows) => rows.filter((contract) => contract.isCurrentTenancy));
 
   return (
     <div className="space-y-6">
@@ -44,13 +47,7 @@ export default async function MyHousingPage() {
                     {unit.postalCode} {unit.city} · {unit.property.name}
                   </p>
                 </div>
-                <span
-                  className={`badge ${
-                    contract.status === "ACTIVE" ? "bg-brand-50 text-brand-800" : "bg-accent-500/20 text-accent-600"
-                  }`}
-                >
-                  {contract.status === "ACTIVE" ? "Aktivt avtal" : "Uppsagt"}
-                </span>
+                <span className="badge bg-brand-50 text-brand-800">Aktivt avtal</span>
               </div>
               <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
                 <div className="flex justify-between border-b border-stone-100 py-1.5">

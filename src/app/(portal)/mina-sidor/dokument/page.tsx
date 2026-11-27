@@ -27,7 +27,7 @@ export default async function DocumentsPage() {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const documents = await listMyDocuments(user.personId);
+  const documents = await listMyDocuments();
 
   return (
     <div className="space-y-6">
@@ -55,7 +55,17 @@ export default async function DocumentsPage() {
             <tbody className="divide-y divide-stone-100">
               {documents.map((doc) => (
                 <tr key={doc.id} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">{doc.title}</td>
+                  <td className="px-4 py-3 font-medium text-stone-900">
+                    {doc.title}
+                    {doc.hasFile && (
+                      <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                        <a href={`/mina-sidor/dokument/${doc.id}/fil`} target="_blank" rel="noreferrer"
+                           aria-label={`Öppna ${doc.title}`} className="text-brand-700 underline">Öppna</a>
+                        <a href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`}
+                           aria-label={`Ladda ner ${doc.title}`} className="text-brand-700 underline">Ladda ner</a>
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-stone-600">{typeLabels[doc.type] ?? doc.type}</td>
                   <td className="px-4 py-3 text-stone-600">{doc.contract?.contractNumber ?? "–"}</td>
                   <td className="px-4 py-3 text-stone-600">v{doc.version}</td>

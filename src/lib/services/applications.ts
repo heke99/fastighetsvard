@@ -1,4 +1,5 @@
 import { sha256 } from "@/lib/crypto";
+import { applicationPrivacyAcknowledgement, applicationPrivacyAcknowledgementVersion } from "@/lib/application-privacy";
 import {
   acceptRentalOffer,
   changeRentalApplicationStatus,
@@ -47,8 +48,9 @@ export async function submitApplication(_organizationId: string, input: Applicat
     specialNeeds: input.specialNeeds ?? null,
     message: input.message ?? null,
     coApplicants: input.coApplicants ?? [],
-    consentVersion: "privacy-v1",
-    consentTextHash: sha256("privacy-v1:rental-application-processing"),
+    // The legacy columns also carry the versioned acknowledgement of the notice.
+    consentVersion: applicationPrivacyAcknowledgementVersion,
+    consentTextHash: sha256(applicationPrivacyAcknowledgement),
   };
   const requestHash = sha256(JSON.stringify({ listingId: input.listingId, personId: input.personId, payload }));
   return submitRentalApplication({

@@ -1,7 +1,6 @@
 import "server-only";
+import { removeQueuedListingMedia } from "@/lib/repositories/listing-media-deletion";
 import { createAdminClient } from "@/lib/supabase/admin";
-
-const BUCKET = "listing-media";
 
 export interface UnitMediaRecord {
   id: string;
@@ -62,6 +61,8 @@ export async function listUnitMedia(input: {
     .select("id,unitId,kind,url,caption,sortOrder,storageKey")
     .eq("unitId", input.unitId)
     .order("sortOrder", { ascending: true })
+    .order("createdAt", { ascending: true })
+    .order("id", { ascending: true })
     .limit(200);
   if (error) throw new Error(`Objektets media kunde inte läsas (${error.code}).`);
   return (data ?? []) as UnitMediaRecord[];
@@ -83,20 +84,27 @@ export async function deleteUnitMedia(input: {
   const { error } = await admin.from("UnitMedia").delete().eq("id", media.id);
   if (error) throw new Error(`Mediaposten kunde inte tas bort (${error.code}).`);
 
-  let storageRemoved = false;
-  if (media.storageKey) {
-    const { error: storageError } = await admin.storage.from(BUCKET).remove([media.storageKey]);
-    if (storageError) {
-      console.error("FaddeBo listing media storage delete failed", {
-        mediaId: media.id,
-        message: storageError.message,
-      });
-    } else {
-      storageRemoved = true;
-    }
-  }
+  const storageRemoved = !media.storageKey || await removeQueuedListingMedia(media.storageKey);
 
   return { deleted: true, unitId: media.unitId, storageRemoved };
+}
+
+export async function updateUnitMediaCaption(input: {
+  organizationId: string;
+  mediaId: string;
+  caption: string | null;
+}): Promise<boolean> {
+  const media = await getOwnedMedia(input);
+  if (!media) return false;
+
+  const { data, error } = await createAdminClient().from("UnitMedia")
+    .update({ caption: input.caption })
+    .eq("id", media.id)
+    .eq("unitId", media.unitId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(`Bildtexten kunde inte uppdateras (${error.code}).`);
+  return Boolean(data);
 }
 
 /**
@@ -108,17 +116,13 @@ export async function setUnitMediaCover(input: {
   mediaId: string;
 }): Promise<{ updated: boolean; unitId?: string }> {
   const media = await getOwnedMedia(input);
-  if (!media) return { updated: false };
+  if (!media || media.kind !== "IMAGE") return { updated: false };
 
-  const admin = createAdminClient();
-  const siblings = await listUnitMedia({ organizationId: input.organizationId, unitId: media.unitId });
-  const ordered = [media, ...siblings.filter((item) => item.id !== media.id)];
-
-  for (const [index, item] of ordered.entries()) {
-    if (item.sortOrder === index) continue;
-    const { error } = await admin.from("UnitMedia").update({ sortOrder: index }).eq("id", item.id);
-    if (error) throw new Error(`Mediaordningen kunde inte uppdateras (${error.code}).`);
-  }
-
-  return { updated: true, unitId: media.unitId };
+  const { data, error } = await createAdminClient().rpc("set_listing_media_cover", {
+    p_organization_id: input.organizationId,
+    p_unit_id: media.unitId,
+    p_media_id: media.id,
+  });
+  if (error) throw new Error(`Mediaordningen kunde inte uppdateras (${error.code}).`);
+  return { updated: data === true, unitId: media.unitId };
 }

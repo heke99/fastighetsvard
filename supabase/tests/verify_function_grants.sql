@@ -9,10 +9,24 @@ DECLARE
   v_function regprocedure;
 BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
+    'public.add_shared_maintenance_reply(text,text,text,text,text,text)',
+    'public.provision_existing_supplier_portal(text,text,text,uuid,text)',
+    'public.portal_person_export(text,text)',
+    'public.claim_maintenance_mail(text,integer)',
     'public.write_audit_event(text,text,text,text,jsonb,jsonb,text,text,text)',
     'public.enqueue_outbox_event(text,text,text,text,text,jsonb,text)',
     'public.claim_outbox_jobs(text,integer,integer)',
-    'public.claim_idempotent_operation(text,text,text,text,text,text,integer)'
+    'public.dispatch_outbox_webhooks(integer)',
+    'public.claim_inbound_accounting_webhooks(text,integer)',
+    'public.finish_inbound_accounting_webhook(text,text,text,boolean)',
+    'public.claim_idempotent_operation(text,text,text,text,text,text,integer)',
+    'public.contract_type_for_unit(public."UnitType")',
+    'public.expire_unsigned_rental_reservation(text,text)',
+    'public.rental_period_is_current(timestamp,timestamp,timestamp)',
+    'public.publish_contract_signing_source(text,text,text,jsonb)',
+    'public.guard_contract_source_assets()',
+    'public.create_portal_maintenance_request(text,text,uuid,jsonb)',
+    'public.assign_maintenance_work_order(text,text,text,text,text,text,public."MaintenancePriority",text,timestamp without time zone,text)'
   ]
   LOOP
     v_function := pg_catalog.to_regprocedure(v_signature);
@@ -45,9 +59,13 @@ BEGIN
         'write_audit_event',
         'enqueue_outbox_event',
         'claim_outbox_jobs',
+        'dispatch_outbox_webhooks',
         'claim_idempotent_operation',
         'complete_idempotent_operation',
-        'fail_idempotent_operation'
+        'fail_idempotent_operation',
+        'create_portal_maintenance_request',
+        'assign_maintenance_work_order',
+        'change_work_order_status'
       )
   LOOP
     IF has_function_privilege('anon', v_function.oid, 'EXECUTE')
@@ -88,15 +106,27 @@ BEGIN
     'public.current_app_organization_id()',
     'public.current_app_person_id()',
     'public.current_app_user_id()',
+    'public.note_entity_permission(public."NoteEntityType",text)',
     'public.app_has_permission(text)',
     'public.current_user_context()',
     'public.record_current_login(text)',
     'public.current_active_tenancy_summary()',
     'public.current_person_has_active_application(text)',
     'public.current_person_contract_catalog(text,public."ContractStatus"[],public."ContractPartyRole"[])',
+    'public.current_person_active_application_count()',
     'public.current_person_application_catalog(public."ApplicationStatus"[],integer)',
+    'public.current_person_application_detail(text)',
+    'public.current_person_viewing_bookings(text,integer)',
+    'public.run_admin_move_workflow(text,text,integer,jsonb)',
+    'public.schedule_listing_viewing(text,public."ViewingKind",timestamp without time zone,timestamp without time zone,integer,text)',
+    'public.current_person_document_catalog(text)',
+    'public.submit_application_supplement(text,text)',
+    'public.current_contract_signing_source(text)',
+    'public.finalize_contract_signing_source(text,text)',
+    'public.verify_contract_source_signing_challenge(text,text,text,text,text,text)',
     'public.current_person_upcoming_viewings(integer)',
     'public.toggle_favorite(text)',
+    'public.set_favorite(text,boolean)',
     'public.submit_rental_application(text,text,jsonb,text,text)',
     'public.withdraw_rental_application(text,text,text)',
     'public.create_viewing_booking(text,text,text)',
@@ -105,7 +135,6 @@ BEGIN
     'public.accept_rental_offer(text,text,timestamp without time zone,text,text)',
     'public.decline_rental_offer(text,text,text,text)',
     'public.request_contract_termination(text,text,timestamp without time zone,text,boolean,text,text,text)',
-    'public.cancel_contract_termination(text,text)',
     'public.verify_signing_challenge(text,text,text,text,text)',
     'public.change_application_status(text,public."ApplicationStatus",public."ApplicationStatus",text)',
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',

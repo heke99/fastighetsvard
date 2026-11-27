@@ -1,3 +1,4 @@
+import { invoiceBalance } from "@/lib/invoice-money";
 import type {
   Person,
   Unit,
@@ -160,7 +161,7 @@ export function serializeInvoice(
     total_amount: Number(i.totalAmount),
     vat_amount: Number(i.vatAmount),
     paid_amount: Number(i.paidAmount),
-    remaining_amount: Number(i.totalAmount) - Number(i.paidAmount),
+    remaining_amount: invoiceBalance(i.totalAmount, i.paidAmount),
     currency: i.currency,
     ocr: i.ocr,
     bankgiro: i.bankgiro,

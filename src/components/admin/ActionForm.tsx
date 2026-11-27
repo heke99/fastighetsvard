@@ -12,12 +12,14 @@ const initialState: AdminFormState = { status: "idle" };
 export function ActionForm({
   action,
   submitLabel,
+  submitClassName = "btn-primary",
   children,
   className,
   renderResult,
 }: {
   action: (prev: AdminFormState, formData: FormData) => Promise<AdminFormState>;
   submitLabel: string;
+  submitClassName?: string;
   children: React.ReactNode;
   className?: string;
   renderResult?: (data: Record<string, unknown>) => React.ReactNode;
@@ -43,7 +45,7 @@ export function ActionForm({
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
         : null}
-      <button type="submit" disabled={pending} className="btn-primary">
+      <button type="submit" disabled={pending} className={submitClassName}>
         {pending ? "Arbetar …" : submitLabel}
       </button>
     </form>

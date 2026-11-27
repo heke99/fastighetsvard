@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { normalizeSavedSearch } from "@/lib/saved-search";
 import {
   createMySavedSearch,
   deleteMySavedSearch,
@@ -26,13 +27,13 @@ export async function POST(req: NextRequest) {
       { status: 422 }
     );
   }
-  const id = await createMySavedSearch({
+  const { id, created } = await createMySavedSearch({
     organizationId: user.organizationId,
     personId: user.personId,
     name: parsed.data.name,
-    criteria: parsed.data.criteria,
+    criteria: normalizeSavedSearch(parsed.data.criteria),
   });
-  return NextResponse.json({ data: { id } }, { status: 201 });
+  return NextResponse.json({ data: { id } }, { status: created ? 201 : 200 });
 }
 
 export async function DELETE(req: NextRequest) {

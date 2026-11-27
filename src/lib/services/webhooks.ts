@@ -34,6 +34,7 @@ export type OutboundEvent = (typeof OUTBOUND_EVENTS)[number];
 
 /** Backoff i minuter: 1, 5, 15, 60, 240, 720. */
 const BACKOFF_MINUTES = [1, 5, 15, 60, 240, 720];
+const MAX_DELIVERIES_PER_RUN = 5;
 
 /**
  * Skapa leveranser för alla aktiva prenumerationer som lyssnar på eventet.
@@ -61,7 +62,7 @@ export async function dispatchEvent(
 /** Försök leverera en enskild webhook. */
 export async function attemptDelivery(deliveryId: string): Promise<boolean> {
   const delivery = await getWebhookDelivery(deliveryId);
-  if (!delivery || delivery.status === "DELIVERED" || delivery.status === "DEAD_LETTER") {
+  if (!delivery || !delivery.subscription.isActive || delivery.status === "DELIVERED" || delivery.status === "DEAD_LETTER") {
     return false;
   }
 
@@ -74,6 +75,7 @@ export async function attemptDelivery(deliveryId: string): Promise<boolean> {
   try {
     const res = await fetch(delivery.subscription.url, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "X-OET-Signature": header,
@@ -105,19 +107,24 @@ export async function attemptDelivery(deliveryId: string): Promise<boolean> {
 }
 
 /** Processa förfallna leveranser (körs av cron/queue-worker eller API-anrop). */
-export async function processPendingDeliveries(limit = 50): Promise<{ delivered: number; failed: number }> {
-  const due = await claimWebhookDeliveries(limit);
-  let delivered = 0, failed = 0;
-  for (const deliveryId of due) {
-    const ok = await attemptDelivery(deliveryId);
-    if (ok) delivered++;
-    else failed++;
+export async function processPendingDeliveries(limit = MAX_DELIVERIES_PER_RUN): Promise<{ delivered: number; failed: number }> {
+  const due = await claimWebhookDeliveries(Math.min(limit, MAX_DELIVERIES_PER_RUN));
+  const results = await Promise.allSettled(due.map(attemptDelivery));
+  let delivered = 0;
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") {
+      console.error("FaddeBo webhook queue attempt failed", { deliveryId: due[index], error: result.reason });
+    } else if (result.value) {
+      delivered += 1;
+    }
   }
-  return { delivered, failed };
+  return { delivered, failed: due.length - delivered };
 }
 
 /** Manuell återleverans av dead-letter. */
 export async function redeliver(deliveryId: string, actorUserId?: string) {
+  const current = await getWebhookDelivery(deliveryId);
+  if (!current?.subscription.isActive) return false;
   const delivery = await resetWebhookDelivery(deliveryId);
   if (!delivery) throw new Error("Leveransen hittades inte.");
   await audit({

@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { cache } from "react";
-import { hasPermission, type Resource, type Action } from "./permissions";
+import { hasOperationalPermission, hasPermission, type Resource, type Action, type PropertyPermissionScope } from "./permissions";
 import { createServerSupabaseClient } from "./supabase/server";
 import { getTrustedClientIp } from "./http-client-ip";
 import {
@@ -85,6 +85,7 @@ export interface CurrentUser {
   personId: string | null;
   supplierId: string | null;
   permissions: string[];
+  propertyPermissions?: PropertyPermissionScope[];
   roleSlugs: string[];
   roleNames: string[];
   person: {
@@ -123,6 +124,14 @@ export async function requireUser(): Promise<CurrentUser> {
 export async function requirePermission(resource: Resource, action: Action): Promise<CurrentUser> {
   const user = await requireUser();
   if (!hasPermission(user.permissions, resource, action)) {
+    throw new AuthError("Behörighet saknas.", "forbidden");
+  }
+  return user;
+}
+
+export async function requireOperationalPermission(resource: Resource, action: Action): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.organizationId || !hasOperationalPermission(user, resource, action)) {
     throw new AuthError("Behörighet saknas.", "forbidden");
   }
   return user;

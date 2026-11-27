@@ -13,6 +13,12 @@ export async function readCurrentUserContext(
     value.person && typeof value.person === "object" && !Array.isArray(value.person)
       ? value.person as Record<string, unknown>
       : null;
+  const propertyPermissions = (Array.isArray(value.propertyPermissions) ? value.propertyPermissions : [])
+    .flatMap((scope: unknown) => {
+      if (!scope || typeof scope !== "object" || !("propertyId" in scope) || !("permissions" in scope)) return [];
+      if (typeof scope.propertyId !== "string" || !Array.isArray(scope.permissions)) return [];
+      return [{ propertyId: scope.propertyId, permissions: scope.permissions.filter((permission) => typeof permission === "string") }];
+    });
   return {
     id: String(value.id),
     email: String(value.email),
@@ -20,6 +26,7 @@ export async function readCurrentUserContext(
     personId: value.personId ? String(value.personId) : null,
     supplierId: value.supplierId ? String(value.supplierId) : null,
     permissions: Array.isArray(value.permissions) ? value.permissions.map(String) : [],
+    propertyPermissions,
     roleSlugs: Array.isArray(value.roleSlugs) ? value.roleSlugs.map(String) : [],
     roleNames: Array.isArray(value.roleNames) ? value.roleNames.map(String) : [],
     person: person

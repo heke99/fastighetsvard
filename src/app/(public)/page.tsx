@@ -208,8 +208,8 @@ export default async function HomePage() {
               ))}
             </ul>
             <p className="mt-4 text-sm text-stone-500">
-              Skapa en <Link href="/mina-sidor/bevakningar" className="font-medium text-brand-700 underline">bevakning</Link>{" "}
-              så meddelar vi dig när objekten publiceras.
+              Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
+              för att söka bland publicerade objekt och spara en sökning.
             </p>
           </div>
         </section>
@@ -260,8 +260,7 @@ export default async function HomePage() {
               <div className="card p-4">
                 <dt className="font-semibold text-stone-900">Var hittar jag mina fakturor?</dt>
                 <dd className="mt-1 text-sm text-stone-600">
-                  Under Mina sidor → Mina fakturor. Fakturorna hämtas automatiskt
-                  från vårt ekonomisystem med OCR och förfallodatum.
+                  Under Mina sidor → Mina fakturor visas fakturor som finns tillgängliga för ditt konto.
                 </dd>
               </div>
               <div className="card p-4">

@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
-import { getRoleDisplayNames } from "@/lib/permissions";
+import { getRoleDisplayNames, hasOperationalPermission } from "@/lib/permissions";
 import { defaultDashboardForRoles, isStaffAccount } from "@/lib/role-routing";
 import { Logo } from "@/components/Logo";
 import { AdminNav } from "./AdminNav";
@@ -15,6 +15,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!isStaffAccount(user.roleSlugs)) redirect(defaultDashboardForRoles(user.roleSlugs));
 
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
+  const navigationPermissions = [...user.permissions];
+  if (hasOperationalPermission(user, "listings", "read")) navigationPermissions.push("listings:read");
+  if (hasOperationalPermission(user, "applications", "read")) navigationPermissions.push("applications:read");
   const personName = user.person
     ? `${user.person.firstName} ${user.person.lastName}`.trim()
     : user.email;
@@ -49,7 +52,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <div className="flex flex-1">
-        <AdminNav permissions={user.permissions} />
+        <AdminNav permissions={navigationPermissions} />
         <main id="huvudinnehall" className="min-w-0 flex-1 bg-stone-50 p-4 sm:p-6">
           {children}
         </main>

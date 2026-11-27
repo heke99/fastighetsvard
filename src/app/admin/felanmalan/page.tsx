@@ -2,10 +2,13 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
+import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
-import { changeMaintenanceStatusAction, createWorkOrderAction } from "../actions";
+import { changeMaintenanceStatusAction, createWorkOrderAction, replyToMaintenanceAction } from "../actions";
 import { maintenanceTransitions } from "@/lib/state-machines";
+import { listMaintenanceMailStates } from "@/lib/repositories/maintenance-notifications";
+import { listSharedMaintenanceReplies } from "@/lib/repositories/maintenance-comments";
 import { listAdminMaintenance } from "@/lib/repositories/admin-records";
 import { listNotesForEntities } from "@/lib/repositories/notes";
 
@@ -28,19 +31,42 @@ const statusActionLabels: Record<string, string> = {
   REOPENED: "Återöppna",
 };
 
-export default async function AdminMaintenancePage() {
+export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }
 
-  const { requests, suppliers } = await listAdminMaintenance(user.organizationId);
+  const { status: filter, sida } = await searchParams;
+  const status = filter === "closed" || filter === "all" ? filter : "open";
+  const page = parseAdminPage(sida);
+  const { requests, suppliers, total } = await listAdminMaintenance(
+    user.organizationId,
+    status,
+    (page - 1) * ADMIN_PAGE_SIZE,
+    ADMIN_PAGE_SIZE,
+  );
 
   const notesByRequest = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "MAINTENANCE_REQUEST",
     entityIds: requests.map((request) => request.id),
   });
+
+  const requestIds = requests.map((request) => request.id);
+  const [replies, mailStates] = await Promise.all([
+    listSharedMaintenanceReplies(requestIds),
+    listMaintenanceMailStates(user.organizationId, requestIds),
+  ]);
+  const mailStatusLabels: Record<string, string> = {
+    PENDING: "I kö", PROCESSING: "Skickas", COMPLETED: "Skickat", FAILED: "Försöker igen", DEAD_LETTER: "Kunde inte skickas",
+  };
+  const repliesByRequest = new Map<string, typeof replies>();
+  for (const reply of replies) {
+    const thread = repliesByRequest.get(reply.requestId) ?? [];
+    thread.push(reply);
+    repliesByRequest.set(reply.requestId, thread);
+  }
 
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
@@ -49,8 +75,20 @@ export default async function AdminMaintenancePage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Felanmälningar</h1>
 
+      <form method="GET" className="flex flex-wrap items-end gap-2">
+        <div>
+          <label htmlFor="status" className="label">Ärendestatus</label>
+          <select id="status" name="status" defaultValue={status} className="input">
+            <option value="open">Öppna</option>
+            <option value="closed">Stängda och avvisade</option>
+            <option value="all">Alla</option>
+          </select>
+        </div>
+        <button type="submit" className="btn-secondary">Visa</button>
+      </form>
+
       {requests.length === 0 ? (
-        <div className="card p-10 text-center text-stone-500">Inga felanmälningar.</div>
+        <div className="card p-10 text-center text-stone-500">Inga felanmälningar i det här urvalet.</div>
       ) : (
         <ul className="space-y-4">
           {requests.map((r) => (
@@ -62,19 +100,28 @@ export default async function AdminMaintenancePage() {
                     {r.isEmergency && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
                   </h2>
                   <p className="text-sm text-stone-500">
-                    {r.unit ? `${r.unit.unitNumber} · ${r.unit.address}, ${r.unit.city}` : "Allmänt utrymme"} · {r.category}
+                    {r.unit
+                      ? `${r.unit.unitNumber} · ${r.unit.address}, ${r.unit.city}`
+                      : r.property
+                        ? `Gemensamt utrymme · ${r.property.address}, ${r.property.city}`
+                        : "Plats saknas"} · {r.category}
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
                     Inskickad {new Date(r.createdAt).toLocaleString("sv-SE")}
                     {r.person && ` · ${r.person.firstName} ${r.person.lastName}`}
                     {r.person?.email && ` · ${r.person.email}`}
-                    {(r.contactPhone || r.person?.phone) && ` · ${r.contactPhone || r.person.phone}`}
+                    {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
                   </p>
                   <p className="mt-1 text-sm text-stone-600">{r.description}</p>
                   <p className="mt-1 text-xs text-stone-400">
                     Huvudnyckel: {r.masterKeyAllowed ? "OK" : "Nej"} · Husdjur: {r.petsInHome ? "Ja" : "Nej"}
                     {r.preferredTime && ` · Önskad tid: ${r.preferredTime}`}
                   </p>
+                  {mailStates.filter((mail) => mail.aggregateId === r.id).map((mail) => (
+                    <p key={mail.eventType} className="mt-1 text-xs text-stone-500">
+                      {mail.eventType === "maintenance.mail.receipt" ? "Kvittens via e-post" : "Intern e-postavisering"} · {mailStatusLabels[mail.status] ?? "Okänd status"}
+                    </p>
+                  ))}
                   {r.attachments.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       <span className="font-semibold text-stone-600">Bilagor:</span>
@@ -115,6 +162,27 @@ export default async function AdminMaintenancePage() {
                   ))}
                 </div>
               )}
+
+              <details className="mt-3">
+                <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                  Meddelanden till hyresgästen ({repliesByRequest.get(r.id)?.length ?? 0})
+                </summary>
+                <ul className="mt-3 space-y-2">
+                  {repliesByRequest.get(r.id)?.map((reply) => (
+                    <li key={reply.id} className="rounded bg-stone-50 p-3 text-sm">
+                      <p className="font-semibold">{reply.authorName} · {new Date(reply.createdAt).toLocaleString("sv-SE")}</p>
+                      <p className="whitespace-pre-wrap">{reply.body}</p>
+                    </li>
+                  ))}
+                </ul>
+                {canUpdate && (
+                  <ActionForm action={replyToMaintenanceAction} submitLabel="Skicka svar" className="mt-3 space-y-2">
+                    <input type="hidden" name="requestId" value={r.id} />
+                    <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
+                    <textarea id={`reply-${r.id}`} name="body" maxLength={4000} required rows={3} className="input" />
+                  </ActionForm>
+                )}
+              </details>
 
               <details className="mt-3">
                 <summary className="cursor-pointer text-sm font-semibold text-brand-700">
@@ -180,6 +248,7 @@ export default async function AdminMaintenancePage() {
           ))}
         </ul>
       )}
+      <AdminPagination page={page} total={total} query={{ status }} />
     </div>
   );
 }

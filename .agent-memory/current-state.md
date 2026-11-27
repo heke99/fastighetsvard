@@ -1,5 +1,9 @@
 # Current State
 
+## Remediation under way
+
+The 2026-11-27 implementation checkpoint and remaining gates are in [remediation-2026-11-27.md](remediation-2026-11-27.md).
+
 Last updated: 2026-08-14 08:50 Europe/Stockholm
 Last verified commit: branch `claude/system-audit-hardening-rl6mgs`
 Current phase: behörighetshärdning, radering, anteckningar och index

@@ -24,5 +24,5 @@ export async function applyExternalPayment(input: {
     p_reference: input.reference ?? null,
   });
   if (error) throw new Error(`Betalningsimporten misslyckades (${error.code}).`);
-  return data as { status: "created" | "skipped" | "review"; paymentId?: string; invoiceId?: string };
+  return data as { status: "created" | "updated" | "skipped" | "review"; paymentId?: string; invoiceId?: string; reason?: "currency_mismatch" | "invoice_mismatch" };
 }

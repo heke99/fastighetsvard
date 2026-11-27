@@ -2,25 +2,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+import { LISTING_MEDIA_MAX_BYTES, LISTING_STAGE_BUCKET, type ListingMediaKind } from "@/lib/listing-upload";
+
 const BUCKET = "listing-media";
-const MAX_FILES = 12;
-const MAX_FILE_SIZE = 15 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-]);
 
-export type ListingMediaKind = "IMAGE" | "FLOORPLAN";
-
-export interface ListingMediaUpload {
-  file: File;
+interface ListingMediaUpload {
+  id: string;
   kind: ListingMediaKind;
-}
-
-function isFile(value: FormDataEntryValue): value is File {
-  return typeof value !== "string" && typeof value.arrayBuffer === "function";
+  name: string;
+  type: string;
+  size: number;
 }
 
 const EXTENSION_BY_MIME: Record<string, string> = {
@@ -59,38 +50,6 @@ export function detectImageMimeType(bytes: Uint8Array): string | null {
   return null;
 }
 
-function readFiles(formData: FormData, name: string, kind: ListingMediaKind): ListingMediaUpload[] {
-  return formData
-    .getAll(name)
-    .filter(isFile)
-    .filter((file) => file.size > 0)
-    .map((file) => ({ file, kind }));
-}
-
-export function readListingMedia(formData: FormData): ListingMediaUpload[] {
-  return [
-    ...readFiles(formData, "images", "IMAGE"),
-    ...readFiles(formData, "floorplans", "FLOORPLAN"),
-  ];
-}
-
-/** Bildtexten visas publikt. Originalfilnamnet städas från sökväg och ändelse. */
-function sanitizeCaption(fileName: string): string {
-  const base = fileName.split(/[\\/]/).pop() ?? fileName;
-  return base.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Bild";
-}
-
-export function validateListingMedia(media: ListingMediaUpload[]): string | null {
-  if (media.length > MAX_FILES) return `Du kan ladda upp högst ${MAX_FILES} filer per gång.`;
-  for (const { file } of media) {
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      return `Filtypen för ${file.name} stöds inte. Tillåtna format är JPG, PNG, WebP och AVIF.`;
-    }
-    if (file.size > MAX_FILE_SIZE) return `${file.name} är större än 15 MB.`;
-  }
-  return null;
-}
-
 export async function getOwnedListingForMedia(input: {
   organizationId: string;
   listingId: string;
@@ -123,27 +82,41 @@ export async function uploadListingMedia(input: {
     .maybeSingle();
   if (unitError || !unit) throw new Error("Objektet kunde inte verifieras för mediauppladdning.");
 
-  const { data: lastMedia, error: orderError } = await admin
-    .from("UnitMedia")
-    .select("sortOrder")
-    .eq("unitId", input.unitId)
-    .order("sortOrder", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (orderError) throw new Error(`Objektets mediaordning kunde inte läsas (${orderError.code}).`);
-
-  let sortOrder = Number(lastMedia?.sortOrder ?? -1) + 1;
+  const staging = admin.storage.from(LISTING_STAGE_BUCKET);
   let uploaded = 0;
   const failed: string[] = [];
 
-  for (const { file, kind } of input.media) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const detectedType = detectImageMimeType(buffer);
-    if (!detectedType || !ALLOWED_MIME_TYPES.has(detectedType)) {
+  for (const file of input.media) {
+    const { data: existing, error: existingError } = await admin.from("UnitMedia")
+      .select("id").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
+    if (existing) {
+      uploaded += 1;
+      continue;
+    }
+    if (existingError) {
       failed.push(file.name);
       continue;
     }
+    const { data: staged, error: downloadError } = await staging.download(file.id);
+    if (downloadError || !staged) {
+      failed.push(file.name);
+      continue;
+    }
+    if (staged.size !== file.size || staged.size > LISTING_MEDIA_MAX_BYTES) {
+      failed.push(file.name);
+      await staging.remove([file.id]);
+      continue;
+    }
 
+    const buffer = Buffer.from(await staged.arrayBuffer());
+    const detectedType = detectImageMimeType(buffer);
+    if (detectedType !== file.type) {
+      failed.push(file.name);
+      await staging.remove([file.id]);
+      continue;
+    }
+
+    const { kind } = file;
     const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${randomUUID()}.${extensionFor(detectedType)}`;
     const { error: uploadError } = await admin.storage
       .from(BUCKET)
@@ -153,23 +126,23 @@ export async function uploadListingMedia(input: {
       continue;
     }
 
-    const { data: publicUrl } = admin.storage.from(BUCKET).getPublicUrl(storageKey);
-    const { error: mediaError } = await admin.from("UnitMedia").insert({
-      unitId: input.unitId,
-      kind,
-      url: publicUrl.publicUrl,
-      storageKey,
-      caption: sanitizeCaption(file.name),
-      sortOrder,
+    const { error: mediaError } = await admin.rpc("append_listing_media", {
+      p_organization_id: input.organizationId,
+      p_unit_id: input.unitId,
+      p_media_id: file.id,
+      p_kind: kind,
+      p_storage_key: storageKey,
     });
     if (mediaError) {
       await admin.storage.from(BUCKET).remove([storageKey]);
-      failed.push(file.name);
-      continue;
+      if (mediaError.code !== "23505") {
+        failed.push(file.name);
+        continue;
+      }
     }
 
-    sortOrder += 1;
     uploaded += 1;
+    await staging.remove([file.id]);
   }
 
   return { uploaded, failed };

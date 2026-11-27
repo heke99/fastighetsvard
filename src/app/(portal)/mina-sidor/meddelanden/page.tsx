@@ -1,26 +1,45 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getBranding } from "@/lib/branding";
 import { getCurrentUser } from "@/lib/auth";
 import {
   listMyMessagesAndNotifications,
-  markMyMessagesAndNotificationsRead,
+  MESSAGE_PAGE_SIZE,
 } from "@/lib/repositories/portal-records";
+
+import { InboxReadReceipt } from "./InboxReadReceipt";
 
 export const metadata = { title: "Meddelanden" };
 
-export default async function MessagesPage() {
+function pageNumber(value?: string) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
+}
+
+export default async function MessagesPage({ searchParams }: {
+  searchParams: Promise<{ meddelanden?: string; notiser?: string }>;
+}) {
   const brand = getBranding();
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const { messages, notifications } =
-    await listMyMessagesAndNotifications(user.personId);
+  const params = await searchParams;
+  const messagePage = pageNumber(params.meddelanden);
+  const notificationPage = pageNumber(params.notiser);
+  const { messages, notifications, hasOlderMessages, hasOlderNotifications } =
+    await listMyMessagesAndNotifications(
+      user.personId, (messagePage - 1) * MESSAGE_PAGE_SIZE, (notificationPage - 1) * MESSAGE_PAGE_SIZE
+    );
 
-  // Markera som lästa när sidan öppnas.
-  await markMyMessagesAndNotificationsRead(user.personId);
+  const pageLink = (messages: number, notifications: number) =>
+    `?meddelanden=${messages}&notiser=${notifications}`;
 
   return (
     <div className="space-y-6">
+      <InboxReadReceipt
+        messageIds={messages.filter((message) => !message.readAt).map((message) => message.id)}
+        notificationIds={notifications.filter((notification) => !notification.readAt).map((notification) => notification.id)}
+      />
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Meddelanden</h1>
         <p className="mt-1 text-stone-500">Meddelanden och notiser från {brand.brandName}.</p>
@@ -67,6 +86,12 @@ export default async function MessagesPage() {
           )}
         </>
       )}
+      <nav aria-label="Bläddra bland meddelanden och notiser" className="flex flex-wrap gap-2">
+        {messagePage > 1 && <Link prefetch={false} className="btn-secondary" href={pageLink(messagePage - 1, notificationPage)}>Nyare meddelanden</Link>}
+        {hasOlderMessages && <Link prefetch={false} className="btn-secondary" href={pageLink(messagePage + 1, notificationPage)}>Äldre meddelanden</Link>}
+        {notificationPage > 1 && <Link prefetch={false} className="btn-secondary" href={pageLink(messagePage, notificationPage - 1)}>Nyare notiser</Link>}
+        {hasOlderNotifications && <Link prefetch={false} className="btn-secondary" href={pageLink(messagePage, notificationPage + 1)}>Äldre notiser</Link>}
+      </nav>
     </div>
   );
 }

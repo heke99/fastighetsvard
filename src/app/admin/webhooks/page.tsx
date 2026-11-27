@@ -53,9 +53,9 @@ export default async function AdminWebhooksPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`badge ${sub.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
-                    {sub.isActive ? "Aktiv" : "Avstängd"}
+                    {sub.retiredAt ? "Avslutad" : sub.isActive ? "Aktiv" : "Avstängd"}
                   </span>
-                  {canUpdate && (
+                  {canUpdate && !sub.retiredAt && (
                     <form action={toggleSubscriptionAction}>
                       <input type="hidden" name="subscriptionId" value={sub.id} />
                       <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">

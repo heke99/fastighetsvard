@@ -43,7 +43,7 @@ export async function findExternalReferenceRecord(
 
 export async function findIntegrationPersonMatches(
   organizationId: string,
-  field: "personalNumber" | "orgNumber" | "email",
+  field: "id" | "personalNumber" | "orgNumber" | "email",
   value: string
 ) {
   const { data, error } = await createAdminClient()
@@ -219,7 +219,7 @@ export async function persistExternalInvoiceRecord(input: {
   });
   if (error) fail("Spara extern faktura", error);
   return data as {
-    status: "created" | "updated" | "review";
+    status: "created" | "updated" | "skipped" | "review";
     invoiceId?: string;
     statusConflict?: boolean;
     internalStatus?: string;

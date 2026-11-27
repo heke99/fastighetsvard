@@ -37,9 +37,9 @@ export async function createInboundWebhookEvent(input: {
   eventType: string;
   payload: unknown;
 }) {
-  const { data, error } = await createAdminClient()
-    .from("InboundWebhookEvent")
-    .insert({
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("InboundWebhookEvent")
+    .upsert({
       id: randomUUID(),
       organizationId: input.organizationId,
       provider: input.provider,
@@ -47,30 +47,52 @@ export async function createInboundWebhookEvent(input: {
       eventType: input.eventType,
       payload: input.payload,
       signatureValid: true,
-    })
-    .select("id")
+    }, { onConflict: "organizationId,provider,eventId", ignoreDuplicates: true })
+    .select("id,processingState")
+    .maybeSingle();
+  if (error) fail("Registrera inkommande webhook", error);
+  if (data) return { ...data, duplicate: false };
+
+  const { data: existing, error: readError } = await admin.from("InboundWebhookEvent")
+    .select("id,processingState")
+    .eq("organizationId", input.organizationId)
+    .eq("provider", input.provider)
+    .eq("eventId", input.eventId)
     .single();
-  if (error) {
-    if (error.code === "23505") return { duplicate: true as const };
-    fail("Registrera inkommande webhook", error);
-  }
-  return { duplicate: false as const, id: data.id };
+  if (readError) fail("Läs mottagen webhook", readError);
+  return { ...existing, duplicate: true };
+}
+
+export interface InboundAccountingJob {
+  id: string;
+  organizationId: string;
+  provider: string;
+  payload: { type: string; data?: Record<string, unknown> };
+  leaseId: string;
+}
+
+export async function claimInboundAccountingWebhooks(eventId: string | null, limit: number) {
+  const { data, error } = await createAdminClient().rpc("claim_inbound_accounting_webhooks", {
+    p_event_row_id: eventId,
+    p_limit: limit,
+  });
+  if (error) fail("Hämta inkommande webhooks", error);
+  return (data ?? []) as InboundAccountingJob[];
 }
 
 export async function finishInboundWebhookEvent(
-  organizationId: string,
-  eventId: string,
-  processingError: string | null
+  job: InboundAccountingJob,
+  processingError: string | null,
+  permanent = false,
 ) {
-  const { error } = await createAdminClient()
-    .from("InboundWebhookEvent")
-    .update({
-      processedAt: new Date().toISOString(),
-      processingError,
-    })
-    .eq("organizationId", organizationId)
-    .eq("id", eventId);
+  const { data, error } = await createAdminClient().rpc("finish_inbound_accounting_webhook", {
+    p_event_row_id: job.id,
+    p_lease_id: job.leaseId,
+    p_error: processingError,
+    p_permanent: permanent,
+  });
   if (error) fail("Slutför inkommande webhook", error);
+  return data === true;
 }
 
 export async function applyInboundCustomerEvent(input: {

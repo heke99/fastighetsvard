@@ -16,7 +16,7 @@ const schema = z.object({
   slug: z.string().min(1),
   idempotencyKey: z.string().uuid("Ogiltig idempotensnyckel."),
   desiredMoveInDate: z.string().optional(),
-  isInternalTransfer: z.string().optional(),
+  isInternalTransfer: z.literal("1").optional(),
   currentHousing: z.string().optional(),
   currentLandlord: z.string().optional(),
   employment: z.string().min(1, "Ange din sysselsättning."),
@@ -29,7 +29,7 @@ const schema = z.object({
   vehicles: z.string().optional(),
   specialNeeds: z.string().optional(),
   message: z.string().optional(),
-  consent: z.literal("1", { errorMap: () => ({ message: "Du måste samtycka för att skicka ansökan." }) }),
+  consent: z.literal("1", { errorMap: () => ({ message: "Bekräfta att du tagit del av integritetsinformationen." }) }),
 });
 
 export async function submitApplicationAction(
@@ -66,7 +66,7 @@ export async function submitApplicationAction(
       personId: user.personId,
       idempotencyKey: data.idempotencyKey,
       desiredMoveInDate: data.desiredMoveInDate ? new Date(data.desiredMoveInDate) : undefined,
-      isInternalTransfer: data.isInternalTransfer === "1" ? true : undefined,
+      isInternalTransfer: data.isInternalTransfer === "1",
       currentHousing: data.currentHousing || undefined,
       currentLandlord: data.currentLandlord || undefined,
       employment: data.employment,

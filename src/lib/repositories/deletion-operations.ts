@@ -1,8 +1,5 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { listUnitMedia } from "@/lib/repositories/media-operations";
-
-const BUCKET = "listing-media";
 
 /**
  * Radering i FaddeBo följer en enda regel: allt som är juridik eller historik
@@ -105,23 +102,9 @@ export async function deleteUnit(input: {
   ]);
   if (blockers.length > 0) return { deleted: false, blockers };
 
-  // Mediaposterna kaskaderas bort med objektet, men filerna i Storage måste
-  // städas explicit för att inte lämna föräldralösa objekt kvar i bucketen.
-  const media = await listUnitMedia({ organizationId: input.organizationId, unitId: input.unitId });
-  const admin = createAdminClient();
-  const { error } = await admin.from("Unit").delete().eq("id", input.unitId);
+  // Cascaded UnitMedia deletions enqueue Storage cleanup in the same transaction.
+  const { error } = await createAdminClient().from("Unit").delete().eq("id", input.unitId);
   if (error) throw new Error(`Objektet kunde inte tas bort (${error.code}).`);
-
-  const storageKeys = media.map((item) => item.storageKey).filter((key): key is string => Boolean(key));
-  if (storageKeys.length > 0) {
-    const { error: storageError } = await admin.storage.from(BUCKET).remove(storageKeys);
-    if (storageError) {
-      console.error("FaddeBo unit media cleanup failed", {
-        unitId: input.unitId,
-        message: storageError.message,
-      });
-    }
-  }
 
   return { deleted: true, blockers: [] };
 }

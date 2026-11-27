@@ -24,3 +24,25 @@ Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage må
 - Felaktig kontraktsaktivering: blockera vidare statusändringar; ändra aldrig signerat dokument i efterhand.
 - Dubbeluthyrningsförsök: behåll båda requests och databassvar som bevis; kringgå inte exclusion constraint manuellt.
 - Worker/webhookstopp: stoppa nya claims, förläng inte leases blint, återspela idempotent från outbox efter fix.
+
+## Gallringsöversyn
+
+En superadmin öppnar **Hyresgäster & personer → Gallringsöversyn** för att se
+organisationens dokument med passerat registrerat bevarandedatum. Listan visar
+dokument-ID, typ, datum och arkivstatus. Dokument utan bevarandedatum och
+personuppgifter utanför dokumentregistret behöver inventeras separat.
+
+1. Utgå från ett dokument-ID eller ett externt integritetsärende. Kontrollera
+   vilka poster, filer, kopior och externa system ärendet omfattar.
+2. Låt utsedd ansvarig fastställa fortsatt ändamål, bevarandekrav och eventuella
+   pågående ärenden. Ett passerat datum tar upp dokumentet för granskning.
+3. Dokumentera beslut, ansvarig, omfattning och tidpunkt i organisationens
+   ärendehantering. Använd ärende-ID och dokument-ID när personuppgifter inte
+   behövs för beslutet.
+4. Verkställ en beslutad och godkänd åtgärd enligt organisationens fastställda
+   rutin. Registrera utfallet och kontrollera att poster som ska bevaras finns
+   kvar. Verifiera rutinen med syntetiska uppgifter innan den används för
+   verkliga ärenden.
+
+Gallringsöversynen är en läsvy. Godkända datakategorier, frister, undantag och
+verkställighetsrutin behöver fastställas innan automatiserad gallring införs.

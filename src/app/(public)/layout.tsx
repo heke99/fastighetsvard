@@ -1,7 +1,9 @@
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { getCurrentUser } from "@/lib/auth";
-import { defaultDashboardForRoles, isTenantPerson } from "@/lib/role-routing";
+import { defaultDashboardForRoles } from "@/lib/role-routing";
+
+import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -12,7 +14,7 @@ export default async function PublicLayout({ children }: { children: React.React
           user
             ? {
                 name: user.person ? user.person.firstName : user.email,
-                isTenant: isTenantPerson(user.person?.roles ?? []),
+                isTenant: Boolean(user.personId && await getCurrentActiveTenancy()),
                 dashboardHref: defaultDashboardForRoles(user.roleSlugs),
               }
             : null

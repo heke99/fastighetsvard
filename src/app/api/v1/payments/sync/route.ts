@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withApiAuth, withIdempotency } from "@/lib/api/helpers";
+import { withApiAuth, parseJsonBody, withIdempotency } from "@/lib/api/helpers";
 import { upsertExternalPayment } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
 
@@ -24,7 +24,7 @@ const syncSchema = z.object({ payments: z.array(paymentSchema).min(1).max(500) }
 export const POST = withApiAuth("payments:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = syncSchema.parse(JSON.parse(bodyText));
+    const input = parseJsonBody(bodyText, syncSchema);
     const results: { external_id: string; result: string }[] = [];
 
     for (const p of input.payments) {

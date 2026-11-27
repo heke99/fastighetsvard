@@ -3,6 +3,7 @@ import {
   withApiAuth,
   parsePagination,
   paginatedResponse,
+  parseJsonBody,
   withIdempotency,
 } from "@/lib/api/helpers";
 import { serializeWebhookSubscription } from "@/lib/api/serializers";
@@ -36,7 +37,7 @@ const createSchema = z.object({
 export const POST = withApiAuth("webhook-subscriptions:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = createSchema.parse(JSON.parse(bodyText));
+    const input = parseJsonBody(bodyText, createSchema);
     const secret = `whsec_${generateToken(32)}`;
     const subscription = await createApiWebhookSubscription({
       organizationId: ctx.organizationId,

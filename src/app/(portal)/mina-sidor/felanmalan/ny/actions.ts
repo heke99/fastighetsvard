@@ -4,32 +4,63 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { createMaintenanceRequest } from "@/lib/services/maintenance";
-import { getMyRentalUnit } from "@/lib/repositories/portal-records";
-import {
-  readMaintenanceFiles,
-  uploadMaintenanceFiles,
-  validateMaintenanceFiles,
-} from "@/lib/repositories/maintenance-files";
+import { listMyRentalUnits } from "@/lib/repositories/portal-records";
+import { finalizeMaintenanceUploads, prepareMaintenanceUploads } from "@/lib/repositories/maintenance-files";
+import { maintenanceUploadFile, MAX_MAINTENANCE_FILES } from "@/lib/maintenance-upload";
 
 export interface MaintenanceFormState {
-  status: "idle" | "error";
+  status: "idle" | "error" | "saved";
+  requestId?: string;
   message?: string;
   fieldErrors?: Record<string, string>;
 }
 
 const schema = z.object({
-  unitId: z.string().min(1, "Välj var felet finns."),
+  operationId: z.string().uuid(),
+  locationId: z.string().min(1, "Välj var felet finns."),
   category: z.string().min(1, "Välj kategori."),
   room: z.string().optional(),
   title: z.string().min(3, "Ange en rubrik.").max(200),
   description: z.string().min(10, "Beskriv felet med minst 10 tecken."),
-  discoveredAt: z.string().optional(),
-  contactPhone: z.string().optional(),
+  discoveredAt: z.union([z.literal(""), z.string().date()]).optional(),
+  contactPhone: z.string().trim().optional(),
   preferredTime: z.string().optional(),
   masterKeyAllowed: z.string().optional(),
   petsInHome: z.string().optional(),
   isEmergency: z.string().optional(),
 });
+
+const uploadPreparation = z.object({
+  operationId: z.string().uuid(),
+  locationId: schema.shape.locationId,
+  files: z.array(maintenanceUploadFile).max(MAX_MAINTENANCE_FILES),
+});
+
+async function resolveRentalLocation(locationId: string) {
+  const units = await listMyRentalUnits();
+  const rentedUnit = units.find((unit) => locationId === `unit:${unit.id}`);
+  const commonAreaUnit = units.find((unit) =>
+    unit.propertyId && locationId === `property:${unit.propertyId}`
+  );
+  const unitId = rentedUnit?.id;
+  const propertyId = rentedUnit?.propertyId ?? commonAreaUnit?.propertyId;
+  return { unitId, propertyId };
+}
+
+export async function prepareMaintenanceUploadAction(input: unknown) {
+  const user = await getCurrentUser();
+  if (!user?.personId || !user.organizationId) redirect("/logga-in");
+  const parsed = uploadPreparation.safeParse(input);
+  if (!parsed.success) return null;
+  const { propertyId } = await resolveRentalLocation(parsed.data.locationId);
+  if (!propertyId) return null;
+
+  return prepareMaintenanceUploads({
+    organizationId: user.organizationId,
+    personId: user.personId,
+    operationId: parsed.data.operationId,
+  }, parsed.data.files);
+}
 
 export async function createMaintenanceAction(
   _prev: MaintenanceFormState,
@@ -38,14 +69,12 @@ export async function createMaintenanceAction(
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) redirect("/logga-in");
 
-  const attachments = readMaintenanceFiles(formData);
-  const attachmentError = validateMaintenanceFiles(attachments);
-  if (attachmentError) {
-    return {
-      status: "error",
-      message: "Kontrollera bilagorna.",
-      fieldErrors: { attachments: attachmentError },
-    };
+  const claims = formData.getAll("attachmentClaim");
+  const failedUploads = Number(formData.get("failedUploads") ?? 0);
+  if (claims.some((claim) => typeof claim !== "string" || claim.length > 2000)
+    || !Number.isInteger(failedUploads) || failedUploads < 0
+    || claims.length + failedUploads > MAX_MAINTENANCE_FILES) {
+    return { status: "error", message: "Kontrollera bilagorna." };
   }
 
   const parsed = schema.safeParse(Object.fromEntries(formData.entries()));
@@ -56,19 +85,13 @@ export async function createMaintenanceAction(
   }
   const data = parsed.data;
 
-  let unitId: string | undefined;
-  let propertyId: string | undefined;
-  if (data.unitId !== "common") {
-    const unit = await getMyRentalUnit(data.unitId);
-    if (!unit) {
-      return {
-        status: "error",
-        message: "Du kan bara göra felanmälan för objekt du hyr.",
-        fieldErrors: { unitId: "Ogiltigt objekt." },
-      };
-    }
-    unitId = data.unitId;
-    propertyId = String(unit.propertyId);
+  const { unitId, propertyId } = await resolveRentalLocation(data.locationId);
+  if (!propertyId) {
+    return {
+      status: "error",
+      message: "Välj ett objekt du hyr eller ett gemensamt utrymme i din fastighet.",
+      fieldErrors: { locationId: "Ogiltigt objekt eller fastighet." },
+    };
   }
 
   let request: Record<string, any>;
@@ -76,6 +99,7 @@ export async function createMaintenanceAction(
     request = await createMaintenanceRequest(
       user.organizationId,
       {
+        operationId: data.operationId,
         unitId,
         propertyId,
         personId: user.personId,
@@ -96,24 +120,32 @@ export async function createMaintenanceAction(
     return { status: "error", message: e instanceof Error ? e.message : "Kunde inte skapa felanmälan." };
   }
 
-  let attachmentStatus = attachments.length > 0 ? "uploaded" : "none";
-  if (attachments.length > 0) {
+  let uploaded = 0;
+  let failed = failedUploads;
+  const requestId = String(request.id);
+  if (claims.length > 0) {
     try {
-      const result = await uploadMaintenanceFiles({
+      const result = await finalizeMaintenanceUploads({
         organizationId: user.organizationId,
         personId: user.personId,
-        requestId: String(request.id),
+        operationId: data.operationId,
+        requestId,
         propertyId,
         unitId,
         uploadedByUserId: user.id,
-        files: attachments,
+        claims: claims as string[],
       });
-      if (result.failed.length > 0) attachmentStatus = result.uploaded > 0 ? "partial" : "failed";
+      uploaded = result.uploaded;
+      failed += result.failed;
     } catch (error) {
       console.error("FaddeBo maintenance attachment upload failed", error);
-      attachmentStatus = "failed";
+      failed += claims.length;
     }
   }
 
-  redirect(`/mina-sidor/felanmalan?created=${encodeURIComponent(String(request.requestNumber))}&attachments=${attachmentStatus}`);
+  const receipt = `Felanmälan #${request.requestNumber} är registrerad.`;
+  const attachmentMessage = failed === 0 ? ""
+    : uploaded > 0 ? " Några bilagor kunde inte laddas upp."
+    : " Bilagorna kunde inte laddas upp.";
+  return { status: "saved", requestId, message: receipt + attachmentMessage };
 }

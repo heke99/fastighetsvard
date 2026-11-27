@@ -15,6 +15,13 @@ export default async function NewMaintenancePage({
   const { unit: preselectedUnit } = await searchParams;
 
   const units = await listMyRentalUnits();
+  const properties = [...new Map(units
+    .filter((unit) => unit.propertyId)
+    .map((unit) => [unit.propertyId, {
+      id: unit.propertyId,
+      name: unit.property?.name ?? `${unit.address}, ${unit.city}`,
+    }] as const)).values()];
+  const preselectedUnitId = units.find((unit) => unit.id === preselectedUnit)?.id;
 
   return (
     <div className="space-y-6">
@@ -25,7 +32,7 @@ export default async function NewMaintenancePage({
           <a href="tel:+4613100001" className="font-semibold text-brand-700">013-10 00 01</a>.
         </p>
       </header>
-      <MaintenanceForm units={units} preselectedUnitId={preselectedUnit} />
+      <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} />
     </div>
   );
 }

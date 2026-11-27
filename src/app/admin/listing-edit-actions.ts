@@ -1,0 +1,118 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { AdminFormState } from "./actions";
+import { requireOperationalPermission, requirePermission } from "@/lib/auth";
+import { propertyScopeForPermission } from "@/lib/permissions";
+import { listingTargetInScope } from "@/lib/repositories/operational-property";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const required = z.string().trim().min(1, "Fyll i alla obligatoriska fält.").max(300);
+const amount = (max: number) => z.string().trim().refine((value) => {
+  if (!value) return true;
+  const normalized = value.replace(",", ".");
+  const number = Number(normalized);
+  return /^\d+(?:\.\d{1,2})?$/.test(normalized) && number > 0 && number <= max;
+}, "Ange ett positivt belopp med högst två decimaler.").transform((value) => value ? Number(value.replace(",", ".")) : null);
+
+const photoUrl = z.string().trim().max(2000).refine((value) => {
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}, "Ange en giltig HTTPS-adress för fastighetsfotot.").transform((value) => value || null);
+
+const constructionYear = z.string().trim().refine((value) =>
+  !value || (/^\d{4}$/.test(value) && Number(value) >= 1000 && Number(value) <= new Date().getFullYear() + 1),
+"Ange ett giltigt fyrsiffrigt byggnadsår.").transform((value) => value ? Number(value) : null);
+
+const propertyInput = z.object({
+  id: required, name: required, address: required, city: required, photoUrl,
+  designation: z.string().trim().max(300).transform((value) => value || null),
+  yearBuilt: constructionYear,
+  publiclyListed: z.literal("1").optional().transform((value) => value === "1"),
+});
+const unitInput = z.object({
+  id: required, address: required, city: required,
+  rent: amount(9_999_999_999.99), price: amount(999_999_999_999.99),
+});
+const listingInput = z.object({
+  id: required, title: required,
+  description: z.string().trim().min(1, "Fyll i annonsens beskrivning.").max(10000),
+});
+
+const adminPaths = {
+  property: "/admin/fastigheter",
+  unit: "/admin/objekt",
+  listing: "/admin/annonser",
+} as const;
+
+async function updateRecord(input: {
+  type: keyof typeof adminPaths;
+  organizationId: string;
+  userId: string;
+  id: string;
+  values: Record<string, string | number | boolean | null>;
+}): Promise<AdminFormState> {
+  const { data, error } = await createAdminClient().rpc("edit_listing_record", {
+    p_organization_id: input.organizationId,
+    p_user_id: input.userId,
+    p_record_type: input.type,
+    p_record_id: input.id,
+    p_values: input.values,
+  });
+  if (error) {
+    const message = error.message === "published_listing_amount_required"
+      ? "En publicerad annons behöver objektets hyra eller försäljningspris."
+      : "Posten kunde inte uppdateras.";
+    return { status: "error", message };
+  }
+  if (data !== true) return { status: "error", message: "Posten hittades inte." };
+  revalidatePath(adminPaths[input.type]);
+  return { status: "success", message: "Ändringarna sparades." };
+}
+
+export async function updatePropertyAction(_state: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("properties", "update");
+    const parsed = propertyInput.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    const { id, ...values } = parsed.data;
+    return await updateRecord({ type: "property", organizationId: user.organizationId!, userId: user.id, id, values });
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Fastigheten kunde inte uppdateras." };
+  }
+}
+
+export async function updateUnitAction(_state: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("units", "update");
+    const parsed = unitInput.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    const { id, ...values } = parsed.data;
+    return await updateRecord({ type: "unit", organizationId: user.organizationId!, userId: user.id, id, values });
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Objektet kunde inte uppdateras." };
+  }
+}
+
+export async function updateListingAction(_state: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requireOperationalPermission("listings", "update");
+    const parsed = listingInput.safeParse(Object.fromEntries(formData));
+    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    const { id, ...values } = parsed.data;
+    const organizationId = user.organizationId!;
+    const scope = propertyScopeForPermission(user, "listings", "update");
+    if (!await listingTargetInScope(organizationId, scope, { listingId: id })) {
+      return { status: "error", message: "Annonsen hittades inte." };
+    }
+    return await updateRecord({ type: "listing", organizationId, userId: user.id, id, values });
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Annonsen kunde inte uppdateras." };
+  }
+}

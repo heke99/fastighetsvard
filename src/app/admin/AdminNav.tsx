@@ -76,7 +76,7 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
     <nav aria-label="Adminmeny" className="w-60 shrink-0 space-y-5 p-4">
       {visibleGroups.map((group) => (
         <div key={group.title}>
-          <h2 className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-400">
+          <h2 className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-600">
             {group.title}
           </h2>
           <ul className="space-y-0.5">

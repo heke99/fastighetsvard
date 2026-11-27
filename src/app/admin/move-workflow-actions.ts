@@ -1,0 +1,55 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requirePermission, requireStaff } from "@/lib/auth";
+import { moveChecklists } from "@/lib/move-checklists";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import type { AdminFormState } from "./actions";
+
+const inputSchema = z.object({
+  id: z.string().min(1).max(100),
+  intent: z.enum(["move_in", "move_out", "confirm_termination"]),
+  version: z.coerce.number().int().min(0),
+});
+
+export async function runMoveWorkflowAction(
+  _previous: AdminFormState,
+  form: FormData,
+): Promise<AdminFormState> {
+  try {
+    await requireStaff();
+    await requirePermission("contracts", "update");
+  } catch {
+    return { status: "error", message: "Behörighet saknas." };
+  }
+
+  const parsed = inputSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: "Kontrollera vilket ärende som valts." };
+  const { id, intent, version } = parsed.data;
+  const keys = intent === "confirm_termination" ? [] : Object.keys(moveChecklists[intent]);
+  if (keys.some((key) => form.get(key) !== "1")) {
+    return { status: "error", message: "Bekräfta alla punkter i checklistan." };
+  }
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.rpc("run_admin_move_workflow", {
+    p_intent: intent, p_entity_id: id, p_version: version,
+    p_checklist: Object.fromEntries(keys.map((key) => [key, true])),
+  });
+  if (error) {
+    const message =
+      error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast på slutdatumet."
+      : error.message.includes("optimistic_lock_conflict") ? "Ärendet har ändrats. Ladda om sidan och försök igen."
+      : "Åtgärden kunde inte genomföras. Kontrollera ärendets status och försök igen.";
+    return { status: "error", message };
+  }
+  revalidatePath("/admin/avtal");
+  revalidatePath("/admin/uppsagningar");
+  revalidatePath("/admin/objekt");
+  revalidatePath("/mina-sidor", "layout");
+  return {
+    status: "success",
+    message: intent === "move_in" ? "Inflyttningen slutfördes."
+      : intent === "move_out" ? "Avflyttningen slutfördes." : "Uppsägningen bekräftades.",
+  };
+}

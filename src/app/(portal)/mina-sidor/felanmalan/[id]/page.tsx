@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getMyMaintenanceRequest } from "@/lib/repositories/portal-records";
 
+import { ReplyForm } from "./ReplyForm";
+
 export const metadata = { title: "Felanmälan" };
 
 export default async function MaintenanceDetailPage({
@@ -84,20 +86,19 @@ export default async function MaintenanceDetailPage({
         </section>
       )}
 
-      {request.comments.length > 0 && (
-        <section aria-labelledby="kommentarer" className="card p-5">
+      <section aria-labelledby="kommentarer" className="card p-5">
           <h2 id="kommentarer" className="font-semibold text-stone-900">Meddelanden i ärendet</h2>
           <ul className="mt-3 space-y-3">
             {request.comments.map((c) => (
               <li key={c.id} className="rounded-lg bg-stone-50 p-3 text-sm">
                 <p className="font-medium text-stone-900">{c.authorName}</p>
-                <p className="mt-0.5 text-stone-600">{c.body}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-stone-600">{c.body}</p>
                 <p className="mt-1 text-xs text-stone-400">{new Date(c.createdAt).toLocaleString("sv-SE")}</p>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+          <ReplyForm requestId={request.id} />
+      </section>
 
       <section aria-labelledby="historik" className="card p-5">
         <h2 id="historik" className="font-semibold text-stone-900">Statushistorik</h2>

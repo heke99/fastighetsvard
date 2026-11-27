@@ -9,14 +9,14 @@ import { getMyGdprExport } from "@/lib/repositories/portal-records";
  */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user?.personId) {
+  if (!user?.personId || !user.organizationId) {
     return NextResponse.json(
       { error: { code: "unauthenticated", message: "Inloggning krävs." } },
       { status: 401 }
     );
   }
 
-  const person = await getMyGdprExport(user.personId);
+  const person = await getMyGdprExport(user.organizationId, user.personId);
 
   await audit({
     organizationId: user.organizationId,
@@ -28,6 +28,7 @@ export async function GET() {
 
   return new NextResponse(JSON.stringify({ exportedAt: new Date().toISOString(), data: person }, null, 2), {
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "application/json",
       "Content-Disposition": `attachment; filename="registerutdrag-${new Date().toISOString().slice(0, 10)}.json"`,
     },

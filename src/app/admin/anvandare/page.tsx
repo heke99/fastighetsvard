@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { createStaffUserAction, createRoleAction } from "../actions";
+import { updateStaffAccessAction } from "./staff-access-actions";
 import { listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Användare & roller" };
@@ -18,6 +19,7 @@ export default async function AdminUsersPage() {
   const canCreateUser = hasPermission(user.permissions, "users", "create");
   const canCreateRole = hasPermission(user.permissions, "roles", "create");
   const canAssignAdminRoles = user.roleSlugs.includes("superadmin");
+  const canManageStaff = canAssignAdminRoles && hasPermission(user.permissions, "users", "update");
   const assignableRoles = roles.filter(
     (role) =>
       role.slug !== "contractor" &&
@@ -46,18 +48,24 @@ export default async function AdminUsersPage() {
               <th scope="col" className="px-4 py-3">Entreprenör</th>
               <th scope="col" className="px-4 py-3">Senaste inloggning</th>
               <th scope="col" className="px-4 py-3">Status</th>
+              {canManageStaff && <th scope="col" className="px-4 py-3">Åtkomst</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {users.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga användare hittades.</td>
+                <td colSpan={canManageStaff ? 8 : 7} className="px-4 py-8 text-center text-stone-500">Inga användare hittades.</td>
               </tr>
             )}
             {users.map((u) => {
               const personRoles = getPersonRoleLabels(
                 (u.person?.roles ?? []).map((role: { role: string }) => role.role)
               );
+              const staffRoles = u.userRoles.filter((assignment: { role?: { slug?: string } }) =>
+                assignment.role?.slug && assignment.role.slug !== "contractor");
+              const globalRoles = staffRoles.filter((assignment: { propertyId?: string | null }) =>
+                assignment.propertyId == null);
+              const canManageAccount = !u.supplier && !u.staffDeactivatedAt && staffRoles.length > 0;
               return (
                 <tr key={u.id} className="hover:bg-stone-50">
                   <td className="px-4 py-3 font-medium text-stone-900">
@@ -72,6 +80,7 @@ export default async function AdminUsersPage() {
                         u.userRoles.map((ur) => (
                           <span key={ur.id} className="badge bg-brand-50 text-brand-800">
                             {ur.role?.name ?? "Borttagen roll"}
+                            {ur.propertyId && " (fastighet)"}
                           </span>
                         ))
                       )}
@@ -94,9 +103,41 @@ export default async function AdminUsersPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className={`badge ${u.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
-                      {u.isActive ? "Aktiv" : "Avstängd"}
+                      {u.isActive ? "Aktiv" : u.staffDeactivatedAt ? "Avstängd" : "Ej aktiv"}
                     </span>
                   </td>
+                  {canManageStaff && (
+                    <td className="px-4 py-3">
+                      {canManageAccount && (
+                        <details>
+                          <summary className="cursor-pointer font-medium text-brand-800">Hantera åtkomst</summary>
+                          <div className="mt-2 min-w-64 space-y-3">
+                            {globalRoles.length > 0 && (
+                              <ActionForm action={updateStaffAccessAction} submitLabel="Byt organisationsroll" className="space-y-2">
+                                <input type="hidden" name="userId" value={u.id} />
+                                <input type="hidden" name="operation" value="reassign" />
+                                <label htmlFor={`staff-role-${u.id}`} className="label">Ny organisationsroll</label>
+                                <select id={`staff-role-${u.id}`} name="roleId" required className="input"
+                                  defaultValue={globalRoles.length === 1 ? globalRoles[0].roleId : ""}>
+                                  <option value="" disabled>Välj roll</option>
+                                  {assignableRoles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                                </select>
+                                <p className="text-xs text-stone-600">Den nya rollen ersätter befintliga organisationsroller. Fastighetsroller behålls.</p>
+                              </ActionForm>
+                            )}
+                            <ActionForm action={updateStaffAccessAction} submitLabel="Stäng av konto" submitClassName="btn-secondary" className="space-y-2">
+                              <input type="hidden" name="userId" value={u.id} />
+                              <input type="hidden" name="operation" value="deactivate" />
+                              <label className="flex items-start gap-2 text-xs text-stone-700">
+                                <input type="checkbox" name="confirm" value="yes" required className="mt-0.5" />
+                                Jag vill stänga av kontots åtkomst till FaddeBo.
+                              </label>
+                            </ActionForm>
+                          </div>
+                        </details>
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { listingImageRemotePattern } from "./src/lib/listing-image";
 
 const isProduction = process.env.NODE_ENV === "production";
 const contentSecurityPolicy = [
@@ -17,13 +18,13 @@ const contentSecurityPolicy = [
   isProduction ? "upgrade-insecure-requests" : "",
 ].filter(Boolean).join("; ");
 
+const listingImagePattern = listingImageRemotePattern();
 const nextConfig: NextConfig = {
-  experimental: { cpus: 2 },
+  experimental: { cpus: 2, serverActions: { bodySizeLimit: "5mb" } },
+  images: { remotePatterns: listingImagePattern ? [listingImagePattern] : [] },
   poweredByHeader: false,
   async redirects() {
     return [
-      { source: "/till-salu", destination: "/lediga-bostader", permanent: true },
-      { source: "/parkering", destination: "/lediga-bostader", permanent: true },
       { source: "/aterstall-losenord/:token", destination: "/glomt-losenord?utgangen=1", permanent: false },
     ];
   },

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit";
-import { listAdminUnits } from "@/lib/repositories/admin-records";
+import { listAdminUnitReportRows } from "@/lib/repositories/admin-report-export";
+import { reportCsv } from "@/lib/report-csv";
 
 /** CSV-export av objekt- och uthyrningsrapport. */
 export async function GET() {
@@ -14,26 +15,20 @@ export async function GET() {
     );
   }
 
-  const { units } = await listAdminUnits(user.organizationId, undefined, 5000);
+  const units = await listAdminUnitReportRows(user.organizationId);
 
-  const header = "objektsnummer;typ;adress;ort;status;hyra;hyresgast;avtalsnummer;fastighet";
-  const lines = units.map((u) => {
-    const contract = u.contracts[0];
-    const tenant = contract?.parties.find((p) => p.role === "TENANT")?.person;
-    return [
-      u.unitNumber,
-      u.type,
-      u.address,
-      u.city,
-      u.status,
-      u.rent ? Number(u.rent) : "",
-      tenant ? `${tenant.firstName} ${tenant.lastName}` : "",
-      contract?.contractNumber ?? "",
-      u.property.name,
-    ]
-      .map((v) => String(v).replaceAll(";", ","))
-      .join(";");
-  });
+  const header = ["objektsnummer", "typ", "adress", "ort", "status", "hyra", "hyresgast", "avtalsnummer", "fastighet"];
+  const records = units.map((unit) => [
+    unit.unitNumber,
+    unit.type,
+    unit.address,
+    unit.city,
+    unit.status,
+    unit.rent,
+    [unit.firstName, unit.lastName].filter(Boolean).join(" "),
+    unit.contractNumber,
+    unit.propertyName,
+  ]);
 
   await audit({
     organizationId: user.organizationId,
@@ -43,9 +38,10 @@ export async function GET() {
     after: { rows: units.length },
   });
 
-  return new NextResponse("\uFEFF" + [header, ...lines].join("\n"), {
+  return new NextResponse(reportCsv([header, ...records]), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
+      "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="objektsrapport-${new Date().toISOString().slice(0, 10)}.csv"`,
     },
   });

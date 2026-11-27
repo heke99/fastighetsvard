@@ -6,6 +6,7 @@ interface SendEmailInput {
   subject: string;
   html: string;
   text?: string;
+  idempotencyKey?: string;
 }
 
 export interface MaintenanceEmailInput {
@@ -77,6 +78,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      ...(input.idempotencyKey && { "Idempotency-Key": input.idempotencyKey }),
     },
     body: JSON.stringify({
       from,
@@ -136,12 +138,14 @@ export async function sendPasswordResetEmail(to: string, url: string): Promise<v
 
 export async function sendMaintenanceReceiptEmail(
   to: string,
-  input: MaintenanceEmailInput
+  input: MaintenanceEmailInput,
+  idempotencyKey?: string
 ): Promise<void> {
   const brand = getBranding();
   const url = `${brand.appUrl}/mina-sidor/felanmalan/${input.requestId}`;
   await sendEmail({
     to,
+    idempotencyKey,
     subject: `Felanmälan #${input.requestNumber} är mottagen`,
     text: `Vi har tagit emot din felanmälan #${input.requestNumber}: ${input.title}. Följ ärendet på ${url}`,
     html: emailShell(
@@ -157,13 +161,15 @@ export async function sendMaintenanceReceiptEmail(
 
 export async function sendMaintenanceInternalAlertEmail(
   to: string,
-  input: MaintenanceEmailInput
+  input: MaintenanceEmailInput,
+  idempotencyKey?: string
 ): Promise<void> {
   const brand = getBranding();
   const url = `${brand.appUrl}/admin/felanmalan`;
   const urgency = input.isEmergency ? "AKUT · " : "";
   await sendEmail({
     to,
+    idempotencyKey,
     subject: `${urgency}Ny felanmälan #${input.requestNumber}: ${input.title}`,
     text: `Ny felanmälan #${input.requestNumber}\n${input.title}\n${input.description}\n${url}`,
     html: emailShell(

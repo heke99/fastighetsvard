@@ -1,11 +1,19 @@
 const baseUrl = (process.env.E2E_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
-const paths = ["/", "/lediga-bostader", "/logga-in", "/skapa-konto"];
+const pages = [
+  ["/", "Trygga bostäder och lokaler nära dig"],
+  ["/lediga-bostader", "Lediga bostäder"],
+  ["/logga-in", "Logga in"],
+  ["/skapa-konto", "Skapa konto"],
+];
 let failed = false;
-for (const path of paths) {
+for (const [path, heading] of pages) {
   try {
     const response = await fetch(`${baseUrl}${path}`, { redirect: "manual" });
-    if (response.status >= 500) {
-      console.error(`${path}: ${response.status}`);
+    const html = await response.text();
+    const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
+      .map((match) => match[1].replace(/<[^>]*>/g, "").trim());
+    if (response.status !== 200 || !headings.includes(heading)) {
+      console.error(`${path}: expected HTTP 200 and heading "${heading}", received HTTP ${response.status}`);
       failed = true;
     } else {
       console.log(`${path}: ${response.status}`);

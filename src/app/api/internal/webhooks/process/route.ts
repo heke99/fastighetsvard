@@ -1,30 +1,65 @@
+import { processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
 import { NextRequest, NextResponse } from "next/server";
 import { processPendingDeliveries } from "@/lib/services/webhooks";
+import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
 import { getCurrentUser } from "@/lib/auth";
+import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
+import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
 import { hasPermission } from "@/lib/permissions";
 
-/**
- * POST /api/internal/webhooks/process
- * Processar kön av utgående webhookleveranser (retries m.m.).
- * Anropas av cron eller manuellt av admin.
- */
-async function processWebhookQueue(req: NextRequest) {
+function isCronRequest(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  const authHeader = req.headers.get("authorization");
-  const viaCron = cronSecret && authHeader === `Bearer ${cronSecret}`;
+  return Boolean(cronSecret && req.headers.get("authorization") === `Bearer ${cronSecret}`);
+}
 
-  if (!viaCron) {
+function forbidden() {
+  return NextResponse.json(
+    { error: { code: "forbidden", message: "Behörighet saknas." } },
+    { status: 403 }
+  );
+}
+
+async function processWebhookQueue() {
+  const outbound = async () => {
+    let outbox: Awaited<ReturnType<typeof dispatchOutboxWebhooks>> | null = null;
+    try {
+      outbox = await dispatchOutboxWebhooks();
+    } catch (error) {
+      console.error("FaddeBo webhook outbox could not be dispatched", error);
+    }
+    return { ...await processPendingDeliveries(), outbox };
+  };
+
+  const [result, accounting, maintenanceMail] = await Promise.all([
+    outbound(),
+    processInboundAccountingWebhooks(),
+    processMaintenanceMailQueue().catch((error) => {
+      console.error("FaddeBo maintenance email queue could not be processed", error);
+      return null;
+    }),
+  ]);
+  return NextResponse.json(
+    { data: { ...result, accounting, maintenanceMail } },
+    { status: result.outbox && maintenanceMail ? 200 : 503 },
+  );
+}
+
+export async function GET(req: NextRequest) {
+  if (!isCronRequest(req)) return forbidden();
+  const [response] = await Promise.all([
+    processWebhookQueue(),
+    retryListingMediaDeletions().catch((error) => console.error("FaddeBo listing-media cleanup failed", error)),
+  ]);
+  return response;
+}
+
+export async function POST(req: NextRequest) {
+  if (!isCronRequest(req)) {
     const user = await getCurrentUser();
     if (!user || !hasPermission(user.permissions, "webhooks", "update")) {
-      return NextResponse.json(
-        { error: { code: "forbidden", message: "Behörighet saknas." } },
-        { status: 403 }
-      );
+      return forbidden();
     }
   }
 
-  const result = await processPendingDeliveries();
-  return NextResponse.json({ data: result });
+  return processWebhookQueue();
 }
-
-export const POST = processWebhookQueue;

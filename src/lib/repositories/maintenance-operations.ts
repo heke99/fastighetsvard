@@ -7,9 +7,14 @@ import type {
 } from "@/lib/database-types";
 
 const messages: Record<string, string> = {
+  maintenance_work_order_exists: "En arbetsorder finns redan för felanmälan. Ladda om för att öppna den.",
+  maintenance_work_order_closed: "En arbetsorder kan inte skapas för ett avslutat eller avvisat ärende.",
+  work_order_schedule_required: "Ange datum och tid för bokningen.",
+  work_order_supplier_required: "Välj entreprenör innan arbetsordern erbjuds.",
   maintenance_unit_not_found: "Objektet hittades inte.",
   maintenance_property_not_found: "Fastigheten hittades inte.",
   maintenance_person_not_found: "Personen hittades inte.",
+  maintenance_operation_conflict: "En tidigare felanmälan har andra uppgifter. Öppna dina felanmälningar för att kontrollera att den är sparad.",
   maintenance_request_not_found: "Felanmälan hittades inte.",
   supplier_not_found: "Entreprenören hittades inte.",
   work_order_not_found: "Arbetsordern hittades inte.",
@@ -47,7 +52,28 @@ export function createMaintenanceRequestCommand(input: {
   petsInHome?: boolean;
   isEmergency?: boolean;
   actorUserId?: string;
+  operationId?: string;
+  apiOperation?: { keyId: string; key: string; requestHash: string };
 }) {
+  const { organizationId, personId, operationId, apiOperation, ...payload } = input;
+  if (apiOperation) {
+    return command<Record<string, any>>("create_api_maintenance_request", {
+      p_organization_id: organizationId,
+      p_api_key_id: apiOperation.keyId,
+      p_idempotency_key: apiOperation.key,
+      p_request_hash: apiOperation.requestHash,
+      p_payload: payload,
+    });
+  }
+  if (operationId) {
+    if (!personId) throw new Error("Felanmälan saknar anmälare.");
+    return command<Record<string, any>>("create_portal_maintenance_request", {
+      p_organization_id: organizationId,
+      p_person_id: personId,
+      p_operation_id: operationId,
+      p_payload: { ...payload, discoveredAt: payload.discoveredAt?.toISOString() },
+    });
+  }
   return command<Record<string, any>>("create_maintenance_request", {
     p_organization_id: input.organizationId,
     p_property_id: input.propertyId ?? null,
@@ -99,7 +125,7 @@ export function createWorkOrderCommand(input: {
   scheduledAt?: Date;
   actorUserId?: string;
 }) {
-  return command<Record<string, any>>("create_work_order", {
+  return command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
     p_organization_id: input.organizationId,
     p_request_id: input.requestId ?? null,
     p_supplier_id: input.supplierId ?? null,
@@ -120,6 +146,7 @@ export function changeWorkOrderStatusCommand(input: {
   toStatus: WorkOrderStatus;
   actorUserId?: string;
   supplierId?: string;
+  offeredSupplierId?: string;
   timeReported?: number;
   materialsUsed?: string;
   cost?: number;
@@ -137,6 +164,7 @@ export function changeWorkOrderStatusCommand(input: {
     p_materials_used: input.materialsUsed ?? null,
     p_cost: input.cost ?? null,
     p_notes: input.notes ?? null,
+    p_offered_supplier_id: input.offeredSupplierId ?? null,
     p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
   });
 }

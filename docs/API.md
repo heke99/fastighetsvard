@@ -110,9 +110,12 @@ curl -X POST "https://host/api/v1/invoices/sync" \
   }'
 ```
 
-Svar per faktura: `created`, `updated` eller `review` (hamnade i granskningskön,
-t.ex. vid okänd kund). Samma externa faktura kan skickas hur många gånger som
-helst utan att dubbleras.
+En faktura kan ge `created`, `updated`, `skipped` eller `review`. Skicka
+`source_updated_at` för att få äldre versioner avvisade även när de kommer i
+fel ordning. Vid samma tidsstämpel kan en högre numerisk `source_version`
+godtas. Numeriska versioner jämförs även när inga tidsstämplar skickats.
+Utelämnade frivilliga fält behåller tidigare värden. Skicka `lines: []`
+för att ta bort samtliga fakturarader.
 
 ### Pusha betalningar
 
@@ -132,8 +135,11 @@ curl -X POST "https://host/api/v1/payments/sync" \
   }'
 ```
 
-Idempotent per `external_id`. Fakturans status uppdateras automatiskt till
-`partially_paid`/`paid` enligt statusmaskinen.
+En betalning kan ge `created`, `updated`, `skipped` eller `review`.
+Skicka korrigerade betalningsuppgifter med samma externa betalnings-ID. En
+identisk omsändning hoppas över. Byte av faktura eller avvikande valuta kräver
+granskning. Skicka fakturans senaste `paid_amount` och status via fakturasynken
+för att uppdatera fakturans saldo och status.
 
 ### Prenumerera på utgående webhooks
 

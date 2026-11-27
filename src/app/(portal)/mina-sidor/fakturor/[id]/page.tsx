@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatSek } from "@/components/ListingCard";
+import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice } from "@/lib/repositories/portal-records";
 
@@ -19,7 +19,7 @@ export default async function InvoiceDetailPage({
   const invoice = await getMyInvoice(user.personId, id);
   if (!invoice) notFound();
 
-  const remaining = Number(invoice.totalAmount) - Number(invoice.paidAmount);
+  const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
 
   return (
     <div className="space-y-6">
@@ -62,20 +62,20 @@ export default async function InvoiceDetailPage({
           )}
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Belopp</dt>
-            <dd className="font-medium">{formatSek(invoice.totalAmount)} kr</dd>
+            <dd className="font-medium">{formatInvoiceAmount(invoice.totalAmount, invoice.currency)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Varav moms</dt>
-            <dd className="font-medium">{formatSek(invoice.vatAmount)} kr</dd>
+            <dd className="font-medium">{formatInvoiceAmount(invoice.vatAmount, invoice.currency)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Betalt</dt>
-            <dd className="font-medium">{formatSek(invoice.paidAmount)} kr</dd>
+            <dd className="font-medium">{formatInvoiceAmount(invoice.paidAmount, invoice.currency)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Återstående</dt>
             <dd className={`font-bold ${remaining > 0 ? "text-red-700" : "text-brand-700"}`}>
-              {formatSek(remaining)} kr
+              {formatInvoiceAmount(remaining, invoice.currency)}
             </dd>
           </div>
           {invoice.ocr && (
@@ -122,9 +122,9 @@ export default async function InvoiceDetailPage({
                 <tr key={line.id}>
                   <td className="py-2.5 pr-4">{line.description}</td>
                   <td className="py-2.5 pr-4 text-right">{Number(line.quantity)}</td>
-                  <td className="py-2.5 pr-4 text-right">{formatSek(line.unitPrice)} kr</td>
+                  <td className="py-2.5 pr-4 text-right">{formatInvoiceAmount(line.unitPrice, invoice.currency)}</td>
                   <td className="py-2.5 pr-4 text-right">{Number(line.vatRate)} %</td>
-                  <td className="py-2.5 text-right font-medium">{formatSek(line.amount)} kr</td>
+                  <td className="py-2.5 text-right font-medium">{formatInvoiceAmount(line.amount, invoice.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -142,7 +142,7 @@ export default async function InvoiceDetailPage({
                   {new Date(a.payment.paidAt).toLocaleDateString("sv-SE")}
                   {a.payment.method ? ` · ${a.payment.method}` : ""}
                 </span>
-                <span className="font-medium text-brand-700">{formatSek(a.amount)} kr</span>
+                <span className="font-medium text-brand-700">{formatInvoiceAmount(a.amount, a.payment.currency)}</span>
               </li>
             ))}
           </ul>
@@ -158,7 +158,7 @@ export default async function InvoiceDetailPage({
                 <Link href={`/mina-sidor/fakturor/${cn.id}`} className="font-medium text-brand-700 hover:underline">
                   {cn.invoiceNumber}
                 </Link>
-                <span>{formatSek(cn.totalAmount)} kr</span>
+                <span>{formatInvoiceAmount(cn.totalAmount, cn.currency)}</span>
               </li>
             ))}
           </ul>

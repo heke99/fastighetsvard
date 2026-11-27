@@ -5,7 +5,7 @@ import { signContractAction, terminateContractAction, type ContractFormState } f
 
 const initialState: ContractFormState = { status: "idle" };
 
-export function SignContractForm({ contractId }: { contractId: string }) {
+export function SignContractForm({ contractId, documentHash }: { contractId: string; documentHash: string }) {
   const [state, formAction, pending] = useActionState(signContractAction, initialState);
 
   if (state.status === "success") {
@@ -21,6 +21,7 @@ export function SignContractForm({ contractId }: { contractId: string }) {
   return (
     <form action={formAction} className="mt-4 space-y-3" noValidate>
       <input type="hidden" name="contractId" value={contractId} />
+      <input type="hidden" name="documentHash" value={documentHash} />
       {state.challengeId && <input type="hidden" name="challengeId" value={state.challengeId} />}
 
       {state.status === "error" && (
@@ -56,7 +57,7 @@ export function SignContractForm({ contractId }: { contractId: string }) {
           </div>
           <label className="flex items-start gap-2 text-sm text-stone-700">
             <input type="checkbox" name="confirm" value="1" required className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
-            <span>Jag har läst avtalsvillkoren och signerar exakt den visade avtalsversionen.</span>
+            <span>Jag har läst avtalsfilen och bilagorna och godkänner den här avtalsversionen.</span>
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" name="operation" value="verify_code" disabled={pending} className="btn-primary">

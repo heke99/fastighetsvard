@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withApiAuth, withIdempotency } from "@/lib/api/helpers";
+import { withApiAuth, parseJsonBody, withIdempotency } from "@/lib/api/helpers";
 import { upsertExternalInvoice } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
 
@@ -28,9 +28,9 @@ const invoiceSchema = z.object({
   period_start: z.string().optional(),
   period_end: z.string().optional(),
   total_amount: z.number(),
-  vat_amount: z.number().default(0),
-  paid_amount: z.number().default(0),
-  currency: z.string().default("SEK"),
+  vat_amount: z.number().optional(),
+  paid_amount: z.number().optional(),
+  currency: z.string().optional(),
   status: z.enum([
     "draft", "sent", "partially_paid", "paid", "overdue",
     "reminded", "collection", "credited", "cancelled",
@@ -42,7 +42,7 @@ const invoiceSchema = z.object({
   credits_external_invoice_id: z.string().optional(),
   source_version: z.string().optional(),
   source_updated_at: z.string().optional(),
-  lines: z.array(lineSchema).default([]),
+  lines: z.array(lineSchema).optional(),
 });
 
 const syncSchema = z.object({ invoices: z.array(invoiceSchema).min(1).max(500) });
@@ -50,7 +50,7 @@ const syncSchema = z.object({ invoices: z.array(invoiceSchema).min(1).max(500) }
 export const POST = withApiAuth("invoices:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = syncSchema.parse(JSON.parse(bodyText));
+    const input = parseJsonBody(bodyText, syncSchema);
     const results: { external_id: string; result: string }[] = [];
 
     for (const inv of input.invoices) {
@@ -76,7 +76,7 @@ export const POST = withApiAuth("invoices:write", async (req, ctx) => {
           creditsExternalInvoiceId: inv.credits_external_invoice_id,
           sourceVersion: inv.source_version,
           sourceUpdatedAt: inv.source_updated_at,
-          lines: inv.lines.map((l) => ({
+          lines: inv.lines?.map((l) => ({
             description: l.description,
             quantity: l.quantity,
             unitPrice: l.unit_price,

@@ -8,21 +8,31 @@ function fail(operation: string, error: { code?: string } | null): never {
   throw new Error(`${operation} misslyckades (${error?.code ?? "database_error"}).`);
 }
 
+function createAuditedCatalogRecord(
+  entity: "property" | "unit" | "listing",
+  input: { organizationId: string; actorUserId: string; values: Row },
+) {
+  return createAdminClient().rpc("create_audited_admin_catalog_record", {
+    p_organization_id: input.organizationId,
+    p_actor_user_id: input.actorUserId,
+    p_entity: entity,
+    p_values: input.values,
+  });
+}
+
 export async function createPropertyRecord(input: {
   organizationId: string;
+  actorUserId: string;
   values: Row;
 }) {
-  const { data, error } = await createAdminClient()
-    .from("Property")
-    .insert({ id: randomUUID(), organizationId: input.organizationId, ...input.values })
-    .select("id,name,city")
-    .single();
+  const { data, error } = await createAuditedCatalogRecord("property", input);
   if (error) fail("Skapa fastighet", error);
   return data as unknown as Row;
 }
 
 export async function createUnitRecord(input: {
   organizationId: string;
+  actorUserId: string;
   propertyId: string;
   unitNumber: string;
   values: Row;
@@ -44,17 +54,10 @@ export async function createUnitRecord(input: {
     .maybeSingle();
   if (existingError) fail("Verifiera objektsnummer", existingError);
   if (existing) return { status: "unit_exists" as const };
-  const { data, error } = await admin
-    .from("Unit")
-    .insert({
-      id: randomUUID(),
-      organizationId: input.organizationId,
-      propertyId: input.propertyId,
-      unitNumber: input.unitNumber,
-      ...input.values,
-    })
-    .select("id,unitNumber")
-    .single();
+  const { data, error } = await createAuditedCatalogRecord("unit", {
+    ...input,
+    values: { ...input.values, propertyId: input.propertyId, unitNumber: input.unitNumber },
+  });
   if (error) {
     if (error.code === "23505") return { status: "unit_exists" as const };
     fail("Skapa objekt", error);
@@ -64,6 +67,7 @@ export async function createUnitRecord(input: {
 
 export async function createListingRecord(input: {
   organizationId: string;
+  actorUserId: string;
   unitId: string;
   baseSlug: string;
   values: Row;
@@ -92,17 +96,10 @@ export async function createListingRecord(input: {
       price: input.values.price ?? unit.price,
       moveInDate: input.values.moveInDate ?? unit.availableFrom,
     };
-    const { data, error } = await admin
-      .from("Listing")
-      .insert({
-        id: randomUUID(),
-        organizationId: input.organizationId,
-        unitId: input.unitId,
-        slug,
-        ...values,
-      })
-      .select("id,title,slug")
-      .single();
+    const { data, error } = await createAuditedCatalogRecord("listing", {
+      ...input,
+      values: { ...values, unitId: input.unitId, slug },
+    });
     if (!error) {
       return {
         status: "created" as const,
@@ -115,15 +112,37 @@ export async function createListingRecord(input: {
   throw new Error("Kunde inte skapa en unik annonsadress.");
 }
 
-export async function getMaintenanceRequestStatus(organizationId: string, requestId: string) {
-  const { data, error } = await createAdminClient()
-    .from("MaintenanceRequest")
-    .select("id,status")
-    .eq("organizationId", organizationId)
-    .eq("id", requestId)
-    .maybeSingle();
-  if (error) fail("Felanmälansstatus", error);
-  return data as unknown as Row | null;
+export async function canProvisionSupplierPortal(organizationId: string, supplierId: string) {
+  const admin = createAdminClient();
+  const [supplier, linkedUser] = await Promise.all([
+    admin.from("Supplier").select("id").eq("organizationId", organizationId)
+      .eq("id", supplierId).eq("isActive", true).maybeSingle(),
+    admin.from("User").select("id").eq("organizationId", organizationId)
+      .eq("supplierId", supplierId).limit(1).maybeSingle(),
+  ]);
+  if (supplier.error || linkedUser.error) throw new Error("Entreprenörens konto kunde inte kontrolleras.");
+  return Boolean(supplier.data && !linkedUser.data);
+}
+
+export async function provisionExistingSupplierPortal(input: {
+  organizationId: string;
+  actorUserId: string;
+  supplierId: string;
+  authUserId: string;
+  email: string;
+}) {
+  const { error } = await createAdminClient().rpc("provision_existing_supplier_portal", {
+    p_organization_id: input.organizationId,
+    p_actor_user_id: input.actorUserId,
+    p_supplier_id: input.supplierId,
+    p_auth_user_id: input.authUserId,
+    p_email: input.email,
+  });
+  if (error) {
+    throw new Error(error.message.includes("supplier_portal_already_exists")
+      ? "Entreprenören har redan ett portalkonto."
+      : "Entreprenörens portalkonto kunde inte skapas.");
+  }
 }
 
 export async function provisionSupplier(input: {
@@ -186,6 +205,7 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
     .select("id,isActive")
     .eq("organizationId", organizationId)
     .eq("id", subscriptionId)
+    .is("retiredAt", null)
     .maybeSingle();
   if (currentError) fail("Verifiera webhook-prenumeration", currentError);
   if (!current) return false;
@@ -199,6 +219,7 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
     })
     .eq("organizationId", organizationId)
     .eq("id", subscriptionId)
+    .is("retiredAt", null)
     .eq("isActive", current.isActive);
   if (error) fail("Växla webhook-prenumeration", error);
   return true;
@@ -251,6 +272,7 @@ export async function createCustomRole(input: {
   });
   if (error) {
     if (error.message.includes("role_slug_exists")) return null;
+    if (error.message.includes("reserved_role_slug")) throw new Error("Namnet är reserverat för en systemroll.");
     if (error.message.includes("role_actor_forbidden")) {
       throw new Error("Du saknar behörighet att skapa roller.");
     }

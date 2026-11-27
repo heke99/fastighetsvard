@@ -1,8 +1,10 @@
+import { sha256 } from "@/lib/crypto";
 import { z } from "zod";
 import {
   withApiAuth,
   parsePagination,
   paginatedResponse,
+  parseJsonBody,
   withIdempotency,
 } from "@/lib/api/helpers";
 import { serializeMaintenanceRequest } from "@/lib/api/serializers";
@@ -41,9 +43,11 @@ const createSchema = z.object({
 
 export const POST = withApiAuth("maintenance:write", async (req, ctx) => {
   const bodyText = await req.text();
+  const key = req.headers.get("idempotency-key");
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = createSchema.parse(JSON.parse(bodyText));
+    const input = parseJsonBody(bodyText, createSchema);
     const request = await createMaintenanceRequest(ctx.organizationId, {
+      apiOperation: key ? { keyId: ctx.apiKey.id, key, requestHash: sha256(bodyText) } : undefined,
       unitId: input.unit_id,
       propertyId: input.property_id,
       category: input.category,
@@ -52,6 +56,16 @@ export const POST = withApiAuth("maintenance:write", async (req, ctx) => {
       priority: input.priority,
       isEmergency: input.is_emergency,
     });
-    return { status: 201, body: { data: serializeMaintenanceRequest(request) } };
+    return {
+      status: 201,
+      body: {
+        data: {
+          id: request.id,
+          request_number: request.requestNumber,
+          title: request.title,
+          status: request.status,
+        },
+      },
+    };
   });
 });

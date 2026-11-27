@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { ListingCategory, UnitType } from "@/lib/database-types";
 import { getBranding } from "@/lib/branding";
@@ -21,6 +22,7 @@ const LISTING_COLUMNS = [
 
 export interface PublicListingSearchParams {
   q?: string;
+  propertyId?: string;
   category?: ListingCategory;
   categories?: ListingCategory[];
   type?: UnitType;
@@ -145,6 +147,7 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
     .select(LISTING_COLUMNS, { count: "exact" })
     .eq("brandSlug", brandSlug());
 
+  if (params.propertyId) query = query.eq("propertyId", params.propertyId);
   if (params.category) query = query.eq("category", params.category);
   if (params.categories?.length) query = query.in("category", params.categories);
   if (params.type) query = query.eq("unitType", params.type);
@@ -240,12 +243,24 @@ export async function listPublicProperties() {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("public_property_catalog")
-    .select("id,name,address,postalCode,city,municipality,yearBuilt,yearRenovated,energyClass,status,unitCount")
+    .select("id,name,address,postalCode,city,municipality,yearBuilt,yearRenovated,energyClass,status,unitCount,photoUrl")
     .eq("brandSlug", brandSlug())
     .order("city", { ascending: true })
     .order("name", { ascending: true });
   if (error) fail("Publikt fastighetsbestånd", error);
   return data ?? [];
+}
+
+export async function getPublicProperty(id: string) {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("public_property_catalog")
+    .select("id,name,address,postalCode,city,yearBuilt,energyClass,photoUrl")
+    .eq("brandSlug", brandSlug())
+    .eq("id", id)
+    .maybeSingle();
+  if (error) fail("Publik fastighetsinformation", error);
+  return data;
 }
 
 export async function listFavoriteListingIds(personId: string) {
@@ -259,9 +274,9 @@ export async function listFavoriteListingIds(personId: string) {
   return new Set<string>((data ?? []).map((row) => String(row.listingId)));
 }
 
-export async function listFavoritePublicListings(personId: string) {
+export async function listPortalFavorites(personId: string) {
   const favoriteIds = await listFavoriteListingIds(personId);
-  if (favoriteIds.size === 0) return [];
+  if (favoriteIds.size === 0) return { listings: [], unavailableIds: [] };
 
   const supabase = await createServerSupabaseClient();
   const ids = [...favoriteIds];
@@ -277,7 +292,13 @@ export async function listFavoritePublicListings(personId: string) {
       return [String(listing.id), listing] as const;
     })
   );
-  return ids.map((id) => byId.get(id)).filter((listing): listing is Record<string, any> => Boolean(listing));
+  return {
+    listings: ids.flatMap((id) => {
+      const listing = byId.get(id);
+      return listing ? [listing] : [];
+    }),
+    unavailableIds: ids.filter((id) => !byId.has(id)),
+  };
 }
 
 export async function isFavoriteListing(personId: string, listingId: string) {
@@ -293,12 +314,12 @@ export async function isFavoriteListing(personId: string, listingId: string) {
   return Boolean(data);
 }
 
-export async function getCurrentActiveTenancy() {
+export const getCurrentActiveTenancy = cache(async () => {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("current_active_tenancy_summary");
   if (error) fail("Aktivt hyresförhållande", error);
   return Array.isArray(data) && data.length > 0 ? data[0] as { address: string; city: string } : null;
-}
+});
 
 export async function hasCurrentActiveApplication(listingId: string) {
   const supabase = await createServerSupabaseClient();

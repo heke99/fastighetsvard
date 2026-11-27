@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { toggleMyFavorite } from "@/lib/repositories/portal-records";
+import { setMyFavorite, toggleMyFavorite } from "@/lib/repositories/portal-records";
 
-const schema = z.object({ listingId: z.string().min(1) });
+const schema = z.object({ listingId: z.string().min(1), favorite: z.boolean().optional() });
 
-/** Toggla favorit för inloggad användare. */
+/** Uppdatera favorit för inloggad användare. */
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) {
@@ -21,9 +21,11 @@ export async function POST(req: NextRequest) {
       { status: 422 }
     );
   }
-  const { listingId } = parsed.data;
+  const { listingId, favorite: desiredFavorite } = parsed.data;
   try {
-    const favorite = await toggleMyFavorite(listingId);
+    const favorite = desiredFavorite === undefined
+      ? await toggleMyFavorite(listingId)
+      : await setMyFavorite(listingId, desiredFavorite);
     return NextResponse.json({ favorite });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Favoriten kunde inte uppdateras.";

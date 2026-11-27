@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ZodError, type ZodSchema } from "zod";
+import { type ZodTypeDef, ZodError, type ZodSchema } from "zod";
 import { sha256 } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ApiError, type ApiContext, authenticateApiRequest, checkRateLimit } from "./auth";
@@ -105,10 +105,14 @@ export function withApiAuth(
   };
 }
 
-export async function parseBody<T>(req: NextRequest, schema: ZodSchema<T>): Promise<T> {
+export async function parseBody<T, Input>(req: NextRequest, schema: ZodSchema<T, ZodTypeDef, Input>): Promise<T> {
+  return parseJsonBody(await req.text(), schema);
+}
+
+export function parseJsonBody<T, Input>(bodyText: string, schema: ZodSchema<T, ZodTypeDef, Input>): T {
   let json: unknown;
   try {
-    json = await req.json();
+    json = JSON.parse(bodyText);
   } catch {
     throw new ApiError(400, "invalid_json", "Request body måste vara giltig JSON.");
   }

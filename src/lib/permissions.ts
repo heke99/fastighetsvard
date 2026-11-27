@@ -63,6 +63,40 @@ export function hasPermission(
   );
 }
 
+export interface PropertyPermissionScope {
+  propertyId: string;
+  permissions: string[];
+}
+
+interface PermissionContext {
+  permissions: string[];
+  propertyPermissions?: PropertyPermissionScope[];
+}
+
+const PROPERTY_SCOPED_RESOURCES: readonly Resource[] = ["listings", "applications", "offers"];
+
+/** A null scope permits the whole organization. An empty scope denies access. */
+export function propertyScopeForPermission(
+  user: PermissionContext,
+  resource: Resource,
+  action: Action,
+): string[] | null {
+  if (hasPermission(user.permissions, resource, action)) return null;
+  if (!PROPERTY_SCOPED_RESOURCES.includes(resource)) return [];
+  return (user.propertyPermissions ?? [])
+    .filter((scope) => hasPermission(scope.permissions, resource, action))
+    .map((scope) => scope.propertyId);
+}
+
+export function hasOperationalPermission(user: PermissionContext, resource: Resource, action: Action): boolean {
+  const scope = propertyScopeForPermission(user, resource, action);
+  return scope === null || scope.length > 0;
+}
+
+export function propertyScopeIncludes(scope: string[] | null, propertyId: string | null | undefined): boolean {
+  return scope === null || (propertyId != null && scope.includes(propertyId));
+}
+
 export function isValidPermission(permission: string): permission is Permission {
   if (permission === "*") return true;
   const [resource, action, ...extra] = permission.split(":");
@@ -105,9 +139,10 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
   {
     slug: "property-owner",
     name: "Fastighetsägare",
-    description: "Läs- och rapportbehörighet för fastighetsägare.",
+    description: "Hanterar annonser, ansökningar och erbjudanden samt läser förvaltningsunderlag.",
     permissions: [
-      "properties:read", "buildings:read", "units:read", "listings:read",
+      "properties:read", "buildings:read", "units:read", "listings:read", "listings:create",
+      "listings:update", "listings:delete", "applications:read", "applications:update", "offers:create",
       "contracts:read", "invoices:read", "payments:read", "reports:*",
       "maintenance:read", "workorders:read", "audit:read",
     ],

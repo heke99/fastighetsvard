@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { withdrawRentalApplication } from "@/lib/repositories/rental-operations";
 import { respondToOffer } from "@/lib/services/applications";
 
 export interface OfferFormState {
@@ -42,4 +44,56 @@ export async function respondToOfferAction(
   } catch (e) {
     return { status: "error", message: e instanceof Error ? e.message : "Kunde inte besvara erbjudandet." };
   }
+}
+
+
+export async function withdrawApplicationAction(
+  _prev: OfferFormState,
+  formData: FormData
+): Promise<OfferFormState> {
+  const user = await getCurrentUser();
+  if (!user?.personId || !user.organizationId) {
+    return { status: "error", message: "Inloggning krävs." };
+  }
+  const applicationId = formData.get("applicationId");
+  if (typeof applicationId !== "string" || !applicationId) {
+    return { status: "error", message: "Ansökan saknas." };
+  }
+
+  try {
+    await withdrawRentalApplication(applicationId, user.personId);
+    revalidatePath("/mina-sidor/ansokningar");
+    revalidatePath(`/mina-sidor/ansokningar/${applicationId}`);
+    return { status: "success", message: "Din ansökan har återkallats." };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof Error ? error.message : "Kunde inte återkalla ansökan.",
+    };
+  }
+}
+
+export async function submitApplicationSupplementAction(
+  _prev: OfferFormState,
+  formData: FormData
+): Promise<OfferFormState> {
+  const user = await getCurrentUser();
+  if (!user?.personId || !user.organizationId) return { status: "error", message: "Inloggning krävs." };
+
+  const applicationId = formData.get("applicationId");
+  const answer = formData.get("answer");
+  if (typeof applicationId !== "string" || typeof answer !== "string" || !answer.trim() || answer.length > 4000) {
+    return { status: "error", message: "Skriv ett svar på högst 4 000 tecken." };
+  }
+  const client = await createServerSupabaseClient();
+  const { error } = await client.rpc("submit_application_supplement", {
+    p_application_id: applicationId,
+    p_answer: answer.trim(),
+  });
+  if (error) return { status: "error", message: "Kompletteringen kunde inte sparas. Kontrollera ärendets status och försök igen." };
+
+  revalidatePath("/mina-sidor/ansokningar");
+  revalidatePath(`/mina-sidor/ansokningar/${applicationId}`);
+  revalidatePath(`/admin/ansokningar/${applicationId}`);
+  return { status: "success", message: "Kompletteringen är inskickad." };
 }

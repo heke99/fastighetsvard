@@ -1,7 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
-import { createMaintenanceAction, type MaintenanceFormState } from "./actions";
+import Link from "next/link";
+import { startTransition, useActionState, useEffect, useRef } from "react";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import {
+  MAINTENANCE_STAGING_BUCKET,
+  maintenanceUploadFile,
+  MAX_MAINTENANCE_FILES,
+} from "@/lib/maintenance-upload";
+import { createMaintenanceAction, prepareMaintenanceUploadAction, type MaintenanceFormState } from "./actions";
 
 const initialState: MaintenanceFormState = { status: "idle" };
 
@@ -19,15 +26,110 @@ const categories: Record<string, string[]> = {
 
 export function MaintenanceForm({
   units,
+  properties,
+  persistenceKey,
   preselectedUnitId,
 }: {
   units: { id: string; address: string; city: string }[];
+  properties: { id: string; name: string }[];
+  persistenceKey: string;
   preselectedUnitId?: string;
 }) {
-  const [state, formAction, pending] = useActionState(createMaintenanceAction, initialState);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const operation = useRef<string | null>(null);
+  const submissionLock = useRef(false);
+  const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
+    const files = Array.from(fileInput.current?.files ?? []);
+    if (files.length > MAX_MAINTENANCE_FILES || files.some((file) => !maintenanceUploadFile.safeParse({
+      name: file.name, type: file.type, size: file.size,
+    }).success)) {
+      return {
+        status: "error",
+        message: "Kontrollera bilagorna.",
+        fieldErrors: { attachments: "Välj högst 5 JPG-, PNG-, WebP- eller PDF-filer på högst 10 MB vardera." },
+      };
+    }
+
+    if (!operation.current) {
+      try {
+        operation.current = sessionStorage.getItem(persistenceKey);
+      } catch {
+        // The in-memory identifier also covers retries when storage is blocked.
+      }
+      operation.current ||= crypto.randomUUID();
+      try {
+        sessionStorage.setItem(persistenceKey, operation.current);
+      } catch {
+        // Proceed with the in-memory identifier.
+      }
+    }
+    formData.set("operationId", operation.current);
+    let failed = 0;
+    if (files.length > 0) {
+      try {
+        const grants = await prepareMaintenanceUploadAction({
+          operationId: operation.current,
+          locationId: formData.get("locationId"),
+          files: files.map(({ name, type, size }) => ({ name, type, size })),
+        });
+        const storage = createBrowserSupabaseClient().storage.from(MAINTENANCE_STAGING_BUCKET);
+        for (const [index, file] of files.entries()) {
+          const grant = grants?.[index];
+          if (!grant) {
+            failed += 1;
+            continue;
+          }
+          const { error } = await storage.uploadToSignedUrl(grant.path, grant.token, file, {
+            contentType: file.type,
+          });
+          if (error) failed += 1;
+          else formData.append("attachmentClaim", grant.claim);
+        }
+      } catch {
+        failed = files.length - formData.getAll("attachmentClaim").length;
+      }
+    }
+    formData.set("failedUploads", String(failed));
+
+    try {
+      const result = await createMaintenanceAction(previous, formData);
+      if (result.status === "saved") {
+        try {
+          sessionStorage.removeItem(persistenceKey);
+        } catch {
+          // The request is already saved.
+        }
+      }
+      return result;
+    } catch {
+      return { status: "error", message: "Svaret uteblev. Försök skicka samma felanmälan igen." };
+    }
+  }, initialState);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state.status === "error") {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
+  }, [state]);
+
+
+  useEffect(() => {
+    if (!pending) submissionLock.current = false;
+  }, [pending, state]);
+
+  if (state.status === "saved" && state.requestId) {
+    return (
+      <div className="card space-y-3 p-6">
+        <p role="status">{state.message}</p>
+        <Link href={`/mina-sidor/felanmalan/${encodeURIComponent(state.requestId)}`} className="btn-primary">
+          Öppna felanmälan
+        </Link>
+      </div>
+    );
+  }
 
   return (
-    <form action={formAction} className="card space-y-5 p-6" noValidate>
+    <form ref={formRef} action={formAction} className="card space-y-5 p-6">
       {state.status === "error" && (
         <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
@@ -35,27 +137,33 @@ export function MaintenanceForm({
       )}
 
       <div>
-        <label htmlFor="unitId" className="label">Var är felet? <span aria-hidden="true" className="text-red-600">*</span></label>
-        <select id="unitId" name="unitId" required defaultValue={preselectedUnitId ?? ""} className="input">
-          <option value="">Välj bostad/objekt …</option>
-          {units.map((u) => (
-            <option key={u.id} value={u.id}>{u.address}, {u.city}</option>
-          ))}
-          <option value="common">Allmänt utrymme (trapphus, tvättstuga m.m.)</option>
+        <label htmlFor="locationId" className="label">Var är felet? <span aria-hidden="true" className="text-red-600">*</span></label>
+        <select id="locationId" name="locationId" aria-invalid={Boolean(state.fieldErrors?.locationId)} aria-describedby={state.fieldErrors?.locationId ? "locationId-error" : undefined} required defaultValue={preselectedUnitId ? `unit:${preselectedUnitId}` : ""} className="input">
+          <option value="">Välj objekt eller gemensamt utrymme …</option>
+          <optgroup label="Mina objekt">
+            {units.map((unit) => (
+              <option key={unit.id} value={`unit:${unit.id}`}>{unit.address}, {unit.city}</option>
+            ))}
+          </optgroup>
+          <optgroup label="Gemensamma utrymmen">
+            {properties.map((property) => (
+              <option key={property.id} value={`property:${property.id}`}>{property.name}</option>
+            ))}
+          </optgroup>
         </select>
-        {state.fieldErrors?.unitId && <p className="form-error">{state.fieldErrors.unitId}</p>}
+        {state.fieldErrors?.locationId && <p id="locationId-error" className="form-error">{state.fieldErrors.locationId}</p>}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="category" className="label">Kategori <span aria-hidden="true" className="text-red-600">*</span></label>
-          <select id="category" name="category" required className="input">
+          <select id="category" name="category" aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} required className="input">
             <option value="">Välj kategori …</option>
             {Object.keys(categories).map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-          {state.fieldErrors?.category && <p className="form-error">{state.fieldErrors.category}</p>}
+          {state.fieldErrors?.category && <p id="category-error" className="form-error">{state.fieldErrors.category}</p>}
         </div>
         <div>
           <label htmlFor="room" className="label">Rum eller område</label>
@@ -65,8 +173,8 @@ export function MaintenanceForm({
 
       <div>
         <label htmlFor="title" className="label">Rubrik <span aria-hidden="true" className="text-red-600">*</span></label>
-        <input id="title" name="title" required maxLength={200} className="input" placeholder="Kort beskrivning av felet" />
-        {state.fieldErrors?.title && <p className="form-error">{state.fieldErrors.title}</p>}
+        <input id="title" name="title" aria-invalid={Boolean(state.fieldErrors?.title)} aria-describedby={state.fieldErrors?.title ? "title-error" : undefined} required maxLength={200} className="input" placeholder="Kort beskrivning av felet" />
+        {state.fieldErrors?.title && <p id="title-error" className="form-error">{state.fieldErrors.title}</p>}
       </div>
 
       <div>
@@ -74,26 +182,30 @@ export function MaintenanceForm({
         <textarea
           id="description"
           name="description"
+          aria-invalid={Boolean(state.fieldErrors?.description)}
+          aria-describedby={state.fieldErrors?.description ? "description-error" : undefined}
           required
           rows={5}
           className="input"
           placeholder="Beskriv felet: vad som hänt, när det upptäcktes och hur det påverkar dig."
         />
-        {state.fieldErrors?.description && <p className="form-error">{state.fieldErrors.description}</p>}
+        {state.fieldErrors?.description && <p id="description-error" className="form-error">{state.fieldErrors.description}</p>}
       </div>
 
       <div>
         <label htmlFor="attachments" className="label">Bilder eller dokument</label>
         <input
           id="attachments"
-          name="attachments"
+          ref={fileInput}
+          aria-invalid={Boolean(state.fieldErrors?.attachments)}
+          aria-describedby={state.fieldErrors?.attachments ? "attachments-help attachments-error" : "attachments-help"}
           type="file"
           multiple
           accept="image/jpeg,image/png,image/webp,application/pdf"
           className="input"
         />
-        <p className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil.</p>
-        {state.fieldErrors?.attachments && <p className="form-error">{state.fieldErrors.attachments}</p>}
+        <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil.</p>
+        {state.fieldErrors?.attachments && <p id="attachments-error" className="form-error">{state.fieldErrors.attachments}</p>}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

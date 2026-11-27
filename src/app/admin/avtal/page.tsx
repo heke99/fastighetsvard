@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
+import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
 import { ContractStatusBadge } from "@/components/StatusBadges";
 import { changeContractStatusAction } from "../actions";
 import { contractTransitions } from "@/lib/state-machines";
@@ -22,6 +24,7 @@ export default async function AdminContractsPage({
 
   const contracts = await listAdminContracts(user.organizationId, status);
 
+  const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
 
   return (
@@ -57,18 +60,29 @@ export default async function AdminContractsPage({
                     {c.contractNumber}
                     {c.isImported && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Importerat</span>}
                   </td>
-                  <td className="px-4 py-3">{c.unit.unitNumber} · {c.unit.address}</td>
+                  <td className="px-4 py-3">{c.unit ? `${c.unit.unitNumber} · ${c.unit.address}` : "Objekt saknas"}</td>
                   <td className="px-4 py-3">{tenants || "–"}</td>
                   <td className="px-4 py-3 text-right">{formatSek(c.rent)} kr</td>
                   <td className="px-4 py-3">{new Date(c.startDate).toLocaleDateString("sv-SE")}</td>
                   <td className="px-4 py-3"><ContractStatusBadge status={c.status} /></td>
                   <td className="px-4 py-3">
+                    {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "SIGNED"].includes(c.status) && (
+                      <Link href={`/admin/avtal/${c.id}/signering`} className="mb-2 inline-block text-brand-700 underline">
+                        Signeringsunderlag
+                      </Link>
+                    )}
+                    {c.moveIn?.status === "COMPLETED" && (
+                      <p className="mb-1 text-xs text-stone-600">Inflyttning slutförd</p>
+                    )}
+                    {canUpdate && c.status === "ACTIVE" && ["PENDING", "IN_PROGRESS"].includes(c.moveIn?.status) && (
+                      <MoveChecklistForm id={c.moveIn.id} intent="move_in" version={c.version} />
+                    )}
                     {canUpdate && (
                       <div className="flex flex-wrap gap-1.5">
                         {(contractTransitions[c.status] ?? [])
                           .filter((next) => (
-                            next === "ACTIVE"
-                            || !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED"].includes(next)
+                            next === "ACTIVE" ? canApprove && Boolean(c.landlordCountersignedAt)
+                            : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED"].includes(next)
                           ))
                           .map((next) => (
                             <form key={next} action={changeContractStatusAction}>
@@ -79,7 +93,7 @@ export default async function AdminContractsPage({
                                 <input
                                   type="hidden"
                                   name="idempotencyKey"
-                                  value={`contract-activate:${c.id}:${c.updatedAt.toISOString()}`}
+                                  value={`contract-activate:${c.id}:${c.version}`}
                                 />
                               )}
                               <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">

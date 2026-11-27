@@ -5,6 +5,7 @@ import { formatSek } from "@/components/ListingCard";
 import { getAdminDashboardMetrics } from "@/lib/repositories/admin-records";
 import {
   getRoleDisplayNames,
+  hasOperationalPermission,
   hasPermission,
   type Action,
   type Resource,
@@ -15,6 +16,10 @@ export const metadata = { title: "Admin – Dashboard" };
 export default async function AdminDashboardPage() {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/logga-in");
+  if (user.permissions.length === 0) {
+    if (hasOperationalPermission(user, "listings", "read")) redirect("/admin/annonser");
+    if (hasOperationalPermission(user, "applications", "read")) redirect("/admin/ansokningar");
+  }
   const organizationId = user.organizationId;
 
   const metrics = await getAdminDashboardMetrics(organizationId);
@@ -66,7 +71,7 @@ export default async function AdminDashboardPage() {
           {hasPermission(user.permissions, "contracts", "create") && (
             <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>
           )}
-          {hasPermission(user.permissions, "listings", "read") && (
+          {hasOperationalPermission(user, "listings", "read") && (
             <Link href="/admin/annonser" className="btn-secondary">Annonser</Link>
           )}
         </div>

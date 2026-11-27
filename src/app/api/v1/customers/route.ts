@@ -3,6 +3,7 @@ import {
   withApiAuth,
   parsePagination,
   paginatedResponse,
+  parseJsonBody,
   withIdempotency,
 } from "@/lib/api/helpers";
 import { serializePerson } from "@/lib/api/serializers";
@@ -62,7 +63,7 @@ const createCustomerSchema = z.object({
 export const POST = withApiAuth("customers:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = createCustomerSchema.parse(JSON.parse(bodyText));
+    const input = parseJsonBody(bodyText, createCustomerSchema);
 
     const { person, deduplicated } = await upsertApiCustomer({
       organizationId: ctx.organizationId,

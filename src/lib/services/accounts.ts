@@ -1,6 +1,7 @@
 import { sha256 } from "@/lib/crypto";
 import { getAppUrl } from "@/lib/app-url";
-import { claimInvitation } from "@/lib/repositories/rental-operations";
+import { authReturnHref, authReturnPath } from "@/lib/auth-return";
+import { claimInvitation, InvitationClaimRejected } from "@/lib/repositories/rental-operations";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -22,6 +23,7 @@ export interface RegisterInput {
   email: string;
   phone?: string;
   password: string;
+  next?: string;
 }
 
 async function signIn(email: string, password: string) {
@@ -38,6 +40,7 @@ async function signIn(email: string, password: string) {
  */
 export async function registerAccount(input: RegisterInput) {
   const email = input.email.toLowerCase().trim();
+  const next = authReturnPath(input.next);
   const existing = await findExistingAccountIdentity(email);
   if (existing.hasUser || existing.hasPerson) {
     throw new Error(
@@ -50,12 +53,13 @@ export async function registerAccount(input: RegisterInput) {
     email,
     password: input.password,
     options: {
-      emailRedirectTo: `${getAppUrl()}/auth/callback?next=/mina-sidor`,
+      emailRedirectTo: `${getAppUrl()}${authReturnHref("/auth/callback", next ?? "/mina-sidor")}`,
       data: {
         first_name: input.firstName.trim(),
         last_name: input.lastName.trim(),
         phone: input.phone?.trim() || null,
         claim_mode: "self_signup",
+        ...(next ? { signup_next: next } : {}),
       },
     },
   });
@@ -99,12 +103,17 @@ export async function activateInvitation(token: string, password: string, _ip?: 
   });
   if (authError || !authData.user) throw new Error(authError?.message ?? "Kunde inte aktivera kontot.");
 
+  let claimed: Awaited<ReturnType<typeof claimInvitation>>;
   try {
-    const claimed = await claimInvitation({ tokenHash, authUserId: authData.user.id });
-    const session = await signIn(invitation.email, password);
-    return { user: claimed, session };
+    claimed = await claimInvitation({ tokenHash, authUserId: authData.user.id });
   } catch (error) {
-    await admin.auth.admin.deleteUser(authData.user.id).catch(() => undefined);
+    if (error instanceof InvitationClaimRejected) {
+      await admin.auth.admin.deleteUser(authData.user.id).catch(() => undefined);
+    }
     throw error;
   }
+
+  // A committed invitation claim must survive an Auth service outage.
+  const session = await signIn(invitation.email, password).catch(() => null);
+  return { user: claimed, session };
 }

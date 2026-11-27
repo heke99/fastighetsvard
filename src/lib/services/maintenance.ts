@@ -4,14 +4,10 @@ import {
   createMaintenanceRequestCommand,
   createWorkOrderCommand,
 } from "@/lib/repositories/maintenance-operations";
-import { getMaintenanceNotificationContext } from "@/lib/repositories/maintenance-notifications";
+import { getMaintenanceNotificationContext, toMaintenanceEmailInput } from "@/lib/repositories/maintenance-notifications";
 import {
-  sendMaintenanceInternalAlertEmail,
-  sendMaintenanceReceiptEmail,
   sendMaintenanceStatusEmail,
-  type MaintenanceEmailInput,
 } from "@/lib/email";
-import { getBranding } from "@/lib/branding";
 import { dispatchEvent } from "@/lib/services/webhooks";
 import type {
   MaintenancePriority,
@@ -20,6 +16,8 @@ import type {
 } from "@/lib/database-types";
 
 export interface MaintenanceRequestInput {
+  operationId?: string;
+  apiOperation?: { keyId: string; key: string; requestHash: string };
   propertyId?: string;
   unitId?: string;
   personId?: string;
@@ -37,49 +35,11 @@ export interface MaintenanceRequestInput {
   isEmergency?: boolean;
 }
 
-function toEmailInput(context: NonNullable<Awaited<ReturnType<typeof getMaintenanceNotificationContext>>>): MaintenanceEmailInput {
-  return {
-    requestId: context.id,
-    requestNumber: context.requestNumber,
-    title: context.title,
-    description: context.description,
-    category: context.category,
-    status: context.status,
-    isEmergency: context.isEmergency,
-    reporterName: context.person
-      ? `${context.person.firstName} ${context.person.lastName}`.trim()
-      : undefined,
-    reporterEmail: context.person?.email,
-    reporterPhone: context.person?.phone,
-    location: context.unit
-      ? `${context.unit.unitNumber} · ${context.unit.address}, ${context.unit.city}`
-      : "Allmänt utrymme",
-  };
-}
-
-async function notifyCreated(organizationId: string, requestId: string): Promise<void> {
-  try {
-    const context = await getMaintenanceNotificationContext(organizationId, requestId);
-    if (!context) return;
-    const input = toEmailInput(context);
-    const jobs: Promise<void>[] = [
-      sendMaintenanceInternalAlertEmail(getBranding().faultReportEmail, input),
-    ];
-    if (context.person?.email) jobs.push(sendMaintenanceReceiptEmail(context.person.email, input));
-    const results = await Promise.allSettled(jobs);
-    for (const result of results) {
-      if (result.status === "rejected") console.error("FaddeBo maintenance email failed", result.reason);
-    }
-  } catch (error) {
-    console.error("FaddeBo maintenance notification context failed", error);
-  }
-}
-
 async function notifyStatus(organizationId: string, requestId: string): Promise<void> {
   try {
     const context = await getMaintenanceNotificationContext(organizationId, requestId);
     if (!context?.person?.email) return;
-    await sendMaintenanceStatusEmail(context.person.email, toEmailInput(context));
+    await sendMaintenanceStatusEmail(context.person.email, toMaintenanceEmailInput(context));
   } catch (error) {
     console.error("FaddeBo maintenance status email failed", error);
   }
@@ -106,6 +66,7 @@ export async function createMaintenanceRequest(
     ...input,
     actorUserId,
   });
+  if (request.replayed) return request;
   await runPostCommitEffects([
     {
       label: "created webhook",
@@ -114,10 +75,6 @@ export async function createMaintenanceRequest(
         requestNumber: request.requestNumber,
         title: request.title,
       }),
-    },
-    {
-      label: "created email",
-      task: notifyCreated(organizationId, String(request.id)),
     },
   ]);
   return request;
@@ -170,25 +127,30 @@ export interface WorkOrderInput {
   scheduledAt?: Date;
 }
 
-export function createWorkOrder(
+export async function createWorkOrder(
   organizationId: string,
   input: WorkOrderInput,
   actorUserId?: string
 ) {
-  return createWorkOrderCommand({
+  const order = await createWorkOrderCommand({
     organizationId,
     ...input,
     actorUserId,
   });
+  if (input.requestId && order.maintenanceStatusChanged) {
+    await notifyStatus(organizationId, input.requestId);
+  }
+  return order;
 }
 
-export function changeWorkOrderStatus(
+export async function changeWorkOrderStatus(
   organizationId: string,
   workOrderId: string,
   toStatus: WorkOrderStatus,
   opts: {
     actorUserId?: string;
     supplierId?: string;
+    offeredSupplierId?: string;
     expectedStatus?: WorkOrderStatus;
     timeReported?: number;
     materialsUsed?: string;
@@ -197,17 +159,30 @@ export function changeWorkOrderStatus(
     scheduledAt?: Date;
   } = {}
 ) {
-  return changeWorkOrderStatusCommand({
+  const order = await changeWorkOrderStatusCommand({
     organizationId,
     workOrderId,
     expectedStatus: opts.expectedStatus,
     toStatus,
     actorUserId: opts.actorUserId,
     supplierId: opts.supplierId,
+    offeredSupplierId: opts.offeredSupplierId,
     timeReported: opts.timeReported,
     materialsUsed: opts.materialsUsed,
     cost: opts.cost,
     notes: opts.notes,
     scheduledAt: opts.scheduledAt,
   });
+  const requestId = order.maintenanceRequestId;
+  if (requestId && order.maintenanceStatus) {
+    const effects: Array<{ label: string; task: Promise<unknown> }> = [{ label: "status email", task: notifyStatus(organizationId, requestId) }];
+    if (order.maintenanceStatus === "DONE") {
+      effects.push({
+        label: "completed webhook",
+        task: dispatchEvent(organizationId, "maintenance_request.completed", { maintenanceRequestId: requestId }),
+      });
+    }
+    await runPostCommitEffects(effects);
+  }
+  return order;
 }

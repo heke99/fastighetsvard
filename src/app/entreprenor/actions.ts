@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { changeWorkOrderStatus } from "@/lib/services/maintenance";
 import type { WorkOrderStatus } from "@/lib/database-types";
 
@@ -34,16 +35,20 @@ export async function contractorWorkOrderAction(
     // supplierId skickas med: backend begränsar till entreprenörens egna order.
     await changeWorkOrderStatus(user.organizationId, workOrderId, toStatus, {
       actorUserId: user.id,
+      expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
       supplierId: user.supplierId,
       timeReported: timeReported ? parseFloat(String(timeReported)) : undefined,
       materialsUsed: String(formData.get("materialsUsed") ?? "") || undefined,
       cost: cost ? parseFloat(String(cost)) : undefined,
       notes: String(formData.get("notes") ?? "") || undefined,
-      scheduledAt: scheduledAt ? new Date(String(scheduledAt)) : undefined,
+      scheduledAt: parseStockholmDateTime(scheduledAt),
     });
   } catch (e) {
     return { status: "error", message: e instanceof Error ? e.message : "Åtgärden misslyckades." };
   }
   revalidatePath("/entreprenor");
+  revalidatePath("/admin/arbetsorder");
+  revalidatePath("/admin/felanmalan");
+  revalidatePath("/mina-sidor/felanmalan", "layout");
   return { status: "success", message: "Arbetsordern uppdaterades." };
 }

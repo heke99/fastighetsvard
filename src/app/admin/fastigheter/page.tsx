@@ -1,3 +1,5 @@
+import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
+import { updatePropertyAction } from "../listing-edit-actions";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -60,9 +62,24 @@ export default async function AdminPropertiesPage() {
                 <td className="px-4 py-3 text-right">{p._count.units}</td>
                 <td className="px-4 py-3">
                   <span className="badge bg-brand-50 text-brand-800">{p.status === "ACTIVE" ? "Aktiv" : p.status}</span>
+                  <p className="mt-1 text-xs text-stone-600">{p.publiclyListed ? "Publik katalog" : "Intern"}</p>
                 </td>
                 <td className="px-4 py-3">
                   <div className="space-y-3">
+                    {canUpdate && (
+                      <AdminEditDetails id={p.id} action={updatePropertyAction}>
+                        <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required />
+                        <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required />
+                        <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required />
+                        <EditTextField id={`designation-${p.id}`} name="designation" label="Fastighetsbeteckning" value={p.designation} />
+                        <EditTextField id={`year-${p.id}`} name="yearBuilt" label="Byggnadsår" value={p.yearBuilt} step="1" />
+                        <EditTextField id={`photo-${p.id}`} name="photoUrl" label="HTTPS-adress till fastighetsfoto" value={p.photoUrl} />
+                        <label className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" name="publiclyListed" value="1" defaultChecked={p.publiclyListed} />
+                          Visa i den publika fastighetskatalogen
+                        </label>
+                      </AdminEditDetails>
+                    )}
                     <details>
                       <summary className="cursor-pointer text-xs font-semibold text-brand-700">
                         Anteckningar ({notesByProperty.get(p.id)?.length ?? 0})
@@ -135,6 +152,10 @@ export default async function AdminPropertiesPage() {
                 <input id="emergencyPhone" name="emergencyPhone" className="input" />
               </div>
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="publiclyListed" value="1" />
+              Visa i den publika fastighetskatalogen
+            </label>
           </ActionForm>
         </section>
       )}

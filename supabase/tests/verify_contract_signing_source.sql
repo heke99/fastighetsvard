@@ -1,0 +1,119 @@
+BEGIN;
+
+DO $test$
+DECLARE
+  org text := gen_random_uuid()::text;
+  contract_id text := org || '-contract';
+  person_id text := org || '-tenant';
+  user_id text := org || '-user';
+  verifier uuid := gen_random_uuid();
+  approver uuid := gen_random_uuid();
+  final_key text;
+  source jsonb;
+  replacement jsonb;
+  challenge jsonb;
+  assets jsonb := jsonb_build_array(jsonb_build_object(
+    'name', 'avtal.pdf', 'sha256', repeat('a', 64),
+    'key', org || '/' || contract_id || '/' || gen_random_uuid()::text || '.pdf'));
+BEGIN
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  INSERT INTO public."Organization" (id, name, "legalName") VALUES (org, 'Test AB', 'Test AB');
+  INSERT INTO public."Brand" ("organizationId", name, slug, "legalDisplayName", "isPrimary")
+  VALUES (org, 'Test AB', org, 'Test AB', true);
+  INSERT INTO public."Property" (id, "organizationId", name, address, city)
+  VALUES (org || '-property', org, 'Test', 'Testgatan 1', 'Teststad');
+  INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city)
+  VALUES (org || '-unit', org, org || '-property', '1', 'APARTMENT', 'Testgatan 1', 'Teststad');
+  INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
+  VALUES (person_id, org, 'Test', 'Hyresgäst');
+  INSERT INTO auth.users (id, email)
+  VALUES (verifier, org || '@example.invalid'), (approver, org || '-staff@example.invalid');
+  INSERT INTO public."User" (id, "authUserId", "organizationId", "personId", email, "emailVerifiedAt", "isActive")
+  VALUES (user_id, verifier, org, person_id, org || '@example.invalid', CURRENT_TIMESTAMP, true);
+  INSERT INTO public."User" (id, "authUserId", "organizationId", email, "isActive")
+  VALUES (org || '-staff', approver, org, org || '-staff@example.invalid', true);
+  INSERT INTO public."Role" (id, "organizationId", name, slug)
+  VALUES (org || '-approval-role', org, 'Avtalsgranskare', 'contract-approver');
+  INSERT INTO public."RolePermission" ("roleId", permission) VALUES (org || '-approval-role', 'contracts:approve');
+  INSERT INTO public."UserRole" ("roleId","userId") VALUES (org || '-approval-role', org || '-staff');
+  INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", status, rent)
+  VALUES (contract_id, org, org || '-unit', 'TEST', CURRENT_DATE, 'APPROVED', 5000);
+  INSERT INTO public."ContractParty" ("contractId", "personId", role, "requiredSignature")
+  VALUES (contract_id, person_id, 'TENANT', true);
+  INSERT INTO public."ContractVersion" (id, "contractId", "versionNumber", content, "documentHash")
+  VALUES (org || '-old-version', contract_id, 1, '{}', repeat('b', 64));
+  PERFORM public.create_signing_session(contract_id, org || '-old-version', LOCALTIMESTAMP + interval '1 day');
+  BEGIN
+    PERFORM public.create_signing_challenge(contract_id, person_id, 'code', 'destination', LOCALTIMESTAMP + interval '5 minutes');
+    RAISE EXCEPTION 'unpublished_version_could_be_signed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'contract_signing_source_required' THEN RAISE; END IF;
+  END;
+
+  source := public.publish_contract_signing_source(org, contract_id, user_id, assets);
+  challenge := public.create_signing_challenge(contract_id, person_id, 'code', 'destination', LOCALTIMESTAMP + interval '5 minutes');
+  IF challenge->>'documentHash' IS DISTINCT FROM source->>'documentHash' THEN
+    RAISE EXCEPTION 'challenge_hash_not_bound_to_source';
+  END IF;
+  PERFORM public.confirm_signing_challenge_delivery(challenge->>'challengeId');
+  replacement := public.publish_contract_signing_source(org, contract_id, user_id, assets);
+  IF replacement->>'documentHash' = source->>'documentHash' THEN
+    RAISE EXCEPTION 'replacement_reused_manifest';
+  END IF;
+  BEGIN
+    UPDATE public."ContractVersion" SET "sourceAssets" = '[]' WHERE id = replacement->>'versionId';
+    RAISE EXCEPTION 'published_source_changed';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'contract_source_is_immutable' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', verifier::text, true);
+  IF public.current_contract_signing_source(contract_id)->>'documentHash' IS DISTINCT FROM replacement->>'documentHash' THEN
+    RAISE EXCEPTION 'wrong_current_version';
+  END IF;
+  BEGIN
+    PERFORM public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id, source->>'documentHash', 'code');
+    RAISE EXCEPTION 'old_version_could_be_signed';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'signing_session_not_open' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  challenge := public.create_signing_challenge(contract_id, person_id, 'code', 'destination', LOCALTIMESTAMP + interval '5 minutes');
+  PERFORM public.confirm_signing_challenge_delivery(challenge->>'challengeId');
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  IF public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id,
+      replacement->>'documentHash', NULL)->>'error' IS DISTINCT FROM 'invalid_signing_code' THEN
+    RAISE EXCEPTION 'missing_signing_code_not_rejected';
+  END IF;
+  PERFORM public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id, replacement->>'documentHash', 'code');
+  IF public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id,
+      replacement->>'documentHash', 'code')->>'isReplay' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'signed_challenge_retry_not_idempotent';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."ContractSignature"
+     WHERE "contractId" = contract_id AND "documentHash" = replacement->>'documentHash') THEN
+    RAISE EXCEPTION 'source_manifest_hash_missing_from_signature';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', approver::text, true);
+  final_key := org || '/' || contract_id || '/' || (replacement->>'versionId') || '.pdf';
+  INSERT INTO storage.objects (id, bucket_id, name, metadata)
+  VALUES (gen_random_uuid(), 'signed-contracts', final_key, '{"size":500}');
+  PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
+  IF NOT EXISTS (SELECT 1 FROM public."EvidenceReport" WHERE "contractId" = contract_id
+       AND "documentHash" = replacement->>'documentHash' AND "finalPdfHash" = repeat('a', 64))
+    OR NOT EXISTS (SELECT 1 FROM public."Document" WHERE "contractId" = contract_id
+       AND "storageBucket" = 'signed-contracts' AND "storageKey" = final_key) THEN
+    RAISE EXCEPTION 'evidence_or_archived_document_missing';
+  END IF;
+  PERFORM public.activate_signed_contract(contract_id, 'activate-test', 'request-hash');
+  IF NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = contract_id AND status = 'ACTIVE')
+     OR NOT EXISTS (SELECT 1 FROM public."MoveInCase" WHERE "contractId" = contract_id)
+     OR NOT EXISTS (SELECT 1 FROM public."PersonRole" WHERE "personId" = person_id AND role = 'TENANT') THEN
+    RAISE EXCEPTION 'manual_signed_contract_not_activated';
+  END IF;
+END
+$test$;
+
+ROLLBACK;

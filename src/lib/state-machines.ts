@@ -15,7 +15,7 @@ import type {
 type TransitionMap<S extends string> = Record<S, S[]>;
 
 export const listingTransitions: TransitionMap<ListingStatus> = {
-  DRAFT: ["SCHEDULED", "PUBLISHED", "UNPUBLISHED"],
+  DRAFT: ["PUBLISHED", "UNPUBLISHED"],
   SCHEDULED: ["PUBLISHED", "DRAFT", "UNPUBLISHED"],
   PUBLISHED: ["PAUSED", "UNPUBLISHED", "COMPLETED"],
   PAUSED: ["PUBLISHED", "UNPUBLISHED"],

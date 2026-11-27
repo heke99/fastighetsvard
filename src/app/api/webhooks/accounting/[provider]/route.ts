@@ -1,14 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyWebhookSignature } from "@/lib/crypto";
-import { upsertExternalInvoice, upsertExternalPayment } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
-import type { ExternalInvoice, ExternalPayment } from "@/lib/integrations/provider";
+import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
 import {
-  applyInboundContractReference,
-  applyInboundCustomerEvent,
   createInboundWebhookEvent,
   findInboundWebhookConnection,
-  finishInboundWebhookEvent,
 } from "@/lib/repositories/inbound-webhook-records";
 
 /**
@@ -45,7 +41,7 @@ export async function POST(
       { status: 400 }
     );
   }
-  if (!envelope.id || !envelope.type) {
+  if (!envelope || typeof envelope.id !== "string" || !envelope.id || typeof envelope.type !== "string" || !envelope.type) {
     return NextResponse.json(
       { error: { code: "invalid_event", message: "Event måste ha id och type." } },
       { status: 400 }
@@ -86,72 +82,13 @@ export async function POST(
     eventType: envelope.type,
     payload: envelope,
   });
-  if (event.duplicate) {
-    return NextResponse.json({ received: true, duplicate: true }, { status: 200 });
+  if (event.processingState === null || event.processingState === "PROCESSED" || event.processingState === "DEAD_LETTER") {
+    return NextResponse.json({ received: true, duplicate: event.duplicate }, { status: 200 });
   }
 
-  let processingError: string | null = null;
-  try {
-    await processInboundEvent(connection.organizationId, provider, envelope);
-  } catch (e) {
-    processingError = e instanceof Error ? e.message : "Okänt fel";
-  }
-
-  await finishInboundWebhookEvent(connection.organizationId, event.id, processingError);
-
-  // 200 även vid processfel: eventet är mottaget och loggat; felet hanteras
-  // i granskningskön i stället för att providern ska spamma om.
-  return NextResponse.json({ received: true, processed: !processingError }, { status: 200 });
-}
-
-async function processInboundEvent(
-  organizationId: string,
-  provider: string,
-  envelope: WebhookEnvelope
-) {
-  const type = envelope.type;
-  const data = envelope.data ?? {};
-
-  if (type.startsWith("invoice.")) {
-    // invoice.created / invoice.updated / invoice.sent / invoice.paid /
-    // invoice.partially_paid / invoice.overdue / invoice.credited
-    await upsertExternalInvoice(
-      organizationId,
-      provider,
-      data as unknown as ExternalInvoice
-    );
-  } else if (type.startsWith("payment.")) {
-    await upsertExternalPayment(
-      organizationId,
-      provider,
-      data as unknown as ExternalPayment
-    );
-  } else if (type.startsWith("credit_note.")) {
-    await upsertExternalInvoice(organizationId, provider, {
-      ...(data as unknown as ExternalInvoice),
-      isCreditNote: true,
-    });
-  } else if (type.startsWith("customer.")) {
-    // Kunduppdatering: uppdatera endast om säker mappning finns.
-    const externalId = String((data as { externalId?: string }).externalId ?? "");
-    if (!externalId) throw new Error("customer-event saknar externalId.");
-    await applyInboundCustomerEvent({
-      organizationId,
-      provider,
-      externalId,
-      data: data as { phone?: string; address?: string },
-    });
-  } else if (type.startsWith("contract_reference.")) {
-    const d = data as { externalContractId?: string; contractNumber?: string };
-    if (d.externalContractId && d.contractNumber) {
-      await applyInboundContractReference({
-        organizationId,
-        provider,
-        externalContractId: d.externalContractId,
-        contractNumber: d.contractNumber,
-      });
-    }
-  } else {
-    throw new Error(`Okänd eventtyp: ${type}`);
-  }
+  const result = await processInboundAccountingWebhooks(event.id);
+  return NextResponse.json(
+    { received: true, processed: result.processed > 0, duplicate: event.duplicate },
+    { status: result.failed > 0 ? 503 : result.processed + result.discarded > 0 ? 200 : 202 },
+  );
 }

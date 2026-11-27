@@ -1,5 +1,6 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { sha256 } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { signMaintenanceDocuments } from "@/lib/repositories/maintenance-files";
@@ -60,69 +61,25 @@ const INVOICE_COLUMNS = [
   "pdfUrl", "contractId", "createdAt",
 ].join(",");
 
-export async function listMyInvoices(personId: string, limit = 50) {
+export const UNPAID_INVOICE_STATUSES = ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"];
+
+export async function listMyInvoices(personId: string, limit = 50, options?: { unpaidOnly: boolean }) {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("Invoice")
-    .select(INVOICE_COLUMNS)
-    .eq("personId", personId)
-    .order("invoiceDate", { ascending: false })
+  let query = supabase.from("Invoice").select(INVOICE_COLUMNS).eq("personId", personId);
+  if (options?.unpaidOnly) query = query.in("status", UNPAID_INVOICE_STATUSES);
+  const { data, error } = await query
+    .order(options?.unpaidOnly ? "dueDate" : "invoiceDate", { ascending: Boolean(options?.unpaidOnly) })
     .order("id", { ascending: true })
     .limit(Math.min(100, Math.max(1, limit)));
   if (error) fail("Fakturor", error);
   return (data ?? []) as unknown as Record<string, any>[];
 }
 
-export async function listMyDocuments(personId: string): Promise<Record<string, any>[]> {
+export async function listMyDocuments(): Promise<Record<string, any>[]> {
   const supabase = await createServerSupabaseClient();
-  const columns = "id,personId,contractId,title,type,version,signStatus,createdAt";
-  const [{ data: ownDocuments, error }, { data: parties, error: partyError }] = await Promise.all([
-    supabase
-      .from("Document")
-      .select(columns)
-      .eq("personId", personId)
-      .is("archivedAt", null)
-      .order("createdAt", { ascending: false })
-      .limit(200),
-    supabase
-      .from("ContractParty")
-      .select("contractId")
-      .eq("personId", personId)
-      .limit(200),
-  ]);
+  const { data, error } = await supabase.rpc("current_person_document_catalog");
   if (error) fail("Persondokument", error);
-  if (partyError) fail("Dokumentavtalsparter", partyError);
-
-  const contractIds = [...new Set((parties ?? []).map((party) => party.contractId))];
-  let contractDocuments: Record<string, any>[] = [];
-  if (contractIds.length > 0) {
-    const { data, error: contractDocumentError } = await supabase
-      .from("Document")
-      .select(columns)
-      .in("contractId", contractIds)
-    .is("archivedAt", null)
-    .order("createdAt", { ascending: false })
-    .limit(200);
-    if (contractDocumentError) fail("Avtalsdokument", contractDocumentError);
-    contractDocuments = (data ?? []) as unknown as Record<string, any>[];
-  }
-
-  const rows = [...new Map(
-    [...((ownDocuments ?? []) as unknown as Record<string, any>[]), ...contractDocuments]
-      .map((row) => [String(row.id), row] as const)
-  ).values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  if (contractIds.length === 0) return rows.map((row) => ({ ...row, contract: null }));
-
-  const { data: contracts, error: contractError } = await supabase
-    .from("Contract")
-    .select("id,contractNumber")
-    .in("id", contractIds);
-  if (contractError) fail("Dokumentavtal", contractError);
-  const byId = new Map((contracts ?? []).map((contract) => [contract.id, contract]));
-  return rows.map((row) => ({
-    ...row,
-    contract: row.contractId ? byId.get(row.contractId) ?? null : null,
-  }));
+  return ((data ?? []) as { payload: Record<string, any> }[]).map((row) => row.payload);
 }
 
 export async function listMyMaintenanceRequests(personId: string): Promise<Record<string, any>[]> {
@@ -177,11 +134,12 @@ export async function listMyRentalUnits(): Promise<Array<{
   [key: string]: any;
 }>> {
   const contracts = await listMyContracts({
-    statuses: ["ACTIVE", "TERMINATED"],
+    statuses: ["ACTIVE"],
     roles: ["TENANT", "CO_TENANT"],
   });
   return [...new Map(
     contracts
+      .filter((contract) => contract.isCurrentTenancy)
       .map((contract) => contract.unit as Record<string, any> | undefined)
       .filter((unit): unit is Record<string, any> => Boolean(unit?.id))
       .map((unit) => [String(unit.id), unit] as const)
@@ -228,7 +186,7 @@ export async function getMyInvoice(
       .order("createdAt", { ascending: false }),
     supabase
       .from("Invoice")
-      .select("id,invoiceNumber,totalAmount")
+      .select("id,invoiceNumber,totalAmount,currency")
       .eq("creditsInvoiceId", invoiceId)
       .eq("personId", personId)
       .order("invoiceDate", { ascending: false }),
@@ -321,11 +279,17 @@ export async function getMyMaintenanceRequest(
   };
 }
 
+export const MESSAGE_PAGE_SIZE = 50;
+
 export async function listMyMessagesAndNotifications(
-  personId: string
+  personId: string,
+  messageOffset = 0,
+  notificationOffset = 0
 ): Promise<{
   messages: Record<string, any>[];
   notifications: Record<string, any>[];
+  hasOlderMessages: boolean;
+  hasOlderNotifications: boolean;
 }> {
   const supabase = await createServerSupabaseClient();
   const [messagesResult, notificationsResult] = await Promise.all([
@@ -334,18 +298,20 @@ export async function listMyMessagesAndNotifications(
       .select("id,senderPersonId,subject,body,readAt,createdAt")
       .eq("recipientPersonId", personId)
       .order("createdAt", { ascending: false })
-      .limit(50),
+      .order("id", { ascending: false })
+      .range(messageOffset, messageOffset + MESSAGE_PAGE_SIZE),
     supabase
       .from("Notification")
       .select("id,title,body,readAt,createdAt")
       .eq("personId", personId)
       .order("createdAt", { ascending: false })
-      .limit(50),
+      .order("id", { ascending: false })
+      .range(notificationOffset, notificationOffset + MESSAGE_PAGE_SIZE),
   ]);
   if (messagesResult.error) fail("Meddelanden", messagesResult.error);
   if (notificationsResult.error) fail("Notiser", notificationsResult.error);
 
-  const messages = (messagesResult.data ?? []) as Record<string, any>[];
+  const messages = (messagesResult.data ?? []).slice(0, MESSAGE_PAGE_SIZE) as Record<string, any>[];
   const senderIds = [...new Set(messages.map((message) => message.senderPersonId).filter(Boolean))];
   const senderById = new Map<string, Record<string, any>>();
   if (senderIds.length > 0) {
@@ -364,24 +330,28 @@ export async function listMyMessagesAndNotifications(
         ? senderById.get(String(message.senderPersonId)) ?? null
         : null,
     })),
-    notifications: notificationsResult.data ?? [],
+    notifications: (notificationsResult.data ?? []).slice(0, MESSAGE_PAGE_SIZE),
+    hasOlderMessages: (messagesResult.data?.length ?? 0) > MESSAGE_PAGE_SIZE,
+    hasOlderNotifications: (notificationsResult.data?.length ?? 0) > MESSAGE_PAGE_SIZE,
   };
 }
 
-export async function markMyMessagesAndNotificationsRead(personId: string) {
+export async function markMyMessagesAndNotificationsRead(personId: string, messageIds: string[], notificationIds: string[]) {
   const supabase = await createServerSupabaseClient();
   const readAt = new Date().toISOString();
   const [messageResult, notificationResult] = await Promise.all([
-    supabase
+    messageIds.length ? supabase
       .from("Message")
       .update({ readAt })
       .eq("recipientPersonId", personId)
-      .is("readAt", null),
-    supabase
+      .in("id", messageIds)
+      .is("readAt", null) : { error: null },
+    notificationIds.length ? supabase
       .from("Notification")
       .update({ readAt })
       .eq("personId", personId)
-      .is("readAt", null),
+      .in("id", notificationIds)
+      .is("readAt", null) : { error: null },
   ]);
   if (messageResult.error) fail("Läskvitto för meddelanden", messageResult.error);
   if (notificationResult.error) fail("Läskvitto för notiser", notificationResult.error);
@@ -402,6 +372,25 @@ export async function listMyApplications(options?: {
     .filter((row): row is Record<string, any> => Boolean(row) && typeof row === "object");
 }
 
+export interface ViewingBooking {
+  id: string;
+  viewingId: string;
+  listingTitle: string;
+  startsAt: string;
+  location: string | null;
+  status: "BOOKED" | "WAITLISTED";
+}
+
+export async function listMyViewingBookings(input: { listingId?: string; offset?: number } = {}) {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("current_person_viewing_bookings", {
+    p_listing_id: input.listingId ?? null,
+    p_offset: input.offset ?? 0,
+  });
+  if (error) fail("Visningsbokningar", error);
+  return (data ?? []) as ViewingBooking[];
+}
+
 export async function listMyUpcomingViewings(limit = 3) {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("current_person_upcoming_viewings", {
@@ -411,9 +400,9 @@ export async function listMyUpcomingViewings(limit = 3) {
   return (data ?? []) as Record<string, any>[];
 }
 
-export async function getMyPortalCounts(personId: string) {
+export async function getMyPortalCounts(personId: string, isTenant: boolean) {
   const supabase = await createServerSupabaseClient();
-  const [messages, favorites, searches, notifications] = await Promise.all([
+  const [messages, favorites, searches, notifications, unpaidInvoices, activeRequests, activeApplications] = await Promise.all([
     supabase
       .from("Message")
       .select("id", { count: "exact", head: true })
@@ -434,12 +423,27 @@ export async function getMyPortalCounts(personId: string) {
       .is("readAt", null)
       .order("createdAt", { ascending: false })
       .limit(5),
+    isTenant
+      ? supabase.from("Invoice").select("id", { count: "exact", head: true })
+          .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES)
+      : Promise.resolve({ count: 0, error: null }),
+    isTenant
+      ? supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
+          .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)")
+      : Promise.resolve({ count: 0, error: null }),
+    supabase.rpc("current_person_active_application_count"),
   ]);
+  if (unpaidInvoices.error) fail("Obetalda fakturor", unpaidInvoices.error);
+  if (activeRequests.error) fail("Aktiva felanmälningar", activeRequests.error);
+  if (activeApplications.error) fail("Pågående ansökningar", activeApplications.error);
   if (messages.error) fail("Olästa meddelanden", messages.error);
   if (favorites.error) fail("Favoritantal", favorites.error);
   if (searches.error) fail("Bevakningsantal", searches.error);
   if (notifications.error) fail("Portalnotiser", notifications.error);
   return {
+    unpaidInvoiceCount: unpaidInvoices.count ?? 0,
+    activeRequestCount: activeRequests.count ?? 0,
+    activeApplicationCount: Number(activeApplications.data ?? 0),
     unreadMessages: messages.count ?? 0,
     favoritesCount: favorites.count ?? 0,
     savedSearchesCount: searches.count ?? 0,
@@ -447,16 +451,25 @@ export async function getMyPortalCounts(personId: string) {
   };
 }
 
-export async function toggleMyFavorite(listingId: string) {
+async function updateMyFavorite(
+  command: "toggle_favorite" | "set_favorite",
+  parameters: { p_listing_id: string; p_favorite?: boolean },
+) {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("toggle_favorite", {
-    p_listing_id: listingId,
-  });
+  const { data, error } = await supabase.rpc(command, parameters);
   if (error?.message.includes("listing_not_found")) {
     throw new Error("Annonsen hittades inte.");
   }
-  if (error) fail("Favoritväxling", error);
+  if (error) fail("Favorituppdatering", error);
   return data === true;
+}
+
+export async function toggleMyFavorite(listingId: string) {
+  return updateMyFavorite("toggle_favorite", { p_listing_id: listingId });
+}
+
+export async function setMyFavorite(listingId: string, favorite: boolean) {
+  return updateMyFavorite("set_favorite", { p_listing_id: listingId, p_favorite: favorite });
 }
 
 export async function createMySavedSearch(input: {
@@ -466,18 +479,21 @@ export async function createMySavedSearch(input: {
   criteria: Record<string, string>;
 }) {
   const supabase = await createServerSupabaseClient();
+  // The criteria are normalized in a stable order before reaching this repository.
+  const id = sha256(JSON.stringify([input.organizationId, input.personId, input.criteria]));
   const { data, error } = await supabase
     .from("SavedSearch")
-    .insert({
+    .upsert({
+      id,
       organizationId: input.organizationId,
       personId: input.personId,
       name: input.name,
       criteria: input.criteria,
-    })
-    .select("id")
-    .single();
+      emailAlerts: false,
+    }, { onConflict: "id", ignoreDuplicates: true })
+    .select("id");
   if (error) fail("Skapa bevakning", error);
-  return String(data.id);
+  return { id, created: data.length > 0 };
 }
 
 export async function deleteMySavedSearch(personId: string, id: string) {
@@ -492,66 +508,11 @@ export async function deleteMySavedSearch(personId: string, id: string) {
   return (data ?? []).length > 0;
 }
 
-export async function getMyGdprExport(personId: string) {
-  const supabase = await createServerSupabaseClient();
-  const [
-    person,
-    rolesResult,
-    applications,
-    contracts,
-    invoices,
-    maintenanceRequests,
-    favoriteIds,
-    savedSearches,
-    notificationsResult,
-    documents,
-  ] = await Promise.all([
-    getMyProfile(personId),
-    supabase
-      .from("PersonRole")
-      .select("role")
-      .eq("personId", personId)
-      .order("role", { ascending: true }),
-    listMyApplications(),
-    listMyContracts(),
-    listMyInvoices(personId, 100),
-    listMyMaintenanceRequests(personId),
-    listFavoriteListingIdsForExport(personId),
-    listMySavedSearches(personId),
-    supabase
-      .from("Notification")
-      .select("eventType,title,createdAt")
-      .eq("personId", personId)
-      .order("createdAt", { ascending: false })
-      .limit(500),
-    listMyDocuments(personId),
-  ]);
-  if (rolesResult.error) fail("Personroller", rolesResult.error);
-  if (notificationsResult.error) fail("Registerutdragsnotiser", notificationsResult.error);
-  return {
-    person: person ? {
-      ...person,
-      roles: rolesResult.data ?? [],
-    } : null,
-    applications,
-    contracts,
-    invoices,
-    maintenanceRequests,
-    favorites: favoriteIds,
-    savedSearches,
-    notifications: notificationsResult.data ?? [],
-    documents,
-  };
-}
-
-async function listFavoriteListingIdsForExport(personId: string) {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("Favorite")
-    .select("listingId,createdAt")
-    .eq("personId", personId)
-    .order("createdAt", { ascending: false })
-    .limit(500);
-  if (error) fail("Registerutdragsfavoriter", error);
-  return data ?? [];
+export async function getMyGdprExport(organizationId: string, personId: string) {
+  const { data, error } = await createAdminClient().rpc("portal_person_export", {
+    p_organization_id: organizationId,
+    p_person_id: personId,
+  });
+  if (error) fail("Registerutdrag", error);
+  return data;
 }

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ListingPhoto } from "@/components/ListingPhoto";
 import { getBranding } from "@/lib/branding";
 import { listPublicProperties } from "@/lib/repositories/public-catalog";
 
@@ -13,7 +15,7 @@ export default async function PropertiesPage() {
       <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">Våra fastigheter</h1>
       <p className="mt-1 max-w-2xl text-stone-500">
         {brand.brandName} förvaltar {brand.legalName}s fastigheter i
-        Östergötland. Här ser du hela beståndet.
+        Östergötland. Här visas fastigheter i vår publika katalog.
       </p>
       {properties.length === 0 ? (
         <div className="card mt-8 p-12 text-center text-stone-500">
@@ -23,11 +25,11 @@ export default async function PropertiesPage() {
         <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {properties.map((p) => (
             <li key={p.id} className="card overflow-hidden">
-              <div className="flex aspect-[16/9] items-center justify-center bg-gradient-to-br from-brand-100 to-brand-200" aria-hidden="true">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" className="text-brand-400">
-                  <path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 9h5a1 1 0 0 1 1 1v11M4 21h16M8 8h2m-2 4h2m-2 4h2m7-4h1m-1 4h1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-              </div>
+              {p.photoUrl && (
+                <div className="relative aspect-video overflow-hidden bg-stone-100">
+                  <ListingPhoto src={p.photoUrl} alt={`Foto av ${p.name}`} sizes="(min-width: 1024px) 33vw, 100vw" className="object-cover" />
+                </div>
+              )}
               <div className="p-4">
                 <h2 className="font-semibold text-stone-900">{p.name}</h2>
                 <p className="text-sm text-stone-500">{p.address}, {p.city}</p>
@@ -40,6 +42,10 @@ export default async function PropertiesPage() {
                   )}
                   <div><dt className="sr-only">Antal objekt</dt><dd>{p.unitCount} objekt</dd></div>
                 </dl>
+                <Link href={`/vara-fastigheter/${encodeURIComponent(p.id)}`}
+                  className="mt-3 block text-sm font-semibold text-brand-700 underline">
+                  Se tillgängliga objekt <span className="sr-only">i {p.name}</span>
+                </Link>
                 {p.status === "UNDER_RENOVATION" && (
                   <span className="badge mt-3 bg-accent-500/20 text-accent-600">Renoveras</span>
                 )}

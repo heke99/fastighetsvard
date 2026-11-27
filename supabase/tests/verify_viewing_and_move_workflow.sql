@@ -1,0 +1,73 @@
+BEGIN;
+
+DO $test$
+DECLARE
+  org_id text := gen_random_uuid()::text;
+  property_id text := org_id || '-property';
+  unit_id text := org_id || '-unit';
+  listing_id text := org_id || '-listing';
+  person_id text := org_id || '-person';
+  second_person_id text := org_id || '-other';
+  application_id text := org_id || '-application';
+  viewing_id text := org_id || '-viewing';
+  contract_id text := org_id || '-contract';
+  termination_id text := org_id || '-termination';
+  move_out_id text := org_id || '-move-out';
+  first_booking jsonb;
+  second_booking jsonb;
+  replacement_booking jsonb;
+  receipt jsonb;
+  checklist jsonb := '{"inspectionCompleted":true,"keysReturned":true,"meterReadingRecorded":true,"settlementReviewed":true}';
+BEGIN
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  INSERT INTO public."Organization" (id, name, "legalName") VALUES (org_id, 'Test', 'Test AB');
+  INSERT INTO public."Brand" ("organizationId",name,slug,"legalDisplayName","isPrimary")
+  VALUES (org_id, 'Test', org_id, 'Test AB', true);
+  INSERT INTO public."Property" (id,"organizationId",name,address,city)
+  VALUES (property_id, org_id, 'Test', 'Testgatan 1', 'Teststad');
+  INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,status,address,city,rent)
+  VALUES (unit_id, org_id, property_id, '1', 'OFFICE', 'PUBLISHED', 'Testgatan 1', 'Teststad', 5000);
+  INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,rent)
+  VALUES (listing_id, org_id, unit_id, 'Test', listing_id, 'Testlokal', 'COMMERCIAL', 'PUBLISHED', 5000);
+  INSERT INTO public."Person" (id,"organizationId","firstName","lastName")
+  VALUES (person_id, org_id, 'Test', 'Sökande'), (second_person_id, org_id, 'Andra', 'Sökande');
+  INSERT INTO public."Application" (id,"organizationId","listingId",status)
+  VALUES (application_id, org_id, listing_id, 'VIEWING_OFFERED');
+  INSERT INTO public."ApplicationMember" ("applicationId","personId",role)
+  VALUES (application_id, person_id, 'MAIN_APPLICANT');
+  INSERT INTO public."Viewing" (id,"organizationId","listingId","startsAt","endsAt","maxAttendees")
+  VALUES (viewing_id, org_id, listing_id, CURRENT_TIMESTAMP + INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '25 hours', 1);
+
+  first_booking := public.create_viewing_booking(viewing_id, person_id, application_id);
+  second_booking := public.create_viewing_booking(viewing_id, second_person_id);
+  IF first_booking->>'status' <> 'BOOKED' OR second_booking->>'status' <> 'WAITLISTED'
+    OR first_booking IS DISTINCT FROM public.create_viewing_booking(viewing_id, person_id)
+    OR (SELECT status FROM public."Application" WHERE id = application_id) <> 'VIEWING_BOOKED'
+  THEN RAISE EXCEPTION 'viewing_booking_failed'; END IF;
+  PERFORM public.cancel_viewing_booking(first_booking->>'bookingId', person_id);
+  PERFORM public.cancel_viewing_booking(first_booking->>'bookingId', person_id);
+  replacement_booking := public.create_viewing_booking(viewing_id, person_id);
+  IF (SELECT status FROM public."ViewingAttendee" WHERE id = second_booking->>'bookingId') <> 'BOOKED'
+    OR (SELECT status FROM public."Application" WHERE id = application_id) <> 'VIEWING_OFFERED'
+    OR replacement_booking->>'status' <> 'WAITLISTED'
+    OR replacement_booking->>'bookingId' = first_booking->>'bookingId'
+  THEN RAISE EXCEPTION 'viewing_cancellation_failed'; END IF;
+
+  INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",status,"startDate",rent)
+  VALUES (contract_id, org_id, unit_id, 'Test', 'ACTIVE', CURRENT_DATE - 60, 5000);
+  INSERT INTO public."Termination" (id,"organizationId","contractId","requestedByPersonId",
+    "desiredMoveOutDate","earliestEndDate","effectiveEndDate",status)
+  VALUES (termination_id, org_id, contract_id, person_id, CURRENT_DATE - 1, CURRENT_DATE - 1, CURRENT_DATE - 1, 'CONFIRMED');
+  INSERT INTO public."MoveOutCase" (id,"organizationId","contractId","terminationId","unitId")
+  VALUES (move_out_id, org_id, contract_id, termination_id, unit_id);
+  receipt := public.complete_move_out(move_out_id, checklist);
+  IF receipt IS DISTINCT FROM public.complete_move_out(move_out_id, checklist)
+    OR (SELECT status FROM public."Contract" WHERE id = contract_id) <> 'ENDED'
+    OR (SELECT status FROM public."Termination" WHERE id = termination_id) <> 'COMPLETED'
+    OR (SELECT count(*) FROM public."ContractStatusEvent" WHERE "contractId" = contract_id AND "toStatus" = 'ENDED') <> 1
+  THEN RAISE EXCEPTION 'move_out_not_idempotent'; END IF;
+END
+$test$;
+
+ROLLBACK;
