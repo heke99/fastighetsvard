@@ -63,3 +63,5 @@ Hosted queue tests found that timestamp rounding at insert could delay a job's f
 - FAD-126: Den publika katalogen grupperar poster med samma gatuadress och ort. Namn, byggnadsår och individuella länkar finns kvar för varje post. Faktisk fastighetsidentitet behöver bekräftas innan några poster ändras i databasen.
 
 - FAD-36: Admin kan öppna signeringsunderlaget även för delvis signerade avtal och se om den aktuella signeringsversionens tidsfrist har passerat. Underlaget och signaturerna bevaras. Ett delvis signerat ärende frisläpps fortfarande aldrig automatiskt. Nästa steg är att besluta om arbetsflödet för avslut eller förlängning av dessa ärenden.
+
+- FAD-06: Fastighetsadmin kan ladda upp ett foto direkt. Bildformat kontrolleras mot filens innehåll, uppladdning kräver redigeringsbehörighet och bildrutten lämnar bara ut det foto som den publika fastighetsposten pekar på. Äldre HTTPS-adresser fortsätter att fungera. Faktiska foton behöver fortfarande laddas upp för de befintliga fastigheterna.

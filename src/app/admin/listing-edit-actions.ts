@@ -1,11 +1,14 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { AdminFormState } from "./actions";
 import { requireOperationalPermission, requirePermission } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
+import { detectImageMimeType } from "@/lib/repositories/listing-media";
+import { PROPERTY_PHOTO_BUCKET, PROPERTY_PHOTO_MAX_BYTES, propertyPhotoId, propertyPhotoPath, propertyPhotoStorageKey } from "@/lib/property-photo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const required = z.string().trim().min(1, "Fyll i alla obligatoriska fält.").max(300);
@@ -17,7 +20,7 @@ const amount = (max: number) => z.string().trim().refine((value) => {
 }, "Ange ett positivt belopp med högst två decimaler.").transform((value) => value ? Number(value.replace(",", ".")) : null);
 
 const photoUrl = z.string().trim().max(2000).refine((value) => {
-  if (!value) return true;
+  if (!value || /^\/api\/media\/fastighet\/[a-zA-Z0-9_-]{1,128}\/[a-f0-9-]{36}$/.test(value)) return true;
   try {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;
@@ -82,7 +85,34 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
     const parsed = propertyInput.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
     const { id, ...values } = parsed.data;
-    return await updateRecord({ type: "property", organizationId: user.organizationId!, userId: user.id, id, values });
+    const organizationId = user.organizationId!;
+    const upload = formData.get("photoFile");
+    if (upload instanceof File && upload.size > 0) {
+      if (!propertyPhotoId.test(id) || upload.size > PROPERTY_PHOTO_MAX_BYTES) {
+        return { status: "error", message: "Välj ett fastighetsfoto på högst 4 MB." };
+      }
+      const admin = createAdminClient();
+      const { data: property, error: lookupError } = await admin.from("Property").select("id")
+        .eq("organizationId", organizationId).eq("id", id).maybeSingle();
+      if (lookupError || !property) return { status: "error", message: "Fastigheten hittades inte." };
+
+      const bytes = new Uint8Array(await upload.arrayBuffer());
+      const contentType = detectImageMimeType(bytes);
+      if (!contentType) return { status: "error", message: "Välj en bild i JPEG-, PNG-, WebP- eller AVIF-format." };
+
+      const token = randomUUID();
+      const key = propertyPhotoStorageKey(id, token);
+      const { error } = await admin.storage.from(PROPERTY_PHOTO_BUCKET).upload(key, bytes, { contentType, upsert: false });
+      if (error) return { status: "error", message: "Fastighetsfotot kunde inte laddas upp." };
+      values.photoUrl = propertyPhotoPath(id, token);
+    } else if (values.photoUrl?.startsWith("/")) {
+      const { data: current, error } = await createAdminClient().from("Property").select("photoUrl")
+        .eq("organizationId", organizationId).eq("id", id).maybeSingle();
+      if (error || current?.photoUrl !== values.photoUrl) {
+        return { status: "error", message: "Fastighetsfotot har ändrats. Ladda om sidan och försök igen." };
+      }
+    }
+    return await updateRecord({ type: "property", organizationId, userId: user.id, id, values });
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Fastigheten kunde inte uppdateras." };
   }

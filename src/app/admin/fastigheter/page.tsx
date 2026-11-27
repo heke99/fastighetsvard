@@ -73,7 +73,11 @@ export default async function AdminPropertiesPage() {
                         <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required />
                         <EditTextField id={`designation-${p.id}`} name="designation" label="Fastighetsbeteckning" value={p.designation} />
                         <EditTextField id={`year-${p.id}`} name="yearBuilt" label="Byggnadsår" value={p.yearBuilt} step="1" />
-                        <EditTextField id={`photo-${p.id}`} name="photoUrl" label="HTTPS-adress till fastighetsfoto" value={p.photoUrl} />
+                        <label className="block">
+                          <span className="label">Ladda upp fastighetsfoto (högst 4 MB)</span>
+                          <input className="input" type="file" name="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" />
+                        </label>
+                        <EditTextField id={`photo-${p.id}`} name="photoUrl" label="Befintligt foto eller HTTPS-adress" value={p.photoUrl} />
                         <label className="flex items-center gap-2 text-sm">
                           <input type="checkbox" name="publiclyListed" value="1" defaultChecked={p.publiclyListed} />
                           Visa i den publika fastighetskatalogen
