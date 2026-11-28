@@ -1,6 +1,6 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
@@ -8,7 +8,7 @@ import { ContractStatusBadge } from "@/components/StatusBadges";
 import { changeContractStatusAction } from "../actions";
 import { contractTransitions } from "@/lib/state-machines";
 import { formatSek } from "@/components/ListingCard";
-import { listAdminContracts } from "@/lib/repositories/admin-records";
+import { listAdminContracts, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Avtal" };
 
@@ -23,7 +23,7 @@ export default async function AdminContractsPage({
   }
   const {status,sida,person}=await searchParams;
   const personId = typeof person === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(person) ? person : undefined;
-  if (person && !personId) redirect("/admin/avtal");
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const page=parseAdminPage(sida);
 
   const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page, personId);
