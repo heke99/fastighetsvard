@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 
 type Row = Record<string, any>;
 
@@ -168,7 +169,10 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
       ? admin.from("Supplier").select("id,name").in("id", supplierIds)
       : Promise.resolve({ data: [], error: null }),
     workOrderIds.length
-      ? admin.from("Document").select("id,workOrderId,title").in("workOrderId", workOrderIds).is("archivedAt", null).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("Document").select("id,workOrderId,title").in("workOrderId", workOrderIds).is("archivedAt", null).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (requestResult.error) fail("Arbetsorderns felanmälan", requestResult.error);
@@ -352,7 +356,10 @@ export async function listAdminApplications(
       ? admin.from("ApplicationMember").select("id,applicationId,personId,role").in("applicationId", ids).limit(1000)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("Offer").select("id,applicationId,status,expiresAt,respondedAt,offeredStartDate").eq("organizationId", organizationId).in("applicationId", ids).limit(1000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("Offer").select("id,applicationId,status,expiresAt,respondedAt,offeredStartDate").eq("organizationId", organizationId).in("applicationId", ids).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (listingResult.error) fail("Ansökningarnas annonser", listingResult.error);
@@ -463,7 +470,10 @@ export async function listAdminContracts(organizationId: string, status?: string
       ? admin.from("ContractParty").select("id,contractId,personId,role,signedAt").in("contractId", ids).limit(1000)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("ExternalReference").select("id,contractId,externalSystem,externalId,syncStatus,lastSyncedAt").eq("organizationId", organizationId).in("contractId", ids).limit(1000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("ExternalReference").select("id,contractId,externalSystem,externalId,syncStatus,lastSyncedAt").eq("organizationId", organizationId).in("contractId", ids).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     ids.length
       ? admin.from("MoveInCase").select("id,contractId,status,completedAt")
@@ -522,7 +532,10 @@ export async function listAdminInvoices(organizationId: string, status?: string,
       ? admin.from("Contract").select("id,contractNumber").eq("organizationId", organizationId).in("id", contractIds)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("ExternalReference").select("id,invoiceId,externalSystem,externalId,syncStatus,lastSyncedAt").eq("organizationId", organizationId).in("invoiceId", ids).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("ExternalReference").select("id,invoiceId,externalSystem,externalId,syncStatus,lastSyncedAt").eq("organizationId", organizationId).in("invoiceId", ids).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (personResult.error) fail("Fakturakunder", personResult.error);
@@ -583,16 +596,16 @@ export async function listAdminMaintenance(
       ? admin.from("Person").select("id,firstName,lastName,email,phone,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("WorkOrder").select("id,requestId,orderNumber,status").eq("organizationId", organizationId).in("requestId", ids).limit(1000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("WorkOrder").select("id,requestId,orderNumber,status").eq("organizationId", organizationId).in("requestId", ids).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin
-          .from("Document")
-          .select("id,maintenanceRequestId,title,fileName,mimeType,sizeBytes,storageKey,createdAt")
-          .eq("organizationId", organizationId)
-          .in("maintenanceRequestId", ids)
-          .is("archivedAt", null)
-          .limit(1000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("Document").select("id,maintenanceRequestId,title,fileName,mimeType,sizeBytes,storageKey,createdAt").eq("organizationId", organizationId).in("maintenanceRequestId", ids).is("archivedAt", null).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitResult.error) fail("Felanmälansobjekt", unitResult.error);
