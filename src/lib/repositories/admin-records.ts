@@ -156,7 +156,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     requestIds.length
       ? admin
           .from("MaintenanceRequest")
-          .select("id,unitId,propertyId,organizationId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome")
+          .select("id,unitId,propertyId,organizationId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome,room")
           .in("id", requestIds)
       : Promise.resolve({ data: [], error: null }),
     supplierIds.length
@@ -175,7 +175,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
   const requests = (requestResult.data ?? []) as unknown as Row[];
   const unitIds = [...new Set(requests.map((row) => row.unitId).filter(Boolean))];
   const { data: unitData, error: unitError } = unitIds.length
-    ? await admin.from("Unit").select("id,address,city").in("id", unitIds)
+    ? await admin.from("Unit").select("id,address,city,organizationId").in("id", unitIds)
     : { data: [], error: null };
   if (unitError) fail("Arbetsorderns objekt", unitError);
   const propertyIds = [...new Set(requests.filter(row=>!row.unitId).map(row=>row.propertyId).filter(Boolean))];
@@ -197,7 +197,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     return {
       ...workOrder,
       supplier: supplierMap.get(workOrder.supplierId) ?? null,
-      request: request && request.organizationId===workOrder.organizationId ? { ...request, unit: unitMap.get(request.unitId) ?? null, property: propertyMap.get(request.propertyId)?.organizationId===workOrder.organizationId ? propertyMap.get(request.propertyId) : null } : null,
+      request: request && request.organizationId===workOrder.organizationId ? { ...request, unit: unitMap.get(request.unitId)?.organizationId === workOrder.organizationId ? unitMap.get(request.unitId) : null, property: propertyMap.get(request.propertyId)?.organizationId===workOrder.organizationId ? propertyMap.get(request.propertyId) : null } : null,
       documents: documents.get(String(workOrder.id)) ?? [],
     };
   }) as Row[];

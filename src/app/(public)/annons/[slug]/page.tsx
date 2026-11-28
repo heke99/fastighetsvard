@@ -192,7 +192,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
 
           {listing.viewings.length > 0 && (
             <section aria-labelledby="visningar" className="mt-6">
-              <h2 id="visningar" className="text-lg font-semibold text-stone-900">Kommande visningar</h2>
+              <h2 id="visningar" className="text-lg font-semibold text-stone-900">Kommande visningar ({listing.viewings.length})</h2>
               <ul className="mt-3 space-y-2">
                 {listing.viewings.map((v) => (
                   <li key={v.id} className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
@@ -235,12 +235,12 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
             )}
             <div className="mt-5 flex flex-col gap-2">
               {user ? (
-                <Link href={applicationHref} className="btn-primary w-full">
+                <Link href={applicationHref} className="btn-primary hidden w-full lg:inline-flex">
                   {isSale ? "Anmäl intresse" : "Ansök om objektet"}
                 </Link>
               ) : (
                 <>
-                  <Link href={authReturnHref("/logga-in", applicationHref)} className="btn-primary w-full">
+                  <Link href={authReturnHref("/logga-in", applicationHref)} className="btn-primary hidden w-full lg:inline-flex">
                     Logga in för att ansöka
                   </Link>
                   <Link href={authReturnHref("/skapa-konto", applicationHref)} className="btn-secondary w-full">

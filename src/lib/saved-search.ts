@@ -4,10 +4,10 @@ const commonFlags = ["elevator","accessible","parking","storage","shortTerm"];
 const flags = new Set([...commonFlags,...housingFields.filter(f=>f!=="rooms")]);
 const sorts = ["rent_asc","rent_desc","price_asc","price_desc","area_desc","move_in"];
 export function normalizeSavedSearch(values: Record<string, unknown>) {
-  const basePath = typeof values.basePath === "string" && ["/lokaler", "/till-salu", "/parkering"].includes(values.basePath)
+  const basePath = typeof values.basePath === "string" && ["/lokaler", "/till-salu", "/parkering", "/lediga-objekt"].includes(values.basePath)
     ? values.basePath : "/lediga-bostader";
   const criteria: Record<string,string> = {basePath};
-  const sale = basePath === "/till-salu", parking = basePath === "/parkering", housing = !parking && basePath !== "/lokaler";
+  const sale = basePath === "/till-salu", parking = basePath === "/parkering", housing = !parking && !["/lokaler", "/lediga-objekt"].includes(basePath);
   const fields = [...textFields, ...(sale ? ["priceMin","priceMax"] : ["rentMin","rentMax"]),
     ...(parking ? [] : ["areaMin"]), ...(housing ? ["rooms","floorMin"] : []), "moveIn",
     ...(parking ? ["accessible","shortTerm"] : commonFlags), ...(housing ? housingFields.filter(f=>f!=="rooms") : []), "sort"];
@@ -28,6 +28,32 @@ export function savedSearchHref(criteria: Record<string, string>) {
   return query ? `${basePath}?${query}` : basePath;
 }
 const labels: Record<string,string> = {q:"Fritext",city:"Ort",area:"Område",rentMin:"Hyra från",rentMax:"Hyra till",priceMin:"Pris från",priceMax:"Pris till",areaMin:"Minsta yta",rooms:"Minst antal rum",floorMin:"Lägsta våning",moveIn:"Tillträde senast",elevator:"Hiss",accessible:"Tillgänglighetsanpassad",parking:"Parkering",storage:"Förråd",shortTerm:"Korttidsavtal",balcony:"Balkong",patio:"Uteplats",furnished:"Möblerad",pets:"Husdjur tillåtna",student:"Studentbostad",senior:"Seniorboende"};
-export function describeSavedSearch(criteria: Record<string,unknown>) {
- return Object.entries(normalizeSavedSearch(criteria)).filter(([k])=>k!=="basePath" && k!=="sort").map(([k,v])=>flags.has(k)?labels[k]:`${labels[k]??k}: ${v}`).join(" · ");
+const categoryLabels: Record<string, string> = {
+  "/lediga-bostader": "Hyresbostäder",
+  "/lokaler": "Lokaler",
+  "/lediga-objekt": "Hyresbostäder och lokaler",
+  "/till-salu": "Bostäder till salu",
+  "/parkering": "Parkering",
+};
+const sortLabels: Record<string, string> = {
+  rent_asc: "Lägsta hyra först",
+  rent_desc: "Högsta hyra först",
+  price_asc: "Lägsta pris först",
+  price_desc: "Högsta pris först",
+  area_desc: "Största yta först",
+  move_in: "Tidigaste tillträde först",
+};
+
+export function describeSavedSearchFilter(key: string, value: string) {
+  return flags.has(key) ? labels[key] : `${labels[key]}: ${value}`;
+}
+
+export function describeSavedSearch(criteria: Record<string, unknown>) {
+  const { basePath, sort, ...filters } = normalizeSavedSearch(criteria);
+  const parts = [categoryLabels[basePath]];
+  for (const [key, value] of Object.entries(filters)) {
+    parts.push(describeSavedSearchFilter(key, value));
+  }
+  if (sort) parts.push(sortLabels[sort]);
+  return parts.join(" · ");
 }

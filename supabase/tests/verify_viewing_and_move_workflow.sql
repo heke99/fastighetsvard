@@ -32,14 +32,20 @@ BEGIN
   VALUES (listing_id, org_id, unit_id, 'Test', listing_id, 'Testlokal', 'COMMERCIAL', 'PUBLISHED', 5000);
   INSERT INTO public."Person" (id,"organizationId","firstName","lastName")
   VALUES (person_id, org_id, 'Test', 'Sökande'), (second_person_id, org_id, 'Andra', 'Sökande');
+  INSERT INTO public."Viewing" (id,"organizationId","listingId","startsAt","endsAt","maxAttendees")
+  VALUES (viewing_id, org_id, listing_id, CURRENT_TIMESTAMP + INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '25 hours', 1);
+  first_booking := public.create_viewing_booking(viewing_id, person_id);
   INSERT INTO public."Application" (id,"organizationId","listingId",status)
   VALUES (application_id, org_id, listing_id, 'VIEWING_OFFERED');
   INSERT INTO public."ApplicationMember" ("applicationId","personId",role)
   VALUES (application_id, person_id, 'MAIN_APPLICANT');
-  INSERT INTO public."Viewing" (id,"organizationId","listingId","startsAt","endsAt","maxAttendees")
-  VALUES (viewing_id, org_id, listing_id, CURRENT_TIMESTAMP + INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '25 hours', 1);
-
-  first_booking := public.create_viewing_booking(viewing_id, person_id, application_id);
+  IF first_booking IS DISTINCT FROM public.create_viewing_booking(viewing_id, person_id) THEN
+    RAISE EXCEPTION 'early_booking_not_reused';
+  END IF;
+  IF (SELECT "applicationId" FROM public."ViewingAttendee" WHERE id = first_booking->>'bookingId')
+      IS DISTINCT FROM application_id THEN
+    RAISE EXCEPTION 'qualified_application_not_linked_automatically';
+  END IF;
   second_booking := public.create_viewing_booking(viewing_id, second_person_id);
   IF first_booking->>'status' <> 'BOOKED' OR second_booking->>'status' <> 'WAITLISTED'
     OR first_booking IS DISTINCT FROM public.create_viewing_booking(viewing_id, person_id)
@@ -54,6 +60,14 @@ BEGIN
     OR replacement_booking->>'bookingId' = first_booking->>'bookingId'
   THEN RAISE EXCEPTION 'viewing_cancellation_failed'; END IF;
 
+  UPDATE public."Listing" SET status = 'COMPLETED' WHERE id = listing_id;
+  PERFORM public.cancel_viewing_booking(second_booking->>'bookingId', second_person_id);
+  IF (SELECT status FROM public."ViewingAttendee" WHERE id = replacement_booking->>'bookingId') <> 'WAITLISTED'
+    OR (SELECT count(*) FROM public."Notification" WHERE "organizationId" = org_id
+      AND "eventType" = 'viewing_waitlist_promoted') <> 1
+  THEN RAISE EXCEPTION 'closed_listing_promoted_waitlist'; END IF;
+
+  UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = unit_id;
   INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",status,"startDate",rent)
   VALUES (contract_id, org_id, unit_id, 'Test', 'ACTIVE', CURRENT_DATE - 60, 5000);
   INSERT INTO public."Termination" (id,"organizationId","contractId","requestedByPersonId",
@@ -65,6 +79,7 @@ BEGIN
   IF receipt IS DISTINCT FROM public.complete_move_out(move_out_id, checklist)
     OR (SELECT status FROM public."Contract" WHERE id = contract_id) <> 'ENDED'
     OR (SELECT status FROM public."Termination" WHERE id = termination_id) <> 'COMPLETED'
+    OR (SELECT status FROM public."Unit" WHERE id = unit_id) <> 'BLOCKED'
     OR (SELECT count(*) FROM public."ContractStatusEvent" WHERE "contractId" = contract_id AND "toStatus" = 'ENDED') <> 1
   THEN RAISE EXCEPTION 'move_out_not_idempotent'; END IF;
 END

@@ -26,7 +26,7 @@ async function hydrate(rows: Row[], organizationId: string, contractor: boolean)
   const supplierIds = [...new Set(rows.map(row => row.supplierId).filter(Boolean))];
   const assigneeIds = [...new Set(rows.map(row => row.assigneeUserId).filter(Boolean))];
   const [requests, suppliers, assignees] = await Promise.all([
-    requestIds.length ? admin.from("MaintenanceRequest").select("id,personId,unitId,propertyId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome")
+    requestIds.length ? admin.from("MaintenanceRequest").select("id,personId,unitId,propertyId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome,room")
       .eq("organizationId", organizationId).in("id", requestIds) : { data: [], error: null },
     supplierIds.length ? admin.from("Supplier").select("id,name").eq("organizationId", organizationId).in("id", supplierIds) : { data: [], error: null },
     !contractor ? readWorkspaceUserLabels(organizationId, assigneeIds) : new Map<string, { id: string; name: string }>(),

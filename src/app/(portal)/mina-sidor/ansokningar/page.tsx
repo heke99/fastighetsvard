@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { formatSek } from "@/components/ListingCard";
 import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { AcceptCoApplicantInviteForm } from "./CoApplicantForms";
-import { OfferResponseForm } from "./OfferResponseForm";
+import { ApplicationOffer } from "./ApplicationOffer";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { listMyApplications } from "@/lib/repositories/portal-records";
 
@@ -31,6 +29,10 @@ export default async function MyApplicationsPage({
 
   const applications = await listMyApplications();
   const now = Date.now();
+  const submittedApplication = typeof skickad === "string"
+    ? applications.find(app => app.id === skickad && app.submittedAt
+      && app.members.some(member => member.personId === user.personId && member.role === "MAIN_APPLICANT"))
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -41,9 +43,10 @@ export default async function MyApplicationsPage({
         </p>
       </header>
 
-      {typeof skickad === "string" && applications.some(app => app.id === skickad && app.submittedAt && app.members.some(m => m.personId === user.personId && m.role === "MAIN_APPLICANT")) && (
+      {submittedApplication && (
         <div role="status" className="card border-l-4 border-l-brand-600 bg-brand-50 p-4 text-sm font-medium text-brand-900">
-          Din ansökan är inskickad! Vi återkommer så snart den har granskats.
+          Din ansökan är inskickad. Vi återkommer så snart den har granskats.
+          <a href={`#ansokan-${submittedApplication.id}`} className="ml-2 underline">Visa din ansökan</a>
         </div>
       )}
 
@@ -98,29 +101,7 @@ export default async function MyApplicationsPage({
                 )}
 
                 {activeOffer && isMain && (
-                  <div className="mt-4 rounded-xl border border-accent-500/40 bg-accent-500/10 p-4">
-                    <p className="font-semibold text-stone-900">
-                      Du har fått ett erbjudande om denna bostad!
-                    </p>
-                    <p className="mt-1 text-sm text-stone-600">
-                      Svara senast {formatViewingDateTime(activeOffer.expiresAt)}.
-                      {app.isInternalTransfer &&
-                        " Om du accepterar förblir ditt nuvarande avtal aktivt tills det nya avtalet är bindande och flytten kan samordnas säkert."}
-                    </p>
-                    {activeOffer.offeredStartDate && activeOffer.offeredRent != null ? (
-                      <>
-                        <dl className="mt-3 grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
-                          <div><dt>Månadshyra</dt><dd className="font-semibold">{formatSek(activeOffer.offeredRent)} kr</dd></div>
-                          <div><dt>Tillträde</dt><dd className="font-semibold">{new Date(activeOffer.offeredStartDate).toLocaleDateString("sv-SE")}</dd></div>
-                          {activeOffer.offeredDeposit != null && <div><dt>Deposition</dt><dd className="font-semibold">{formatSek(activeOffer.offeredDeposit)} kr</dd></div>}
-                          <div><dt>Uppsägningstid</dt><dd className="font-semibold">{activeOffer.offeredNoticePeriodMonths} mån</dd></div>
-                        </dl>
-                        <OfferResponseForm offerId={activeOffer.id} idempotencyKey={randomUUID()} />
-                      </>
-                    ) : (
-                      <p className="mt-3 text-sm font-medium">Kontakta uthyraren för ett nytt erbjudande med sparade villkor.</p>
-                    )}
-                  </div>
+                  <ApplicationOffer offer={activeOffer} isInternalTransfer={app.isInternalTransfer} />
                 )}
               </li>
             );

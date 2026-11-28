@@ -202,16 +202,6 @@ export async function isOwnedWebhookDelivery(organizationId: string, deliveryId:
 
 export async function toggleWebhookSubscription(organizationId: string, subscriptionId: string, desiredActive: boolean) {
   const admin = createAdminClient();
-  const { data: current, error: currentError } = await admin
-    .from("WebhookSubscription")
-    .select("id,isActive")
-    .eq("organizationId", organizationId)
-    .eq("id", subscriptionId)
-    .is("retiredAt", null)
-    .maybeSingle();
-  if (currentError) fail("Verifiera webhook-prenumeration", currentError);
-  if (!current) return false;
-  if (current.isActive === desiredActive) return true;
   const { error } = await admin
     .from("WebhookSubscription")
     .update({
@@ -223,7 +213,7 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
     .eq("organizationId", organizationId)
     .eq("id", subscriptionId)
     .is("retiredAt", null)
-    .eq("isActive", current.isActive);
+    .neq("isActive", desiredActive);
   if (error) fail("Växla webhook-prenumeration", error);
   return true;
 }

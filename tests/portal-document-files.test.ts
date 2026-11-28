@@ -64,3 +64,18 @@ describe("portal document files", () => {
     expect(sign).toHaveBeenCalledWith(metadata.storageKey, 60, { download: expectedDownload });
   });
 });
+
+it("signs a new maintenance attachment URL on each click and checks access again", async () => {
+  readMetadata.mockResolvedValue({ data: { payload: {
+    ...metadata, storageBucket: "maintenance-files", storageKey: "org-1/person-1/request-1/proof.pdf", personId: "person-1",
+    contractId: null, maintenanceRequestId: "request-1",
+  } } });
+  sign.mockResolvedValueOnce({ data: { signedUrl: "https://storage.example.test/first" } })
+    .mockResolvedValueOnce({ data: { signedUrl: "https://storage.example.test/second" } });
+  await expect(createMyDocumentFileUrl("attachment", false)).resolves.toContain("/first");
+  await expect(createMyDocumentFileUrl("attachment", false)).resolves.toContain("/second");
+  readMetadata.mockResolvedValueOnce({ data: null });
+  await expect(createMyDocumentFileUrl("attachment", false)).resolves.toBeNull();
+  expect(readMetadata).toHaveBeenCalledTimes(3);
+  expect(sign).toHaveBeenCalledTimes(2);
+});

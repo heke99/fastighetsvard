@@ -288,7 +288,7 @@ export async function getMyMaintenanceRequest(
   if (error) fail("Felanmälan", error);
   if (!request) return null;
 
-  const [commentsResult, historyResult, documentResult, unit] = await Promise.all([
+  const [commentsResult, historyResult, documentResult, locations] = await Promise.all([
     supabase
       .from("MaintenanceComment")
       .select("id,authorName,body,createdAt")
@@ -307,7 +307,7 @@ export async function getMyMaintenanceRequest(
       .eq("personId", personId)
       .is("archivedAt", null)
       .order("createdAt", { ascending: true }),
-    request.unitId ? createAdminClient().from("Unit").select("id,address,city").eq("id",request.unitId).eq("organizationId",request.organizationId).maybeSingle().then(result=>{if(result.error) fail("Historiskt objekt",result.error);return result.data;}) : Promise.resolve(null),
+    attachMaintenanceLocations([request]),
   ]);
   if (commentsResult.error) fail("Felanmälanskommentarer", commentsResult.error);
   if (historyResult.error) fail("Felanmälanshistorik", historyResult.error);
@@ -315,7 +315,8 @@ export async function getMyMaintenanceRequest(
   const attachments = (documentResult.data ?? []) as unknown as Record<string, any>[];
   return {
     ...(request as unknown as Record<string, any>),
-    unit,
+    unit: locations[0].unit,
+    property: locations[0].property,
     comments: commentsResult.data ?? [],
     statusHistory: historyResult.data ?? [],
     attachments,

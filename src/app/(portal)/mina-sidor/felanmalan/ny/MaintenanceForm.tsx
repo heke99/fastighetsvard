@@ -1,5 +1,7 @@
 "use client";
 
+import { maintenanceUnitLabel, type MaintenanceUnitLabel } from "@/lib/maintenance-location-label";
+
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -31,7 +33,7 @@ export function MaintenanceForm({
   persistenceKey,
   preselectedUnitId,
 }: {
-  units: { id: string; unitNumber: string; address: string; city: string }[];
+  units: (MaintenanceUnitLabel & { id: string })[];
   properties: { id: string; name: string }[];
   persistenceKey: string;
   preselectedUnitId?: string;
@@ -173,7 +175,7 @@ export function MaintenanceForm({
           <option value="">Välj objekt eller gemensamt utrymme …</option>
           <optgroup label="Mina objekt">
             {units.map((unit) => (
-              <option key={unit.id} value={`unit:${unit.id}`}>{unit.unitNumber} · {unit.address}, {unit.city}</option>
+              <option key={unit.id} value={`unit:${unit.id}`}>{maintenanceUnitLabel(unit)}</option>
             ))}
           </optgroup>
           <optgroup label="Gemensamma utrymmen">

@@ -8,6 +8,13 @@ const stockholmLocalTime = new Intl.DateTimeFormat("sv-SE", {
   hourCycle: "h23",
 });
 
+export function formatStockholmDateTimeInput(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  const timestamp = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`;
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? stockholmLocalTime.format(date).replace(" ", "T") : undefined;
+}
+
 export function parseStockholmDateTime(value: FormDataEntryValue | null): Date | undefined {
   if (!value) return undefined;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {

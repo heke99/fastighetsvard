@@ -1,3 +1,4 @@
+import { apiKeyStatus } from "./key-status";
 import { NextRequest } from "next/server";
 import { sha256 } from "@/lib/crypto";
 import { getTrustedClientIp } from "@/lib/http-client-ip";
@@ -47,10 +48,11 @@ export async function authenticateApiRequest(
     throw new ApiError(503, "api_key_lookup_failed", "API-nyckeln kunde inte verifieras.");
   }
   const apiKey = data as ApiKey | null;
-  if (!apiKey || !apiKey.isActive || apiKey.revokedAt) {
+  const status = apiKey ? apiKeyStatus(apiKey) : "disabled";
+  if (!apiKey || status === "disabled" || status === "revoked") {
     throw new ApiError(401, "invalid_api_key", "Ogiltig eller revokerad API-nyckel.");
   }
-  if (apiKey.expiresAt && new Date(apiKey.expiresAt) < new Date()) {
+  if (status === "expired") {
     throw new ApiError(401, "expired_api_key", "API-nyckeln har gått ut.");
   }
   if (apiKey.allowedIps.length > 0) {

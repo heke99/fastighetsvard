@@ -58,6 +58,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const sentOffer = offers.find(offer => offer.status === "SENT");
   const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || new Date(sentOffer.expiresAt).getTime() <= Date.now());
   const canSendOffer = canOffer && ((status === "OFFER_SENT" && canRenewOffer) || (["QUALIFIED","UNDER_REVIEW","VIEWING_BOOKED","VIEWING_OFFERED"].includes(status) && !sentOffer));
+  const acceptedCoApplicants = members.filter((member) => member.role === "CO_APPLICANT");
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
   const fields = [
     ["Önskad inflyttning", formatDate(application.desiredMoveInDate)],
@@ -115,7 +116,18 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
         ) : <p className="text-sm text-stone-600">Uppgift saknas.</p>}
       </section>
 
-      {members.some(member=>member.role==="CO_APPLICANT") && <section className="card p-5 space-y-2"><h2 className="font-semibold">Accepterade medsökande</h2><ul className="space-y-1">{members.filter(member=>member.role==="CO_APPLICANT").map(member=><li key={member.id}>{member.person?`${member.person.firstName} ${member.person.lastName}`:"Personuppgift saknas"}</li>)}</ul></section>}
+      {acceptedCoApplicants.length > 0 && (
+        <section className="card space-y-2 p-5">
+          <h2 className="font-semibold">Accepterade medsökande ({acceptedCoApplicants.length})</h2>
+          <ul className="space-y-1">
+            {acceptedCoApplicants.map((member) => (
+              <li key={member.id}>
+                {member.person ? `${member.person.firstName} ${member.person.lastName}` : "Personuppgift saknas"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {supplements.length > 0 && (
         <section className="card space-y-3 p-5">
           <h2 className="font-semibold">Kompletteringar</h2>

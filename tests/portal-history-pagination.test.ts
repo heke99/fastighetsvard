@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
+const { from, adminFrom } = vi.hoisted(() => ({ from: vi.fn(), adminFrom: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from }) }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: vi.fn() }) }));
-import { listMyInvoiceHistoryPage, listMyMaintenanceHistoryPage } from "@/lib/repositories/portal-records";
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: adminFrom }) }));
+import { getMyMaintenanceRequest, listMyInvoiceHistoryPage, listMyMaintenanceHistoryPage } from "@/lib/repositories/portal-records";
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -46,4 +46,30 @@ describe("FAD-148: complete portal histories", () => {
     expect(result).toEqual({items:[],total:121});
     expect(fallback.eq).toHaveBeenCalledWith("personId","person");
   });
+});
+
+it("keeps the historical unit address and resolves the property for common areas", async () => {
+  const property = { id: "property", organizationId: "org", address: "Gårdsgatan 1" };
+  const unit = { id: "unit", organizationId: "org", address: "Gårdsgatan 3" };
+  const requestQuery = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn()
+      .mockResolvedValueOnce({ data: { organizationId: "org", unitId: "unit", propertyId: "property" } })
+      .mockResolvedValueOnce({ data: { organizationId: "org", unitId: null, propertyId: "property" } }),
+  };
+  const relatedQuery = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    order: vi.fn().mockResolvedValue({ data: [] }),
+  };
+  from.mockImplementation((table) => table === "MaintenanceRequest" ? requestQuery : relatedQuery);
+  adminFrom.mockImplementation((table) => ({
+    select: vi.fn().mockReturnThis(),
+    in: vi.fn().mockResolvedValue({ data: [table === "Unit" ? unit : property] }),
+  }));
+  expect(await getMyMaintenanceRequest("person", "unit-case")).toMatchObject({ unit, property });
+  expect(await getMyMaintenanceRequest("person", "common-case")).toMatchObject({ unit: null, property });
+  expect(requestQuery.eq).toHaveBeenCalledWith("personId", "person");
 });

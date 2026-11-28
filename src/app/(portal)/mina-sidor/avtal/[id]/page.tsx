@@ -55,7 +55,7 @@ export default async function ContractDetailPage({
           <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
           {signingSource ? (
             <>
-              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}. Läs avtalsfilen och bilagorna före signering.</p>
+              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}.{signingSource.canSign && " Läs avtalsfilen och bilagorna före signering."}</p>
               <ul className="mt-3 space-y-2 text-sm">
                 {signingSource.assets.map((asset, index) => (
                   <li key={asset.key}>
@@ -66,6 +66,11 @@ export default async function ContractDetailPage({
                   </li>
                 ))}
               </ul>
+              {pendingSign && !signingSource.canSign && (
+                <p role="status" className="mt-3 text-sm text-stone-600">
+                  Signering är inte tillgänglig just nu. Om tidsfristen har passerat kan du kontakta uthyraren för nästa steg.
+                </p>
+              )}
               {signingSource.canSign && (
                 <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
               )}
@@ -184,10 +189,10 @@ export default async function ContractDetailPage({
               </div>
               <div className="flex justify-between border-b border-stone-100 py-1.5">
                 <dt className="text-stone-500">
-                  {t.status==="CANCELLED"?"Återtaget slutdatum":t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
+                  {t.status === "CANCELLED" ? "Status":t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
                 </dt>
                 <dd className="font-medium">
-                  {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
+                  {t.status === "CANCELLED" ? "Uppsägningsbegäran återtagen" : t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
                   {t.status === "REQUESTED" && (
                     <span className="block text-xs font-normal text-stone-600">Väntar på bekräftelse</span>
                   )}

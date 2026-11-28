@@ -1,3 +1,4 @@
+import { canCreateWorkOrderForRequest } from "@/lib/work-order-eligibility";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { redirect, notFound } from "next/navigation";
@@ -225,7 +226,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Statushistorik ({thread?.historyTotal ?? 0})</summary><ol className="mt-3 space-y-3">{thread?.history.map(event => <li key={event.id} className="border-l-2 border-brand-200 pl-4 text-sm"><p className="mb-1 text-stone-600">{formatViewingDateTime(event.createdAt)}</p><MaintenanceStatusBadge status={event.toStatus} />{event.comment && <p className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{event.comment}</p>}</li>)}</ol><AdminPagination documentNavigation page={historyPage} total={thread?.historyTotal ?? 0} parameter="historiksida" query={{ ...filters, sida: String(page), arende: r.id, meddelandesida: String(messagePage), anteckningssida: String(notePage) }} /></details>
 
-              {canCreateWO && !r.workOrders.some(wo=>!["CANCELLED","INVOICED"].includes(wo.status)) && !["CLOSED", "REJECTED"].includes(r.status) && (
+              {canCreateWO && canCreateWorkOrderForRequest(r.status, r.workOrders) && (
                 <details className="mt-3">
                   <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
                     Skapa arbetsorder
