@@ -17,7 +17,7 @@ const serviceKey = process.env.SUPABASE_SECRET_KEY;
 assert.ok(publishableKey && serviceKey, "Local Supabase credentials are required");
 const admin = createClient(supabase, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-async function createAccount(name, role) {
+async function createAccount(name, owner = false) {
   const email = `faddebo-${randomUUID()}@example.com`;
   const password = `Aa9!${randomUUID()}`;
   const { data, error } = await admin.auth.admin.createUser({
@@ -28,16 +28,14 @@ async function createAccount(name, role) {
   });
   assert.ok(!error && data.user, `Create ${name} fixture: ${error?.code ?? "missing user"}`);
 
-  if (role) {
-    const { data: profile, error: profileError } = await admin.from("User").select("id")
-      .eq("authUserId", data.user.id).single();
-    assert.ok(!profileError && profile, `Provision ${name} profile: ${profileError?.code}`);
-    const { data: systemRole, error: roleError } = await admin.from("Role").select("id")
-      .is("organizationId", null).eq("slug", role).single();
-    assert.ok(!roleError && systemRole, `Read seeded ${role} role: ${roleError?.code}`);
-    const { error: assignmentError } = await admin.from("UserRole")
-      .insert({ userId: profile.id, roleId: systemRole.id });
-    assert.ok(!assignmentError, `Assign ${role}: ${assignmentError?.code}`);
+  if (owner) {
+    const profile = await admin.rpc("bootstrap_faddebo_owner", {
+      p_email: email,
+      p_first_name: name,
+      p_last_name: "CITest",
+    });
+    assert.ok(!profile.error && profile.data?.role === "superadmin",
+      `Provision owner fixture: ${profile.error?.code ?? "unexpected role"}`);
   }
 
   const cookies = new Map();
@@ -92,10 +90,10 @@ const applicant = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
 
-const manager = await createAccount("Forvaltare", "property-manager");
-await expectPage("/admin", /<h1[^>]*>Dashboard<\/h1>/, manager);
-await expectRedirect("/mina-sidor", "/admin", manager);
-await expectRedirect("/api/auth/logout", "/", manager, "POST");
-await expectRedirect("/admin", "/logga-in?next=/admin", manager);
+const owner = await createAccount("Agare", true);
+await expectPage("/admin", /<h1[^>]*>Dashboard<\/h1>/, owner);
+await expectRedirect("/mina-sidor", "/admin", owner);
+await expectRedirect("/api/auth/logout", "/", owner, "POST");
+await expectRedirect("/admin", "/logga-in?next=/admin", owner);
 
-console.log("Auth E2E passed: anonymous, applicant, property manager and logout");
+console.log("Auth E2E passed: anonymous, applicant, owner and logout");

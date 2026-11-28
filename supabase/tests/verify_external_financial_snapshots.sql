@@ -134,4 +134,13 @@ BEGIN
 END
 $test$;
 
+-- The live admin dashboard reads this security-invoker view as service_role.
+-- Running as postgres would conceal missing grants on its underlying table.
+SET LOCAL ROLE service_role;
+SELECT count(*) FROM public.admin_invoice_currency_metrics;
+SELECT count(*) FROM public."User";
+SELECT count(*) FROM public."Role";
+SELECT count(*) FROM public."UserRole";
+RESET ROLE;
+
 ROLLBACK;
