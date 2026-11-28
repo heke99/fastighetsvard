@@ -1,11 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { deliverMaintenanceMail, processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
 
-const { claim, finish, notificationContext, sendAlert } = vi.hoisted(() => ({
+const { claim, finish, notificationContext, sendAlert, finishResult } = vi.hoisted(() => ({
   claim: vi.fn(),
   finish: vi.fn(),
   notificationContext: vi.fn(),
   sendAlert: vi.fn(),
+  finishResult: vi.fn(async () => ({ data: { id: "job" } as { id: string } | null, error: null })),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -15,7 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: () => ({
       update: (values: unknown) => {
         finish(values);
-        const query = { eq: () => query, select: () => query, maybeSingle: async () => ({data:{id:"job"},error:null}) };
+        const query = { eq: () => query, select: () => query, maybeSingle: finishResult };
         return query;
       },
     }),
@@ -78,4 +79,14 @@ it("retries a temporary failure with the same provider idempotency key", async (
   const sent=sendAlert.mock.calls.slice(-2).map(call=>call[0]);
   expect(sent[0].idempotencyKey).toBe("maintenance-mail/retry-job");
   expect(sent[1]).toEqual(sent[0]);
+});
+
+
+it("does not report a sent job as completed if its worker lease was lost before acknowledgement", async () => {
+  const job = { id: "lost-lease", organizationId: "organization", aggregateId: "request", eventType: "maintenance.mail.internal", recipient: null, attemptCount: 1, createdAt: new Date().toISOString() };
+  claim.mockResolvedValueOnce({ data: [job] });
+  notificationContext.mockResolvedValueOnce({ title: "Test" });
+  sendAlert.mockResolvedValueOnce(undefined);
+  finishResult.mockResolvedValueOnce({ data: { id: job.id }, error: null }).mockResolvedValueOnce({ data: null, error: null });
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
 });
