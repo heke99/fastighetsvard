@@ -108,17 +108,18 @@ export async function applyInboundCustomerEvent(input: {
     "customer",
     input.externalId
   );
-  if (!reference?.personId) {
+  async function requireReview(reason: string) {
     await queueSyncReviewRecord({
       organizationId: input.organizationId,
       entityType: "customer",
       externalSystem: input.provider,
       externalId: input.externalId,
       payload: input.data,
-      reason: "Webhook för okänd kund – kräver manuell matchning.",
+      reason,
     });
     return "review" as const;
   }
+  if (!reference?.personId) return requireReview("Webhook för okänd kund – kräver manuell matchning.");
   const updates = Object.fromEntries(
     Object.entries({
       phone: input.data.phone,
@@ -126,12 +127,15 @@ export async function applyInboundCustomerEvent(input: {
     }).filter(([, value]) => value !== undefined)
   );
   if (Object.keys(updates).length > 0) {
-    const { error } = await createAdminClient()
+    const { data, error } = await createAdminClient()
       .from("Person")
       .update(updates)
       .eq("organizationId", input.organizationId)
-      .eq("id", reference.personId);
+      .eq("id", reference.personId)
+      .select("id")
+      .maybeSingle();
     if (error) fail("Uppdatera webhook-kund", error);
+    if (!data) return requireReview("Den kopplade kunden finns inte längre i organisationen.");
   }
   await upsertExternalReferenceRecord({
     organizationId: input.organizationId,
