@@ -198,7 +198,7 @@ export async function isOwnedWebhookDelivery(organizationId: string, deliveryId:
   return Boolean(data);
 }
 
-export async function toggleWebhookSubscription(organizationId: string, subscriptionId: string) {
+export async function toggleWebhookSubscription(organizationId: string, subscriptionId: string, desiredActive: boolean) {
   const admin = createAdminClient();
   const { data: current, error: currentError } = await admin
     .from("WebhookSubscription")
@@ -209,12 +209,13 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
     .maybeSingle();
   if (currentError) fail("Verifiera webhook-prenumeration", currentError);
   if (!current) return false;
+  if (current.isActive === desiredActive) return true;
   const { error } = await admin
     .from("WebhookSubscription")
     .update({
-      isActive: !current.isActive,
-      disabledAt: current.isActive ? new Date().toISOString() : null,
-      disabledReason: current.isActive ? "Avstängd manuellt" : null,
+      isActive: desiredActive,
+      disabledAt: desiredActive ? null : new Date().toISOString(),
+      disabledReason: desiredActive ? null : "Avstängd manuellt",
       consecutiveFailures: 0,
     })
     .eq("organizationId", organizationId)

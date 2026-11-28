@@ -75,7 +75,7 @@ export function ContractorWorkOrderActions({
           </div>
           <div>
             <label htmlFor={`cost-${workOrderId}`} className="label">Kostnad / fakturaunderlag (kr)</label>
-            <input id={`cost-${workOrderId}`} name="cost" type="number" min="0" className="input" />
+            <input id={`cost-${workOrderId}`} name="cost" type="number" step="0.01" min="0" className="input" />
           </div>
           <div>
             <label htmlFor={`notes-${workOrderId}`} className="label">Kommentar</label>

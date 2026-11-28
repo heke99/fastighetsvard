@@ -51,7 +51,8 @@ export async function submitApplicationAction(
     return { status: "error", message: "Kontrollera fälten nedan.", fieldErrors };
   }
   const data = parsed.data;
-  const income = parseFloat(data.monthlyIncome.replace(",", "."));
+  const incomeText = data.monthlyIncome.trim().replace(",", ".");
+  const income = /^\d+(?:\.\d{1,2})?$/.test(incomeText) ? Number(incomeText) : NaN;
   if (!isFinite(income) || income < 0) {
     return {
       status: "error",
@@ -60,8 +61,9 @@ export async function submitApplicationAction(
     };
   }
 
+  let applicationId: string;
   try {
-    await submitApplication(user.organizationId, {
+    const receipt = await submitApplication(user.organizationId, {
       listingId: data.listingId,
       personId: user.personId,
       idempotencyKey: data.idempotencyKey,
@@ -80,9 +82,11 @@ export async function submitApplicationAction(
       specialNeeds: data.specialNeeds || undefined,
       message: data.message || undefined,
     });
+    if (!receipt?.applicationId) throw new Error("Ansökan saknar sparad kvittens.");
+    applicationId = receipt.applicationId;
   } catch (e) {
     return { status: "error", message: e instanceof Error ? e.message : "Kunde inte skicka ansökan." };
   }
 
-  redirect("/mina-sidor/ansokningar?skickad=1");
+  redirect(`/mina-sidor/ansokningar?skickad=${encodeURIComponent(applicationId)}`);
 }

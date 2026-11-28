@@ -58,6 +58,7 @@ export default async function AdminWebhooksPage() {
                   {canUpdate && !sub.retiredAt && (
                     <form action={toggleSubscriptionAction}>
                       <input type="hidden" name="subscriptionId" value={sub.id} />
+                      <input type="hidden" name="isActive" value={String(!sub.isActive)} />
                       <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
                         {sub.isActive ? "Stäng av" : "Aktivera"}
                       </button>
