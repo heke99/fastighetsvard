@@ -19,6 +19,7 @@ import {
   getIntegrationConnectionRecord,
   getIntegrationContract,
   getIntegrationInvoice,
+  isIntegrationContractParty,
   getPendingSyncReview,
   persistExternalInvoiceRecord,
   queueSyncReviewRecord,
@@ -257,7 +258,7 @@ export async function upsertExternalInvoice(
   );
   const newStatus = externalToInternalInvoiceStatus[inv.status];
   const current = existingRef?.invoiceId
-    ? await getIntegrationInvoice(existingRef.invoiceId)
+    ? await getIntegrationInvoice(organizationId, existingRef.invoiceId)
     : null;
   if (existingRef?.invoiceId && !current) {
     throw new Error("Referens pekar på borttagen faktura.");
@@ -285,6 +286,10 @@ export async function upsertExternalInvoice(
     return "review";
   }
 
+  const review = async (reason: string): Promise<"review"> => {
+    await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId, inv, reason);
+    return "review";
+  };
   // Koppla till avtal: via externt avtals-ID eller fakturareferens.
   let contractId: string | null = current?.contractId ?? null;
   let unitId: string | null = current?.unitId ?? null;
@@ -296,9 +301,11 @@ export async function upsertExternalInvoice(
       inv.externalContractId
     );
     contractId = contractRef?.contractId ?? null;
+    if (!contractId) return review("Fakturan refererar till ett okänt externt avtal.");
   }
   if (!current && !contractId && inv.reference) {
-    const contract = await findContractByReference(organizationId, inv.reference);
+    const { contract, ambiguous } = await findContractByReference(organizationId, inv.reference);
+    if (ambiguous) return review("Fakturareferensen matchar flera avtal.");
     contractId = contract?.id ?? null;
     unitId = contract?.unitId ?? null;
   }
@@ -309,9 +316,13 @@ export async function upsertExternalInvoice(
       unitId = active[0].unitId ?? null;
     }
   }
-  if (!current && contractId && !unitId) {
+  if (contractId) {
     const contract = await getIntegrationContract(organizationId, contractId);
-    unitId = contract?.unitId ?? null;
+    if (!contract || !await isIntegrationContractParty(organizationId, contractId, personId)) {
+      return review("Fakturans kund är inte verifierad avtalspart.");
+    }
+    if (unitId && unitId !== contract.unitId) return review("Fakturans objekt stämmer inte med avtalet.");
+    unitId = contract.unitId ?? null;
   }
 
   let creditsInvoiceId: string | null = null;
@@ -323,6 +334,13 @@ export async function upsertExternalInvoice(
       inv.creditsExternalInvoiceId
     );
     creditsInvoiceId = origRef?.invoiceId ?? null;
+    if (!creditsInvoiceId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
+    const original = await getIntegrationInvoice(organizationId, creditsInvoiceId);
+    if (!original || original.isCreditNote || original.personId !== personId ||
+        original.id === current?.id ||
+        String(original.currency).trim().toUpperCase() !== String(inv.currency ?? "SEK").trim().toUpperCase()) {
+      return review("Kreditfakturans ursprung, kund eller valuta stämmer inte.");
+    }
   }
 
   const result = await persistExternalInvoiceRecord({

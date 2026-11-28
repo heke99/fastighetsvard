@@ -118,10 +118,11 @@ export async function upsertExternalReferenceRecord(input: {
   return data as unknown as Row;
 }
 
-export async function getIntegrationInvoice(invoiceId: string) {
+export async function getIntegrationInvoice(organizationId: string, invoiceId: string) {
   const { data, error } = await createAdminClient()
     .from("Invoice")
-    .select("id,organizationId,personId,contractId,unitId,status")
+    .select("id,organizationId,personId,contractId,unitId,status,currency,isCreditNote")
+    .eq("organizationId", organizationId)
     .eq("id", invoiceId)
     .maybeSingle();
   if (error) fail("Integrationsfaktura", error);
@@ -133,24 +134,15 @@ export async function findContractByReference(
   reference: string
 ) {
   const admin = createAdminClient();
-  const { data: byNumber, error: numberError } = await admin
-    .from("Contract")
-    .select("id,unitId")
-    .eq("organizationId", organizationId)
-    .eq("contractNumber", reference)
-    .limit(1)
-    .maybeSingle();
-  if (numberError) fail("Avtal via avtalsnummer", numberError);
-  if (byNumber) return byNumber as unknown as Row;
-  const { data, error } = await admin
-    .from("Contract")
-    .select("id,unitId")
-    .eq("organizationId", organizationId)
-    .eq("invoiceReference", reference)
-    .limit(1)
-    .maybeSingle();
-  if (error) fail("Avtal via fakturareferens", error);
-  return data as unknown as Row | null;
+  // A reference may match either field, including different contracts.
+  const [number, invoiceRef] = await Promise.all([
+    admin.from("Contract").select("id,unitId").eq("organizationId", organizationId).eq("contractNumber", reference).limit(2),
+    admin.from("Contract").select("id,unitId").eq("organizationId", organizationId).eq("invoiceReference", reference).limit(2),
+  ]);
+  if (number.error) fail("Avtal via avtalsnummer", number.error);
+  if (invoiceRef.error) fail("Avtal via fakturareferens", invoiceRef.error);
+  const matches = [...new Map([...(number.data ?? []), ...(invoiceRef.data ?? [])].map(row => [row.id, row])).values()];
+  return { contract: matches.length === 1 ? matches[0] as unknown as Row : null, ambiguous: matches.length > 1 };
 }
 
 export async function getIntegrationContract(organizationId: string, contractId: string) {
@@ -169,21 +161,14 @@ export async function findActiveContractsForPerson(
   personId: string
 ) {
   const admin = createAdminClient();
-  const { data: parties, error: partyError } = await admin
-    .from("ContractParty")
-    .select("contractId")
-    .eq("personId", personId)
-    .in("role", ["TENANT", "CO_TENANT"])
-    .limit(3);
-  if (partyError) fail("Aktiva avtalsparter", partyError);
-  const ids = [...new Set((parties ?? []).map((row) => row.contractId))];
-  if (ids.length === 0) return [];
   const { data, error } = await admin
     .from("Contract")
-    .select("id,unitId")
+    .select("id,unitId,ContractParty!inner(personId,role)")
     .eq("organizationId", organizationId)
     .eq("status", "ACTIVE")
-    .in("id", ids)
+    .eq("ContractParty.personId", personId)
+    .in("ContractParty.role", ["TENANT", "CO_TENANT"])
+    .order("id")
     .limit(2);
   if (error) fail("Aktiva personavtal", error);
   return (data ?? []) as unknown as Row[];
@@ -308,4 +293,16 @@ export async function resolveSyncReviewRecord(input: {
     .single();
   if (error) fail("Lös integrationsgranskningspost", error);
   return data as unknown as Row;
+}
+
+/** Verify that an explicit invoice contract actually belongs to the billed party. */
+export async function isIntegrationContractParty(organizationId: string, contractId: string, personId: string) {
+  const { data, error } = await createAdminClient()
+    .from("Contract")
+    .select("id,ContractParty!inner(personId,role)")
+    .eq("organizationId", organizationId).eq("id", contractId)
+    .eq("ContractParty.personId", personId).in("ContractParty.role", ["TENANT", "CO_TENANT"])
+    .maybeSingle();
+  if (error) fail("Verifiera fakturans avtalspart", error);
+  return Boolean(data);
 }

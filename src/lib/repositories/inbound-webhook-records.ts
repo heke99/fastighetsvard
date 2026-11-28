@@ -149,8 +149,16 @@ export async function applyInboundContractReference(input: {
   externalContractId: string;
   contractNumber: string;
 }) {
-  const contract = await findContractByReference(input.organizationId, input.contractNumber);
-  if (!contract) return false;
+  const { contract, ambiguous } = await findContractByReference(input.organizationId, input.contractNumber);
+  if (!contract || ambiguous) {
+    await queueSyncReviewRecord({
+      organizationId: input.organizationId, entityType: "contract",
+      externalSystem: input.provider, externalId: input.externalContractId,
+      payload: { externalContractId: input.externalContractId, contractNumber: input.contractNumber },
+      reason: ambiguous ? "Avtalsreferensen matchar flera avtal." : "Avtalsreferensen matchar inget avtal.",
+    });
+    return false;
+  }
   await upsertExternalReferenceRecord({
     organizationId: input.organizationId,
     externalSystem: input.provider,
