@@ -811,6 +811,7 @@ export async function changeApplicationStatusAction(formData: FormData): Promise
     comment: toStatus === "NEEDS_SUPPLEMENT" ? String(formData.get("supplementRequest") ?? "").trim() : undefined,
   });
   revalidatePath("/admin/ansokningar");
+    revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
 }
 
 export async function sendOfferAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
@@ -819,6 +820,7 @@ export async function sendOfferAction(_previous: AdminFormState, formData: FormD
   try {
     await sendOffer(user.organizationId!, applicationId, { actorUserId: user.id });
     revalidatePath("/admin/ansokningar");
+    revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
     revalidatePath("/mina-sidor/ansokningar");
     return { status: "success", message: "Erbjudandet har skickats." };
   } catch (error) {
