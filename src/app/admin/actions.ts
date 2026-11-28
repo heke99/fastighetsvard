@@ -69,7 +69,6 @@ import {
   createListingRecord,
   createPropertyRecord,
   createUnitRecord,
-  isOwnedWebhookDelivery,
   provisionSupplier,
   canProvisionSupplierPortal,
   provisionExistingSupplierPortal,
@@ -1131,10 +1130,7 @@ export async function resolveReviewItemAction(
 export async function redeliverWebhookAction(formData: FormData): Promise<void> {
   const user = await requirePermission("webhooks", "update");
   const deliveryId = String(formData.get("deliveryId"));
-  // Ägarkontroll sker i redeliver via organizationId på leveransen.
-  if (await isOwnedWebhookDelivery(user.organizationId!, deliveryId)) {
-    await redeliver(deliveryId, user.id);
-  }
+  await redeliver(user.organizationId!, deliveryId, user.id);
   revalidatePath("/admin/webhooks");
 }
 

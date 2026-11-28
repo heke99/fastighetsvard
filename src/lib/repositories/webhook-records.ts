@@ -41,13 +41,13 @@ export async function dispatchWebhookEventRecords(input: {
   return rows.length;
 }
 
-export async function getWebhookDelivery(deliveryId: string): Promise<Row | null> {
+export async function getWebhookDelivery(deliveryId: string, organizationId?: string): Promise<Row | null> {
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("WebhookDelivery")
+  const query = admin.from("WebhookDelivery")
     .select("id,organizationId,subscriptionId,eventId,eventType,payload,status,attempts")
-    .eq("id", deliveryId)
-    .maybeSingle();
+    .eq("id", deliveryId);
+  if (organizationId !== undefined) query.eq("organizationId", organizationId);
+  const { data, error } = await query.maybeSingle();
   if (error) fail("Webhook-leverans", error);
   if (!data) return null;
   const { data: subscription, error: subscriptionError } = await admin
@@ -89,7 +89,12 @@ export async function claimWebhookDeliveries(limit: number) {
   return (data ?? []).map((row: { id: string }) => row.id);
 }
 
-export async function resetWebhookDelivery(deliveryId: string, expectedStatus: "FAILED" | "DEAD_LETTER", expectedAttempts: number) {
+export async function resetWebhookDelivery(
+  organizationId: string,
+  deliveryId: string,
+  expectedStatus: "FAILED" | "DEAD_LETTER",
+  expectedAttempts: number,
+) {
   const { data, error } = await createAdminClient()
     .from("WebhookDelivery")
     .update({
@@ -97,11 +102,12 @@ export async function resetWebhookDelivery(deliveryId: string, expectedStatus: "
       nextAttemptAt: new Date().toISOString(),
       attempts: 0,
       lastError: null,
-      deliveredAt: null,
       lastStatusCode: null,
     })
     .eq("id", deliveryId)
+    .eq("organizationId", organizationId)
     .eq("status", expectedStatus)
+    .is("deliveredAt", null)
     .eq("attempts", expectedAttempts)
     .select("id,organizationId")
     .maybeSingle();

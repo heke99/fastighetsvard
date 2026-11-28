@@ -189,17 +189,6 @@ export async function createIntegrationConnectionRecord(input: {
   return data as unknown as Row;
 }
 
-export async function isOwnedWebhookDelivery(organizationId: string, deliveryId: string) {
-  const { data, error } = await createAdminClient()
-    .from("WebhookDelivery")
-    .select("id")
-    .eq("organizationId", organizationId)
-    .eq("id", deliveryId)
-    .maybeSingle();
-  if (error) fail("Verifiera webhook-leverans", error);
-  return Boolean(data);
-}
-
 export async function toggleWebhookSubscription(organizationId: string, subscriptionId: string, desiredActive: boolean) {
   const admin = createAdminClient();
   const { error } = await admin

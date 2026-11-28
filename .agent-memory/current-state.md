@@ -1,3 +1,21 @@
+## 2026-11-28 — FAD after the O release
+
+FAD-203: the manual retry is organization-scoped on read and update. The
+conditional update preserves successful delivery evidence, including when
+delivery completes between read and update. `tests/webhook-redelivery.test.ts`
+covers the recovered criterion with an in-memory database double. A real
+queue/provider acceptance run is still outstanding.
+
+FAD-201: `authenticateApiRequest` skips lookup on empty credentials and projects
+only required key fields. Tests verify revocation stays effective on the next
+request. The original latency or query-count target is still missing.
+
+FAD-146: GitHub main CI run 46192254743 passed all four release checks.
+The branch is unprotected. GitHub returned HTTP 403 on the branch-protection
+write. Resume with repository administration access to require PRs and the
+`verify`, `database`, `e2e` and `security` checks. Then recover the original
+criteria for undocumented FAD IDs and continue from the FAD register.
+
 ## 2026-11-28 — Etapp O och kanonisk produktionsstatus
 
 Aktiv leveransomfattning är [operativ etapp O](ux-stage-o-2026-11-28.md),
