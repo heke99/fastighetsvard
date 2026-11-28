@@ -62,6 +62,9 @@ BEGIN
   VALUES (org_id || '-purge',org_id,'OTHER','Test','test.png','image/png',1,
     org_id || '/' || org_id || '-person/' || org_id || '-request/file.png','test',
     now() - interval '1 day','maintenance-files',org_id || '-person',org_id || '-request');
+  INSERT INTO public."Document" (id,"organizationId",type,title,"fileName","mimeType","sizeBytes","storageKey",sha256,"storageBucket","personId","maintenanceRequestId") VALUES (org_id||'-unassessed',org_id,'OTHER','Test','test.png','image/png',1,org_id||'/unassessed','test','maintenance-files',org_id||'-person',org_id||'-request');
+  result := public.list_document_retention_review(org_id,user_id,0,50);
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(result->'items') AS item WHERE item->>'id'=org_id||'-unassessed' AND item->>'canPurge'='false') THEN RAISE EXCEPTION 'unassessed_attachment_missing_or_purgeable'; END IF;
   purge_key := public.purge_retained_maintenance_document(org_id,user_id,org_id || '-purge',false);
   IF purge_key IS NULL
     OR NOT EXISTS (SELECT 1 FROM public."Document" WHERE id=org_id || '-purge' AND "archivedAt" IS NOT NULL)

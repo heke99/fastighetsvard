@@ -44,6 +44,7 @@ export async function provisionStaffUser(input: {
       throw new Error("E-postadressen används redan.");
     }
     if (combined.includes("role_not_found")) throw new Error("Rollen hittades inte.");
+    if (combined.includes("permission_delegation_denied")) throw new Error("Du får inte tilldela behörigheter som du själv saknar.");
     if (combined.includes("privileged_role_assignment_denied")) {
       throw new Error("Endast ägarkontot kan tilldela ägar- eller bolagsadminroll.");
     }
