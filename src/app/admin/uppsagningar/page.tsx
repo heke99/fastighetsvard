@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -16,14 +17,15 @@ const statusLabels: Record<string, string> = {
   CANCELLED: "Avbruten",
 };
 
-export default async function AdminTerminationsPage() {
+export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "terminations", "read")) {
     redirect("/admin");
   }
 
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
-  const terminations = await listAdminTerminations(user.organizationId);
+  const page=parseAdminPage((await searchParams).sida);
+  const {items:terminations,total}=await listAdminTerminations(user.organizationId,page);
 
   return (
     <div className="space-y-6">
@@ -84,6 +86,7 @@ export default async function AdminTerminationsPage() {
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} />
     </div>
   );
 }

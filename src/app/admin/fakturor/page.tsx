@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -10,15 +11,16 @@ export const metadata = { title: "Admin – Fakturor" };
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "invoices", "read")) {
     redirect("/admin");
   }
-  const { status } = await searchParams;
+  const {status,sida}=await searchParams;
+  const page=parseAdminPage(sida);
 
-  const invoices = await listAdminInvoices(user.organizationId, status);
+  const {items:invoices,total} = await listAdminInvoices(user.organizationId, status, page);
 
   return (
     <div className="space-y-6">
@@ -82,6 +84,7 @@ export default async function AdminInvoicesPage({
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={status?{status}:{}} />
     </div>
   );
 }

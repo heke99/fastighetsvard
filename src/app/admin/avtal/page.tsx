@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -14,15 +15,16 @@ export const metadata = { title: "Admin – Avtal" };
 export default async function AdminContractsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) {
     redirect("/admin");
   }
-  const { status } = await searchParams;
+  const {status,sida}=await searchParams;
+  const page=parseAdminPage(sida);
 
-  const contracts = await listAdminContracts(user.organizationId, status);
+  const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page);
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
@@ -52,7 +54,7 @@ export default async function AdminContractsPage({
             {contracts.map((c) => {
               const tenants = c.parties
                 .filter((p) => ["TENANT", "CO_TENANT"].includes(p.role))
-                .map((p) => `${p.person.firstName} ${p.person.lastName}`)
+                .map((p) => p.person ? `${p.person.firstName} ${p.person.lastName}` : "Personuppgift saknas")
                 .join(", ");
               return (
                 <tr key={c.id} className="hover:bg-stone-50">
@@ -110,6 +112,7 @@ export default async function AdminContractsPage({
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={status?{status}:{}} />
     </div>
   );
 }

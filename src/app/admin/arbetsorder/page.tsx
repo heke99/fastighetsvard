@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -25,15 +26,16 @@ const orderActions: Record<WorkOrderStatus, string> = {
 
 export const metadata = { title: "Admin – Arbetsorder" };
 
-export default async function AdminWorkOrdersPage() {
+export default async function AdminWorkOrdersPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "workorders", "read")) {
     redirect("/admin");
   }
 
   const canUpdate = hasPermission(user.permissions, "workorders", "update");
-  const [workOrders, suppliers] = await Promise.all([
-    listAdminWorkOrders(user.organizationId),
+  const page=parseAdminPage((await searchParams).sida);
+  const [{items:workOrders,total}, suppliers] = await Promise.all([
+    listAdminWorkOrders(user.organizationId,page),
     canUpdate ? listAdminSuppliers(user.organizationId, true) : Promise.resolve([]),
   ]);
 
@@ -134,6 +136,7 @@ export default async function AdminWorkOrdersPage() {
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total}/>
     </div>
   );
 }

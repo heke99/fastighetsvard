@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updateUnitAction } from "../listing-edit-actions";
 import { redirect } from "next/navigation";
@@ -24,17 +25,18 @@ const statusLabels: Record<string, string> = {
 export default async function AdminUnitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; sida?:string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
     redirect("/admin");
   }
-  const { status } = await searchParams;
+  const {status,sida}=await searchParams;
+  const page=parseAdminPage(sida);
 
-  const { units, properties } = await listAdminUnits(
+  const { units, properties,total } = await listAdminUnits(
     user.organizationId,
-    status && status in statusLabels ? status : undefined
+    status && Object.hasOwn(statusLabels,status) ? status : undefined, page
   );
 
   const notesByUnit = await listNotesForEntities({
@@ -95,7 +97,7 @@ export default async function AdminUnitsPage({
                   <td className="px-4 py-3 font-medium text-stone-900">{u.unitNumber}</td>
                   <td className="px-4 py-3">{u.type}</td>
                   <td className="px-4 py-3">{u.address}, {u.city}</td>
-                  <td className="px-4 py-3">{u.property.name}</td>
+                  <td className="px-4 py-3">{u.property?.name ?? "Fastighet saknas"}</td>
                   <td className="px-4 py-3 text-right">
                     {u.rent ? `${formatSek(u.rent)} kr/mån` : u.price ? `${formatSek(u.price)} kr` : "–"}
                   </td>
@@ -147,6 +149,7 @@ export default async function AdminUnitsPage({
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={status?{status}:{}}/>
 
       {canCreate && (
         <section aria-labelledby="nytt-objekt" className="card p-5">
