@@ -68,6 +68,7 @@ export async function createUnitRecord(input: {
 export async function createListingRecord(input: {
   organizationId: string;
   actorUserId: string;
+  operationId: string;
   unitId: string;
   baseSlug: string;
   values: Row;
@@ -90,15 +91,13 @@ export async function createListingRecord(input: {
   const rootSlug = [input.baseSlug, unitSlug].filter(Boolean).join("-");
   for (let suffix = 0; suffix < 100; suffix += 1) {
     const slug = suffix === 0 ? rootSlug : `${rootSlug}-${suffix + 1}`;
-    const values = {
-      ...input.values,
-      rent: input.values.rent ?? unit.rent,
-      price: input.values.price ?? unit.price,
-      moveInDate: input.values.moveInDate ?? unit.availableFrom,
-    };
-    const { data, error } = await createAuditedCatalogRecord("listing", {
-      ...input,
-      values: { ...values, unitId: input.unitId, slug },
+    const { data, error } = await admin.rpc("create_admin_listing_once", {
+      p_organization_id: input.organizationId,
+      p_actor_user_id: input.actorUserId,
+      p_operation_id: input.operationId,
+      p_unit_id: input.unitId,
+      p_slug: slug,
+      p_values: input.values,
     });
     if (!error) {
       return {
@@ -106,6 +105,9 @@ export async function createListingRecord(input: {
         listing: data as unknown as Row,
         unit: unit as unknown as Row,
       };
+    }
+    if (error.message?.includes("idempotency_key_reused_with_different_request")) {
+      throw new Error("Det tidigare skapandeförsöket hade andra uppgifter. Öppna annonslistan och kontrollera utkastet innan du gör ett nytt försök.");
     }
     if (error.code !== "23505") fail("Skapa annons", error);
   }

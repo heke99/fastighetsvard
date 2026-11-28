@@ -15,6 +15,8 @@ BEGIN
     'public.portal_person_export(text,text)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',
     'public.claim_maintenance_mail(text,integer)',
+    'public.claim_listing_media_deletions(integer,text)',
+    'public.finish_listing_media_deletion(text,uuid,boolean)',
     'public.write_audit_event(text,text,text,text,jsonb,jsonb,text,text,text)',
     'public.enqueue_outbox_event(text,text,text,text,text,jsonb,text)',
     'public.claim_outbox_jobs(text,integer,integer)',
@@ -29,6 +31,7 @@ BEGIN
     'public.publish_contract_signing_source(text,text,text,jsonb)',
     'public.guard_contract_source_assets()',
     'public.create_portal_maintenance_request(text,text,uuid,jsonb)',
+    'public.create_admin_listing_once(text,text,text,text,text,jsonb)',
     'public.assign_maintenance_work_order(text,text,text,text,text,text,public."MaintenancePriority",text,timestamp without time zone,text)'
   ]
   LOOP
@@ -123,6 +126,12 @@ BEGIN
     'public.run_admin_move_workflow(text,text,integer,jsonb)',
     'public.schedule_listing_viewing(text,public."ViewingKind",timestamp without time zone,timestamp without time zone,integer,text)',
     'public.current_person_document_catalog(text)',
+    'public.current_person_document_catalog_page(text,integer,integer,text,text)',
+    'public.current_staff_maintenance_queue(jsonb,integer,integer)',
+    'public.acknowledge_current_staff_maintenance(text,text[],text)',
+    'public.set_current_staff_maintenance_due_date(text,date,integer)',
+    'public.app_can_read_application_member(text,text)',
+    'public.app_can_read_contract_party(text,text)',
     'public.submit_application_supplement(text,text)',
     'public.current_contract_signing_source(text)',
     'public.finalize_contract_signing_source(text,text)',
@@ -181,13 +190,27 @@ $authenticated_allow_list$;
 DO $service_surface$
 DECLARE
   v_missing text[];
+  v_function oid;
+  -- These commands derive both organization and actor from an authenticated
+  -- session; service_role must not be a second caller path.
+  v_session_only oid[] := ARRAY[
+    'public.current_staff_maintenance_queue(jsonb,integer,integer)'::regprocedure::oid,
+    'public.acknowledge_current_staff_maintenance(text,text[],text)'::regprocedure::oid,
+    'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid
+  ];
 BEGIN
+  FOREACH v_function IN ARRAY v_session_only LOOP
+    IF has_function_privilege('service_role', v_function, 'EXECUTE') THEN
+      RAISE EXCEPTION 'service_role_can_execute_session_only_function: %', v_function::regprocedure;
+    END IF;
+  END LOOP;
   SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text)
   INTO v_missing
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public'
     AND p.prokind = 'f'
+    AND NOT (p.oid = ANY(v_session_only))
     AND NOT has_function_privilege('service_role', p.oid, 'EXECUTE');
 
   IF v_missing IS NOT NULL THEN

@@ -10,7 +10,7 @@ import { FavoriteButton } from "@/components/FavoriteButton";
 import { formatListingDeadline } from "@/lib/listing-deadline";
 import { ViewingBookingForm } from "@/components/ViewingBookingForm";
 import { listMyViewingBookings } from "@/lib/repositories/portal-records";
-import { ListingPhoto } from "@/components/ListingPhoto";
+import { ListingMediaGallery } from "@/components/ListingMediaGallery";
 import {
   getCurrentActiveTenancy,
   getPublicListingBySlug,
@@ -71,7 +71,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
     ["Objektsnummer", unit.unitNumber],
     ...(unit.apartmentNumber ? ([["Lägenhetsnummer", unit.apartmentNumber]] as [string, string][]) : []),
     ...(unit.rooms != null ? ([["Antal rum", `${Number(unit.rooms)}`]] as [string, string][]) : []),
-    ...(unit.livingArea != null ? ([["Boyta", `${Number(unit.livingArea)} m²`]] as [string, string][]) : []),
+    ...(unit.livingArea != null ? ([[listing.category === "COMMERCIAL" ? "Lokalarea" : listing.category === "PARKING" ? "Yta" : "Boyta", `${Number(unit.livingArea)} m²`]] as [string, string][]) : []),
     ...(unit.secondaryArea != null ? ([["Biarea", `${Number(unit.secondaryArea)} m²`]] as [string, string][]) : []),
     ...(unit.floorLevel != null ? ([["Våning", `${unit.floorLevel}`]] as [string, string][]) : []),
     ["Tillträde", formatDate(listing.moveInDate)],
@@ -124,13 +124,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
 
       <div className="relative aspect-[16/8] overflow-hidden rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200">
         {cover ? (
-          <ListingPhoto
-            src={cover.url}
-            alt={cover.caption ?? `Bild på ${listing.title}`}
-            sizes="(min-width: 1152px) 1104px, 100vw"
-            className="object-cover"
-            priority
-          />
+          <ListingMediaGallery images={images} title={String(listing.title)} mode="cover" />
         ) : (
           <div className="flex h-full items-center justify-center" aria-hidden="true">
             <svg width="72" height="72" viewBox="0 0 24 24" fill="none" className="text-brand-400">
@@ -143,6 +137,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
 
       <div className="mt-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
         <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
+        {listing.applicationDeadline && <p className="mb-3 text-sm text-stone-600">Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}</p>}
         <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? (isSale ? "Anmäl intresse" : "Ansök om objektet") : "Logga in för att ansöka"}</Link>
       </div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
@@ -155,7 +150,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
 
           <section aria-labelledby="beskrivning" className="mt-6">
             <h2 id="beskrivning" className="text-lg font-semibold text-stone-900">Beskrivning</h2>
-            <p className="mt-2 whitespace-pre-line leading-relaxed text-stone-600">{listing.description}</p>
+            <p className="mt-2 whitespace-pre-line break-words leading-relaxed text-stone-600">{listing.description}</p>
           </section>
 
           {amenities.length > 0 && (
@@ -173,9 +168,9 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
             <h2 id="fakta" className="text-lg font-semibold text-stone-900">Fakta</h2>
             <dl className="mt-3 grid gap-x-8 gap-y-2 sm:grid-cols-2">
               {facts.map(([label, value]) => (
-                <div key={label} className="flex justify-between border-b border-stone-100 py-2 text-sm">
+                <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b border-stone-100 py-2 text-sm">
                   <dt className="text-stone-500">{label}</dt>
-                  <dd className="font-medium text-stone-900">{value}</dd>
+                  <dd className="break-words font-medium text-stone-900">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -184,30 +179,14 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
           {otherPhotos.length > 0 && (
             <section aria-labelledby="annonsbilder" className="mt-6">
               <h2 id="annonsbilder" className="text-lg font-semibold text-stone-900">Fler bilder</h2>
-              <ul className="mt-3 grid gap-4 sm:grid-cols-2">
-                {otherPhotos.map((photo, index) => (
-                  <li key={photo.id} className="relative aspect-[4/3] overflow-hidden rounded-lg bg-stone-100">
-                    <ListingPhoto
-                      src={photo.url}
-                      alt={photo.caption ?? `Bild ${index + 2} på ${listing.title}`}
-                      sizes="(min-width: 1152px) 350px, (min-width: 640px) 48vw, 100vw"
-                      className="object-contain"
-                    />
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-3"><ListingMediaGallery images={images} title={String(listing.title)} startIndex={1} /></div>
             </section>
           )}
 
           {floorplans.length > 0 && (
             <section aria-labelledby="planritning" className="mt-6">
               <h2 id="planritning" className="text-lg font-semibold text-stone-900">Planritning</h2>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                {floorplans.map((f) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={f.id} src={f.url} alt={f.caption ?? "Planritning"} loading="lazy" decoding="async" className="rounded-lg border border-stone-200" />
-                ))}
-              </div>
+              <div className="mt-3"><ListingMediaGallery images={floorplans} title={`Planritning för ${listing.title}`} /></div>
             </section>
           )}
 
@@ -281,10 +260,10 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                 <h2 className="font-semibold text-stone-900">Kontaktperson</h2>
                 {listing.contactName && <p className="mt-1 text-stone-600">{listing.contactName}</p>}
                 {listing.contactPhone && (
-                  <p><a className="text-brand-700 hover:underline" href={`tel:${listing.contactPhone}`}>{listing.contactPhone}</a></p>
+                  <p><a className="inline-flex min-h-11 items-center break-all text-brand-700 hover:underline" href={`tel:${listing.contactPhone}`}>{listing.contactPhone}</a></p>
                 )}
                 {listing.contactEmail && (
-                  <p><a className="text-brand-700 hover:underline" href={`mailto:${listing.contactEmail}`}>{listing.contactEmail}</a></p>
+                  <p><a className="inline-flex min-h-11 items-center break-all text-brand-700 hover:underline" href={`mailto:${listing.contactEmail}`}>{listing.contactEmail}</a></p>
                 )}
               </div>
             )}

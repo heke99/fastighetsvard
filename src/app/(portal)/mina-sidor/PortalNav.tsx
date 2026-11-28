@@ -32,6 +32,14 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const visibleItems = items.filter((item) => !item.tenantOnly || isTenant);
+  const searchPaths = ["/mina-sidor/ansokningar", "/mina-sidor/visningar", "/lediga-bostader", "/mina-sidor/favoriter", "/mina-sidor/bevakningar"];
+  const searchItems = visibleItems.filter(item => searchPaths.includes(item.href));
+  const accountItems = visibleItems.filter(item => !item.exact && !searchPaths.includes(item.href));
+  const groups = [
+    { title: isTenant ? "Mitt boende och konto" : "Mitt konto", items: accountItems },
+    { title: "Sök bostad", items: searchItems },
+  ];
+  if (!isTenant) groups.reverse();
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -45,6 +53,19 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
         menuButton.current?.focus();
       }}
     >
+      {isTenant && (
+        <div aria-label="Snabbnavigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-stone-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg lg:hidden">
+          {[
+            { href: "/mina-sidor", label: "Hem", exact: true },
+            { href: "/mina-sidor/felanmalan", label: "Ärenden" },
+            { href: "/mina-sidor/meddelanden", label: "Inkorg" },
+            { href: "/mina-sidor/profil", label: "Profil" },
+          ].map(item => {
+            const active = pathname === item.href || (!item.exact && pathname.startsWith(item.href + "/"));
+            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 items-center justify-center rounded-md px-1 text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}</Link>;
+          })}
+        </div>
+      )}
       <button
         ref={menuButton}
         type="button"
@@ -56,12 +77,26 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
         Meny för Mina sidor
         <span aria-hidden="true">{mobileOpen ? "−" : "+"}</span>
       </button>
-      <ul
+      <div
         id="mina-sidor-navigation"
         className={`card mt-2 divide-y divide-stone-100 overflow-hidden lg:sticky lg:top-24 lg:mt-0 lg:block ${mobileOpen ? "block" : "hidden"}`}
       >
-        {visibleItems.map((item) => {
-          const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
+        <ul>{visibleItems.filter(item => item.exact).map(renderItem)}</ul>
+        {groups.map(group => (
+          <section key={group.title} className="py-2">
+            <h2 className="px-4 pb-1 text-xs font-semibold uppercase tracking-wide text-stone-600">{group.title}</h2>
+            <ul>{group.items.map(renderItem)}</ul>
+          </section>
+        ))}
+        <form action="/api/auth/logout" method="POST">
+          <button type="submit" className="block min-h-11 w-full px-4 py-2.5 text-left text-sm font-medium text-red-700 hover:bg-red-50">Logga ut</button>
+        </form>
+      </div>
+    </nav>
+  );
+
+  function renderItem(item: PortalItem) {
+          const active = item.exact ? pathname === item.href : (pathname === item.href || pathname.startsWith(item.href + "/"));
           return (
             <li key={item.href}>
               <Link
@@ -71,7 +106,7 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
                   setMobileOpen(false);
                   if (active) menuButton.current?.focus();
                 }}
-                className={`block px-4 py-2.5 text-sm font-medium transition ${
+                className={`flex min-h-11 items-center px-4 py-2.5 text-sm font-medium transition ${
                   active
                     ? "border-l-4 border-brand-700 bg-brand-50 pl-3 text-brand-800"
                     : "text-stone-700 hover:bg-stone-50"
@@ -81,18 +116,5 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
               </Link>
             </li>
           );
-        })}
-        <li>
-          <form action="/api/auth/logout" method="POST">
-            <button
-              type="submit"
-              className="block w-full px-4 py-2.5 text-left text-sm font-medium text-red-700 hover:bg-red-50"
-            >
-              Logga ut
-            </button>
-          </form>
-        </li>
-      </ul>
-    </nav>
-  );
+  }
 }

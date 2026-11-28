@@ -11,6 +11,7 @@ import { maintenanceUploadFile, MAX_MAINTENANCE_FILES } from "@/lib/maintenance-
 export interface MaintenanceFormState {
   status: "idle" | "error" | "saved";
   requestId?: string;
+  retryAttachmentSlots?: number[];
   message?: string;
   fieldErrors?: Record<string, string>;
 }
@@ -121,6 +122,7 @@ export async function createMaintenanceAction(
   }
 
   let uploaded = 0;
+  let uploadedSlots: number[] = [];
   let failed = failedUploads;
   const requestId = String(request.id);
   if (claims.length > 0) {
@@ -136,6 +138,7 @@ export async function createMaintenanceAction(
         claims: claims as string[],
       });
       uploaded = result.uploaded;
+      uploadedSlots = result.uploadedSlots ?? [];
       failed += result.failed;
     } catch (error) {
       console.error("FaddeBo maintenance attachment upload failed", error);
@@ -147,5 +150,7 @@ export async function createMaintenanceAction(
   const attachmentMessage = failed === 0 ? ""
     : uploaded > 0 ? " Några bilagor kunde inte laddas upp."
     : " Bilagorna kunde inte laddas upp.";
-  return { status: "saved", requestId, message: receipt + attachmentMessage };
+  return { status: "saved", requestId, message: receipt + attachmentMessage,
+    ...(failed > 0 ? { retryAttachmentSlots: Array.from({ length: claims.length + failedUploads }, (_, index) => index).filter(slot => !uploadedSlots.includes(slot)) } : {}),
+  };
 }

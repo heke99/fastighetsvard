@@ -12,10 +12,10 @@ import { listAdminWebhooks } from "@/lib/repositories/admin-records";
 export const metadata = { title: "Admin – Webhooks" };
 
 type Pages = { subscriptions:number; deliveries:number; inbound:number };
-function WebhookPages({pages,section,total}:{pages:Pages;section:keyof Pages;total:number}) {
+function WebhookPages({pages,section,total,failedOnly}:{pages:Pages;section:keyof Pages;total:number;failedOnly:boolean}) {
  const last=Math.ceil(total/50),page=pages[section];
  if(!last)return null;
- const href=(value:number)=>"?"+new URLSearchParams(Object.entries({...pages,[section]:value}).map(([key,n])=>[key,String(n)])).toString();
+ const href=(value:number)=>"?"+new URLSearchParams(Object.entries({...pages,[section]:value,...(failedOnly ? {leveransstatus:"failed"} : {})}).map(([key,n])=>[key,String(n)])).toString();
  return <nav aria-label="Sidindelning" className="mt-3 flex flex-wrap gap-3 items-center text-sm"><span>{page<=last?`Sida ${page} av ${last}`:"Sidan finns inte"} · {total} totalt</span>{page>1&&<Link className="btn-secondary" href={href(Math.min(last,page-1))}>Föregående</Link>}{page<last&&<Link className="btn-secondary" href={href(page+1)}>Nästa</Link>}</nav>;
 }
 export default async function AdminWebhooksPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
@@ -26,7 +26,8 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
 
   const query=await searchParams;
   const pages:Pages={subscriptions:parseAdminPage(query.subscriptions),deliveries:parseAdminPage(query.deliveries),inbound:parseAdminPage(query.inbound)};
-  const { subscriptions, deliveries, inboundEvents, totals } = await listAdminWebhooks(user.organizationId,pages);
+  const failedOnly = query.leveransstatus === "failed";
+  const { subscriptions, deliveries, inboundEvents, totals } = await listAdminWebhooks(user.organizationId,pages,failedOnly);
 
   const canUpdate = hasPermission(user.permissions, "webhooks", "update");
 
@@ -73,11 +74,12 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
             ))}
           </ul>
         )}
-        <WebhookPages pages={pages} section="subscriptions" total={totals.subscriptions}/>
+        <WebhookPages pages={pages} section="subscriptions" total={totals.subscriptions} failedOnly={failedOnly}/>
       </section>
 
       <section aria-labelledby="leveranser" className="card overflow-x-auto p-5">
         <h2 id="leveranser" className="font-semibold text-stone-900">Leveranslogg (utgående)</h2>
+        <nav aria-label="Filtrera leveranser" className="mt-3 flex flex-wrap gap-2"><Link href="/admin/webhooks#leveranser" aria-current={!failedOnly ? "page" : undefined} className={!failedOnly ? "btn-primary" : "btn-secondary"}>Alla leveranser</Link><Link href="/admin/webhooks?leveransstatus=failed#leveranser" aria-current={failedOnly ? "page" : undefined} className={failedOnly ? "btn-primary" : "btn-secondary"}>Misslyckade</Link></nav>
         <table className="mt-3 w-full min-w-[760px] text-sm">
           <caption className="sr-only">Webhookleveranser</caption>
           <thead>
@@ -126,7 +128,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
             ))}
           </tbody>
         </table>
-        <WebhookPages pages={pages} section="deliveries" total={totals.deliveries}/>
+        <WebhookPages pages={pages} section="deliveries" total={totals.deliveries} failedOnly={failedOnly}/>
       </section>
 
       <section aria-labelledby="inkommande" className="card overflow-x-auto p-5">
@@ -165,7 +167,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
             ))}
           </tbody>
         </table>
-        <WebhookPages pages={pages} section="inbound" total={totals.inbound}/>
+        <WebhookPages pages={pages} section="inbound" total={totals.inbound} failedOnly={failedOnly}/>
       </section>
     </div>
   );

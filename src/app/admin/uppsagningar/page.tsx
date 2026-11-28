@@ -1,5 +1,6 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -17,19 +18,22 @@ const statusLabels: Record<string, string> = {
   CANCELLED: "Avbruten",
 };
 
-export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
+export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{sida?:string|string[];period?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "terminations", "read")) {
     redirect("/admin");
   }
 
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
-  const page=parseAdminPage((await searchParams).sida);
-  const {items:terminations,total}=await listAdminTerminations(user.organizationId,page);
+  const query = await searchParams;
+  const page=parseAdminPage(query.sida);
+  const upcoming = query.period === "30";
+  const {items:terminations,total}=await listAdminTerminations(user.organizationId,page,upcoming);
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Uppsägningar</h1>
+      <nav aria-label="Filtrera uppsägningar" className="flex flex-wrap gap-2"><Link href="/admin/uppsagningar" aria-current={!upcoming ? "page" : undefined} className={!upcoming ? "btn-primary" : "btn-secondary"}>Alla</Link><Link href="/admin/uppsagningar?period=30" aria-current={upcoming ? "page" : undefined} className={upcoming ? "btn-primary" : "btn-secondary"}>Utflyttning inom 30 dagar</Link></nav>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[800px] text-sm">
           <caption className="sr-only">Uppsägningar</caption>
@@ -94,7 +98,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} />
+      <AdminPagination page={page} total={total} query={upcoming ? { period: "30" } : {}} />
     </div>
   );
 }

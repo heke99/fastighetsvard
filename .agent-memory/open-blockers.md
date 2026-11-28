@@ -1,5 +1,21 @@
 # Open Blockers
 
+## Current UX release gates — 2026-11-28
+
+The historical archive/environment blockers below are not the current task
+status. The canonical Git clone, locked dependency installation, real local
+PostgreSQL/Auth/Storage and rendered browser are available. See
+`ux-runtime-verification.md` for executed results and
+`ux-consolidated-2026-11-28.md` for the exact remaining release sequence.
+
+The original detailed UX-001–280 list and definition of group O are unavailable;
+grouped implementation evidence cannot prove individual numbered closure.
+External provider delivery and physical-device coverage must not be inferred
+from captured local mail or a browser viewport. These evidence boundaries do
+not prevent completing and testing the concrete documented UX workflows.
+
+## Historical blockers
+
 ## BLOCKER-0001
 
 Severity: P0  

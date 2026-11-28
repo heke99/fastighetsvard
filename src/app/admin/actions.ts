@@ -219,17 +219,18 @@ const optionalListingAmount = (label: string, max: number) =>
   }, `${label} måste vara ett positivt belopp med högst två decimaler.`);
 
 const listingSchema = z.object({
-  unitId: z.string().min(1, "Välj objekt."),
-  title: z.string().min(3, "Rubrik krävs."),
-  description: z.string().min(10, "Beskrivning krävs."),
-  category: z.string().min(1),
+  operationId: z.string().uuid("Skapandeförsöket saknar en giltig nyckel. Ladda om sidan."),
+  unitId: z.string().min(1, "Välj objekt.").max(128),
+  title: z.string().trim().min(3, "Rubrik krävs.").max(300),
+  description: z.string().trim().min(10, "Beskrivning krävs.").max(10000),
+  category: z.enum(["RENTAL", "SALE", "COMMERCIAL", "PARKING"]),
   rent: optionalListingAmount("Hyran", 9_999_999_999.99),
   price: optionalListingAmount("Priset", 999_999_999_999.99),
-  moveInDate: z.string().optional(),
-  applicationDeadline: z.string().optional(),
-  contactName: z.string().optional(),
-  contactEmail: z.string().optional(),
-  contactPhone: z.string().optional(),
+  moveInDate: z.union([z.literal(""), z.string().date()]).optional(),
+  applicationDeadline: z.union([z.literal(""), z.string().date()]).optional(),
+  contactName: z.string().trim().max(200).optional(),
+  contactEmail: z.union([z.literal(""), z.string().trim().email()]).optional(),
+  contactPhone: z.string().trim().max(40).optional(),
   featured: z.string().optional(),
 });
 
@@ -255,6 +256,7 @@ export async function createListingAction(
   _prev: AdminFormState,
   formData: FormData
 ): Promise<AdminFormState> {
+  let creationAttempted = false;
   try {
     const user = await requireOperationalPermission("listings", "create");
     const parsed = listingSchema.safeParse(Object.fromEntries(formData.entries()));
@@ -268,9 +270,11 @@ export async function createListingAction(
       organizationId: user.organizationId!, userId: user.id, unitId: data.unitId,
     });
     const baseSlug = slugify(data.title);
+    creationAttempted = true;
     const result = await createListingRecord({
       organizationId: user.organizationId!,
       actorUserId: user.id,
+      operationId: data.operationId,
       unitId: data.unitId,
       baseSlug,
       values: {
@@ -291,7 +295,7 @@ export async function createListingAction(
     });
     if (result.status === "unit_not_found") return { status: "error", message: "Objektet hittades inte." };
     const listing = result.listing;
-    let mediaResult: { uploaded: number; failed: string[] } = { uploaded: 0, failed: [] };
+    let mediaResult: { uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[] } = { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
     try {
       mediaResult = await uploadListingMedia({
         organizationId: user.organizationId!,
@@ -300,7 +304,7 @@ export async function createListingAction(
       });
     } catch (error) {
       console.error("FaddeBo listing media upload failed after listing creation", error);
-      mediaResult = { uploaded: 0, failed: media.map((file) => file.name) };
+      mediaResult = { uploaded: 0, failed: media.map((file) => file.name), uploadedIds: [], failedIds: media.map(file => file.id) };
     }
     revalidatePath("/admin/annonser");
     revalidatePath(`/annons/${listing.slug}`);
@@ -313,9 +317,10 @@ export async function createListingAction(
     return {
       status: "success",
       message: `Annonsen skapades (utkast). Publicera den när den är klar.${mediaMessage}`,
+      data: { listingId: listing.id, failedFiles: mediaResult.failed, uploadedIds: mediaResult.uploadedIds, failedIds: mediaResult.failedIds },
     };
   } catch (e) {
-    return errState(e);
+    return { ...errState(e), ...(creationAttempted ? { data: { retrySameRequest: true } } : {}) };
   }
 }
 
@@ -366,13 +371,14 @@ export async function uploadListingMediaAction(
     revalidatePath("/admin/annonser");
     revalidatePath(`/annons/${listing.slug}`);
     if (result.uploaded === 0) {
-      return { status: "error", message: "Ingen fil kunde laddas upp." };
+      return { status: "error", message: "Ingen fil kunde laddas upp.", data: { uploadedIds: result.uploadedIds, failedIds: result.failedIds } };
     }
     return {
       status: "success",
       message: result.failed.length > 0
         ? `${result.uploaded} filer laddades upp. ${result.failed.length} filer misslyckades.`
         : `${result.uploaded} filer laddades upp och visas på objektets annonser.`,
+      data: { uploadedIds: result.uploadedIds, failedIds: result.failedIds },
     };
   } catch (e) {
     return errState(e);
@@ -811,6 +817,7 @@ export async function changeApplicationStatusAction(formData: FormData): Promise
     comment: toStatus === "NEEDS_SUPPLEMENT" ? String(formData.get("supplementRequest") ?? "").trim() : undefined,
   });
   revalidatePath("/admin/ansokningar");
+    revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
 }
 
 export async function sendOfferAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
@@ -819,6 +826,7 @@ export async function sendOfferAction(_previous: AdminFormState, formData: FormD
   try {
     await sendOffer(user.organizationId!, applicationId, { actorUserId: user.id });
     revalidatePath("/admin/ansokningar");
+    revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
     revalidatePath("/mina-sidor/ansokningar");
     return { status: "success", message: "Erbjudandet har skickats." };
   } catch (error) {

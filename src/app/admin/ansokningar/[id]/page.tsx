@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ApplicationStatusBadge } from "@/components/StatusBadges";
+import { ApplicationStatusBadge, applicationStatusOptions } from "@/components/StatusBadges";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { getCurrentUser } from "@/lib/auth";
-import { propertyScopeForPermission } from "@/lib/permissions";
+import { propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
+import { applicationTransitions } from "@/lib/state-machines";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { changeApplicationStatusFormAction, sendApplicationOfferFormAction } from "../actions";
 import { getAdminApplicationDetail } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Ansökningsdetaljer" };
@@ -34,12 +37,27 @@ function formatDate(value: string | null) {
   return value ? new Date(value).toLocaleDateString("sv-SE", { timeZone: "UTC" }) : null;
 }
 
-export default async function AdminApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string; person?: string }> }) {
   const { id } = await params;
   const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser()]);
   if (!detail) notFound();
 
-  const { application, title, person, members, supplements } = detail;
+  const { application, title, person, members, supplements, offers } = detail;
+  const listQuery = await searchParams;
+  const backParams = new URLSearchParams();
+  for (const key of ["annons","status","sida","person"] as const) if (typeof listQuery[key] === "string") backParams.set(key, listQuery[key].slice(0, key === "person" ? 128 : 120));
+  const backHref = `/admin/ansokningar?${backParams}`;
+  const relation = (value: unknown) => Array.isArray(value) ? value[0] : value;
+  const scopedListing = relation(application.scopeListing) as { scopeUnit?: unknown } | undefined;
+  const scopedUnit = relation(scopedListing?.scopeUnit) as { propertyId?: string } | undefined;
+  const propertyId = scopedUnit?.propertyId;
+  const canUpdate = !!user && propertyScopeIncludes(propertyScopeForPermission(user, "applications", "update"), propertyId);
+  const canOffer = !!user && propertyScopeIncludes(propertyScopeForPermission(user, "offers", "create"), propertyId);
+  const status = application.status as ApplicationStatus;
+  const nextStatuses = (applicationTransitions[status] ?? []).filter(next => !["SUBMITTED","OFFER_SENT","ACCEPTED","DECLINED","CONTRACT_SENT","CONTRACT_SIGNED","WITHDRAWN","VIEWING_BOOKED"].includes(next));
+  const sentOffer = offers.find(offer => offer.status === "SENT");
+  const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || new Date(sentOffer.expiresAt).getTime() <= Date.now());
+  const canSendOffer = canOffer && ((status === "OFFER_SENT" && canRenewOffer) || (["QUALIFIED","UNDER_REVIEW","VIEWING_BOOKED","VIEWING_OFFERED"].includes(status) && !sentOffer));
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
   const fields = [
     ["Önskad inflyttning", formatDate(application.desiredMoveInDate)],
@@ -63,7 +81,7 @@ export default async function AdminApplicationDetailPage({ params }: { params: P
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <Link href="/admin/ansokningar" className="text-sm text-brand-700 underline">Alla ansökningar</Link>
+        <Link href={backHref} className="btn-secondary">Till ansökningar</Link>
         <h1 className="text-2xl font-bold text-stone-900">{title}</h1>
         <ApplicationStatusBadge status={application.status as ApplicationStatus} />
         {application.submittedAt && (
@@ -71,13 +89,25 @@ export default async function AdminApplicationDetailPage({ params }: { params: P
         )}
       </header>
 
+      <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">Hantera ansökan</h2>
+        {sentOffer && <p className="text-sm text-stone-600">Erbjudandet gäller till {new Date(sentOffer.expiresAt).toLocaleString("sv-SE",{timeZone:"Europe/Stockholm"})}{canRenewOffer ? " · kan behöva förnyas" : ""}.</p>}
+        {((canUpdate && nextStatuses.length > 0) || canSendOffer) ? <div className="flex flex-wrap gap-3">
+          {canUpdate && nextStatuses.map(next => <ActionForm key={`${status}-${next}`} action={changeApplicationStatusFormAction} submitLabel={next === "NEEDS_SUPPLEMENT" ? "Begär komplettering" : applicationStatusOptions.find(option => option.value === next)?.label ?? next} submitClassName="btn-secondary" className={next === "NEEDS_SUPPLEMENT" ? "w-full space-y-2" : "space-y-2"}>
+            <input type="hidden" name="applicationId" value={application.id} /><input type="hidden" name="expectedStatus" value={status} /><input type="hidden" name="toStatus" value={next} />
+            {next === "NEEDS_SUPPLEMENT" && <label className="block max-w-lg text-sm">Vilka uppgifter behöver kompletteras?<textarea name="supplementRequest" required maxLength={4000} rows={3} className="input mt-1" /></label>}
+            {["NOT_QUALIFIED", "CLOSED"].includes(next) && <label className="flex max-w-xs items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat ansökan och bekräftar ändringen till {applicationStatusOptions.find(option => option.value === next)?.label.toLocaleLowerCase("sv-SE")}.</span></label>}
+          </ActionForm>)}
+          {canSendOffer && <ActionForm action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary"><input type="hidden" name="applicationId" value={application.id} /><label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag bekräftar att ett erbjudande ska skickas till den här sökanden.</span></label></ActionForm>}
+        </div> : <p className="text-sm text-stone-600">Inga tillgängliga åtgärder för din behörighet och nuvarande status.</p>}
+      </section>
       <section className="card space-y-2 p-5">
         <h2 className="font-semibold">Huvudsökande</h2>
         {person ? (
           <address className="not-italic text-sm text-stone-700">
             <p>{person.firstName} {person.lastName}</p>
-            {person.email && <p className="break-words">{person.email}</p>}
-            {person.phone && <p>{person.phone}</p>}
+            {person.email && <p className="break-words"><a href={`mailto:${person.email}`} className="text-brand-700 underline">{person.email}</a></p>}
+            {person.phone && <p><a href={`tel:${person.phone}`} className="text-brand-700 underline">{person.phone}</a></p>}
             {canOpenPerson && !person.protectedIdentity && application.mainApplicantPersonId && (
               <Link href={`/admin/hyresgaster/${application.mainApplicantPersonId}`} className="text-brand-700 underline">Öppna personkort</Link>
             )}

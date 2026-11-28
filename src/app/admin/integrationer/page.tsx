@@ -1,5 +1,6 @@
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -22,9 +23,10 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
   const query = await searchParams;
   const pages = {connections:parseAdminPage(query.connections),jobs:parseAdminPage(query.jobs),reviews:parseAdminPage(query.reviews)};
   const personSearch = typeof query.person === "string" ? query.person.trim().slice(0,100) : "";
-  const pageQuery = {connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{})};
+  const failedOnly = query.jobbstatus === "failed";
+  const pageQuery = {connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{}),...(failedOnly ? {jobbstatus:"failed"} : {})};
   const { connections, syncJobs, reviewItems, persons, totals } =
-    await listAdminIntegrations(user.organizationId,pages,personSearch);
+    await listAdminIntegrations(user.organizationId,pages,personSearch,failedOnly);
 
   const canUpdate = hasPermission(user.permissions, "integrations", "update");
   const canCreate = hasPermission(user.permissions, "integrations", "create");
@@ -114,6 +116,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
           rätta underlaget och kör om, eller avvisa posten.
         </p>
         {canUpdate && <form method="get" className="my-3 flex flex-wrap items-end gap-2">
+          {failedOnly && <input type="hidden" name="jobbstatus" value="failed" />}
           <input type="hidden" name="connections" value={pages.connections}/><input type="hidden" name="jobs" value={pages.jobs}/><input type="hidden" name="reviews" value={pages.reviews}/>
           <div><label htmlFor="person-search" className="label">Sök person för matchning</label><input id="person-search" name="person" defaultValue={personSearch} maxLength={100} placeholder="Efternamn eller exakt e-post" className="input"/></div>
           <button type="submit" className="btn-secondary">Sök</button>
@@ -163,6 +166,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
       {/* Synklogg */}
       <section aria-labelledby="synklogg" className="card overflow-x-auto p-5">
         <h2 id="synklogg" className="font-semibold text-stone-900">Synkjobb</h2>
+        <nav aria-label="Filtrera synkjobb" className="mt-3 flex flex-wrap gap-2"><Link href="/admin/integrationer#synklogg" aria-current={!failedOnly ? "page" : undefined} className={!failedOnly ? "btn-primary" : "btn-secondary"}>Alla jobb</Link><Link href="/admin/integrationer?jobbstatus=failed#synklogg" aria-current={failedOnly ? "page" : undefined} className={failedOnly ? "btn-primary" : "btn-secondary"}>Misslyckade</Link></nav>
         <table className="mt-3 w-full min-w-[720px] text-sm">
           <caption className="sr-only">Synkjobb</caption>
           <thead>

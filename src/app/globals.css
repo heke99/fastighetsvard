@@ -25,7 +25,7 @@ textarea:focus-visible,
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:bg-stone-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-accent {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-stone-900 shadow-sm transition hover:bg-accent-600;
@@ -47,6 +47,12 @@ textarea:focus-visible,
   }
 }
 
+html { scroll-padding-top: 8rem; }
+summary:focus-visible { outline: 2px solid #047857; outline-offset: 4px; border-radius: .25rem; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
 @media (max-width: 767px) {
   .admin-responsive-table { display:block; width:100%; min-width:0!important; }
   .admin-responsive-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -56,4 +62,10 @@ textarea:focus-visible,
   .admin-responsive-table td[data-label]::before { content:attr(data-label); display:block; font-weight:600; font-size:.75rem; color:#57534e; margin-bottom:.25rem; }
   .admin-responsive-table td [class*="min-w-"] { min-width:0!important; }
   .admin-responsive-table td form { min-width:0; }
+}
+
+/* Improve mobile form readability and interactive targets. */
+@media (max-width: 767px) {
+  .input { font-size: 16px; min-height: 44px; }
+  summary { min-height: 44px; padding-block: .75rem; }
 }

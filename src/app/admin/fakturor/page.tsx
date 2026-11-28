@@ -1,26 +1,32 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { InvoiceStatusBadge } from "@/components/StatusBadges";
+import { InvoiceStatusBadge, invoiceStatusText } from "@/components/StatusBadges";
 import { formatInvoiceAmount } from "@/lib/invoice-money";
-import { listAdminInvoices } from "@/lib/repositories/admin-records";
+import { listAdminInvoices, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Fakturor" };
 
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[]; person?: string|string[]; faktura?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "invoices", "read")) {
     redirect("/admin");
   }
-  const {status,sida}=await searchParams;
+  const {status,sida,person,faktura}=await searchParams;
+  const detailId = typeof faktura === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(faktura) ? faktura : undefined;
+  if (faktura && !detailId) notFound();
+  const personId = typeof person === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(person) ? person : undefined;
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const page=parseAdminPage(sida);
 
-  const {items:invoices,total} = await listAdminInvoices(user.organizationId, status, page);
+  const {items:invoices,total} = await listAdminInvoices(user.organizationId, detailId ? undefined : status, detailId ? 1 : page, personId, detailId);
+  if (detailId && invoices.length === 0) notFound();
 
   return (
     <div className="space-y-6">
@@ -32,19 +38,22 @@ export default async function AdminInvoicesPage({
             ändras manuellt här – rätta i källsystemet eller via granskningskön.
           </p>
         </div>
-        <form method="GET" className="flex items-center gap-2">
+        <form method="GET" className="flex flex-wrap items-center gap-2">
+          {personId && <input type="hidden" name="person" value={personId} />}
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
             <option value="">Alla</option>
             <option value="overdue_group">Alla förfallna</option>
             {["DRAFT", "SENT", "PARTIALLY_PAID", "PAID", "OVERDUE", "REMINDED", "COLLECTION", "CREDITED", "CANCELLED", "DISPUTED"].map((s) => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>{invoiceStatusText(s)}</option>
             ))}
           </select>
           <button type="submit" className="btn-secondary py-1.5">Filtrera</button>
         </form>
       </header>
 
+      {detailId && <p><Link href="/admin/fakturor" className="btn-secondary">Visa alla fakturor</Link></p>}
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar fakturor för vald person.</p><Link className="btn-secondary" href="/admin/fakturor">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Fakturor</caption>
@@ -65,7 +74,7 @@ export default async function AdminInvoicesPage({
               <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga fakturor.</td></tr>
             )}
             {invoices.map((inv) => (
-              <tr role="row" key={inv.id} className="hover:bg-stone-50">
+              <tr role="row" id={`faktura-${inv.id}`} key={inv.id} className="hover:bg-stone-50">
                 <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
                   {inv.invoiceNumber}
                   {inv.isCreditNote && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Kredit</span>}
@@ -84,7 +93,7 @@ export default async function AdminInvoicesPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={status?{status}:{}} />
+      <AdminPagination page={detailId ? 1 : page} total={total} query={{ ...(detailId ? { faktura: detailId } : {}), ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
     </div>
   );
 }

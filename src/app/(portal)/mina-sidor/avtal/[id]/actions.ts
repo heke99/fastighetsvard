@@ -15,6 +15,8 @@ export interface ContractFormState {
   message?: string;
   challengeId?: string;
   maskedDestination?: string;
+  expiresAt?: string;
+  requiresReload?: boolean;
 }
 
 export async function signContractAction(
@@ -33,7 +35,7 @@ export async function signContractAction(
     const documentHash = String(formData.get("documentHash") ?? "");
     const source = await getCurrentSigningSource(contractId);
     if (!source || source.documentHash !== documentHash || (operation === "request_code" && !source.canSign)) {
-      return { status: "error", message: "Avtalsunderlaget har ändrats. Ladda om sidan och läs den aktuella versionen." };
+      return { status: "error", message: "Avtalsunderlaget har ändrats. Ladda om sidan och läs den aktuella versionen.", requiresReload: true };
     }
     if (operation === "request_code") {
       const result = await requestContractSigningCode({
@@ -47,6 +49,7 @@ export async function signContractAction(
         message: "En sexsiffrig signeringskod har skickats till din verifierade e-postadress.",
         challengeId: result.challengeId,
         maskedDestination: result.maskedDestination,
+        expiresAt: result.expiresAt,
       };
     }
 
@@ -74,6 +77,8 @@ export async function signContractAction(
   }
 
   revalidatePath(`/mina-sidor/avtal/${contractId}`);
+  revalidatePath("/mina-sidor/avtal");
+  revalidatePath("/mina-sidor");
   return { status: "success", message: "Din verifierade signatur har registrerats." };
 }
 
@@ -90,16 +95,19 @@ export async function terminateContractAction(
   if (!/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
     return { status: "error", message: "Begäran saknar giltig idempotensnyckel. Ladda om sidan." };
   }
-  const moveOutDate = new Date(String(formData.get("moveOutDate") ?? ""));
-  if (isNaN(moveOutDate.getTime())) {
+  const requestedDate = String(formData.get("moveOutDate") ?? "");
+  const moveOutDate = new Date(requestedDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate) || isNaN(moveOutDate.getTime()) || moveOutDate.toISOString().slice(0, 10) !== requestedDate) {
     return { status: "error", message: "Ogiltigt utflyttningsdatum." };
   }
   if (formData.get("confirm") !== "1") {
     return { status: "error", message: "Du måste bekräfta uppsägningen." };
   }
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (reason.length > 2000) return { status: "error", message: "Anledningen får innehålla högst 2 000 tecken." };
   try {
     await requestTermination(user.organizationId, contractId, user.personId, moveOutDate, {
-      reason: String(formData.get("reason") ?? "") || undefined,
+      reason: reason || undefined,
       actorUserId: user.id,
       idempotencyKey,
     });
@@ -107,6 +115,7 @@ export async function terminateContractAction(
     return { status: "error", message: e instanceof Error ? e.message : "Uppsägningen misslyckades." };
   }
   revalidatePath(`/mina-sidor/avtal/${contractId}`);
+  revalidatePath("/mina-sidor/avtal");
   return {
     status: "success",
     message: "Uppsägningen är registrerad för granskning. Avtalet är fortsatt aktivt under uppsägningstiden.",

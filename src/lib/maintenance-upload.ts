@@ -14,5 +14,6 @@ export const maintenanceUploadFile = z.object({
   name: z.string().trim().min(1).max(200),
   type: z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]),
   size: z.number().int().positive().max(MAX_MAINTENANCE_FILE_BYTES),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 export type MaintenanceUploadFile = z.infer<typeof maintenanceUploadFile>;

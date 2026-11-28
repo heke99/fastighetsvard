@@ -15,7 +15,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const isTenant = Boolean(user.personId && await getCurrentActiveTenancy());
 
   return (
-    <>
+    <div className={isTenant ? "flex min-h-screen flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0" : "flex min-h-screen flex-col"}>
       <SiteHeader
         user={{
           name: user.person ? user.person.firstName : user.email,
@@ -32,7 +32,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </div>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
 

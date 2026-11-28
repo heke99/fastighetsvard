@@ -6,6 +6,7 @@ import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getMyMaintenanceRequest } from "@/lib/repositories/portal-records";
 
 import { ReplyForm } from "./ReplyForm";
+import { AttachmentForm } from "./AttachmentForm";
 
 export const metadata = { title: "Felanmälan" };
 
@@ -27,8 +28,8 @@ export default async function MaintenanceDetailPage({
         <Link href="/mina-sidor/felanmalan" className="hover:text-brand-700">← Mina felanmälningar</Link>
       </nav>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-stone-900">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold text-stone-900">
             #{request.requestNumber} · {request.title}
           </h1>
           <p className="mt-1 text-stone-500">
@@ -42,7 +43,7 @@ export default async function MaintenanceDetailPage({
 
       <section aria-labelledby="beskrivning" className="card p-5">
         <h2 id="beskrivning" className="font-semibold text-stone-900">Beskrivning</h2>
-        <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-stone-600">
+        <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-stone-600">
           {request.description}
         </p>
         <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -67,13 +68,13 @@ export default async function MaintenanceDetailPage({
         </dl>
       </section>
 
-      {request.attachments.length > 0 && (
-        <section aria-labelledby="bilagor" className="card p-5">
+        <section aria-labelledby="bilagor" className="card p-4 sm:p-5">
           <h2 id="bilagor" className="font-semibold text-stone-900">Bilagor</h2>
+          {request.attachments.length === 0 && <p className="mt-2 text-sm text-stone-600">Inga bilagor är sparade i ärendet.</p>}
           <ul className="mt-3 space-y-2 text-sm">
             {request.attachments.map((attachment) => (
               <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3">
-                <span className="font-medium text-stone-800">{attachment.fileName}</span>
+                <span className="min-w-0 break-all font-medium text-stone-800">{attachment.fileName}</span>
                 {attachment.id ? (
                   <a href={`/mina-sidor/dokument/${encodeURIComponent(attachment.id)}/fil`} target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">
                     Öppna bilaga
@@ -84,8 +85,8 @@ export default async function MaintenanceDetailPage({
               </li>
             ))}
           </ul>
+          <AttachmentForm key={request.id} requestId={request.id} />
         </section>
-      )}
 
       <section aria-labelledby="kommentarer" className="card p-5">
           <h2 id="kommentarer" className="font-semibold text-stone-900">Meddelanden i ärendet</h2>
@@ -93,7 +94,7 @@ export default async function MaintenanceDetailPage({
             {request.comments.map((c) => (
               <li key={c.id} className="rounded-lg bg-stone-50 p-3 text-sm">
                 <p className="font-medium text-stone-900">{c.authorName}</p>
-                <p className="mt-0.5 whitespace-pre-wrap text-stone-600">{c.body}</p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words text-stone-600">{c.body}</p>
                 <p className="mt-1 text-xs text-stone-400">{new Date(c.createdAt).toLocaleString("sv-SE")}</p>
               </li>
             ))}
@@ -105,11 +106,11 @@ export default async function MaintenanceDetailPage({
         <h2 id="historik" className="font-semibold text-stone-900">Statushistorik</h2>
         <ol className="mt-3 space-y-2 text-sm">
           {request.statusHistory.map((e) => (
-            <li key={e.id} className="flex items-center gap-3">
+            <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-hidden="true" />
               <span className="text-stone-500">{new Date(e.createdAt).toLocaleString("sv-SE")}</span>
               <MaintenanceStatusBadge status={e.toStatus} />
-              {e.comment && <span className="text-stone-600">{e.comment}</span>}
+              {e.comment && <span className="min-w-0 basis-full break-words pl-5 text-stone-600">{e.comment}</span>}
             </li>
           ))}
         </ol>

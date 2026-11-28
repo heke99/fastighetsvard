@@ -1,5 +1,24 @@
 # Known Failures
 
+## FAILURE-0006: Business conflict SQLSTATE caused RPC retry loops
+
+Status: REPRODUCED; FORWARD REPAIR IN THE UX CONSOLIDATION
+
+Actual stale-editor browser testing found deliberately raised 40001 caused
+PostgREST to retry instead of returning the conflict. The application remained
+pending and the disposable database log filled the local disk. The forward
+migration changes only the catalog-verified deterministic raises to PT409,
+retaining guards, ACLs and genuine database serialization handling. See
+`non-retryable-business-conflicts.md` and the final runtime/PR release record.
+
+Local recovery retained database files and test evidence; only the temporary
+process log was trimmed. Already executing retry loops require targeted
+backend termination or a local service restart. Production preflight found
+zero active API queries and zero API queries older than one minute; no
+production backend was terminated.
+
+## Historical failures
+
 ## FAILURE-0001: Generic adapter scaled and transacted incorrectly
 
 Status: RESOLVED IN SOURCE

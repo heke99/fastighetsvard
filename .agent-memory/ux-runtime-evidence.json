@@ -1,0 +1,169 @@
+{
+  "verdict": "PASS_LOCAL_READY_FOR_PARENT_RELEASE_GATES",
+  "finished_utc": "2026-11-28T19:50:10.307762+00:00",
+  "application_source_sha256": "deff9049586e6a0f2b5d460b85e113d14a29ecd2dc8d4617245afe02a653a551",
+  "next_build_id": "3nA2WF5528XJO5yjsaiUj",
+  "production_build_job": "122-final-production-build",
+  "affected_final_browser_job": "124-final-maintenance-browser",
+  "browser_scenarios": [
+    {
+      "name": "owner-navigation",
+      "result": "PASS",
+      "evidence_log": "071-browser-stable-final.log"
+    },
+    {
+      "name": "portal-navigation",
+      "result": "PASS",
+      "evidence_log": "071-browser-stable-final.log"
+    },
+    {
+      "name": "document-filter-paging-download",
+      "result": "PASS",
+      "evidence_log": "072-browser-documents.log"
+    },
+    {
+      "name": "message-read-isolation",
+      "result": "PASS",
+      "evidence_log": "089-preview-and-empty-tenant.log"
+    },
+    {
+      "name": "listing-autosave-and-conflict",
+      "result": "PASS",
+      "evidence_log": "095-final-affected-browser.log"
+    },
+    {
+      "name": "property-and-organization-scope",
+      "result": "PASS",
+      "evidence_log": "071-browser-stable-final.log"
+    },
+    {
+      "name": "mobile-navigation-and-overflow",
+      "result": "PASS",
+      "evidence_log": "071-browser-stable-final.log"
+    },
+    {
+      "name": "public-catalog-gallery-and-mobile-menu",
+      "result": "PASS",
+      "evidence_log": "102-final-public-browser.log"
+    },
+    {
+      "name": "admin-search-and-query-filters",
+      "result": "PASS",
+      "evidence_log": "095-final-affected-browser.log"
+    },
+    {
+      "name": "listing-creation-lost-response-retry",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "listing-creation-partial-media-retry",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "listing-media-upload-order-caption",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "property-photo-adoption-and-cleanup",
+      "result": "PASS",
+      "evidence_log": "095-final-affected-browser.log"
+    },
+    {
+      "name": "maintenance-create-upload-and-private-notes",
+      "result": "PASS",
+      "evidence_log": "086-maintenance-complete-ui.log"
+    },
+    {
+      "name": "listing-unsaved-navigation-cancel-race",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "maintenance-partial-upload-retry",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "maintenance-attachment-owner-boundary",
+      "result": "PASS",
+      "evidence_log": "074-browser-property-and-maintenance.log"
+    },
+    {
+      "name": "maintenance-reply-lost-response-retry",
+      "result": "PASS",
+      "evidence_log": "065-browser-final-files.log"
+    },
+    {
+      "name": "maintenance-attachment-preview-and-download",
+      "result": "PASS",
+      "evidence_log": "095-final-affected-browser.log"
+    },
+    {
+      "name": "applicant-without-active-tenancy",
+      "result": "PASS",
+      "evidence_log": "089-preview-and-empty-tenant.log"
+    },
+    {
+      "name": "contractor-order-lifecycle",
+      "result": "PASS",
+      "evidence_log": "041-browser-operations.log"
+    },
+    {
+      "name": "contract-signing-full-file-cycle",
+      "result": "PASS",
+      "evidence_log": "039-browser-stable-portals.log"
+    },
+    {
+      "name": "tenant-termination-reviewed-request",
+      "result": "PASS",
+      "evidence_log": "040-browser-recovered.log"
+    },
+    {
+      "name": "application-supplement-and-offer-acceptance",
+      "result": "PASS",
+      "evidence_log": "049-application-readback.log"
+    },
+    {
+      "name": "maintenance-query-navigation",
+      "result": "PASS",
+      "evidence_log": "124-final-maintenance-browser.log"
+    },
+    {
+      "name": "maintenance-personal-read-receipts",
+      "result": "PASS",
+      "evidence_log": "124-final-maintenance-browser.log"
+    },
+    {
+      "name": "maintenance-service-due-conflict-and-permissions",
+      "result": "PASS",
+      "evidence_log": "124-final-maintenance-browser.log"
+    }
+  ],
+  "clean_database": {
+    "migrations": 118,
+    "sql_suites": 38,
+    "result": "PASS",
+    "evidence": "clean-sql-results.json"
+  },
+  "concurrency": {
+    "business_scenarios": 8,
+    "photo_claim_scenarios": 5,
+    "result": "PASS"
+  },
+  "versions": {
+    "node": "22.16.0",
+    "postgresql": "17.6",
+    "auth": "2.180.0",
+    "storage": "1.26.0",
+    "local_postgrest": "14.2",
+    "hosted_postgrest_read_only_observation": "14.5",
+    "chromium": "141.0.7390.37"
+  },
+  "ci_started_by_runtime_agent": false,
+  "hosted_mutations_by_runtime_agent": false,
+  "real_email_sent": false,
+  "behavior": "Read receipts and due-date saves return action-only results. Fresh document navigation or explicit reload reads colleagues’ changes; stale due-date writes return PT409. Automatic live collaboration refresh is not part of this workflow."
+}

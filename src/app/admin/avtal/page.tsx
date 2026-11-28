@@ -1,38 +1,46 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
-import { ContractStatusBadge } from "@/components/StatusBadges";
-import { changeContractStatusAction } from "../actions";
+import { ContractStatusBadge, contractStatusText } from "@/components/StatusBadges";
+import { changeContractStatusFormAction } from "./workflow-actions";
+import { ActionForm } from "@/components/admin/ActionForm";
 import { contractTransitions } from "@/lib/state-machines";
 import { formatSek } from "@/components/ListingCard";
-import { listAdminContracts } from "@/lib/repositories/admin-records";
+import { listAdminContracts, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Avtal" };
 
 export default async function AdminContractsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[]; person?: string|string[]; avtal?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) {
     redirect("/admin");
   }
-  const {status,sida}=await searchParams;
+  const {status,sida,person,avtal}=await searchParams;
+  const detailId = typeof avtal === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(avtal) ? avtal : undefined;
+  if (avtal && !detailId) notFound();
+  const personId = typeof person === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(person) ? person : undefined;
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const page=parseAdminPage(sida);
 
-  const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page);
+  const {items:contracts,total} = await listAdminContracts(user.organizationId, detailId ? undefined : status, detailId ? 1 : page, personId, detailId);
+  if (detailId && contracts.length === 0) notFound();
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2"><label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{s}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2">{personId && <input type="hidden" name="person" value={personId} />}<label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option><option value="move_in_30_days">Inflyttning inom 30 dagar</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{contractStatusText(s)}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
 
+      {detailId && <p><Link href="/admin/avtal" className="btn-secondary">Visa alla avtal</Link></p>}
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar avtal för vald person.</p><Link className="btn-secondary" href="/admin/avtal">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Avtal</caption>
@@ -57,7 +65,7 @@ export default async function AdminContractsPage({
                 .map((p) => p.person ? `${p.person.firstName} ${p.person.lastName}` : "Personuppgift saknas")
                 .join(", ");
               return (
-                <tr role="row" key={c.id} className="hover:bg-stone-50">
+                <tr role="row" id={`avtal-${c.id}`} key={c.id} className="hover:bg-stone-50">
                   <td role="cell" data-label="Avtalsnr" className="px-4 py-3 font-medium text-stone-900">
                     {c.contractNumber}
                     {c.isImported && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Importerat</span>}
@@ -87,7 +95,7 @@ export default async function AdminContractsPage({
                             : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED", "RESCINDED"].includes(next)
                           ))
                           .map((next) => (
-                            <form key={next} action={changeContractStatusAction}>
+                            <ActionForm key={next} action={changeContractStatusFormAction} submitLabel={contractStatusText(next)} submitClassName="btn-secondary" className="space-y-2">
                               <input type="hidden" name="contractId" value={c.id} />
                               <input type="hidden" name="expectedStatus" value={c.status} />
                               <input type="hidden" name="toStatus" value={next} />
@@ -98,10 +106,8 @@ export default async function AdminContractsPage({
                                   value={`contract-activate:${c.id}:${c.version}`}
                                 />
                               )}
-                              <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                                → {next}
-                              </button>
-                            </form>
+                              {["ACTIVE", "ARCHIVED"].includes(next) && <label className="flex items-start gap-2 text-xs"><input type="checkbox" name="confirm" value="1" required />Jag bekräftar ändringen till {contractStatusText(next).toLowerCase()}.</label>}
+                            </ActionForm>
                           ))}
                       </div>
                     )}
@@ -112,7 +118,7 @@ export default async function AdminContractsPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={status?{status}:{}} />
+      <AdminPagination page={detailId ? 1 : page} total={total} query={{ ...(detailId ? { avtal: detailId } : {}), ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
     </div>
   );
 }

@@ -1,142 +1,52 @@
-import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { WorkOrderStatusBadge } from "@/components/StatusBadges";
-import { changeWorkOrderStatusAction } from "../actions";
-import { workOrderTransitions } from "@/lib/state-machines";
-import { formatSek } from "@/components/ListingCard";
-import { ActionForm } from "@/components/admin/ActionForm";
-import type { WorkOrderStatus } from "@/lib/database-types";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { WorkOrderFilters } from "@/components/admin/WorkOrderFilters";
+import { WorkOrderActions } from "@/components/admin/WorkOrderActions";
+import { WorkOrderSummary } from "@/components/admin/WorkOrderSummary";
+import { NotesPanel } from "@/components/admin/NotesPanel";
+import { listWorkspaceNotes } from "@/lib/repositories/maintenance-workspace";
+import { getWorkOrderWorkspaceDetail, listWorkOrderSupplierChoices, listWorkOrderWorkspace } from "@/lib/repositories/work-order-workspace";
+import { isWorkOrderScheduleOverdue, parseWorkOrderFilters, workOrderFilterQuery, workspaceRecordId } from "@/lib/work-order-workspace";
 import { formatViewingDateTime } from "@/lib/viewing-time";
-import { listAdminSuppliers, listAdminWorkOrders } from "@/lib/repositories/admin-records";
-
-const orderActions: Record<WorkOrderStatus, string> = {
-  CREATED: "Skapa",
-  OFFERED: "Erbjud",
-  ACCEPTED: "Acceptera",
-  REJECTED: "Avvisa",
-  BOOKED: "Boka",
-  IN_PROGRESS: "Påbörja",
-  DONE: "Markera som klar",
-  APPROVED: "Godkänn",
-  INVOICED: "Markera som fakturerad",
-  CANCELLED: "Avbryt",
-};
+import { changeWorkOrderStatusAction } from "../actions";
 
 export const metadata = { title: "Admin – Arbetsorder" };
 
-export default async function AdminWorkOrdersPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
+export default async function AdminWorkOrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
-  if (!user?.organizationId || !hasPermission(user.permissions, "workorders", "read")) {
-    redirect("/admin");
+  if (!user?.organizationId || !hasPermission(user.permissions, "workorders", "read")) redirect("/admin");
+  const params = await searchParams;
+  const page = parseAdminPage(params.sida);
+  const filters = parseWorkOrderFilters(params);
+  const query = workOrderFilterQuery(filters);
+  const detailId = params.order ? workspaceRecordId(params.order) ? params.order : notFound() : undefined;
+  const canUpdate = hasPermission(user.permissions, "workorders", "update");
+  const suppliers = await listWorkOrderSupplierChoices();
+  const listHref = `/admin/arbetsorder?${new URLSearchParams({ ...query, sida: String(page) })}`;
+
+  if (detailId) {
+    const order = await getWorkOrderWorkspaceDetail(detailId);
+    if (!order) notFound();
+    const notePage = parseAdminPage(params.anteckningssida);
+    const { notes, total: noteTotal } = await listWorkspaceNotes("WORK_ORDER", detailId, notePage);
+    return <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Arbetsorder #{order.orderNumber}</h1><Link href={listHref} className="btn-secondary">Till arbetsorderlistan</Link></header>
+      <WorkOrderSummary order={order} canReadMaintenance={hasPermission(user.permissions, "maintenance", "read")} />
+      {canUpdate && <section className="card space-y-4 p-5" aria-labelledby="order-action-heading"><h2 id="order-action-heading" className="text-lg font-semibold">Hantera arbetsordern</h2><WorkOrderActions key={`${order.id}:${order.status}`} id={order.id} status={order.status} supplierId={order.supplierId} suppliers={suppliers.filter(supplier => supplier.isActive).map(supplier => ({ id: String(supplier.id), name: String(supplier.name) }))} action={changeWorkOrderStatusAction} /></section>}
+      <section className="card space-y-3 p-5" aria-labelledby="internal-notes-heading"><h2 id="internal-notes-heading" className="text-lg font-semibold">Interna anteckningar</h2><p className="text-sm text-stone-600">Syns bara för behörig personal, inte för entreprenören eller hyresgästen.</p><NotesPanel entityType="WORK_ORDER" entityId={detailId} notes={notes} canWrite={canUpdate} /><AdminPagination page={notePage} total={noteTotal} parameter="anteckningssida" query={{ ...query, sida: String(page), order: detailId }} /></section>
+    </div>;
   }
 
-  const canUpdate = hasPermission(user.permissions, "workorders", "update");
-  const page=parseAdminPage((await searchParams).sida);
-  const [{items:workOrders,total}, suppliers] = await Promise.all([
-    listAdminWorkOrders(user.organizationId,page),
-    canUpdate ? listAdminSuppliers(user.organizationId, true) : Promise.resolve([]),
-  ]);
-
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Arbetsorder</h1>
-
-      <div className="card overflow-x-auto">
-        <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
-          <caption className="sr-only">Arbetsorder</caption>
-          <thead role="rowgroup">
-            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th role="columnheader" scope="col" className="px-4 py-3">Nr</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Entreprenör</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Felanmälan</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Tid (h)</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Kostnad</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup" className="divide-y divide-stone-100">
-            {workOrders.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga arbetsorder.</td></tr>
-            )}
-            {workOrders.map((wo) => (
-              <tr role="row" key={wo.id} className="hover:bg-stone-50">
-                <td role="cell" data-label="Nr" className="px-4 py-3 font-medium text-stone-900">#{wo.orderNumber}</td>
-                <td role="cell" data-label="Rubrik" className="px-4 py-3">
-                  {wo.title}
-                  {(["DONE", "APPROVED", "INVOICED"].includes(wo.status) || wo.materialsUsed || wo.notes) && (
-                    <details className="mt-2 text-sm">
-                      <summary className="cursor-pointer font-medium text-brand-700">Arbetsrapport</summary>
-                      <dl className="mt-2 space-y-1">
-                        <div><dt className="font-medium">Material</dt><dd className="whitespace-pre-wrap">{wo.materialsUsed || "–"}</dd></div>
-                        <div><dt className="font-medium">Kommentar</dt><dd className="whitespace-pre-wrap">{wo.notes || "–"}</dd></div>
-                      </dl>
-                    </details>
-                  )}
-                </td>
-                <td role="cell" data-label="Entreprenör" className="px-4 py-3">{wo.supplier?.name ?? "Intern"}</td>
-                <td role="cell" data-label="Felanmälan" className="px-4 py-3">
-                  {wo.request ? `#${wo.request.requestNumber} · ${wo.request.unit?.address ?? ""}` : "–"}
-                </td>
-                <td role="cell" data-label="Tid (h)" className="px-4 py-3 text-right">{wo.timeReported != null ? Number(wo.timeReported) : "–"}</td>
-                <td role="cell" data-label="Kostnad" className="px-4 py-3 text-right">{wo.cost != null ? `${formatSek(wo.cost)} kr` : "–"}</td>
-                <td role="cell" data-label="Status" className="px-4 py-3">
-                  <WorkOrderStatusBadge status={wo.status} />
-                  {wo.scheduledAt && (
-                    <p className="mt-1 text-xs text-stone-500">{formatViewingDateTime(wo.scheduledAt)}</p>
-                  )}
-                </td>
-                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
-                  {canUpdate && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {(workOrderTransitions[wo.status] ?? []).map((next) => (
-                        <ActionForm key={next} action={changeWorkOrderStatusAction}
-                          submitLabel={next === "BOOKED" && wo.status === "BOOKED" ? "Boka om" : orderActions[next]} submitClassName="btn-secondary"
-                          className="space-y-2">
-                          <input type="hidden" name="workOrderId" value={wo.id} />
-                          <input type="hidden" name="expectedStatus" value={wo.status} />
-                          <input type="hidden" name="toStatus" value={next} />
-                          {next === "OFFERED" && (
-                            <div>
-                              <label className="label" htmlFor={`supplier-${wo.id}`}>Entreprenör för erbjudandet</label>
-                              <select id={`supplier-${wo.id}`} name="offeredSupplierId"
-                                defaultValue={wo.supplierId ?? ""} required className="input">
-                                <option value="">Välj entreprenör</option>
-                                {suppliers.map((supplier) => (
-                                  <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-                          {next === "BOOKED" && (
-                            <div>
-                              <label className="label" htmlFor={`booking-${wo.id}`}>
-                                {wo.scheduledAt ? "Ny bokningstid (valfritt)" : "Datum och tid (svensk tid)"}
-                              </label>
-                              <input id={`booking-${wo.id}`} name="scheduledAt" type="datetime-local"
-                                required={!wo.scheduledAt || wo.status === "BOOKED"} className="input" />
-                            </div>
-                          )}
-                          {next === "DONE" && <div className="grid gap-2">
-                            <label className="label">Arbetad tid (h)<input className="input" type="number" name="timeReported" min="0" step="0.01" required /></label>
-                            <label className="label">Kostnad (kr)<input className="input" type="number" name="cost" min="0" step="0.01" /></label>
-                            <label className="label">Material<input className="input" name="materialsUsed" /></label>
-                            <label className="label">Kommentar<input className="input" name="notes" /></label>
-                          </div>}
-                        </ActionForm>
-                      ))}
-                    </div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <AdminPagination page={page} total={total}/>
-    </div>
-  );
+  const { items, total } = await listWorkOrderWorkspace(filters, page);
+  return <div className="space-y-6">
+    <header><h1 className="text-2xl font-bold">Arbetsorder</h1><p className="mt-1 text-stone-600">Följ upp bokningar, tilldela uppdrag och granska färdigrapporter.</p></header>
+    <WorkOrderFilters filters={filters} suppliers={suppliers.map(supplier => ({ id: String(supplier.id), name: String(supplier.name), isActive: Boolean(supplier.isActive) }))} />
+    <p className="text-sm text-stone-600">{total} arbetsorder i urvalet.</p>
+    {items.length ? <ul className="space-y-3">{items.map(order => <li key={order.id} className={`card p-4 ${order.priority === "URGENT" ? "border-l-4 border-l-red-500" : ""}`}><Link href={`/admin/arbetsorder?${new URLSearchParams({ ...query, sida: String(page), order: order.id })}`} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md"><div className="min-w-0"><p className="text-sm text-stone-600">#{order.orderNumber} · {order.supplier?.name ?? "Internt / ej tilldelad"}</p><h2 className="break-words font-semibold text-brand-800 underline">{order.title}</h2><p className="mt-1 text-sm text-stone-600">{order.request?.unit?.address ?? order.request?.property?.address ?? "Plats i arbetsbeskrivningen"}{order.scheduledAt ? ` · ${formatViewingDateTime(order.scheduledAt)}` : " · Tid ej bokad"}</p>{isWorkOrderScheduleOverdue(order.status, order.scheduledAt) && <p className="mt-1 text-sm font-medium text-amber-800">Bokad tid har passerat</p>}</div><div className="flex flex-wrap items-center gap-2">{order.priority === "URGENT" && <span className="badge bg-red-100 text-red-800">Akut</span>}<WorkOrderStatusBadge status={order.status} /><span className="font-medium text-brand-700">Öppna →</span></div></Link></li>)}</ul> : <div className="card space-y-3 p-8 text-center"><p>{page > 1 ? "Inga arbetsorder finns på den här sidan." : "Inga arbetsorder i detta urval."}</p><Link href={page > 1 ? `/admin/arbetsorder?${new URLSearchParams(query)}` : "/admin/arbetsorder?status=all"} className="btn-secondary">{page > 1 ? "Till första sidan" : "Visa alla arbetsorder"}</Link></div>}
+    <AdminPagination page={page} total={total} query={query} />
+  </div>;
 }

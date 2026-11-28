@@ -21,7 +21,7 @@ const fileSchema = z.object({
 export const listingUploadRequest = z.object({
   unitId: z.string().min(1).max(128),
   listingId: z.string().min(1).max(128).optional(),
-  files: z.array(fileSchema).min(1).max(LISTING_MEDIA_MAX_FILES),
+  files: z.array(fileSchema.extend({ resumeTicket: z.string().max(3072).optional() })).min(1).max(LISTING_MEDIA_MAX_FILES),
 });
 
 interface UploadScope {
@@ -38,7 +38,7 @@ const TICKET_TTL_MS = 60 * 60 * 1000;
 const STAGING_RETENTION_MS = 3 * TICKET_TTL_MS;
 const signingKey = () => getSupabaseSecretKey();
 
-export async function prepareListingMediaUploads(scope: UploadScope, files: z.infer<typeof fileSchema>[]) {
+export async function prepareListingMediaUploads(scope: UploadScope, files: (z.infer<typeof fileSchema> & { resumeTicket?: string })[]) {
   const staging = createAdminClient().storage.from(LISTING_STAGE_BUCKET);
   const { data: oldest, error: listError } = await staging.list("", {
     limit: 100,
@@ -55,13 +55,20 @@ export async function prepareListingMediaUploads(scope: UploadScope, files: z.in
     }
   }
 
-  return Promise.all(files.map(async (file) => {
-    const id = randomUUID();
+  return Promise.all(files.map(async ({ resumeTicket, ...file }) => {
+    // Renewal is authorized again by the preparation action. Keep the original
+    // media identity even when an upload response or finalization was lost.
+    const previous = resumeTicket ? readTicket(resumeTicket, scope, true) : null;
+    if (previous && (previous.name !== file.name || previous.type !== file.type || previous.size !== file.size || previous.kind !== file.kind)) {
+      throw new Error("Filurvalet har ändrats. Ta bort filen och välj den igen.");
+    }
+    const id = previous?.id ?? randomUUID();
     const path = id;
-    const { data, error } = await staging.createSignedUploadUrl(path, { upsert: false });
+    const { data, error } = await staging.createSignedUploadUrl(path, { upsert: Boolean(previous) });
     if (error) throw new Error("Uppladdningen kunde inte förberedas.");
-    const payload = Buffer.from(JSON.stringify({ ...scope, id, expiresAt: Date.now() + TICKET_TTL_MS, ...file })).toString("base64url");
-    return { path, token: data.token, ticket: `${payload}.${hmacSha256(signingKey(), TICKET_SCOPE + payload)}` };
+    const expiresAt = Date.now() + TICKET_TTL_MS;
+    const payload = Buffer.from(JSON.stringify({ ...scope, id, expiresAt, ...file })).toString("base64url");
+    return { path, token: data.token, ticket: `${payload}.${hmacSha256(signingKey(), TICKET_SCOPE + payload)}`, expiresAt, upsert: Boolean(previous) };
   }));
 }
 
@@ -74,6 +81,20 @@ const ticketSchema = fileSchema.extend({
   expiresAt: z.number(),
 });
 
+function readTicket(value: string, scope: UploadScope, renewal = false) {
+  if (value.length > MAX_TICKET_LENGTH) throw new Error("Ogiltig bilduppladdning.");
+  const [payload, signature, extra] = value.split(".");
+  if (!payload || !signature || extra !== undefined || !safeEqual(signature, hmacSha256(signingKey(), TICKET_SCOPE + payload))) {
+    throw new Error("Ogiltig bilduppladdning.");
+  }
+  const file = ticketSchema.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
+  if ((!renewal && file.expiresAt <= Date.now()) || file.organizationId !== scope.organizationId
+    || file.userId !== scope.userId || file.unitId !== scope.unitId || file.listingId !== scope.listingId) {
+    throw new Error("Bilduppladdningen har gått ut eller tillhör ett annat objekt.");
+  }
+  return file;
+}
+
 export function readStagedListingMedia(formData: FormData, scope: UploadScope) {
   const values = formData.getAll("listingMediaTicket");
   if (values.length > LISTING_MEDIA_MAX_FILES) throw new Error("Du kan ladda upp högst 12 filer per gång.");
@@ -81,13 +102,8 @@ export function readStagedListingMedia(formData: FormData, scope: UploadScope) {
 
   return values.map((value) => {
     if (typeof value !== "string" || value.length > MAX_TICKET_LENGTH) throw new Error("Ogiltig bilduppladdning.");
-    const [payload, signature, extra] = value.split(".");
-    if (!payload || !signature || extra !== undefined || !safeEqual(signature, hmacSha256(signingKey(), TICKET_SCOPE + payload))) {
-      throw new Error("Ogiltig bilduppladdning.");
-    }
-    const file = ticketSchema.parse(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
-    if (file.expiresAt <= Date.now() || file.organizationId !== scope.organizationId || file.userId !== scope.userId
-        || file.unitId !== scope.unitId || file.listingId !== scope.listingId || seen.has(file.id)) {
+    const file = readTicket(value, scope);
+    if (seen.has(file.id)) {
       throw new Error("Bilduppladdningen har gått ut, har redan angetts eller tillhör ett annat objekt.");
     }
     seen.add(file.id);

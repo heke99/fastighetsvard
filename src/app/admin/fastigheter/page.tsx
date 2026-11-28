@@ -1,8 +1,10 @@
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updatePropertyAction } from "../listing-edit-actions";
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
@@ -12,60 +14,36 @@ import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
-export default async function AdminPropertiesPage() {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
   }
 
-  const properties = await listAdminProperties(user.organizationId);
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
+  const detailId = typeof params.fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(params.fastighet) ? params.fastighet : undefined;
+  if (params.fastighet && !detailId) redirect("/admin/fastigheter");
+  const page = parseAdminPage(params.sida);
+  const { items: properties, total } = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId, detailId ? 1 : page);
   const notesByProperty = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "PROPERTY",
-    entityIds: properties.map((property) => property.id),
+    entityIds: detailId ? properties.map((property) => property.id) : [],
   });
 
   const canCreate = hasPermission(user.permissions, "properties", "create");
   const canUpdate = hasPermission(user.permissions, "properties", "update");
   const canDelete = hasPermission(user.permissions, "properties", "delete");
+  const creating = !detailId && params.vy === "ny" && canCreate;
+  const selected = detailId ? properties[0] : undefined;
+  if (detailId && !selected) notFound();
+  const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page) })}`;
+  const listingScope = propertyScopeForPermission(user, "listings", "read");
+  const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Fastigheter</h1>
-
-      <div className="card overflow-x-auto">
-        <table className="w-full min-w-[640px] text-sm">
-          <caption className="sr-only">Fastigheter</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Namn</th>
-              <th scope="col" className="px-4 py-3">Beteckning</th>
-              <th scope="col" className="px-4 py-3">Adress</th>
-              <th scope="col" className="px-4 py-3">Ort</th>
-              <th scope="col" className="px-4 py-3 text-right">Objekt</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {properties.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-500">
-                Inga fastigheter ännu.{canCreate ? " Skapa den första i formuläret nedan." : ""}
-              </td></tr>
-            )}
-            {properties.map((p) => (
-              <tr key={p.id} className="align-top hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">{p.name}</td>
-                <td className="px-4 py-3">{p.designation ?? "–"}</td>
-                <td className="px-4 py-3">{p.address}</td>
-                <td className="px-4 py-3">{p.city}</td>
-                <td className="px-4 py-3 text-right">{p._count.units}</td>
-                <td className="px-4 py-3">
-                  <span className="badge bg-brand-50 text-brand-800">{p.status === "ACTIVE" ? "Aktiv" : p.status}</span>
-                  <p className="mt-1 text-xs text-stone-600">{p.publiclyListed ? "Publik katalog" : "Intern"}</p>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="space-y-3">
+  function renderPropertyActions(p: (typeof properties)[number]) {
+    return (                  <div className="space-y-3">{canCreateUnit && <Link href={`/admin/objekt?vy=ny&fastighet=${encodeURIComponent(p.id)}`} className="btn-secondary">Nytt objekt</Link>}
                     {canUpdate && (
                       <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction}>
                         <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required />
@@ -106,15 +84,67 @@ export default async function AdminPropertiesPage() {
                         fields={{ propertyId: p.id }}
                       />
                     )}
-                  </div>
+                  </div>);
+  }
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Fastighetsöversikt" : creating ? "Ny fastighet" : "Fastigheter"}</h1>{creating || detailId ? <Link href={listHref} className="btn-secondary">Till fastigheter</Link> : canCreate && <Link href="/admin/fastigheter?vy=ny" className="btn-primary">Ny fastighet</Link>}</header>
+
+      {!creating && !detailId && <>
+      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4"><div className="flex-1"><label htmlFor="q" className="label">Sök fastighetsnamn</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/fastigheter" className="btn-secondary">Rensa</Link></form>
+      <p className="text-sm text-stone-600">{total} fastigheter i urvalet.</p>
+      <div className="card overflow-x-auto">
+        <table role="table" className="admin-responsive-table w-full min-w-[640px] text-sm">
+          <caption className="sr-only">Fastigheter</caption>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Namn</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Beteckning</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Adress</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Ort</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
+            {properties.length === 0 && (
+              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">
+                Inga fastigheter ännu.{canCreate ? " Välj Ny fastighet för att börja." : ""}
+              </td></tr>
+            )}
+            {properties.map((p) => (
+              <tr role="row" key={p.id} className="align-top hover:bg-stone-50">
+                <td role="cell" data-label="Namn" className="px-4 py-3 font-medium text-stone-900">{p.name}</td>
+                <td role="cell" data-label="Beteckning" className="px-4 py-3">{p.designation ?? "–"}</td>
+                <td role="cell" data-label="Adress" className="px-4 py-3">{p.address}</td>
+                <td role="cell" data-label="Ort" className="px-4 py-3">{p.city}</td>
+                <td role="cell" data-label="Objekt" className="px-4 py-3 text-right">{hasPermission(user.permissions, "units", "read") ? <Link href={`/admin/objekt?fastighet=${encodeURIComponent(p.id)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{p._count.units} objekt</Link> : p._count.units}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3">
+                  <span className="badge bg-brand-50 text-brand-800">{p.status === "ACTIVE" ? "Aktiv" : p.status}</span>
+                  <p className="mt-1 text-xs text-stone-600">{p.publiclyListed ? "Publik katalog" : "Intern"}</p>
+                </td>
+                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
+                  <Link href={`/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), fastighet: p.id })}`} className="btn-secondary">Öppna fastighet</Link>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </div><AdminPagination page={page} total={total} query={q ? { q } : {}} /></>}
 
-      {canCreate && (
+      {detailId && (selected ? <article className="card space-y-5 p-5">
+        <div><h2 className="text-xl font-semibold break-words">{selected.name}</h2><p className="text-sm text-stone-600">{selected.address}, {selected.city}</p><p className="text-sm text-stone-600">Fastighetsbeteckning: {selected.designation ?? "–"}</p></div>
+        {selected.photoUrl && <img src={selected.photoUrl} alt={selected.name} width={960} height={480} className="max-h-72 w-full rounded-xl object-cover" />}
+        <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Objekt</p><p className="text-2xl font-bold">{selected._count.units}</p></div><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Byggnader</p><p className="text-2xl font-bold">{selected._count.buildings}</p></div></div>
+        <div className="flex flex-wrap gap-2">
+          {hasPermission(user.permissions, "units", "read") && <Link href={`/admin/objekt?fastighet=${encodeURIComponent(selected.id)}`} className="btn-primary">Visa objekt</Link>}
+          {propertyScopeIncludes(listingScope, selected.id) && <Link href={`/admin/annonser?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
+          {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
+        </div>
+        {renderPropertyActions(selected)}
+      </article> : <div className="card p-6">Fastigheten kunde inte hittas.</div>)}
+      {creating && (
         <section aria-labelledby="ny-fastighet" className="card p-5">
           <h2 id="ny-fastighet" className="mb-4 font-semibold text-stone-900">Ny fastighet</h2>
           <ActionForm action={createPropertyAction} submitLabel="Skapa fastighet">

@@ -1,34 +1,71 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-export async function removeQueuedListingMedia(storageKey: string, attempts = 0): Promise<boolean> {
+type DeletionClaim = { storageKey: string; claimToken: string; attempts: number };
+
+function isMissingStorageObject(error: { status?: number; statusCode?: string } | null): boolean {
+  if (!error) return false;
+  const status = Number(error.status);
+  return status === 404 || (status === 400 && (error.statusCode === "404" || error.statusCode === "NoSuchKey"));
+}
+
+async function claimDeletions(storageKey?: string): Promise<DeletionClaim[]> {
+  const { data, error } = await createAdminClient().rpc("claim_listing_media_deletions", {
+    p_limit: storageKey ? 1 : 30,
+    p_storage_key: storageKey ?? null,
+  });
+  if (error) throw new Error(`Mediaraderingar kunde inte reserveras (${error.code}).`);
+  return (data ?? []) as DeletionClaim[];
+}
+
+async function removeClaimedMedia(claim: DeletionClaim): Promise<boolean> {
+  const { storageKey, claimToken } = claim;
   const admin = createAdminClient();
   const storage = admin.storage.from("listing-media");
-  const queue = () => admin.from("ListingMediaDeletion");
   let absent = false;
   try {
     const { error } = await storage.remove([storageKey]);
-    if (!error) absent = (await storage.exists(storageKey)).data === false;
+    if (!error) {
+      const result = await storage.exists(storageKey);
+      // HEAD can hide the Storage error body behind a generic HTTP400. Resolve
+      // only that ambiguous response with a small metadata GET, never a file
+      // download. An explicit missing-object code is required before completion.
+      absent = result.data === false && (!result.error || isMissingStorageObject(result.error));
+      if (!absent && result.data === false && Number(result.error?.status) === 400) {
+        const metadata = await storage.info(storageKey);
+        absent = metadata.data === null && isMissingStorageObject(metadata.error);
+      }
+    }
   } catch (error) {
     console.error("FaddeBo Storage deletion could not be verified", error);
   }
-  if (!absent) {
-    await queue().update({ attempts: attempts + 1 }).eq("storageKey", storageKey).eq("attempts", attempts);
+
+  // Token fencing prevents a delayed worker from deleting a queue entry or
+  // releasing a newer worker's lease after its own lease has expired.
+  const { data, error } = await admin.rpc("finish_listing_media_deletion", {
+    p_storage_key: storageKey,
+    p_claim_token: claimToken,
+    p_absent: absent,
+  });
+  return absent && !error && data === true;
+}
+
+/** Called after UnitMedia deletion has atomically queued an immediately due key. */
+export async function removeQueuedListingMedia(storageKey: string): Promise<boolean> {
+  try {
+    const [claim] = await claimDeletions(storageKey);
+    return claim ? await removeClaimedMedia(claim) : false;
+  } catch (error) {
+    console.error("FaddeBo immediate media cleanup deferred", error);
     return false;
   }
-
-  const { error } = await queue().delete().eq("storageKey", storageKey);
-  return !error;
 }
 
 export async function retryListingMediaDeletions() {
-  const { data, error } = await createAdminClient().from("ListingMediaDeletion").select("storageKey,attempts")
-    .order("attempts", { ascending: true }).order("createdAt", { ascending: true }).limit(30);
-  if (error) throw new Error(`Mediaraderingar kunde inte läsas (${error.code}).`);
-
+  const claims = await claimDeletions();
   let removed = 0;
-  for (const row of data) {
-    if (await removeQueuedListingMedia(row.storageKey, row.attempts)) removed += 1;
+  for (const claim of claims) {
+    if (await removeClaimedMedia(claim)) removed += 1;
   }
-  return { checked: data.length, removed };
+  return { checked: claims.length, removed };
 }

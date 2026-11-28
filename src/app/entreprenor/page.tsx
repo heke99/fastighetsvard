@@ -1,93 +1,40 @@
-import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
-import { formatViewingDateTime } from "@/lib/viewing-time";
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { isContractorAccount } from "@/lib/role-routing";
 import { WorkOrderStatusBadge } from "@/components/StatusBadges";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { WorkOrderFilters } from "@/components/admin/WorkOrderFilters";
+import { WorkOrderSummary } from "@/components/admin/WorkOrderSummary";
 import { ContractorWorkOrderActions } from "./ContractorActions";
-import { listContractorWorkOrders } from "@/lib/repositories/admin-records";
+import { getWorkOrderWorkspaceDetail, listWorkOrderWorkspace } from "@/lib/repositories/work-order-workspace";
+import { isWorkOrderScheduleOverdue, parseWorkOrderFilters, workOrderFilterQuery, workspaceRecordId } from "@/lib/work-order-workspace";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 export const metadata = { title: "Mina arbetsorder" };
 
-export default async function ContractorPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
+export default async function ContractorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
-  if (!user?.supplierId) redirect("/logga-in");
+  if (!user?.supplierId || !user.organizationId || !isContractorAccount(user.roleSlugs)) redirect("/logga-in");
+  const params = await searchParams;
+  const page = parseAdminPage(params.sida);
+  const filters = parseWorkOrderFilters(params, true);
+  const query = workOrderFilterQuery(filters);
+  const detailId = params.order ? workspaceRecordId(params.order) ? params.order : notFound() : undefined;
+  const listHref = `/entreprenor?${new URLSearchParams({ ...query, sida: String(page) })}`;
 
-  // Entreprenören ser ENDAST arbetsorder tilldelade den egna leverantören.
-  const page=parseAdminPage((await searchParams).sida);
-  const {items:workOrders,total}=await listContractorWorkOrders(user.supplierId,user.organizationId!,page);
+  if (detailId) {
+    const order = await getWorkOrderWorkspaceDetail(detailId, true);
+    if (!order) notFound();
+    return <div className="space-y-6"><header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Arbetsorder #{order.orderNumber}</h1><Link href={listHref} className="btn-secondary">Till mina arbetsorder</Link></header><WorkOrderSummary order={order} contractor /><section className="card space-y-4 p-5" aria-labelledby="contractor-action-heading"><h2 id="contractor-action-heading" className="text-lg font-semibold">Nästa steg</h2><ContractorWorkOrderActions key={`${order.id}:${order.status}`} workOrderId={order.id} status={order.status} /></section></div>;
+  }
 
-  return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-stone-900">Mina arbetsorder</h1>
-        <p className="mt-1 text-stone-500">
-          Arbetsorder tilldelade ditt företag. Acceptera, boka tid, rapportera
-          tid/material och färdigmarkera.
-        </p>
-      </header>
-
-      {workOrders.length === 0 ? (
-        <div className="card p-10 text-center text-stone-500">
-          Inga arbetsorder tilldelade just nu.
-        </div>
-      ) : (
-        <ul className="space-y-4">
-          {workOrders.map((wo) => (
-            <li key={wo.id} className={`card p-5 ${wo.priority === "URGENT" ? "border-l-4 border-l-red-500" : ""}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-stone-900">
-                    #{wo.orderNumber} · {wo.title}
-                    {wo.priority === "URGENT" && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
-                  </h2>
-                  <p className="text-sm text-stone-500">
-                    {wo.request?.unit ? `${wo.request.unit.address}, ${wo.request.unit.city}` : wo.request?.property ? `${wo.request.property.address}, ${wo.request.property.city} · gemensamt utrymme` : "Adress via beskrivning"}
-                    {wo.scheduledAt && ` · Bokad ${formatViewingDateTime(wo.scheduledAt)}`}
-                  </p>
-                </div>
-                <WorkOrderStatusBadge status={wo.status} />
-              </div>
-
-              <p className="mt-2 text-sm text-stone-600">{wo.description}</p>
-
-              <dl className="mt-3 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
-                {wo.accessInfo && (
-                  <div className="flex justify-between border-b border-stone-100 py-1.5">
-                    <dt className="text-stone-500">Tillträde</dt>
-                    <dd className="font-medium">{wo.accessInfo}</dd>
-                  </div>
-                )}
-                {wo.request?.contactPhone && (
-                  <div className="flex justify-between border-b border-stone-100 py-1.5">
-                    <dt className="text-stone-500">Kontakt</dt>
-                    <dd className="font-medium">
-                      <a href={`tel:${wo.request.contactPhone}`} className="text-brand-700">{wo.request.contactPhone}</a>
-                    </dd>
-                  </div>
-                )}
-                {wo.request?.preferredTime && (
-                  <div className="flex justify-between border-b border-stone-100 py-1.5">
-                    <dt className="text-stone-500">Önskad tid</dt>
-                    <dd className="font-medium">{wo.request.preferredTime}</dd>
-                  </div>
-                )}
-                {wo.request && (
-                  <div className="flex justify-between border-b border-stone-100 py-1.5">
-                    <dt className="text-stone-500">Husdjur</dt>
-                    <dd className="font-medium">{wo.request.petsInHome ? "Ja" : "Nej"}</dd>
-                  </div>
-                )}
-              </dl>
-
-              <ContractorWorkOrderActions
-                workOrderId={wo.id}
-                status={wo.status}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      <AdminPagination page={page} total={total} />
-    </div>
-  );
+  const { items, total } = await listWorkOrderWorkspace(filters, page, true);
+  return <div className="space-y-6">
+    <header><h1 className="text-2xl font-bold">Mina arbetsorder</h1><p className="mt-1 text-stone-600">Uppdrag tilldelade ditt företag. Öppna ett uppdrag för att acceptera, boka och färdigrapportera.</p></header>
+    <WorkOrderFilters filters={filters} contractor />
+    <p className="text-sm text-stone-600">{total} arbetsorder i urvalet.</p>
+    {items.length ? <ul className="space-y-3">{items.map(order => <li key={order.id} className={`card p-4 ${order.priority === "URGENT" ? "border-l-4 border-l-red-500" : ""}`}><Link href={`/entreprenor?${new URLSearchParams({ ...query, sida: String(page), order: order.id })}`} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md"><div className="min-w-0"><p className="text-sm text-stone-600">#{order.orderNumber}</p><h2 className="break-words font-semibold text-brand-800 underline">{order.title}</h2><p className="mt-1 text-sm text-stone-600">{order.request?.unit?.address ?? order.request?.property?.address ?? "Plats i arbetsbeskrivningen"}</p><p className="mt-1 text-sm text-stone-600">{order.scheduledAt ? formatViewingDateTime(order.scheduledAt) : "Tid ej bokad"}</p>{isWorkOrderScheduleOverdue(order.status, order.scheduledAt) && <p className="mt-1 text-sm font-medium text-amber-800">Bokad tid har passerat</p>}</div><div className="flex flex-wrap items-center gap-2">{order.priority === "URGENT" && <span className="badge bg-red-100 text-red-800">Akut</span>}<WorkOrderStatusBadge status={order.status} /><span className="font-medium text-brand-700">Öppna →</span></div></Link></li>)}</ul> : <div className="card space-y-3 p-8 text-center"><p>{page > 1 ? "Inga arbetsorder finns på den här sidan." : "Inga tilldelade arbetsorder i detta urval."}</p><Link href={page > 1 ? `/entreprenor?${new URLSearchParams(query)}` : "/entreprenor?status=all"} className="btn-secondary">{page > 1 ? "Till första sidan" : "Visa alla mina arbetsorder"}</Link></div>}
+    <AdminPagination page={page} total={total} query={query} />
+  </div>;
 }

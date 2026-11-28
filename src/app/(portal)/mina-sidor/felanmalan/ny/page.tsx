@@ -1,4 +1,5 @@
 import { EmergencyContact } from "@/components/EmergencyContact";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceForm } from "./MaintenanceForm";
@@ -32,7 +33,8 @@ export default async function NewMaintenancePage({
           Beskriv felet så utförligt som möjligt. Vid akuta fel: <EmergencyContact />
         </p>
       </header>
-      <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} />
+      {units.length ? <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} />
+        : <section className="card space-y-4 p-5"><h2 className="font-semibold">Inget aktivt hyresobjekt hittades</h2><p className="text-sm text-stone-600">Du behöver ett aktuellt hyresavtal för att registrera en ny felanmälan här. Kontakta förvaltaren om ditt boende saknas. Dina tidigare ärenden finns fortfarande under Mina felanmälningar.</p><div className="flex flex-wrap gap-2"><Link href="/kontakt" className="btn-primary">Kontakta förvaltaren</Link><Link href="/mina-sidor/felanmalan" className="btn-secondary">Mina felanmälningar</Link><Link href="/mina-sidor/avtal" className="btn-secondary">Mina avtal</Link></div></section>}
     </div>
   );
 }

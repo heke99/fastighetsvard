@@ -6,6 +6,8 @@ import { parseWorkReport } from "@/lib/work-report";
 import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { changeWorkOrderStatus } from "@/lib/services/maintenance";
 import type { WorkOrderStatus } from "@/lib/database-types";
+import { isContractorAccount } from "@/lib/role-routing";
+import { WORK_ORDER_LABELS, workspaceRecordId } from "@/lib/work-order-workspace";
 
 export interface ContractorFormState {
   status: "idle" | "error" | "success";
@@ -19,12 +21,13 @@ export async function contractorWorkOrderAction(
   formData: FormData
 ): Promise<ContractorFormState> {
   const user = await getCurrentUser();
-  if (!user?.supplierId || !user.organizationId) {
+  if (!user?.supplierId || !user.organizationId || !isContractorAccount(user.roleSlugs)) {
     return { status: "error", message: "Inloggning som entreprenör krävs." };
   }
   const workOrderId = String(formData.get("workOrderId") ?? "");
   const toStatus = String(formData.get("toStatus") ?? "") as WorkOrderStatus;
-  if (!ALLOWED.includes(toStatus)) {
+  const expectedStatus = String(formData.get("expectedStatus") ?? "") as WorkOrderStatus;
+  if (!workspaceRecordId(workOrderId) || !ALLOWED.includes(toStatus) || !Object.hasOwn(WORK_ORDER_LABELS, expectedStatus)) {
     return { status: "error", message: "Otillåten åtgärd." };
   }
 
@@ -36,7 +39,7 @@ export async function contractorWorkOrderAction(
     // supplierId skickas med: backend begränsar till entreprenörens egna order.
     await changeWorkOrderStatus(user.organizationId, workOrderId, toStatus, {
       actorUserId: user.id,
-      expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
+      expectedStatus,
       supplierId: user.supplierId,
       ...report,
       scheduledAt: parseStockholmDateTime(scheduledAt),

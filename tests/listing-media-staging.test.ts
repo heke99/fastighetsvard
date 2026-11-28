@@ -71,4 +71,29 @@ describe("direct listing media staging", () => {
       clock.mockRestore();
     }
   });
+  it("renews an expired upload with the same media ID after reauthorization", async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      const [first] = await prepareListingMediaUploads(scope, [file]);
+      clock.mockReturnValue(start + 2 * 60 * 60 * 1000);
+      const [retried] = await prepareListingMediaUploads(scope, [{ ...file, resumeTicket: first.ticket }]);
+      expect(retried.path).toBe(first.path);
+      expect(retried.upsert).toBe(true);
+      expect(storage.createSignedUploadUrl).toHaveBeenLastCalledWith(first.path, { upsert: true });
+      expect(readStagedListingMedia(asForm(retried.ticket), scope)).toMatchObject([{ id: first.path }]);
+    } finally { clock.mockRestore(); }
+  });
+  it("does not renew another actor's or unit's ticket", async () => {
+    const [first] = await prepareListingMediaUploads(scope, [file]);
+    for (const other of [{ userId: "other" }, { organizationId: "other" }, { unitId: "other" }, { listingId: "other" }]) {
+      await expect(prepareListingMediaUploads({ ...scope, ...other }, [{ ...file, resumeTicket: first.ticket }])).rejects.toThrow();
+    }
+    expect(storage.createSignedUploadUrl).toHaveBeenCalledTimes(1);
+  });
+  it("does not reuse a media ID for changed file metadata", async () => {
+    const [first] = await prepareListingMediaUploads(scope, [file]);
+    await expect(prepareListingMediaUploads(scope, [{ ...file, size: 50, resumeTicket: first.ticket }])).rejects.toThrow("Filurvalet har ändrats");
+    expect(storage.createSignedUploadUrl).toHaveBeenCalledTimes(1);
+  });
 });

@@ -89,7 +89,7 @@ BEGIN
   BEGIN
     PERFORM public.edit_listing_record(org_id,actor_id,'property',property_id,jsonb_build_object('name','Gammalt formulär','address','Testgatan 1','city','Teststad','publiclyListed',true,'expectedUpdatedAt','2000-01-01T00:00:00'));
     RAISE EXCEPTION 'stale_edit_accepted';
-  EXCEPTION WHEN serialization_failure THEN NULL;
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
   IF EXISTS(SELECT 1 FROM public."Property" WHERE id=property_id AND name='Gammalt formulär') THEN RAISE EXCEPTION 'stale_edit_overwrote_record'; END IF;
 END;
