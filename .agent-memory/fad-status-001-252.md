@@ -1,22 +1,22 @@
 # FAD-001–252 — avstämt statusregister
 
-**Avstämning:** 2026-11-28. **Kodbas:** a609d7b9d4d0106d74e5313669082d965bc2813b (PR #5–8 mergade). Produktionsdatabasen har 108 migrationsversioner, exakt samma versionsuppsättning som GitHub. Etapp D innehåller ingen SQL-migration.
+**Avstämning:** 2026-11-28. **Verifierad produktionsbas:** f1e6bcae778ec04f3e4234691ef1c2d54b2257ef (PR #5–15). Produktionsdatabasens 110 migrationsversioner matchar repot.
 
-Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acceptansprov. Statusen V innebär ett riktat test eller konkret verifiering av den observerade bristen; den innebär inte att hela den ursprungliga användarresan har slutgodkänts. Status U innebär ingen dokumenterad rättning i hämtat underlag, inte ett säkert reproducerat produktionsfel. Status D inkluderar sju berörda sena ID:n där full ursprunglig acceptans saknas. Prioritet och originalstatus för FAD-001–196 kommer från den samlade granskningsrapporten den 28 november; fullständiga originalbeskrivningar/acceptans för FAD-197–252 är inte tillgängliga, och 26 av dessa saknar även en återvunnen korttitel. De räknas inte som stängda på gissning. Råa reproduktionsunderlag och privata detaljer publiceras inte i detta register.
+Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acceptansprov. Statusen V innebär ett riktat test eller konkret verifiering av den observerade bristen; den innebär inte att hela den ursprungliga användarresan har slutgodkänts. Status U innebär ingen dokumenterad rättning i hämtat underlag, inte ett säkert reproducerat produktionsfel. Status D inkluderar sju berörda sena ID:n där full ursprunglig acceptans saknas. Prioritet och originalstatus för FAD-001–196 kommer från den samlade granskningsrapporten den 28 november; huvudplanen har nu verifierats innehålla titel och avslutskrav för samtliga FAD-197–252. Äldre radnoteringar om saknat underlag avser tidigare avstämning. De räknas inte som stängda på gissning. Råa reproduktionsunderlag och privata detaljer publiceras inte i detta register.
 
 ## Antal
 
 | Status | Antal |
 |---|---:|
-| V – Riktat verifierat | 42 |
+| V – Riktat verifierat | 45 |
 | K – Kodrättat, acceptans kvar | 88 |
 | D – Delvis rättat / mer underlag krävs | 55 |
 | O – Tidigare rättning, omverifiering kvar | 28 |
-| U – Ingen dokumenterad rättning | 38 |
+| U – Ingen dokumenterad rättning | 35 |
 | P – Pausat | 1 |
 | **Totalt** | **252** |
 
-**93 kod-/utredningspunkter:** D + U. **116 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **42 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 209 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
+**90 kod-/utredningspunkter:** D + U. **116 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **45 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 206 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
 
 ### Bevis och fortsatt arbetssätt
 
@@ -169,14 +169,14 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-138 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-139 | P1 | V – Riktat verifierat | verify_tenant_import_identity.sql and verify_external_financial_snapshots.sql: reference conflict. PR5. |
 | FAD-140 | P1 | V – Riktat verifierat | verify_external_financial_snapshots.sql: rejected state transition leaves snapshot intact. PR5. |
-| FAD-141 | P1 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-141 | P1 | V – Riktat verifierat | PR #12 reproducerade 200 → 250 → sen 200 i testmiljön före rättningen; SQL-regression och produktionsmigration verifierade. |
 | FAD-142 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-143 | P1 | D – Delvis/underlag krävs | Masked report and API projections; other free-text and integration paths remain. PR6, PR7. |
-| FAD-144 | P1 | D – Delvis/underlag krävs | Dependency patch; remaining advisories need assessment. PR5. |
+| FAD-144 | P1 | V – Riktat verifierat | PR #13 och #15. Produktionsauditen för release f1e6bca innehöll noll fynd. |
 | FAD-145 | P1 | V – Riktat verifierat | CI 46156456491: database reset and 30 SQL suites passed. PR5. |
-| FAD-146 | P1 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
-| FAD-147 | P2 | D – Delvis/underlag krävs | Expanded tests; authenticated E2E and realistic load remain. PR5. |
-| FAD-148 | P2 | D – Delvis/underlag krävs | PR8 adds invoice and maintenance pagination; other capped lists remain. PR6, PR7, PR8. |
+| FAD-146 | P1 | D – Delvis/underlag krävs | PR #11 och #14 isolerar CI-köer och Supabase-portar. Grenskydd och obligatoriska checkar kräver GitHub-administration. |
+| FAD-147 | P2 | D – Delvis/underlag krävs | PR #15 verifierade sökande, ägare, rollseparation och utloggning i CI. Fulla hyresgäst-, signerings-, e-post- och lastprov återstår. |
+| FAD-148 | P2 | D – Delvis/underlag krävs | PR #8–11 kompletterade historik och administrativa relationer. Andra begränsade listor återstår. |
 | FAD-149 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-150 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
 | FAD-151 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
@@ -213,7 +213,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-182 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-183 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-184 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-185 | P2 | D – Delvis/underlag krävs | Relation pagination improved; other relation caps remain. PR6, PR7. |
+| FAD-185 | P2 | D – Delvis/underlag krävs | PR #9 och #11 samt nästa etapps regression för personroller, rolltilldelningar och rollbehörigheter. Andra relationer återstår. |
 | FAD-186 | P2 | D – Delvis/underlag krävs | Internal report fields and parsing exist; complete workflow acceptance pending. main-kodkontroll. |
 | FAD-187 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-188 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
@@ -267,7 +267,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-236 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-237 | — | K – Kodrättat, acceptans kvar | Internal transfer audit; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-238 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
-| FAD-239 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-239 | — | V – Riktat verifierat | SQL-prov i isolerad miljö avvisade tidigare tid för både admin- och entreprenörsvägen utan statusändring. Framtida bokning fungerade. |
 | FAD-240 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-241 | — | V – Riktat verifierat | integration-review-protection.test.ts: failed review does not remap identity. PR7. |
 | FAD-242 | — | K – Kodrättat, acceptans kvar | Invoice/contract validation; originalacceptans saknas. PR5. Acceptansprov krävs. |
@@ -284,14 +284,14 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 ## ID-listor för arbetskö
 
-**V – Riktat verifierat (42):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-145, FAD-167, FAD-190, FAD-194, FAD-195, FAD-211, FAD-222, FAD-233, FAD-241, FAD-251, FAD-252.
+**V – Riktat verifierat (45):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-167, FAD-190, FAD-194, FAD-195, FAD-211, FAD-222, FAD-233, FAD-239, FAD-241, FAD-251, FAD-252.
 
 **K – Kodrättat, acceptans kvar (88):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-149, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-191, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-202, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-232, FAD-235, FAD-237, FAD-242, FAD-243, FAD-245.
 
-**D – Delvis/underlag krävs (55):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-137, FAD-143, FAD-144, FAD-147, FAD-148, FAD-155, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-197, FAD-205, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-248.
+**D – Delvis/underlag krävs (55):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-137, FAD-143, FAD-146, FAD-147, FAD-148, FAD-155, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-197, FAD-205, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-248.
 
 **O – Tidigare rättning, omverifiering kvar (28):** FAD-002, FAD-005, FAD-017, FAD-030, FAD-031, FAD-035, FAD-040, FAD-044, FAD-045, FAD-046, FAD-049, FAD-057, FAD-060, FAD-071, FAD-072, FAD-073, FAD-074, FAD-081, FAD-086, FAD-090, FAD-091, FAD-092, FAD-094, FAD-096, FAD-099, FAD-101, FAD-108, FAD-131.
 
-**U – Ingen dokumenterad rättning (38):** FAD-141, FAD-146, FAD-150, FAD-151, FAD-153, FAD-154, FAD-157, FAD-162, FAD-163, FAD-171, FAD-172, FAD-173, FAD-177, FAD-189, FAD-196, FAD-201, FAD-203, FAD-204, FAD-206, FAD-207, FAD-208, FAD-209, FAD-210, FAD-218, FAD-219, FAD-221, FAD-226, FAD-230, FAD-234, FAD-236, FAD-238, FAD-239, FAD-240, FAD-244, FAD-246, FAD-247, FAD-249, FAD-250.
+**U – Ingen dokumenterad rättning (35):** FAD-150, FAD-151, FAD-153, FAD-154, FAD-157, FAD-162, FAD-163, FAD-171, FAD-172, FAD-173, FAD-177, FAD-189, FAD-196, FAD-201, FAD-203, FAD-204, FAD-206, FAD-207, FAD-208, FAD-209, FAD-210, FAD-218, FAD-219, FAD-221, FAD-226, FAD-230, FAD-234, FAD-236, FAD-238, FAD-240, FAD-244, FAD-246, FAD-247, FAD-249, FAD-250.
 
 **P – Pausat (1):** FAD-001.
