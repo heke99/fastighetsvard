@@ -1,5 +1,6 @@
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updatePropertyAction } from "../listing-edit-actions";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -12,7 +13,7 @@ import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
-export default async function AdminPropertiesPage() {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ vy?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
@@ -28,12 +29,13 @@ export default async function AdminPropertiesPage() {
   const canCreate = hasPermission(user.permissions, "properties", "create");
   const canUpdate = hasPermission(user.permissions, "properties", "update");
   const canDelete = hasPermission(user.permissions, "properties", "delete");
+  const creating = (await searchParams).vy === "ny" && canCreate;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Fastigheter</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{creating ? "Ny fastighet" : "Fastigheter"}</h1>{creating ? <Link href="/admin/fastigheter" className="btn-secondary">Till fastigheter</Link> : canCreate && <Link href="/admin/fastigheter?vy=ny" className="btn-primary">Ny fastighet</Link>}</header>
 
-      <div className="card overflow-x-auto">
+      {!creating && <div className="card overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <caption className="sr-only">Fastigheter</caption>
           <thead>
@@ -50,7 +52,7 @@ export default async function AdminPropertiesPage() {
           <tbody className="divide-y divide-stone-100">
             {properties.length === 0 && (
               <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-500">
-                Inga fastigheter ännu.{canCreate ? " Skapa den första i formuläret nedan." : ""}
+                Inga fastigheter ännu.{canCreate ? " Välj Ny fastighet för att börja." : ""}
               </td></tr>
             )}
             {properties.map((p) => (
@@ -112,9 +114,9 @@ export default async function AdminPropertiesPage() {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
-      {canCreate && (
+      {creating && (
         <section aria-labelledby="ny-fastighet" className="card p-5">
           <h2 id="ny-fastighet" className="mb-4 font-semibold text-stone-900">Ny fastighet</h2>
           <ActionForm action={createPropertyAction} submitLabel="Skapa fastighet">
