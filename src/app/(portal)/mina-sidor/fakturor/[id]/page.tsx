@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyValue } from "@/components/ui/CopyValue";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
@@ -81,13 +82,13 @@ export default async function InvoiceDetailPage({
           {invoice.ocr && (
             <div className="flex justify-between border-b border-stone-100 py-1.5">
               <dt className="text-stone-500">OCR-nummer</dt>
-              <dd className="font-mono font-medium">{invoice.ocr}</dd>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.ocr}</span><CopyValue value={invoice.ocr} label="OCR-nummer" /></dd>
             </div>
           )}
           {invoice.bankgiro && (
             <div className="flex justify-between border-b border-stone-100 py-1.5">
               <dt className="text-stone-500">Bankgiro</dt>
-              <dd className="font-mono font-medium">{invoice.bankgiro}</dd>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.bankgiro}</span><CopyValue value={invoice.bankgiro} label="Bankgiro" /></dd>
             </div>
           )}
           {invoice.reference && (

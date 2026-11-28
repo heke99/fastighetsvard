@@ -39,51 +39,29 @@ export default async function DocumentsPage() {
       {documents.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">Inga dokument att visa.</div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <caption className="sr-only">Dina dokument</caption>
-            <thead>
-              <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-                <th scope="col" className="px-4 py-3">Dokument</th>
-                <th scope="col" className="px-4 py-3">Typ</th>
-                <th scope="col" className="px-4 py-3">Avtal</th>
-                <th scope="col" className="px-4 py-3">Version</th>
-                <th scope="col" className="px-4 py-3">Datum</th>
-                <th scope="col" className="px-4 py-3">Signering</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {documents.map((doc) => (
-                <tr key={doc.id} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">
-                    {doc.title}
-                    {doc.hasFile && (
-                      <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
-                        <a href={`/mina-sidor/dokument/${doc.id}/fil`} target="_blank" rel="noreferrer"
-                           aria-label={`Öppna ${doc.title}`} className="text-brand-700 underline">Öppna</a>
-                        <a href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`}
-                           aria-label={`Ladda ner ${doc.title}`} className="text-brand-700 underline">Ladda ner</a>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-stone-600">{typeLabels[doc.type] ?? doc.type}</td>
-                  <td className="px-4 py-3 text-stone-600">{doc.contract?.contractNumber ?? "–"}</td>
-                  <td className="px-4 py-3 text-stone-600">v{doc.version}</td>
-                  <td className="px-4 py-3 text-stone-600">{new Date(doc.createdAt).toLocaleDateString("sv-SE")}</td>
-                  <td className="px-4 py-3">
-                    {doc.signStatus === "signed" ? (
-                      <span className="badge bg-brand-100 text-brand-800">Signerat</span>
-                    ) : doc.signStatus === "pending" ? (
-                      <span className="badge bg-accent-500/20 text-accent-600">Väntar</span>
-                    ) : (
-                      <span className="badge bg-stone-100 text-stone-600">–</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {documents.map((doc) => (
+            <li key={doc.id} className="card flex min-w-0 flex-col gap-3 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="min-w-0 break-words font-semibold text-stone-900">{doc.title}</h2>
+                {doc.signStatus === "signed" && <span className="badge bg-brand-100 text-brand-800">Signerat</span>}
+                {doc.signStatus === "pending" && <span className="badge bg-stone-100 text-stone-700">Väntar på signering</span>}
+              </div>
+              <dl className="grid gap-1 text-sm text-stone-700">
+                <div><dt className="inline text-stone-500">Typ: </dt><dd className="inline">{typeLabels[doc.type] ?? doc.type}</dd></div>
+                <div><dt className="inline text-stone-500">Avtal: </dt><dd className="inline break-all">{doc.contract?.contractNumber ?? "–"}</dd></div>
+                <div><dt className="inline text-stone-500">Version: </dt><dd className="inline">{doc.version}</dd></div>
+                <div><dt className="inline text-stone-500">Datum: </dt><dd className="inline">{new Date(doc.createdAt).toLocaleDateString("sv-SE")}</dd></div>
+              </dl>
+              {doc.hasFile ? (
+                <div className="mt-auto flex flex-wrap gap-2">
+                  <a href={`/mina-sidor/dokument/${doc.id}/fil`} target="_blank" rel="noreferrer" aria-label={`Öppna ${doc.title} (ny flik)`} className="btn-secondary">Öppna</a>
+                  <a href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`} aria-label={`Ladda ner ${doc.title}`} className="btn-secondary">Ladda ner</a>
+                </div>
+              ) : <p className="mt-auto text-sm text-stone-600">Ingen fil finns tillgänglig för detta dokument.</p>}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

@@ -66,6 +66,14 @@ export default async function PortalOverviewPage() {
         </p>
       </header>
 
+      {isTenant && (
+        <section aria-label="Vanliga ärenden" className="grid gap-3 sm:grid-cols-3">
+          <Link href="/mina-sidor/felanmalan/ny" className="btn-primary">Gör felanmälan</Link>
+          <Link href="/mina-sidor/fakturor" className="btn-secondary">Visa hyresavier</Link>
+          <Link href="/mina-sidor/meddelanden" className="btn-secondary">Meddelanden{unreadMessages > 0 ? ` (${unreadMessages} olästa)` : ""}</Link>
+        </section>
+      )}
+
       {!isTenant && (
         <section aria-labelledby="kom-igang" className="card border-l-4 border-l-brand-600 p-5">
           <h2 id="kom-igang" className="font-semibold text-stone-900">Kom igång som bostadssökande</h2>
@@ -173,7 +181,8 @@ export default async function PortalOverviewPage() {
           ) : (
             <ul className="mt-3 divide-y divide-stone-100">
               {unpaidInvoices.map((inv) => (
-                <li key={inv.id} className="flex items-center justify-between py-2.5 text-sm">
+                <li key={inv.id}>
+                  <Link href={`/mina-sidor/fakturor/${inv.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 rounded py-2.5 text-sm hover:bg-stone-50">
                   <span>
                     <span className="font-medium text-stone-900">{inv.invoiceNumber}</span>
                     <span className="ml-2 text-stone-500">
@@ -183,6 +192,7 @@ export default async function PortalOverviewPage() {
                   <span className="font-semibold text-stone-900">
                     {formatInvoiceAmount(invoiceBalance(inv.totalAmount, inv.paidAmount), inv.currency)}
                   </span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -231,11 +241,7 @@ export default async function PortalOverviewPage() {
 
       {/* Genvägar */}
       <section aria-label="Genvägar" className="grid gap-4 sm:grid-cols-3">
-        {isTenant ? (
-          <Link href="/mina-sidor/felanmalan/ny" className="btn-primary justify-center">Gör felanmälan</Link>
-        ) : (
-          <Link href="/lediga-bostader" className="btn-primary justify-center">Sök lediga bostäder</Link>
-        )}
+        <Link href="/lediga-bostader" className={isTenant ? "btn-secondary" : "btn-primary"}>Sök lediga bostäder</Link>
         <Link href="/mina-sidor/favoriter" className="btn-secondary justify-center">Favoriter ({favoritesCount})</Link>
         <Link href="/mina-sidor/bevakningar" className="btn-secondary justify-center">Bevakningar ({savedSearchesCount})</Link>
       </section>

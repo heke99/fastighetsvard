@@ -57,7 +57,10 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Annonser</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-stone-900">Annonser</h1>
+        {canCreate && <a href="#ny-annons" className="btn-primary">Ny annons</a>}
+      </header>
 
       <form method="GET" className="flex max-w-md gap-2">
         <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
@@ -225,7 +228,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
       {canCreate && (
         <section aria-labelledby="ny-annons" className="card p-5">
-          <h2 id="ny-annons" className="mb-4 font-semibold text-stone-900">Ny annons</h2>
+          <h2 id="ny-annons" tabIndex={-1} className="mb-4 scroll-mt-32 font-semibold text-stone-900">Ny annons</h2>
           {units.length === 0 ? (
             <p className="text-sm text-stone-500">Inga publicerbara objekt. Skapa ett objekt först.</p>
           ) : (

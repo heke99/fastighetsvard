@@ -51,12 +51,14 @@ export default async function AdminDashboardPage() {
     { label: "Andel objekt med övrig status", value: `${otherStatusRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
     { label: "Inbetalt (externt ekonomisystem)", value: currencyTotals.map(total=>formatInvoiceAmount(total.paidAmount,total.currency)).join(" · ") || "–", href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
     { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
-    { label: "Synkfel / granskningskö", value: `${failedSyncJobs} / ${pendingReviewItems}`, href: "/admin/integrationer", alert: pendingReviewItems > 0, permission: { resource: "integrations", action: "read" } },
+    { label: "Synkfel / granskningskö", value: `${failedSyncJobs} / ${pendingReviewItems}`, href: "/admin/integrationer", alert: pendingReviewItems > 0 || failedSyncJobs > 0, permission: { resource: "integrations", action: "read" } },
   ];
   const visibleCards = cards.filter((card) =>
     hasPermission(user.permissions, card.permission.resource, card.permission.action)
   );
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
+  const priorityCards = visibleCards.filter(card => card.alert);
+  const remainingCards = visibleCards.filter(card => !card.alert);
 
   return (
     <div className="space-y-6">
@@ -71,14 +73,32 @@ export default async function AdminDashboardPage() {
           {hasPermission(user.permissions, "contracts", "create") && (
             <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>
           )}
+          {hasOperationalPermission(user, "listings", "read") && hasOperationalPermission(user, "listings", "create") && (
+            <Link href="/admin/annonser#ny-annons" className="btn-primary">Ny annons</Link>
+          )}
           {hasOperationalPermission(user, "listings", "read") && (
             <Link href="/admin/annonser" className="btn-secondary">Annonser</Link>
           )}
         </div>
       </header>
 
+      {priorityCards.length > 0 && (
+        <section aria-labelledby="admin-atgard" className="space-y-3">
+          <h2 id="admin-atgard" className="text-lg font-semibold">Behöver uppmärksamhet</h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {priorityCards.map(card => (
+              <Link key={card.label} href={card.href} className="card border-l-4 border-l-red-500 p-4 hover:shadow-md">
+                <p className="text-sm font-medium">{card.label}</p>
+                <p className="mt-1 text-2xl font-bold text-red-700">{card.value}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {remainingCards.length > 0 && <section aria-labelledby="admin-nyckeltal" className="space-y-3">
+      <h2 id="admin-nyckeltal" className="text-lg font-semibold">Nyckeltal</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {visibleCards.map((card) => (
+        {remainingCards.map((card) => (
           <Link
             key={card.label}
             href={card.href}
@@ -91,6 +111,7 @@ export default async function AdminDashboardPage() {
           </Link>
         ))}
       </div>
+      </section>}
     </div>
   );
 }
