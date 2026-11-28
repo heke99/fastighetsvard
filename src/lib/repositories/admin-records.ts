@@ -1217,16 +1217,28 @@ export async function listAdminUsersAndRoles(organizationId: string) {
       ? admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? admin.from("PersonRole").select("id,personId,role").in("personId", personIds).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("PersonRole").select("id,personId,role").in("personId", personIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     supplierIds.length
       ? admin.from("Supplier").select("id,name").eq("organizationId", organizationId).in("id", supplierIds)
       : Promise.resolve({ data: [], error: null }),
     userIds.length
-      ? admin.from("UserRole").select("id,userId,roleId,propertyId").in("userId", userIds).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("UserRole").select("id,userId,roleId,propertyId").in("userId", userIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     roleIds.length
-      ? admin.from("RolePermission").select("id,roleId,permission").in("roleId", roleIds).limit(5000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("RolePermission").select("id,roleId,permission").in("roleId", roleIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (personResult.error) fail("Adminanvändarnas personer", personResult.error);
