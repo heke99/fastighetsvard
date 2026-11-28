@@ -165,6 +165,40 @@ jobs:
           npm audit --json > /tmp/faddebo-head-audit.json || true
           node scripts/compare-dependency-audit.mjs /tmp/faddebo-base-audit.json /tmp/faddebo-head-audit.json
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCAN_EVENT: ${{ github.event_name }}
+          SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCAN_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          SCAN_CHECKOUT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for scan_sha in "$SCAN_BASE" "$SCAN_HEAD" "$SCAN_CHECKOUT"; do
+            [[ "$scan_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid secret scan commit SHA"; exit 1; }
+          done
+          [[ "$(git rev-parse HEAD)" == "$SCAN_CHECKOUT" ]] || { echo "::error::Secret scan checkout differs from the event SHA"; exit 1; }
+          git cat-file -e "$SCAN_HEAD^{commit}"
+          git merge-base --is-ancestor "$SCAN_HEAD" "$SCAN_CHECKOUT"
+          if [[ "$SCAN_BASE" == "0000000000000000000000000000000000000000" ]]; then
+            [[ "$SCAN_EVENT" == "push" ]]
+            scan_range="$SCAN_CHECKOUT"
+          else
+            git cat-file -e "$SCAN_BASE^{commit}"
+            if [[ "$SCAN_EVENT" == "pull_request" ]]; then
+              git merge-base --is-ancestor "$SCAN_BASE" "$SCAN_CHECKOUT"
+            fi
+            scan_range="$SCAN_BASE..$SCAN_CHECKOUT"
+          fi
+          [[ -n "$(git rev-list --max-count=1 "$scan_range")" ]] || { echo "::error::Secret scan commit range is empty"; exit 1; }
+
+          # Match the previous action's scanner version, without its first-page PR limit.
+          archive="$RUNNER_TEMP/gitleaks_8.24.3_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  $archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/faddebo-gitleaks"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/faddebo-gitleaks" gitleaks
+          # Include every parent branch and merge patch, including the exact PR checkout.
+          "$RUNNER_TEMP/faddebo-gitleaks/gitleaks" git --redact --verbose --exit-code=2 \
+            --log-opts="--full-history -m $scan_range" .
