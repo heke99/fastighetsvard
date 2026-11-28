@@ -33,29 +33,32 @@ const statusActionLabels: Record<string, string> = {
   REOPENED: "Återöppna",
 };
 
-export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[] }> }) {
+export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }
 
-  const { status: filter, sida } = await searchParams;
+  const { status: filter, sida, arende } = await searchParams;
+  const detailId = typeof arende === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(arende) ? arende : undefined;
+  if (arende && !detailId) redirect("/admin/felanmalan");
   const status = filter === "closed" || filter === "all" ? filter : "open";
   const page = parseAdminPage(sida);
   const { requests, suppliers, total } = await listAdminMaintenance(
     user.organizationId,
-    status,
-    (page - 1) * ADMIN_PAGE_SIZE,
-    ADMIN_PAGE_SIZE,
+    detailId ? "all" : status,
+    detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE,
+    detailId ? 1 : ADMIN_PAGE_SIZE,
+    detailId,
   );
 
   const notesByRequest = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "MAINTENANCE_REQUEST",
-    entityIds: requests.map((request) => request.id),
+    entityIds: detailId ? requests.map((request) => request.id) : [],
   });
 
-  const requestIds = requests.map((request) => request.id);
+  const requestIds = detailId ? requests.map((request) => request.id) : [];
   const [replies, mailStates] = await Promise.all([
     listSharedMaintenanceReplies(requestIds),
     listMaintenanceMailStates(user.organizationId, requestIds),
@@ -72,23 +75,34 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
+  const listHref = `/admin/felanmalan?${new URLSearchParams({ status, sida: String(page) })}`;
+  const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ status, sida: String(page), arende: id })}`;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Felanmälningar</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Ärendedetaljer" : "Felanmälningar"}</h1>{detailId && <Link href={listHref} className="btn-secondary">Till ärendelistan</Link>}</header>
 
+      {!detailId && <>
       <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
         {([{ value: "open", label: "Öppna" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
           <Link key={item.value} href={`?status=${item.value}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</Link>
         ))}
       </nav>
       <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först.</p>
+      </>}
 
       {requests.length === 0 ? (
-        <div className="card p-10 text-center text-stone-500">Inga felanmälningar i det här urvalet.</div>
+        <div className="card p-10 text-center text-stone-500">{detailId ? "Ärendet kunde inte hittas." : "Inga felanmälningar i det här urvalet."}</div>
       ) : (
         <ul className="space-y-4">
-          {requests.map((r) => (
+          {requests.map((r) => !detailId ? (
+            <li key={r.id} className={`card p-4 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
+              <Link href={detailHref(r.id)} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md">
+                <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {new Date(r.createdAt).toLocaleDateString("sv-SE")}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? "Plats saknas"} · {r.category}</p></div>
+                <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
+              </Link>
+            </li>
+          ) : (
             <li key={r.id} className={`card p-5 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -233,7 +247,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           ))}
         </ul>
       )}
-      <AdminPagination page={page} total={total} query={{ status }} />
+      {!detailId && <AdminPagination page={page} total={total} query={{ status }} />}
     </div>
   );
 }
