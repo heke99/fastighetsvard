@@ -20,23 +20,23 @@ const allowedTypes = new Set<EmailOtpType>([
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const tokenHash = url.searchParams.get("token_hash");
+  const code = url.searchParams.get("code");
   const rawType = url.searchParams.get("type") as EmailOtpType | null;
   const next = authReturnPath(url.searchParams.get("next"));
 
-  if (!tokenHash || !rawType || !allowedTypes.has(rawType)) {
+  if ((!tokenHash && !code) || (tokenHash && code) || !rawType || !allowedTypes.has(rawType) || (code && rawType !== "recovery")) {
     return NextResponse.redirect(new URL(authReturnHref("/logga-in?authfel=ogiltig_lank", next), url.origin));
   }
 
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: rawType,
-  });
+  const { data, error } = code
+    ? await supabase.auth.exchangeCodeForSession(code)
+    : await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: rawType });
 
-  if (error) {
+  if (error || !data.user) {
     console.error("FaddeBo Supabase email verification failed", {
       type: rawType,
-      message: error.message,
+      message: error?.code ?? "missing_verified_user",
     });
     return NextResponse.redirect(new URL(authReturnHref("/logga-in?authfel=utgangen_lank", next), url.origin));
   }
@@ -45,5 +45,14 @@ export async function GET(request: NextRequest) {
   const destination = rawType === "signup"
     ? signupReturnPath(next, data.user?.user_metadata.signup_next)
     : next ?? fallback;
-  return NextResponse.redirect(new URL(destination, url.origin));
+  const response = NextResponse.redirect(new URL(destination, url.origin));
+  if ((rawType === "recovery" || rawType === "invite") &&
+      new URL(destination, url.origin).pathname === "/aterstall-losenord") {
+    // An account hint only: password mutation still requires a verified Auth session.
+    response.cookies.set("faddebo-recovery-account", data.user.id, {
+      httpOnly: true, sameSite: "lax", secure: url.protocol === "https:",
+      path: "/", maxAge: 900,
+    });
+  }
+  return response;
 }
