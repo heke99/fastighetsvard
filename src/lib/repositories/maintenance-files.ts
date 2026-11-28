@@ -34,21 +34,23 @@ function readClaim(token: string, scope: UploadScope): UploadClaim | null {
     && claim.operationId === scope.operationId && claim.expiresAt > Date.now() ? claim : null;
 }
 
-export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[]) {
+export async function cleanupMaintenanceStaging() {
   const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
   const { data: oldest, error: listError } = await staging.list("", {
-    limit: 100,
-    sortBy: { column: "created_at", order: "asc" },
+    limit: 100, sortBy: { column: "created_at", order: "asc" },
   });
-  if (listError) console.error("FaddeBo maintenance staging listing failed", listError);
+  if (listError) throw new Error("Bilagestädning kunde inte läsa lagringen.");
   const cutoff = Date.now() - 3 * 3_600_000;
-  const expired = (oldest ?? [])
-    .filter((file) => file.id && Date.parse(file.created_at ?? "") < cutoff)
-    .map((file) => file.name);
-  if (expired.length > 0) {
+  const expired = (oldest ?? []).filter(file => file.id && Date.parse(file.created_at ?? "") < cutoff).map(file => file.name);
+  if (expired.length) {
     const { error } = await staging.remove(expired);
-    if (error) console.error("FaddeBo maintenance staging cleanup failed", error);
+    if (error) throw new Error("Bilagestädning kunde inte ta bort filer.");
   }
+  return { removed: expired.length };
+}
+
+export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[]) {
+  const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
   return Promise.all(files.map(async (file, slot) => {
     const objectId = randomUUID();
     const { data, error } = await staging.createSignedUploadUrl(objectId, { upsert: false });

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-export function SaveSearchButton({ criteria }: { criteria: Record<string, string> }) {
-  const [saved, setSaved] = useState(false);
+export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
+  const [saved, setSaved] = useState(initiallySaved);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestInFlight = useRef(false);

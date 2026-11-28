@@ -96,6 +96,25 @@ BEGIN
         AND "invoiceCount" = 1 AND "totalAmount" = 500 AND "paidAmount" = 500) THEN
     RAISE EXCEPTION 'financial_report_amounts_incorrect';
   END IF;
+  result := public.persist_external_invoice(org_id, 'test', 'invoice', 'invoice', person_id,
+    NULL, NULL, NULL, 'PAID', invoice || '{"totalAmount":1100,"paidAmount":1100,"lines":[]}', '12', source_time);
+  IF result->>'status' IS DISTINCT FROM 'updated' THEN RAISE EXCEPTION 'paid_transition_failed'; END IF;
+  result := public.persist_external_invoice(org_id, 'test', 'invoice', 'invoice', person_id,
+    NULL, NULL, NULL, 'SENT', invoice || '{"totalAmount":9000}', '13', source_time);
+  IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'status_conflict'
+     OR NOT EXISTS (SELECT 1 FROM public."Invoice" WHERE id = invoice_id AND status = 'PAID' AND "totalAmount" = 1100)
+     OR NOT EXISTS (SELECT 1 FROM public."ExternalReference" WHERE "organizationId"=org_id AND "externalId"='invoice' AND "sourceVersion"='12')
+  THEN RAISE EXCEPTION 'invalid_transition_changed_financial_snapshot'; END IF;
+
+  INSERT INTO public."Person" (id,"organizationId","firstName","lastName") VALUES (org_id||'-other',org_id,'Other','Person');
+  result := public.persist_external_invoice(org_id, 'test', 'credit_note', 'bad-credit', org_id||'-other',
+    NULL,NULL,invoice_id,'SENT',invoice || '{"invoiceNumber":"BAD-CREDIT","isCreditNote":true}', '1',source_time);
+  IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'credit_origin_mismatch'
+  THEN RAISE EXCEPTION 'wrong_customer_credit_accepted'; END IF;
+  result := public.persist_external_invoice(org_id, 'test', 'credit_note', 'bad-currency', person_id,
+    NULL,NULL,invoice_id,'SENT',invoice || '{"invoiceNumber":"BAD-CURRENCY","isCreditNote":true,"currency":"SEK"}', '1',source_time);
+  IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'credit_origin_mismatch'
+  THEN RAISE EXCEPTION 'wrong_currency_credit_accepted'; END IF;
 END
 $test$;
 

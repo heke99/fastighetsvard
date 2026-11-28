@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { AcceptCoApplicantInviteForm } from "./CoApplicantForms";
 import { OfferResponseForm } from "./OfferResponseForm";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 import { listMyApplications } from "@/lib/repositories/portal-records";
 
 const offerStatusLabels: Record<string, string> = {
@@ -40,7 +41,7 @@ export default async function MyApplicationsPage({
         </p>
       </header>
 
-      {skickad === "1" && (
+      {typeof skickad === "string" && applications.some(app => app.id === skickad && app.submittedAt && app.members.some(m => m.personId === user.personId && m.role === "MAIN_APPLICANT")) && (
         <div role="status" className="card border-l-4 border-l-brand-600 bg-brand-50 p-4 text-sm font-medium text-brand-900">
           Din ansökan är inskickad! Vi återkommer så snart den har granskats.
         </div>
@@ -88,7 +89,7 @@ export default async function MyApplicationsPage({
                           {offer.status === "SENT" && new Date(offer.expiresAt).getTime() <= now
                             ? "Utgånget"
                             : (offerStatusLabels[offer.status] ?? offer.status)}
-                          {" · Svarstid: "}{new Date(offer.expiresAt).toLocaleDateString("sv-SE")}
+                          {" · Svarstid: "}{formatViewingDateTime(offer.expiresAt)}
                           {offer.respondedAt && ` · Svarat: ${new Date(offer.respondedAt).toLocaleDateString("sv-SE")}`}
                         </li>
                       ))}
@@ -102,7 +103,7 @@ export default async function MyApplicationsPage({
                       Du har fått ett erbjudande om denna bostad!
                     </p>
                     <p className="mt-1 text-sm text-stone-600">
-                      Svara senast {new Date(activeOffer.expiresAt).toLocaleDateString("sv-SE")}.
+                      Svara senast {formatViewingDateTime(activeOffer.expiresAt)}.
                       {app.isInternalTransfer &&
                         " Om du accepterar förblir ditt nuvarande avtal aktivt tills det nya avtalet är bindande och flytten kan samordnas säkert."}
                     </p>

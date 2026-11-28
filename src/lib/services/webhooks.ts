@@ -124,9 +124,9 @@ export async function processPendingDeliveries(limit = MAX_DELIVERIES_PER_RUN): 
 /** Manuell återleverans av dead-letter. */
 export async function redeliver(deliveryId: string, actorUserId?: string) {
   const current = await getWebhookDelivery(deliveryId);
-  if (!current?.subscription.isActive) return false;
-  const delivery = await resetWebhookDelivery(deliveryId);
-  if (!delivery) throw new Error("Leveransen hittades inte.");
+  if (!current?.subscription.isActive || !["FAILED","DEAD_LETTER"].includes(current.status)) return false;
+  const delivery = await resetWebhookDelivery(deliveryId, current.status as "FAILED" | "DEAD_LETTER", current.attempts);
+  if (!delivery) return false;
   await audit({
     organizationId: delivery.organizationId,
     userId: actorUserId,
@@ -134,5 +134,5 @@ export async function redeliver(deliveryId: string, actorUserId?: string) {
     entityType: "webhook_delivery",
     entityId: deliveryId,
   });
-  return attemptDelivery(deliveryId);
+  return true; // Let the regular lease-based worker claim the queued retry.
 }

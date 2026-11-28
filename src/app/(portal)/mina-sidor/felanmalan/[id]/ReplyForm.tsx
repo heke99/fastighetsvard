@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { replyToMyMaintenanceAction } from "./actions";
 
-export function ReplyForm({ requestId }: { requestId: string }) {
+export function ReplyForm({ requestId, initialOperationId }: { requestId: string; initialOperationId: string }) {
+  const [operationId] = useState(initialOperationId);
   const [state, action, pending] = useActionState(replyToMyMaintenanceAction, { status: "idle" });
   return (
     <form action={action} className="mt-4 space-y-2">
       <input type="hidden" name="requestId" value={requestId} />
+      <input type="hidden" name="operationId" value={state.nextOperationId ?? operationId} />
       <label htmlFor="reply-body" className="label">Skriv till förvaltaren</label>
       <textarea id="reply-body" name="body" required maxLength={4000} rows={3} className="input" />
       {state.status === "error" && <p role="alert" className="form-error">{state.message}</p>}

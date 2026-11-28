@@ -35,7 +35,9 @@ export async function finalizeSigningSourceAction(
   const contractId = String(formData.get("contractId") ?? "");
   if (formData.get("confirm") !== "1") return { status: "error", message: "Bekräfta kontrasigneringen." };
   try {
-    await finalizeSigningSource(user.organizationId!, contractId);
+    const versionId = String(formData.get("versionId") ?? "");
+    if (!versionId) return { status: "error", message: "Avtalsversionen saknas. Ladda om sidan." };
+    await finalizeSigningSource(user.organizationId!, contractId, versionId);
     revalidatePath("/admin/avtal");
     revalidatePath(`/admin/avtal/${contractId}/signering`);
     revalidatePath(`/mina-sidor/avtal/${contractId}`);

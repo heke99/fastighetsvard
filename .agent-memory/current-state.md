@@ -1,3 +1,7 @@
+## 2026-11-28 – remediation stage A (work in progress)
+
+See [stage A implementation record](remediation-2026-11-28-stage-a.md). Work is on `remediation/fad-252-stage-a`, based on main `8b63f0276a4ecbc6a02a582aff9412ce8b7b7b44`. No production database changes or main merge. Release requires green CI on the final commit and verified migration/rollout plan.
+
 # Current State
 
 ## Remediation under way

@@ -9,6 +9,7 @@ export function CreateCoApplicantInviteForm({ applicationId }: { applicationId: 
   const [state, action, pending] = useActionState(createCoApplicantInvite, initial);
   return (
     <form action={action} className="card space-y-3 p-5">
+      <input type="hidden" name="applicationId" value={applicationId} />
       <h2 className="font-semibold">Bjud in en medsökande</h2>
       <label className="block text-sm">
         Medsökandens e-postadress

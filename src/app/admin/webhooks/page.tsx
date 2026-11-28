@@ -25,7 +25,7 @@ export default async function AdminWebhooksPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">Webhooks</h1>
-        {canUpdate && (
+        {canUpdate && user.roleSlugs.includes("superadmin") && (
           <form action={processWebhookQueueAction}>
             <button type="submit" className="btn-secondary">Processa leveranskön nu</button>
           </form>
@@ -58,6 +58,7 @@ export default async function AdminWebhooksPage() {
                   {canUpdate && !sub.retiredAt && (
                     <form action={toggleSubscriptionAction}>
                       <input type="hidden" name="subscriptionId" value={sub.id} />
+                      <input type="hidden" name="isActive" value={String(!sub.isActive)} />
                       <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
                         {sub.isActive ? "Stäng av" : "Aktivera"}
                       </button>
@@ -91,7 +92,7 @@ export default async function AdminWebhooksPage() {
             {deliveries.map((d) => (
               <tr key={d.id}>
                 <td className="py-2 pr-4 font-medium text-stone-900">{d.eventType}</td>
-                <td className="max-w-52 truncate py-2 pr-4">{d.subscription.url}</td>
+                <td className="max-w-52 truncate py-2 pr-4">{d.subscription?.url ?? "Tidigare prenumeration"}</td>
                 <td className="py-2 pr-4">
                   <span className={`badge ${
                     d.status === "DELIVERED" ? "bg-brand-100 text-brand-800"

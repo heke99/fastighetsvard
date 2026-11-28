@@ -63,13 +63,6 @@ export async function authenticateApiRequest(
     throw new ApiError(403, "insufficient_scope", `Nyckeln saknar behörighet: ${requiredScope}.`);
   }
 
-  const { error: updateError } = await admin
-    .from("ApiKey")
-    .update({ lastUsedAt: new Date().toISOString() })
-    .eq("id", apiKey.id);
-  if (updateError) {
-    throw new ApiError(503, "api_key_update_failed", "API-nyckeln kunde inte registreras.");
-  }
 
   return {
     apiKey,
@@ -92,4 +85,13 @@ export async function checkRateLimit(keyId: string): Promise<void> {
   if (!result?.allowed) {
     throw new ApiError(429, "rate_limited", "För många anrop. Försök igen om en stund.");
   }
+}
+
+export async function touchApiKeyUsage(key:ApiKey):Promise<void>{
+  const now=Date.now();const cutoff=new Date(now-60000).toISOString();
+  if(key.lastUsedAt && new Date(key.lastUsedAt).getTime()>now-60000) return;
+  try{
+    const {error}=await createAdminClient().from("ApiKey").update({lastUsedAt:new Date(now).toISOString()}).eq("id",key.id).eq("isActive",true).is("revokedAt",null).or(`lastUsedAt.is.null,lastUsedAt.lt.${cutoff}`);
+    if(error) console.error("API usage telemetry failed",error.code);
+  }catch(error){ console.error("API usage telemetry unavailable"); }
 }

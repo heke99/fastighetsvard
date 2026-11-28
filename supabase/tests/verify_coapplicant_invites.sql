@@ -64,6 +64,19 @@ BEGIN
      public.current_person_application_detail(app)->>'canWithdraw' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'coapplicant_has_wrong_permissions';
   END IF;
+  BEGIN
+    PERFORM public.withdraw_rental_application(app, guest_person);
+    RAISE EXCEPTION 'coapplicant_withdrew_application';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+  IF (SELECT status FROM public."Application" WHERE id = app) <> 'SUBMITTED' THEN
+    RAISE EXCEPTION 'denied_withdrawal_changed_application';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', main_auth::text, true);
+  PERFORM public.withdraw_rental_application(app, main_person);
+  IF (SELECT status FROM public."Application" WHERE id = app) <> 'WITHDRAWN' THEN
+    RAISE EXCEPTION 'main_applicant_cannot_withdraw';
+  END IF;
 END;
 $test$;
 

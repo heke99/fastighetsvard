@@ -122,7 +122,7 @@ export async function publishSigningSource(input: {
   }
 }
 
-export async function finalizeSigningSource(organizationId: string, contractId: string) {
+export async function finalizeSigningSource(organizationId: string, contractId: string, expectedVersionId: string) {
   if (!safeId.test(organizationId) || !safeId.test(contractId)) throw new Error("Avtalet hittades inte.");
   const admin = createAdminClient();
   const { data: contract } = await admin.from("Contract").select("id,status,landlordCountersignedAt")
@@ -132,18 +132,18 @@ export async function finalizeSigningSource(organizationId: string, contractId: 
   }
   const { data: version } = await admin.from("ContractVersion").select("id,sourceAssets")
     .eq("contractId", contractId).order("versionNumber", { ascending: false }).limit(1).maybeSingle();
-  const primary = (version?.sourceAssets as SigningAsset[] | null)?.[0];
-  if (!version || !primary || !primary.key.startsWith(`${organizationId}/${contractId}/`) ||
-      !pdfKey.test(primary.key.split("/")[2] ?? "") || primary.key.split("/").length !== 3 ||
-      !safeId.test(version.id)) {
-    throw new Error("Avtalet saknar verifierbart signeringsunderlag.");
+  const assets = version?.sourceAssets as SigningAsset[] | null;
+  if (!version || version.id !== expectedVersionId || !safeId.test(version.id) ||
+      !Array.isArray(assets) || assets.length < 1 || assets.length > 5) {
+    throw new Error("Avtalsversionen har ändrats eller saknar verifierbart signeringsunderlag. Ladda om sidan.");
   }
-  const { data: original } = await admin.storage.from(sourceBucket).download(primary.key);
-  if (!original || original.size > MAX_SIGNING_SOURCE_BYTES) throw new Error("Avtalsfilen kunde inte hämtas.");
-  const bytes = Buffer.from(await original.arrayBuffer());
-  if (createHash("sha256").update(bytes).digest("hex") !== primary.sha256) {
-    throw new Error("Avtalsfilens innehåll stämmer inte med signeringsunderlaget.");
+  const verified = await Promise.all(assets.map(asset => readBoundSigningAsset(organizationId, contractId, asset)));
+  if (verified.some(asset => !asset) ||
+      verified.reduce((size, asset) => size + (asset?.file.size ?? 0), 0) > MAX_SIGNING_SOURCE_BYTES) {
+    throw new Error("En avtalsfil eller bilaga saknas eller stämmer inte med signeringsunderlaget.");
   }
+  const primary = assets[0];
+  const bytes = Buffer.from(await verified[0]!.file.arrayBuffer());
 
   const destination = admin.storage.from("signed-contracts");
   const key = `${organizationId}/${contractId}/${version.id}.pdf`;

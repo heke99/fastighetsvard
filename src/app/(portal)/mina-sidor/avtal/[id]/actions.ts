@@ -26,12 +26,13 @@ export async function signContractAction(
     return { status: "error", message: "Inloggning krävs." };
   }
   const contractId = String(formData.get("contractId") ?? "");
-  const operation = String(formData.get("operation") ?? "request_code");
+  const operation = String(formData.get("operation") ?? "");
+  if (operation !== "request_code" && operation !== "verify_code") return { ...prev, status: "error", message: "Ogiltig signeringsåtgärd." };
 
   try {
     const documentHash = String(formData.get("documentHash") ?? "");
     const source = await getCurrentSigningSource(contractId);
-    if (!source?.canSign || source.documentHash !== documentHash) {
+    if (!source || source.documentHash !== documentHash || (operation === "request_code" && !source.canSign)) {
       return { status: "error", message: "Avtalsunderlaget har ändrats. Ladda om sidan och läs den aktuella versionen." };
     }
     if (operation === "request_code") {

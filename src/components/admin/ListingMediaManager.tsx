@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useId } from "react";
+import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { deleteListingMediaAction, setListingMediaCoverAction } from "@/app/admin/actions";
 import { updateListingMediaCaptionAction } from "@/app/admin/listing-media-actions";
 import { LISTING_MEDIA_CAPTION_MAX } from "@/lib/listing-upload";
@@ -18,11 +19,9 @@ export interface ListingMediaItem {
 
 function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: boolean }) {
   const captionId = useId();
-  const [deleteState, deleteAction, deletePending] = useActionState(deleteListingMediaAction, initialState);
   const [captionState, captionAction, captionPending] = useActionState(updateListingMediaCaptionAction, initialState);
   const [coverState, coverAction, coverPending] = useActionState(setListingMediaCoverAction, initialState);
-  const message =
-    deleteState.status === "error" ? deleteState.message : coverState.status === "error" ? coverState.message : null;
+  const message = coverState.status === "error" ? coverState.message : null;
 
   return (
     <div className="space-y-1">
@@ -31,7 +30,7 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
         <label htmlFor={captionId} className="text-xs font-medium text-stone-700">Alternativtext</label>
         <input key={media.caption} id={captionId} name="caption" defaultValue={media.caption ?? ""}
           placeholder="Beskriv vad bilden visar" maxLength={LISTING_MEDIA_CAPTION_MAX} className="input text-xs" />
-        <button type="submit" disabled={captionPending} className="text-xs font-medium text-brand-700 underline disabled:opacity-60">
+        <button type="submit" disabled={captionPending} className="btn-secondary min-h-11 text-brand-700 disabled:opacity-60">
           {captionPending ? "Sparar …" : "Spara alternativtext"}
         </button>
         {captionState.message && (
@@ -48,22 +47,16 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
             <button
               type="submit"
               disabled={coverPending}
-              className="text-xs font-medium text-brand-700 underline disabled:opacity-60"
+              className="btn-secondary min-h-11 text-brand-700 disabled:opacity-60"
             >
               {coverPending ? "Sätter …" : "Gör till omslag"}
             </button>
           </form>
         )}
-        <form action={deleteAction}>
-          <input type="hidden" name="mediaId" value={media.id} />
-          <button
-            type="submit"
-            disabled={deletePending}
-            className="text-xs font-medium text-red-700 underline disabled:opacity-60"
-          >
-            {deletePending ? "Tar bort …" : "Ta bort"}
-          </button>
-        </form>
+        <DangerActionForm action={deleteListingMediaAction} label="Ta bort"
+          confirmTitle="Ta bort filen permanent?"
+          confirmDescription="Filen tillhör objektet och kan användas i flera annonser. Den tas bort från samtliga. Åtgärden går inte att ångra."
+          fields={{ mediaId: media.id }} />
       </div>
       {message && (
         <p role="alert" className="text-xs text-red-700">{message}</p>

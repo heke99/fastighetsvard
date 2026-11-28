@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# Avoid overlapping local Supabase containers across CI runs.
+concurrency:
+  group: faddebo-ci
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -53,13 +58,21 @@ jobs:
       - run: supabase db reset
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - run: npm run db:verify
-      - run: npm run test:rls
+      - name: Run every database regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in supabase/tests/*.sql; do
+            echo "::group::$suite"
+            psql "${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}" -v ON_ERROR_STOP=1 -f "$suite"
+            echo "::endgroup::"
+          done
       - name: Stop Supabase
         if: always()
         run: supabase stop --no-backup
 
   e2e:
+    needs: database
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -135,11 +148,18 @@ jobs:
       - run: npm ci
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=critical
-      - name: Dependency review
+      - name: Compare dependency advisories against the PR base (lockfile audit)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: critical
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/faddebo-audit-base "$BASE_SHA"
+          trap 'git worktree remove --force /tmp/faddebo-audit-base' EXIT
+          (cd /tmp/faddebo-audit-base && npm audit --json > /tmp/faddebo-base-audit.json) || true
+          npm audit --json > /tmp/faddebo-head-audit.json || true
+          node scripts/compare-dependency-audit.mjs /tmp/faddebo-base-audit.json /tmp/faddebo-head-audit.json
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:

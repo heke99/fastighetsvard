@@ -83,10 +83,10 @@ export function serializeUnit(u: Unit) {
     city: u.city,
     area: u.area,
     floor_level: u.floorLevel,
-    rooms: u.rooms ? Number(u.rooms) : null,
-    living_area: u.livingArea ? Number(u.livingArea) : null,
-    rent: u.rent ? Number(u.rent) : null,
-    price: u.price ? Number(u.price) : null,
+    rooms: u.rooms != null ? Number(u.rooms) : null,
+    living_area: u.livingArea != null ? Number(u.livingArea) : null,
+    rent: u.rent != null ? Number(u.rent) : null,
+    price: u.price != null ? Number(u.price) : null,
     available_from: u.availableFrom,
     created_at: u.createdAt,
     updated_at: u.updatedAt,
@@ -104,8 +104,8 @@ export function serializeListing(l: Listing) {
     published_at: l.publishedAt,
     application_deadline: l.applicationDeadline,
     move_in_date: l.moveInDate,
-    rent: l.rent ? Number(l.rent) : null,
-    price: l.price ? Number(l.price) : null,
+    rent: l.rent != null ? Number(l.rent) : null,
+    price: l.price != null ? Number(l.price) : null,
     created_at: l.createdAt,
   };
 }
@@ -133,7 +133,7 @@ export function serializeContract(c: Contract & { externalReferences?: ExternalR
     end_date: c.endDate,
     notice_period_months: c.noticePeriodMonths,
     rent: Number(c.rent),
-    deposit: c.deposit ? Number(c.deposit) : null,
+    deposit: c.deposit != null ? Number(c.deposit) : null,
     invoice_reference: c.invoiceReference,
     is_imported: c.isImported,
     external_references: (c.externalReferences ?? []).map((r) => ({
@@ -167,6 +167,7 @@ export function serializeInvoice(
     bankgiro: i.bankgiro,
     reference: i.reference,
     is_credit_note: i.isCreditNote,
+    credits_invoice_id: i.creditsInvoiceId ?? null,
     lines: (i.lines ?? []).map((l) => ({
       description: l.description,
       quantity: Number(l.quantity),
@@ -176,6 +177,7 @@ export function serializeInvoice(
     })),
     external_references: (i.externalReferences ?? []).map((r) => ({
       system: r.externalSystem,
+      entity_type: r.entityType,
       external_id: r.externalId,
       sync_status: r.syncStatus,
       last_synced_at: r.lastSyncedAt,

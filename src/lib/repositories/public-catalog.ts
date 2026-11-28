@@ -73,7 +73,7 @@ function array(value: unknown): Record<string, unknown>[] {
 
 function mapListing(row: Record<string, unknown>): Record<string, any> {
   const media = array(row.media);
-  const viewings = array(row.viewings).slice(0, 5);
+  const viewings = array(row.viewings);
   return {
     id: row.id,
     slug: row.slug,
@@ -140,7 +140,8 @@ function mapListing(row: Record<string, unknown>): Record<string, any> {
 
 export async function searchPublicListings(params: PublicListingSearchParams) {
   const supabase = await createServerSupabaseClient();
-  const page = Math.max(1, Math.floor(params.page ?? 1));
+  const requestedPage = Math.floor(params.page ?? 1);
+  const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(100000, requestedPage)) : 1;
   const perPage = Math.min(48, Math.max(1, Math.floor(params.perPage ?? 12)));
   let query = supabase
     .from("published_listing_catalog")
@@ -185,13 +186,16 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
     default: query = query.order("publishedAt", { ascending: false, nullsFirst: false });
   }
 
-  query = query
-    .order("id", { ascending: true })
-    .range((page - 1) * perPage, page * perPage - 1);
-
-  const { data, error, count } = await query;
-  if (error) fail("Publik annonssökning", error);
-  const total = count ?? 0;
+  const ordered = query.order("id", { ascending: true });
+  const { data, error, count } = await ordered.range((page - 1) * perPage, page * perPage - 1);
+  if (error && error.code !== "PGRST103") fail("Publik annonssökning", error);
+  let total = count ?? 0;
+  if (error?.code === "PGRST103") {
+    // Same filtered query, reset range; only one row is needed for the exact count.
+    const fallback = await ordered.range(0, 0);
+    if (fallback.error && fallback.error.code !== "PGRST103") fail("Publik annonssökning", fallback.error);
+    total = fallback.count ?? 0;
+  }
   return {
     items: (data ?? []).map((row) => mapListing(row as unknown as Record<string, unknown>)),
     total,
@@ -328,4 +332,21 @@ export async function hasCurrentActiveApplication(listingId: string) {
   });
   if (error) fail("Aktiv ansökan", error);
   return data === true;
+}
+
+export async function listPublicSitemapPaths(): Promise<string[]> {
+ const client=await createServerSupabaseClient(); const paths:string[]=[];
+ for(const entry of [{table:"published_listing_catalog",column:"slug",prefix:"/annons/"},{table:"public_property_catalog",column:"id",prefix:"/vara-fastigheter/"}]){
+   const size=500; let offset=0;
+   while(true){
+     const {data,error}=await client.from(entry.table).select(entry.column).eq("brandSlug",brandSlug()).order(entry.column).range(offset,offset+size-1);
+     if(error?.code==="PGRST103") break;
+     if(error) fail("Sitemap",error);
+     const rows=(data??[]) as unknown as Record<string,unknown>[];
+     paths.push(...rows.map(row=>entry.prefix+encodeURIComponent(String(row[entry.column]))));
+     if(rows.length<size) break;
+     offset+=rows.length;
+   }
+ }
+ return paths;
 }

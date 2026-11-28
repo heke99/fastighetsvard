@@ -1,56 +1,25 @@
 -- Safe baseline data. No demo users or passwords are created.
-INSERT INTO "Organization" (
-  "id","name","legalName","orgNumber","email","dataProtectionEmail","updatedAt"
-)
-VALUES (
-  '11111111-1111-4111-8111-111111111111',
-  'Östgöta El Teknik',
-  'Östgöta El Teknik AB',
-  '559350-5620',
-  'info@faddebo.se',
-  'info@faddebo.se',
-  now()
-)
-ON CONFLICT ("id") DO UPDATE SET
-  "name"=EXCLUDED."name",
-  "legalName"=EXCLUDED."legalName",
-  "orgNumber"=EXCLUDED."orgNumber",
-  "email"=EXCLUDED."email",
-  "dataProtectionEmail"=EXCLUDED."dataProtectionEmail",
-  "updatedAt"=now();
+-- Migrations may already have created the canonical organization with another id.
+INSERT INTO "Organization" ("id","name","legalName","orgNumber","email","dataProtectionEmail","updatedAt")
+VALUES ('11111111-1111-4111-8111-111111111111','Östgöta El Teknik','Östgöta El Teknik AB',
+        '559350-5620','info@faddebo.se','info@faddebo.se',now())
+ON CONFLICT ("orgNumber") DO UPDATE SET
+  "name"=EXCLUDED."name", "legalName"=EXCLUDED."legalName",
+  "email"=EXCLUDED."email", "dataProtectionEmail"=EXCLUDED."dataProtectionEmail", "updatedAt"=now();
 
-UPDATE "Organization"
-SET "legalName" = 'Östgöta El Teknik AB',
-    "dataProtectionEmail" = 'info@faddebo.se',
-    "updatedAt" = now()
-WHERE "id" = '11111111-1111-4111-8111-111111111111';
-
-INSERT INTO "Brand" (
-  "id","organizationId","name","slug","legalDisplayName","supportEmail",
-  "privacyPolicyUrl","termsUrl","isPrimary","status","updatedAt"
-)
-VALUES (
-  '22222222-2222-4222-8222-222222222222',
-  '11111111-1111-4111-8111-111111111111',
-  'FaddeBo',
-  'faddebo',
+INSERT INTO "Brand" ("id","organizationId","name","slug","legalDisplayName","supportEmail",
+  "privacyPolicyUrl","termsUrl","isPrimary","status","updatedAt")
+SELECT COALESCE((SELECT b.id FROM "Brand" b WHERE b."organizationId"=o.id AND b.slug='faddebo'),
+                CASE WHEN EXISTS (SELECT 1 FROM "Brand" WHERE id='22222222-2222-4222-8222-222222222222')
+                  THEN gen_random_uuid()::text ELSE '22222222-2222-4222-8222-222222222222' END),
+  o.id,'FaddeBo','faddebo',
   'FaddeBo – ett varumärke inom Östgöta El Teknik AB, org.nr 559350-5620',
-  'info@faddebo.se',
-  '/integritetspolicy',
-  '/allmanna-villkor',
-  true,
-  'ACTIVE',
-  now()
-)
-ON CONFLICT ("id") DO UPDATE SET
-  "name"=EXCLUDED."name",
-  "legalDisplayName"=EXCLUDED."legalDisplayName",
-  "supportEmail"=EXCLUDED."supportEmail",
-  "privacyPolicyUrl"=EXCLUDED."privacyPolicyUrl",
-  "termsUrl"=EXCLUDED."termsUrl",
-  "isPrimary"=true,
-  "status"='ACTIVE',
-  "updatedAt"=now();
+  'info@faddebo.se','/integritetspolicy','/allmanna-villkor',true,'ACTIVE',now()
+FROM "Organization" o WHERE o."orgNumber"='559350-5620'
+ON CONFLICT ("organizationId","slug") DO UPDATE SET
+  "name"=EXCLUDED."name","legalDisplayName"=EXCLUDED."legalDisplayName",
+  "supportEmail"=EXCLUDED."supportEmail","privacyPolicyUrl"=EXCLUDED."privacyPolicyUrl",
+  "termsUrl"=EXCLUDED."termsUrl","isPrimary"=true,"status"='ACTIVE',"updatedAt"=now();
 
 INSERT INTO "Role" ("id","organizationId","name","slug","isSystem","updatedAt") VALUES ('86f9f9c3-b94e-4e5b-8abf-1e6f723295e0',NULL,'Superadmin','superadmin',true,now()) ON CONFLICT ("slug") WHERE "organizationId" IS NULL DO UPDATE SET "name"=EXCLUDED."name","isSystem"=true,"updatedAt"=now();
 INSERT INTO "RolePermission" ("id","roleId","permission") SELECT 'bc1574ab-a4bd-4c1d-b2e3-a827e3713e8e',"id",'*' FROM "Role" WHERE "organizationId" IS NULL AND "slug"='superadmin' ON CONFLICT ("roleId","permission") DO NOTHING;

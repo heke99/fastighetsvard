@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { parseWorkReport } from "@/lib/work-report";
 import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { changeWorkOrderStatus } from "@/lib/services/maintenance";
 import type { WorkOrderStatus } from "@/lib/database-types";
@@ -27,20 +28,17 @@ export async function contractorWorkOrderAction(
     return { status: "error", message: "Otillåten åtgärd." };
   }
 
-  const timeReported = formData.get("timeReported");
-  const cost = formData.get("cost");
+
   const scheduledAt = formData.get("scheduledAt");
 
   try {
+    const report = toStatus === "DONE" ? parseWorkReport(formData) : {};
     // supplierId skickas med: backend begränsar till entreprenörens egna order.
     await changeWorkOrderStatus(user.organizationId, workOrderId, toStatus, {
       actorUserId: user.id,
       expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
       supplierId: user.supplierId,
-      timeReported: timeReported ? parseFloat(String(timeReported)) : undefined,
-      materialsUsed: String(formData.get("materialsUsed") ?? "") || undefined,
-      cost: cost ? parseFloat(String(cost)) : undefined,
-      notes: String(formData.get("notes") ?? "") || undefined,
+      ...report,
       scheduledAt: parseStockholmDateTime(scheduledAt),
     });
   } catch (e) {

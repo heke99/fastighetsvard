@@ -89,6 +89,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       {detail.isMainApplicant && ["SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT"].includes(detail.status) && (
         <CreateCoApplicantInviteForm applicationId={detail.id} />
       )}
+      {detail.isMainApplicant && detail.status === "OFFER_SENT" && <section className="card p-5 space-y-2"><h2 className="font-semibold">Erbjudande</h2><Link className="btn-primary min-h-11" href={`/mina-sidor/ansokningar#ansokan-${encodeURIComponent(detail.id)}`}>Se villkor och svara på erbjudandet</Link></section>}
       {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
     </div>
   );

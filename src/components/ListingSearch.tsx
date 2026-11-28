@@ -8,6 +8,7 @@ import {
 } from "@/lib/repositories/public-catalog";
 import type { ListingCategory } from "@/lib/database-types";
 import { normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { hasMySavedSearch } from "@/lib/repositories/portal-records";
 import { SaveSearchButton } from "./SaveSearchButton";
 
 export interface SearchPageProps {
@@ -61,39 +62,40 @@ export async function ListingSearchPage({
   const searchHref = savedSearchHref(criteria);
 
   const params: ListingSearchParams = {
-    q: str(searchParams.q),
+    q: str(criteria.q),
     category,
-    city: str(searchParams.city),
-    area: str(searchParams.area),
-    rentMin: num(searchParams.rentMin),
-    rentMax: num(searchParams.rentMax),
-    priceMin: num(searchParams.priceMin),
-    priceMax: num(searchParams.priceMax),
+    city: str(criteria.city),
+    area: str(criteria.area),
+    rentMin: num(criteria.rentMin),
+    rentMax: num(criteria.rentMax),
+    priceMin: num(criteria.priceMin),
+    priceMax: num(criteria.priceMax),
     roomsMin: num(criteria.rooms),
-    livingAreaMin: num(searchParams.areaMin),
-    floorMin: num(searchParams.floorMin),
-    elevator: bool(searchParams.elevator),
+    livingAreaMin: num(criteria.areaMin),
+    floorMin: num(criteria.floorMin),
+    elevator: bool(criteria.elevator),
     balcony: bool(criteria.balcony),
     patio: bool(criteria.patio),
     furnished: bool(criteria.furnished),
-    accessible: bool(searchParams.accessible),
+    accessible: bool(criteria.accessible),
     pets: bool(criteria.pets),
-    parking: bool(searchParams.parking),
-    storage: bool(searchParams.storage),
-    shortTerm: bool(searchParams.shortTerm),
+    parking: bool(criteria.parking),
+    storage: bool(criteria.storage),
+    shortTerm: bool(criteria.shortTerm),
     student: bool(criteria.student),
     senior: bool(criteria.senior),
-    moveInBefore,
-    sort: (str(searchParams.sort) as ListingSearchParams["sort"]) ?? "latest",
+    moveInBefore: endOfDate(criteria.moveIn),
+    sort: (str(criteria.sort) as ListingSearchParams["sort"]) ?? "latest",
     page: num(searchParams.page) ?? 1,
   };
 
-  const [result, cities, favorites] = await Promise.all([
+  const [result, cities, favorites, initiallySaved] = await Promise.all([
     searchListings(params),
     listPublishedCities(category),
     user?.personId
       ? listFavoriteListingIds(user.personId)
       : Promise.resolve(new Set<string>()),
+    user?.personId && user.organizationId ? hasMySavedSearch(user.organizationId,user.personId,criteria) : Promise.resolve(false),
   ]);
   const favoriteIds = favorites;
   const isSale = category === "SALE";
@@ -168,7 +170,7 @@ export async function ListingSearchPage({
               <div className="space-y-4 border-t border-stone-200 p-3">
                 <div>
                   <label htmlFor="area" className="label">Område</label>
-                  <input id="area" name="area" defaultValue={str(searchParams.area) ?? ""} className="input" placeholder="T.ex. Innerstaden" />
+                  <input id="area" name="area" defaultValue={str(criteria.area) ?? ""} className="input" placeholder="T.ex. Innerstaden" />
                 </div>
                 {isSale ? (
                   <div className="grid grid-cols-2 gap-2">
@@ -225,7 +227,7 @@ export async function ListingSearchPage({
                           type="checkbox"
                           name={c.name}
                           value="1"
-                          defaultChecked={bool(searchParams[c.name]) === true}
+                          defaultChecked={bool(criteria[c.name]) === true}
                           className="h-4 w-4 rounded border-stone-300 text-brand-700"
                         />
                         {c.label}
@@ -244,7 +246,7 @@ export async function ListingSearchPage({
             </div>
           </form>
           {user?.personId && (
-            <SaveSearchButton key={searchHref} criteria={criteria} />
+            <SaveSearchButton key={searchHref} criteria={criteria} initiallySaved={initiallySaved} />
           )}
         </aside>
 

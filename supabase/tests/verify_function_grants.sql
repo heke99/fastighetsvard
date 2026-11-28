@@ -10,6 +10,7 @@ DECLARE
 BEGIN
   FOREACH v_signature IN ARRAY ARRAY[
     'public.add_shared_maintenance_reply(text,text,text,text,text,text)',
+    'public.add_shared_maintenance_reply_once(text,text,text,text,text,text,text)',
     'public.provision_existing_supplier_portal(text,text,text,uuid,text)',
     'public.portal_person_export(text,text)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',

@@ -1,0 +1,3 @@
+# Exact false positives: literal synthetic idempotency UUID in regression tests only; no real credential.
+5115a1027cd9a08aa65e23acdde5156611b360a1:tests/remediation-stage-a.test.ts:generic-api-key:18
+5115a1027cd9a08aa65e23acdde5156611b360a1:tests/remediation-stage-a.test.ts:generic-api-key:27

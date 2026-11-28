@@ -9,11 +9,13 @@ const mocks = vi.hoisted(() => ({
   inboundAccounting: vi.fn(),
   maintenanceMail: vi.fn(),
   retryListingMediaDeletions: vi.fn(),
+  cleanupMaintenanceStaging: vi.fn(),
   getCurrentUser: vi.fn(),
   getDelivery: vi.fn(),
   recordAttempt: vi.fn(),
 }));
 
+vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
 vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
 vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
 vi.mock("@/lib/services/inbound-accounting", () => ({ processInboundAccountingWebhooks: mocks.inboundAccounting }));
@@ -35,6 +37,7 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "test-cron-secret");
   mocks.claim.mockResolvedValue([]);
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
+  mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 0 });
   mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
   mocks.inboundAccounting.mockResolvedValue({ processed: 0, discarded: 0, failed: 0 });
   mocks.dispatchOutbox.mockResolvedValue({ processed: 2, deliveries: 3, failed: 0 });
@@ -65,21 +68,30 @@ describe("webhook queue routes", () => {
         accounting: { processed: 0, discarded: 0, failed: 0 },
         maintenanceMail: { sent: 0, failed: 0 },
       },
+      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 } },
     });
     expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
     expect(mocks.claim).toHaveBeenCalledWith(5);
     expect(mocks.retryListingMediaDeletions).toHaveBeenCalledOnce();
   });
 
-  it("retains permission-based manual POST processing", async () => {
-    mocks.getCurrentUser.mockResolvedValue({ permissions: [] });
+  it("restricts manual POST to the owner with permission", async () => {
+    mocks.getCurrentUser.mockResolvedValue({ permissions: [], roleSlugs: [] });
     expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
     expect(mocks.claim).not.toHaveBeenCalled();
 
-    mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"] });
+    mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"], roleSlugs: ["property-manager"] });
+    expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
+    mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"], roleSlugs: ["superadmin"] });
     expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(200);
     expect(mocks.claim).toHaveBeenCalledWith(5);
   });
+});
+
+it("reports a failed cleanup as 503", async () => {
+  mocks.cleanupMaintenanceStaging.mockRejectedValue(new Error("cleanup failed"));
+  const response = await GET(new NextRequest(url, {headers:{authorization:"Bearer test-cron-secret"}}));
+  expect(response.status).toBe(503);
 });
 
 describe("webhook queue processing", () => {

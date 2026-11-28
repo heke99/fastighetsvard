@@ -58,6 +58,12 @@ export async function registerExistingTenantCommand(input: {
     if (combined.includes("contract_number_exists")) {
       throw new Error("Avtalsnumret finns redan.");
     }
+    if (combined.includes("external_customer_reference_conflict")) {
+      throw new Error("Externt kund-ID är redan kopplat till en annan person.");
+    }
+    if (combined.includes("external_contract_reference_conflict")) {
+      throw new Error("Externt avtals-ID är redan kopplat till ett annat avtal.");
+    }
     throw new Error(error.message);
   }
   return data as {

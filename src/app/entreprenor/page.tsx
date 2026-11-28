@@ -39,7 +39,7 @@ export default async function ContractorPage() {
                     {wo.priority === "URGENT" && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
                   </h2>
                   <p className="text-sm text-stone-500">
-                    {wo.request?.unit ? `${wo.request.unit.address}, ${wo.request.unit.city}` : "Adress via beskrivning"}
+                    {wo.request?.unit ? `${wo.request.unit.address}, ${wo.request.unit.city}` : wo.request?.property ? `${wo.request.property.address}, ${wo.request.property.city} · gemensamt utrymme` : "Adress via beskrivning"}
                     {wo.scheduledAt && ` · Bokad ${formatViewingDateTime(wo.scheduledAt)}`}
                   </p>
                 </div>

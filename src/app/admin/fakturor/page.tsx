@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
-import { formatSek } from "@/components/ListingCard";
+import { formatInvoiceAmount } from "@/lib/invoice-money";
 import { listAdminInvoices } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Fakturor" };
@@ -34,6 +34,7 @@ export default async function AdminInvoicesPage({
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
             <option value="">Alla</option>
+            <option value="overdue_group">Alla förfallna</option>
             {["DRAFT", "SENT", "PARTIALLY_PAID", "PAID", "OVERDUE", "REMINDED", "COLLECTION", "CREDITED", "CANCELLED", "DISPUTED"].map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
@@ -67,11 +68,11 @@ export default async function AdminInvoicesPage({
                   {inv.invoiceNumber}
                   {inv.isCreditNote && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Kredit</span>}
                 </td>
-                <td className="px-4 py-3">{inv.person.firstName} {inv.person.lastName}</td>
+                <td className="px-4 py-3">{inv.person ? `${inv.person.firstName} ${inv.person.lastName}` : "Kunduppgift saknas"}</td>
                 <td className="px-4 py-3">{inv.contract?.contractNumber ?? "–"}</td>
                 <td className="px-4 py-3">{new Date(inv.dueDate).toLocaleDateString("sv-SE")}</td>
-                <td className="px-4 py-3 text-right">{formatSek(inv.totalAmount)} kr</td>
-                <td className="px-4 py-3 text-right">{formatSek(inv.paidAmount)} kr</td>
+                <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount,inv.currency)}</td>
+                <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.paidAmount,inv.currency)}</td>
                 <td className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
                 <td className="px-4 py-3 text-xs text-stone-500">
                   {inv.externalReferences.map((r) => `${r.externalSystem}:${r.externalId}`).join(", ") || "Intern"}

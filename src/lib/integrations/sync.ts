@@ -19,6 +19,7 @@ import {
   getIntegrationConnectionRecord,
   getIntegrationContract,
   getIntegrationInvoice,
+  isIntegrationContractParty,
   getPendingSyncReview,
   persistExternalInvoiceRecord,
   queueSyncReviewRecord,
@@ -257,7 +258,7 @@ export async function upsertExternalInvoice(
   );
   const newStatus = externalToInternalInvoiceStatus[inv.status];
   const current = existingRef?.invoiceId
-    ? await getIntegrationInvoice(existingRef.invoiceId)
+    ? await getIntegrationInvoice(organizationId, existingRef.invoiceId)
     : null;
   if (existingRef?.invoiceId && !current) {
     throw new Error("Referens pekar på borttagen faktura.");
@@ -273,6 +274,7 @@ export async function upsertExternalInvoice(
       );
   const personId = current?.personId ?? customerRef?.personId ?? null;
   if (!personId) {
+    await queueForReview(organizationId, opts.syncJobId ?? null,"customer",externalSystem,inv.externalCustomerId,{externalId:inv.externalCustomerId},"Bekräfta extern kundidentitet innan fakturagranskning.");
     await queueForReview(
       organizationId,
       opts.syncJobId ?? null,
@@ -285,6 +287,10 @@ export async function upsertExternalInvoice(
     return "review";
   }
 
+  const review = async (reason: string): Promise<"review"> => {
+    await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId, inv, reason);
+    return "review";
+  };
   // Koppla till avtal: via externt avtals-ID eller fakturareferens.
   let contractId: string | null = current?.contractId ?? null;
   let unitId: string | null = current?.unitId ?? null;
@@ -296,9 +302,11 @@ export async function upsertExternalInvoice(
       inv.externalContractId
     );
     contractId = contractRef?.contractId ?? null;
+    if (!contractId) return review("Fakturan refererar till ett okänt externt avtal.");
   }
   if (!current && !contractId && inv.reference) {
-    const contract = await findContractByReference(organizationId, inv.reference);
+    const { contract, ambiguous } = await findContractByReference(organizationId, inv.reference);
+    if (ambiguous) return review("Fakturareferensen matchar flera avtal.");
     contractId = contract?.id ?? null;
     unitId = contract?.unitId ?? null;
   }
@@ -309,9 +317,13 @@ export async function upsertExternalInvoice(
       unitId = active[0].unitId ?? null;
     }
   }
-  if (!current && contractId && !unitId) {
+  if (contractId) {
     const contract = await getIntegrationContract(organizationId, contractId);
-    unitId = contract?.unitId ?? null;
+    if (!contract || !await isIntegrationContractParty(organizationId, contractId, personId)) {
+      return review("Fakturans kund är inte verifierad avtalspart.");
+    }
+    if (unitId && unitId !== contract.unitId) return review("Fakturans objekt stämmer inte med avtalet.");
+    unitId = contract.unitId ?? null;
   }
 
   let creditsInvoiceId: string | null = null;
@@ -323,6 +335,13 @@ export async function upsertExternalInvoice(
       inv.creditsExternalInvoiceId
     );
     creditsInvoiceId = origRef?.invoiceId ?? null;
+    if (!creditsInvoiceId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
+    const original = await getIntegrationInvoice(organizationId, creditsInvoiceId);
+    if (!original || original.isCreditNote || original.personId !== personId ||
+        original.id === current?.id ||
+        String(original.currency).trim().toUpperCase() !== String(inv.currency ?? current?.currency ?? "SEK").trim().toUpperCase()) {
+      return review("Kreditfakturans ursprung, kund eller valuta stämmer inte.");
+    }
   }
 
   const result = await persistExternalInvoiceRecord({
@@ -340,11 +359,18 @@ export async function upsertExternalInvoice(
     sourceUpdatedAt: inv.sourceUpdatedAt ? new Date(inv.sourceUpdatedAt) : null,
   });
   if (result.status === "review") {
-    const reason = result.reason === "currency_mismatch"
-      ? "Fakturans valuta skiljer sig från en bokförd betalning."
-      : result.reason === "changed_invoice_number"
-        ? "Den externa fakturan har fått ett annat fakturanummer."
-        : `Fakturanummer ${inv.invoiceNumber} finns redan internt.`;
+    const reasons: Record<string,string> = {
+      currency_mismatch: "Fakturans valuta skiljer sig från en bokförd betalning.",
+      changed_invoice_number: "Den externa fakturan har fått ett annat fakturanummer.",
+      duplicate_invoice_number: `Fakturanummer ${inv.invoiceNumber} finns redan internt.`,
+      status_conflict: "Fakturans status strider mot den bokförda statusen. Ingen ändring har gjorts.",
+      customer_mismatch: "Fakturans kund tillhör inte organisationen.",
+      contract_party_mismatch: "Fakturans kund är inte avtalspart.",
+      unit_mismatch: "Fakturans objekt tillhör inte organisationen.",
+      credit_origin_mismatch: "Kreditfakturans ursprung, kund eller valuta stämmer inte.",
+      invoice_identity_mismatch: "Fakturans identitetskoppling stämmer inte med tidigare uppgifter.",
+    };
+    const reason = reasons[result.reason ?? ""] ?? "Fakturan kräver manuell granskning.";
     await queueForReview(
       organizationId,
       opts.syncJobId ?? null,
@@ -439,6 +465,9 @@ export async function runSyncJob(
   jobType: "customers" | "invoices" | "payments" | "full",
   actorUserId?: string
 ) {
+  if (!["customers", "invoices", "payments", "full"].includes(jobType)) {
+    throw new Error("Ogiltig synkjobbtyp.");
+  }
   await getProviderForConnection(connectionId, organizationId);
   const job = await startIntegrationSyncJob({
     organizationId,
@@ -532,6 +561,8 @@ export async function resolveReviewItem(
   }
 
   if (item.entityType === "customer" && resolution.personId) {
+    const existing=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",item.externalId);
+    if(existing?.personId && existing.personId!==resolution.personId) throw new Error("Kund-ID har redan en annan identitetskoppling.");
     await upsertExternalReferenceRecord({
       organizationId,
       externalSystem: item.externalSystem,
@@ -540,22 +571,28 @@ export async function resolveReviewItem(
       personId: resolution.personId,
       syncStatus: "synced",
     });
+    const {applyInboundCustomerEvent}=await import("@/lib/repositories/inbound-webhook-records");
+    const payload=item.payload as {phone?:string,address?:string};
+    if(payload.phone!==undefined || payload.address!==undefined){
+      const result=await applyInboundCustomerEvent({organizationId,provider:item.externalSystem,externalId:item.externalId,data:{phone:payload.phone,address:payload.address}});
+      if(result==="review") throw new Error("Kundändringen kräver fortfarande granskning.");
+    }
   } else if (item.entityType === "invoice") {
     if (resolution.personId) {
       const payload = item.payload as unknown as ExternalInvoice;
-      await upsertExternalReferenceRecord({
-        organizationId,
-        externalSystem: item.externalSystem,
-        entityType: "customer",
-        externalId: payload.externalCustomerId,
-        personId: resolution.personId,
-        syncStatus: "synced",
-      });
+      const mapping=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",payload.externalCustomerId);
+      if(mapping?.personId!==resolution.personId) {
+        throw new Error("Kundkopplingen måste först bekräftas separat under kundgranskning. Ingen koppling har ändrats.");
+      }
       const result = await upsertExternalInvoice(organizationId, item.externalSystem, payload);
       if (result === "review") throw new Error("Fakturan kräver fortfarande granskning.");
     } else {
       throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
     }
+  } else if (item.entityType === "contract") {
+    const {applyInboundContractReference}=await import("@/lib/repositories/inbound-webhook-records");
+    const payload=item.payload as {externalContractId?:string,contractNumber?:string};
+    if(!payload.externalContractId || !payload.contractNumber || !await applyInboundContractReference({organizationId,provider:item.externalSystem,externalContractId:payload.externalContractId,contractNumber:payload.contractNumber})) throw new Error("Avtalsreferensen är fortfarande inte entydig.");
   } else if (item.entityType === "payment") {
     const payload = item.payload as unknown as ExternalPayment;
     const result = await upsertExternalPayment(organizationId, item.externalSystem, payload);

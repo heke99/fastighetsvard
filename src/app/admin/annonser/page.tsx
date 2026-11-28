@@ -179,6 +179,9 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                           <ListingMediaManager media={l.unit.media} />
                         </div>
                       </details>
+
+                    </div>
+                  )}
                       <details>
                         <summary className="cursor-pointer text-xs font-semibold text-brand-700">
                           Anteckningar ({notesByListing.get(l.id)?.length ?? 0})
@@ -188,12 +191,10 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                             entityType="LISTING"
                             entityId={l.id}
                             notes={notesByListing.get(l.id) ?? []}
-                            canWrite={canWriteNotes}
+                            canWrite={canWriteNotes && canUpdate}
                           />
                         </div>
                       </details>
-                    </div>
-                  )}
                   {canDelete && l.status === "DRAFT" && (
                     <div className="mt-2">
                       <DangerActionForm

@@ -47,7 +47,7 @@ export function ContractorWorkOrderActions({
         ))}
       </div>
 
-      {["ACCEPTED"].includes(status) && (
+      {["ACCEPTED", "BOOKED"].includes(status) && (
         <form action={formAction} className="mt-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="workOrderId" value={workOrderId} />
           <input type="hidden" name="expectedStatus" value={status} />
@@ -56,7 +56,7 @@ export function ContractorWorkOrderActions({
             <label htmlFor={`book-${workOrderId}`} className="label">Datum och tid (svensk tid)</label>
             <input id={`book-${workOrderId}`} name="scheduledAt" type="datetime-local" required className="input" />
           </div>
-          <button type="submit" disabled={pending} className="btn-secondary">Boka</button>
+          <button type="submit" disabled={pending} className="btn-secondary">{status === "BOOKED" ? "Boka om" : "Boka"}</button>
         </form>
       )}
 
@@ -75,7 +75,7 @@ export function ContractorWorkOrderActions({
           </div>
           <div>
             <label htmlFor={`cost-${workOrderId}`} className="label">Kostnad / fakturaunderlag (kr)</label>
-            <input id={`cost-${workOrderId}`} name="cost" type="number" min="0" className="input" />
+            <input id={`cost-${workOrderId}`} name="cost" type="number" step="0.01" min="0" className="input" />
           </div>
           <div>
             <label htmlFor={`notes-${workOrderId}`} className="label">Kommentar</label>

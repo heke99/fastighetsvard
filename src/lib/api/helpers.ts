@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { type ZodTypeDef, ZodError, type ZodSchema } from "zod";
 import { sha256 } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ApiError, type ApiContext, authenticateApiRequest, checkRateLimit } from "./auth";
+import { ApiError, type ApiContext, authenticateApiRequest, checkRateLimit, touchApiKeyUsage } from "./auth";
 import type { ApiScope } from "@/lib/permissions";
 
 export interface Pagination {
@@ -97,6 +97,7 @@ export function withApiAuth(
     try {
       ctx = await authenticateApiRequest(req, scope);
       await checkRateLimit(ctx.apiKey.id);
+      await touchApiKeyUsage(ctx.apiKey);
       const params = await routeCtx.params;
       return await handler(req, ctx, params ?? {});
     } catch (error) {

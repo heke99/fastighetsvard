@@ -1,3 +1,4 @@
+import { enumFilter, UnitStatusValues, UnitTypeValues } from "@/lib/api/enum-filters";
 import { withApiAuth, parsePagination, paginatedResponse } from "@/lib/api/helpers";
 import { serializeUnit } from "@/lib/api/serializers";
 import { listOrganizationRecords } from "@/lib/repositories/api-records";
@@ -5,8 +6,8 @@ import { listOrganizationRecords } from "@/lib/repositories/api-records";
 export const GET = withApiAuth("units:read", async (req, ctx) => {
   const url = new URL(req.url);
   const pagination = parsePagination(req);
-  const status = url.searchParams.get("status");
-  const type = url.searchParams.get("type");
+  const status = enumFilter(url.searchParams.get("status"), UnitStatusValues, "status");
+  const type = enumFilter(url.searchParams.get("type"), UnitTypeValues, "type");
   const city = url.searchParams.get("city");
   const propertyId = url.searchParams.get("property_id");
 

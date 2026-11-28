@@ -1,9 +1,8 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { sha256 } from "@/lib/crypto";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { signMaintenanceDocuments } from "@/lib/repositories/maintenance-files";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 function fail(operation: string, error: PostgrestError): never {
   throw new Error(`${operation} misslyckades (${error.code}).`);
@@ -86,22 +85,23 @@ export async function listMyMaintenanceRequests(personId: string): Promise<Recor
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("MaintenanceRequest")
-    .select("id,unitId,requestNumber,title,category,status,isEmergency,createdAt")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,category,status,isEmergency,createdAt")
     .eq("personId", personId)
     .order("createdAt", { ascending: false })
     .limit(100);
   if (error) fail("Felanmälningar", error);
-  const rows = (data ?? []) as Record<string, any>[];
-  const unitIds = [...new Set(rows.map((row) => row.unitId).filter(Boolean))];
-  if (unitIds.length === 0) return rows.map((row) => ({ ...row, unit: null }));
-
-  const { data: units, error: unitError } = await supabase
-    .from("Unit")
-    .select("id,address")
-    .in("id", unitIds);
-  if (unitError) fail("Felanmälansobjekt", unitError);
-  const byId = new Map((units ?? []).map((unit) => [unit.id, unit]));
-  return rows.map((row) => ({ ...row, unit: byId.get(row.unitId) ?? null }));
+  const rows=(data??[]) as Record<string,any>[];
+  const admin=createAdminClient();
+  const unitIds=[...new Set(rows.map(row=>row.unitId).filter(Boolean))];
+  const propertyIds=[...new Set(rows.map(row=>row.propertyId).filter(Boolean))];
+  const [units,properties]=await Promise.all([
+    unitIds.length ? admin.from("Unit").select("id,organizationId,address,city").in("id",unitIds) : Promise.resolve({data:[],error:null}),
+    propertyIds.length ? admin.from("Property").select("id,organizationId,address,city").in("id",propertyIds) : Promise.resolve({data:[],error:null}),
+  ]);
+  if(units.error) fail("Felanmälansobjekt",units.error); if(properties.error) fail("Felanmälansfastighet",properties.error);
+  const unitMap = new Map<string, Record<string, any>>(((units.data ?? []) as unknown as Record<string, any>[]).map(row => [String(row.id), row] as const));
+  const propertyMap = new Map<string, Record<string, any>>(((properties.data ?? []) as unknown as Record<string, any>[]).map(row => [String(row.id), row] as const));
+  return rows.map(row=>({...row,unit:unitMap.get(row.unitId)?.organizationId===row.organizationId?unitMap.get(row.unitId):null,property:propertyMap.get(row.propertyId)?.organizationId===row.organizationId?propertyMap.get(row.propertyId):null}));
 }
 
 export async function listMyContracts(options?: {
@@ -129,7 +129,8 @@ export async function getMyContract(contractId: string) {
 export async function listMyRentalUnits(): Promise<Array<{
   id: string;
   propertyId: string;
-  address: string;
+  unitNumber: string;
+    address: string;
   city: string;
   [key: string]: any;
 }>> {
@@ -146,6 +147,7 @@ export async function listMyRentalUnits(): Promise<Array<{
   ).values()] as Array<{
     id: string;
     propertyId: string;
+    unitNumber: string;
     address: string;
     city: string;
     [key: string]: any;
@@ -236,7 +238,7 @@ export async function getMyMaintenanceRequest(
   const supabase = await createServerSupabaseClient();
   const { data: request, error } = await supabase
     .from("MaintenanceRequest")
-    .select("id,unitId,requestNumber,title,description,category,room,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,description,category,room,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
     .eq("id", requestId)
     .eq("personId", personId)
     .maybeSingle();
@@ -262,14 +264,12 @@ export async function getMyMaintenanceRequest(
       .eq("personId", personId)
       .is("archivedAt", null)
       .order("createdAt", { ascending: true }),
-    request.unitId ? getMyRentalUnit(String(request.unitId)) : Promise.resolve(null),
+    request.unitId ? createAdminClient().from("Unit").select("id,address,city").eq("id",request.unitId).eq("organizationId",request.organizationId).maybeSingle().then(result=>{if(result.error) fail("Historiskt objekt",result.error);return result.data;}) : Promise.resolve(null),
   ]);
   if (commentsResult.error) fail("Felanmälanskommentarer", commentsResult.error);
   if (historyResult.error) fail("Felanmälanshistorik", historyResult.error);
   if (documentResult.error) fail("Felanmälansbilagor", documentResult.error);
-  const attachments = await signMaintenanceDocuments(
-    (documentResult.data ?? []) as unknown as Record<string, any>[]
-  );
+  const attachments = (documentResult.data ?? []) as unknown as Record<string, any>[];
   return {
     ...(request as unknown as Record<string, any>),
     unit,
@@ -400,7 +400,7 @@ export async function listMyUpcomingViewings(limit = 3) {
   return (data ?? []) as Record<string, any>[];
 }
 
-export async function getMyPortalCounts(personId: string, isTenant: boolean) {
+export async function getMyPortalCounts(personId: string) {
   const supabase = await createServerSupabaseClient();
   const [messages, favorites, searches, notifications, unpaidInvoices, activeRequests, activeApplications] = await Promise.all([
     supabase
@@ -423,14 +423,10 @@ export async function getMyPortalCounts(personId: string, isTenant: boolean) {
       .is("readAt", null)
       .order("createdAt", { ascending: false })
       .limit(5),
-    isTenant
-      ? supabase.from("Invoice").select("id", { count: "exact", head: true })
-          .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES)
-      : Promise.resolve({ count: 0, error: null }),
-    isTenant
-      ? supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
-          .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)")
-      : Promise.resolve({ count: 0, error: null }),
+    supabase.from("Invoice").select("id", { count: "exact", head: true })
+      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES),
+    supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
+      .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)"),
     supabase.rpc("current_person_active_application_count"),
   ]);
   if (unpaidInvoices.error) fail("Obetalda fakturor", unpaidInvoices.error);
@@ -515,4 +511,12 @@ export async function getMyGdprExport(organizationId: string, personId: string) 
   });
   if (error) fail("Registerutdrag", error);
   return data;
+}
+
+export async function hasMySavedSearch(organizationId:string, personId:string, criteria:Record<string,string>) {
+ const client=await createServerSupabaseClient();
+ const id=sha256(JSON.stringify([organizationId,personId,criteria]));
+ const {data,error}=await client.from("SavedSearch").select("id").eq("id",id).eq("personId",personId).maybeSingle();
+ if(error) fail("Sparad sökning",error);
+ return Boolean(data);
 }

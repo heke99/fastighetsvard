@@ -14,11 +14,10 @@ type GateState = "checking" | "ready" | "expired";
  * templates have been pasted into Dashboard as well.
  */
 export function RecoverySessionGate({ hasServerSession }: { hasServerSession: boolean }) {
-  const [state, setState] = useState<GateState>(hasServerSession ? "ready" : "checking");
+  const [state, setState] = useState<GateState>("checking");
+  const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (hasServerSession) return;
-
     let cancelled = false;
     const supabase = createBrowserSupabaseClient();
 
@@ -28,6 +27,7 @@ export function RecoverySessionGate({ hasServerSession }: { hasServerSession: bo
         const accessToken = hash.get("access_token");
         const refreshToken = hash.get("refresh_token");
 
+        if (hash.has("error") || hash.has("error_code") || Boolean(accessToken) !== Boolean(refreshToken)) throw new Error("Ogiltig återställningslänk.");
         if (accessToken && refreshToken) {
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
@@ -42,7 +42,7 @@ export function RecoverySessionGate({ hasServerSession }: { hasServerSession: bo
           if (!cancelled) setState("expired");
           return;
         }
-        if (!cancelled) setState("ready");
+        if (!cancelled) { setUserId(data.user.id); setState("ready"); }
       } catch (error) {
         console.error("FaddeBo recovery session bridge failed", error);
         if (!cancelled) setState("expired");
@@ -70,5 +70,5 @@ export function RecoverySessionGate({ hasServerSession }: { hasServerSession: bo
     );
   }
 
-  return <ResetPasswordForm />;
+  return userId ? <ResetPasswordForm authUserId={userId} /> : null;
 }

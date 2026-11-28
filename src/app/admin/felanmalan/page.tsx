@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -125,19 +126,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   {r.attachments.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       <span className="font-semibold text-stone-600">Bilagor:</span>
-                      {r.attachments.map((attachment) => attachment.signedUrl ? (
-                        <a
-                          key={attachment.id}
-                          href={attachment.signedUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-brand-700 hover:underline"
-                        >
-                          {attachment.fileName}
-                        </a>
-                      ) : (
-                        <span key={attachment.id} className="text-stone-400">{attachment.fileName}</span>
-                      ))}
+                      {r.attachments.map(attachment => <a key={attachment.id} href={`/admin/felanmalan/bilaga/${encodeURIComponent(attachment.id)}`} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{attachment.fileName}</a>)}
                     </div>
                   )}
                   {r.workOrders.length > 0 && (
@@ -176,7 +165,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   ))}
                 </ul>
                 {canUpdate && (
-                  <ActionForm action={replyToMaintenanceAction} submitLabel="Skicka svar" className="mt-3 space-y-2">
+                  <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
                     <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
                     <textarea id={`reply-${r.id}`} name="body" maxLength={4000} required rows={3} className="input" />
@@ -198,7 +187,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                 </div>
               </details>
 
-              {canCreateWO && r.workOrders.length === 0 && !["CLOSED", "REJECTED"].includes(r.status) && (
+              {canCreateWO && !r.workOrders.some(wo=>!["CANCELLED","INVOICED"].includes(wo.status)) && !["CLOSED", "REJECTED"].includes(r.status) && (
                 <details className="mt-3">
                   <summary className="cursor-pointer text-sm font-semibold text-brand-700">
                     Skapa arbetsorder

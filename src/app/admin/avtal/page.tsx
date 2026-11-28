@@ -29,7 +29,7 @@ export default async function AdminContractsPage({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-stone-900">Avtal</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2"><label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{s}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
 
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
@@ -66,7 +66,7 @@ export default async function AdminContractsPage({
                   <td className="px-4 py-3">{new Date(c.startDate).toLocaleDateString("sv-SE")}</td>
                   <td className="px-4 py-3"><ContractStatusBadge status={c.status} /></td>
                   <td className="px-4 py-3">
-                    {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "RESCINDED"].includes(c.status) && (
+                    {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "RESCINDED", "ACTIVE", "TERMINATED", "ENDED", "ARCHIVED"].includes(c.status) && (
                       <Link href={`/admin/avtal/${c.id}/signering`} className="mb-2 inline-block text-brand-700 underline">
                         Signeringsunderlag
                       </Link>

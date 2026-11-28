@@ -55,7 +55,7 @@ export default async function MessagesPage({ searchParams }: {
               {messages.map((m) => (
                 <article key={m.id} className="p-5">
                   <header className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-semibold text-stone-900">{m.subject}</h3>
+                    <h3 className="min-w-0 break-words font-semibold text-stone-900">{m.subject}</h3>
                     <time dateTime={String(m.createdAt)} className="text-xs text-stone-400">
                       {new Date(m.createdAt).toLocaleString("sv-SE")}
                     </time>
@@ -63,7 +63,7 @@ export default async function MessagesPage({ searchParams }: {
                   <p className="text-sm text-stone-500">
                     Från: {m.sender ? `${m.sender.firstName} ${m.sender.lastName}` : brand.brandName}
                   </p>
-                  <p className="mt-2 whitespace-pre-line text-sm text-stone-700">{m.body}</p>
+                  <p className="mt-2 whitespace-pre-line break-words text-sm text-stone-700">{m.body}</p>
                 </article>
               ))}
             </section>
@@ -72,8 +72,8 @@ export default async function MessagesPage({ searchParams }: {
             <section aria-labelledby="notiser" className="card divide-y divide-stone-100">
               <h2 id="notiser" className="px-5 pt-4 font-semibold text-stone-900">Notiser</h2>
               {notifications.map((n) => (
-                <div key={n.id} className="flex items-start justify-between gap-3 p-5">
-                  <div>
+                <div key={n.id} className="flex flex-wrap items-start justify-between gap-3 p-5">
+                  <div className="min-w-0 flex-1 break-words">
                     <p className="font-medium text-stone-900">{n.title}</p>
                     <p className="mt-0.5 text-sm text-stone-600">{n.body}</p>
                   </div>

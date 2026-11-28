@@ -23,7 +23,7 @@ async function externalReferences(
     .from("ExternalReference")
     .select("id,externalSystem,entityType,externalId,syncStatus,lastSyncedAt,createdAt,updatedAt,personId,contractId,invoiceId")
     .eq("organizationId", organizationId)
-    .eq("entityType", entityType)
+    .in("entityType", entityType === "invoice" ? ["invoice", "credit_note"] : [entityType])
     .in(foreignKey, ids)
     .limit(1000);
   if (error) databaseError("Externa referenser", error);
@@ -93,7 +93,7 @@ export async function listApiInvoices(input: PageInput & {
   let query = admin
     .from("Invoice")
     .select(
-      "id,organizationId,personId,contractId,unitId,invoiceNumber,status,invoiceDate,dueDate,periodStart,periodEnd,totalAmount,vatAmount,paidAmount,currency,ocr,bankgiro,reference,isCreditNote,createdAt,updatedAt",
+      "id,organizationId,personId,contractId,unitId,invoiceNumber,status,invoiceDate,dueDate,periodStart,periodEnd,totalAmount,vatAmount,paidAmount,currency,ocr,bankgiro,reference,isCreditNote,creditsInvoiceId,createdAt,updatedAt",
       { count: "exact" }
     )
     .eq("organizationId", input.organizationId);
@@ -156,7 +156,7 @@ async function fetchInvoiceLines(ids: string[]) {
 export async function getApiInvoice(organizationId: string, invoiceId: string) {
   const { data, error } = await createAdminClient()
     .from("Invoice")
-    .select("id,organizationId,personId,contractId,unitId,invoiceNumber,status,invoiceDate,dueDate,periodStart,periodEnd,totalAmount,vatAmount,paidAmount,currency,ocr,bankgiro,reference,isCreditNote,createdAt,updatedAt")
+    .select("id,organizationId,personId,contractId,unitId,invoiceNumber,status,invoiceDate,dueDate,periodStart,periodEnd,totalAmount,vatAmount,paidAmount,currency,ocr,bankgiro,reference,isCreditNote,creditsInvoiceId,createdAt,updatedAt")
     .eq("organizationId", organizationId)
     .eq("id", invoiceId)
     .maybeSingle();

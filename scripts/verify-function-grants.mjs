@@ -97,6 +97,7 @@ const serviceOnlyRpcNames = new Set([
   "set_listing_media_cover",
   "edit_listing_record",
   "add_shared_maintenance_reply",
+  "add_shared_maintenance_reply_once",
   "admin_dashboard_metrics",
   "admin_report_metrics",
   "apply_external_payment",

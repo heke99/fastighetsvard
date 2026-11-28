@@ -27,7 +27,7 @@ function validForm() {
 }
 
 describe("rental application form submission", () => {
-  beforeEach(() => submit.mockReset());
+  beforeEach(() => { submit.mockReset(); submit.mockResolvedValue({applicationId:"saved-app"}); });
 
   it.each([
     [undefined, false],
@@ -36,7 +36,7 @@ describe("rental application form submission", () => {
     const form = validForm();
     if (checkbox) form.set("isInternalTransfer", checkbox);
     await expect(submitApplicationAction({ status: "idle" }, form)).rejects.toThrow(
-      "/mina-sidor/ansokningar?skickad=1"
+      "/mina-sidor/ansokningar?skickad=saved-app"
     );
     expect(submit).toHaveBeenCalledWith("test-org", expect.objectContaining({ isInternalTransfer: expected }));
   });

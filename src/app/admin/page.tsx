@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatSek } from "@/components/ListingCard";
-import { getAdminDashboardMetrics } from "@/lib/repositories/admin-records";
+import { formatInvoiceAmount } from "@/lib/invoice-money";
+import { getAdminDashboardMetrics, getAdminInvoiceCurrencyMetrics } from "@/lib/repositories/admin-records";
 import {
   getRoleDisplayNames,
   hasOperationalPermission,
@@ -22,13 +22,13 @@ export default async function AdminDashboardPage() {
   }
   const organizationId = user.organizationId;
 
-  const metrics = await getAdminDashboardMetrics(organizationId);
+  const [metrics, currencyTotals] = await Promise.all([getAdminDashboardMetrics(organizationId), getAdminInvoiceCurrencyMetrics(organizationId)]);
   const {
     totalUnits, rentedUnits, availableUnits, upcomingUnits,
     publishedListings, activeApplications, contractsAwaitingSignature,
     overdueInvoices, activeMaintenanceRequests, urgentWorkOrders,
     upcomingMoveIns, upcomingMoveOuts, failedWebhooks, pendingReviewItems,
-    failedSyncJobs, paidAmount,
+    failedSyncJobs,
   } = metrics;
 
   const occupancyRate = totalUnits > 0 ? Math.round((rentedUnits / totalUnits) * 100) : 0;
@@ -41,15 +41,15 @@ export default async function AdminDashboardPage() {
     { label: "Kommande lediga", value: upcomingUnits, href: "/admin/objekt?status=UPCOMING", permission: { resource: "units", action: "read" } },
     { label: "Publicerade annonser", value: publishedListings, href: "/admin/annonser", permission: { resource: "listings", action: "read" } },
     { label: "Pågående ansökningar", value: activeApplications, href: "/admin/ansokningar", permission: { resource: "applications", action: "read" } },
-    { label: "Avtal som väntar på signering", value: contractsAwaitingSignature, href: "/admin/avtal?status=SENT_FOR_SIGNING", permission: { resource: "contracts", action: "read" } },
-    { label: "Förfallna fakturor", value: overdueInvoices, href: "/admin/fakturor?status=OVERDUE", alert: overdueInvoices > 0, permission: { resource: "invoices", action: "read" } },
+    { label: "Avtal som väntar på signering", value: contractsAwaitingSignature, href: "/admin/avtal?status=awaiting_signature", permission: { resource: "contracts", action: "read" } },
+    { label: "Förfallna fakturor", value: overdueInvoices, href: "/admin/fakturor?status=overdue_group", alert: overdueInvoices > 0, permission: { resource: "invoices", action: "read" } },
     { label: "Aktiva felanmälningar", value: activeMaintenanceRequests, href: "/admin/felanmalan", permission: { resource: "maintenance", action: "read" } },
     { label: "Akuta arbetsorder", value: urgentWorkOrders, href: "/admin/arbetsorder", alert: urgentWorkOrders > 0, permission: { resource: "workorders", action: "read" } },
     { label: "Inflyttningar (30 dgr)", value: upcomingMoveIns, href: "/admin/avtal", permission: { resource: "contracts", action: "read" } },
     { label: "Utflyttningar (30 dgr)", value: upcomingMoveOuts, href: "/admin/uppsagningar", permission: { resource: "terminations", action: "read" } },
     { label: "Uthyrningsgrad", value: `${occupancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
     { label: "Vakansgrad", value: `${vacancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
-    { label: "Inbetalt (externt ekonomisystem)", value: `${formatSek(paidAmount ?? 0)} kr`, href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
+    { label: "Inbetalt (externt ekonomisystem)", value: currencyTotals.map(total=>formatInvoiceAmount(total.paidAmount,total.currency)).join(" · ") || "–", href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
     { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
     { label: "Synkfel / granskningskö", value: `${failedSyncJobs} / ${pendingReviewItems}`, href: "/admin/integrationer", alert: pendingReviewItems > 0, permission: { resource: "integrations", action: "read" } },
   ];
@@ -67,7 +67,7 @@ export default async function AdminDashboardPage() {
             Inloggad som {roleNames.join(", ") || "personal"}. Läget just nu i FaddeBos bestånd.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {hasPermission(user.permissions, "contracts", "create") && (
             <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>
           )}

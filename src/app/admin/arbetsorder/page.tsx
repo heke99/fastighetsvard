@@ -92,7 +92,7 @@ export default async function AdminWorkOrdersPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {(workOrderTransitions[wo.status] ?? []).map((next) => (
                         <ActionForm key={next} action={changeWorkOrderStatusAction}
-                          submitLabel={orderActions[next]} submitClassName="btn-secondary"
+                          submitLabel={next === "BOOKED" && wo.status === "BOOKED" ? "Boka om" : orderActions[next]} submitClassName="btn-secondary"
                           className="space-y-2">
                           <input type="hidden" name="workOrderId" value={wo.id} />
                           <input type="hidden" name="expectedStatus" value={wo.status} />
@@ -115,9 +115,15 @@ export default async function AdminWorkOrdersPage() {
                                 {wo.scheduledAt ? "Ny bokningstid (valfritt)" : "Datum och tid (svensk tid)"}
                               </label>
                               <input id={`booking-${wo.id}`} name="scheduledAt" type="datetime-local"
-                                required={!wo.scheduledAt} className="input" />
+                                required={!wo.scheduledAt || wo.status === "BOOKED"} className="input" />
                             </div>
                           )}
+                          {next === "DONE" && <div className="grid gap-2">
+                            <label className="label">Arbetad tid (h)<input className="input" type="number" name="timeReported" min="0" step="0.01" required /></label>
+                            <label className="label">Kostnad (kr)<input className="input" type="number" name="cost" min="0" step="0.01" /></label>
+                            <label className="label">Material<input className="input" name="materialsUsed" /></label>
+                            <label className="label">Kommentar<input className="input" name="notes" /></label>
+                          </div>}
                         </ActionForm>
                       ))}
                     </div>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatSek } from "@/components/ListingCard";
 import { ContractStatusBadge } from "@/components/StatusBadges";
+import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { listMyContracts } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina avtal" };
@@ -12,6 +13,7 @@ export default async function MyContractsPage() {
   if (!user?.personId) redirect("/logga-in");
 
   const contracts = await listMyContracts();
+  const eligible = new Set((await Promise.all(contracts.filter(c=>["SENT_FOR_SIGNING","PARTIALLY_SIGNED"].includes(c.status)).map(async c=> (await getCurrentSigningSource(c.id))?.canSign?c.id:null))).filter(Boolean));
 
   return (
     <div className="space-y-6">
@@ -26,8 +28,7 @@ export default async function MyContractsPage() {
         <ul className="space-y-3">
           {contracts.map((contract) => {
             const needsMySignature =
-              ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status) &&
-              contract.parties.some((p) => p.personId === user.personId && !p.signedAt);
+              eligible.has(contract.id);
             return (
               <li key={contract.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>

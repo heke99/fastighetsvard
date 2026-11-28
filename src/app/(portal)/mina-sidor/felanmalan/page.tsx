@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
+import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { listMyMaintenanceRequests } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina felanmälningar" };
@@ -10,7 +11,7 @@ export default async function MyMaintenancePage() {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const requests = await listMyMaintenanceRequests(user.personId);
+  const [requests, tenancy] = await Promise.all([listMyMaintenanceRequests(user.personId), getCurrentActiveTenancy()]);
 
   return (
     <div className="space-y-6">
@@ -19,13 +20,13 @@ export default async function MyMaintenancePage() {
           <h1 className="text-2xl font-bold text-stone-900">Mina felanmälningar</h1>
           <p className="mt-1 text-stone-500">Följ status, meddelanden och bilagor för dina ärenden.</p>
         </div>
-        <Link href="/mina-sidor/felanmalan/ny" className="btn-primary">Ny felanmälan</Link>
+        {tenancy && <Link href="/mina-sidor/felanmalan/ny" className="btn-primary">Ny felanmälan</Link>}
       </header>
 
       {requests.length === 0 ? (
         <div className="card p-10 text-center">
           <p className="font-semibold text-stone-700">Du har inga felanmälningar.</p>
-          <Link href="/mina-sidor/felanmalan/ny" className="btn-primary mt-4">Gör en felanmälan</Link>
+          {tenancy && <Link href="/mina-sidor/felanmalan/ny" className="btn-primary mt-4">Gör en felanmälan</Link>}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -38,7 +39,7 @@ export default async function MyMaintenancePage() {
                     {r.isEmergency && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
                   </p>
                   <p className="text-sm text-stone-500">
-                    {r.unit?.address ?? "Allmänt utrymme"} · {r.category} ·{" "}
+                    {r.unit?.address ?? (r.unitId ? "Tidigare objekt" : r.property?.address ? `${r.property.address} · allmänt utrymme` : "Allmänt utrymme")} · {r.category} ·{" "}
                     {new Date(r.createdAt).toLocaleDateString("sv-SE")}
                   </p>
                 </div>

@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   findContractByReference,
@@ -51,16 +52,16 @@ export async function createInboundWebhookEvent(input: {
     .select("id,processingState")
     .maybeSingle();
   if (error) fail("Registrera inkommande webhook", error);
-  if (data) return { ...data, duplicate: false };
+  if (data) return { ...data, duplicate: false, conflict: false };
 
   const { data: existing, error: readError } = await admin.from("InboundWebhookEvent")
-    .select("id,processingState")
+    .select("id,processingState,eventType,payload")
     .eq("organizationId", input.organizationId)
     .eq("provider", input.provider)
     .eq("eventId", input.eventId)
     .single();
   if (readError) fail("Läs mottagen webhook", readError);
-  return { ...existing, duplicate: true };
+  return { id:existing.id,processingState:existing.processingState, duplicate:true, conflict: existing.eventType!==input.eventType || !isDeepStrictEqual(existing.payload,input.payload) };
 }
 
 export interface InboundAccountingJob {
@@ -149,8 +150,16 @@ export async function applyInboundContractReference(input: {
   externalContractId: string;
   contractNumber: string;
 }) {
-  const contract = await findContractByReference(input.organizationId, input.contractNumber);
-  if (!contract) return false;
+  const { contract, ambiguous } = await findContractByReference(input.organizationId, input.contractNumber);
+  if (!contract || ambiguous) {
+    await queueSyncReviewRecord({
+      organizationId: input.organizationId, entityType: "contract",
+      externalSystem: input.provider, externalId: input.externalContractId,
+      payload: { externalContractId: input.externalContractId, contractNumber: input.contractNumber },
+      reason: ambiguous ? "Avtalsreferensen matchar flera avtal." : "Avtalsreferensen matchar inget avtal.",
+    });
+    return false;
+  }
   await upsertExternalReferenceRecord({
     organizationId: input.organizationId,
     externalSystem: input.provider,

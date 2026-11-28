@@ -157,7 +157,7 @@ export async function resetPasswordAction(_prev: AuthFormState, formData: FormDa
   if (password !== passwordConfirm) return { status: "error", message: "Lösenorden stämmer inte överens." };
   const supabase = await createServerSupabaseClient();
   const { data: current } = await supabase.auth.getUser();
-  if (!current.user) return { status: "error", message: "Återställningssessionen saknas eller har gått ut." };
+  if (!current.user || current.user.id !== formData.get("authUserId")) return { status: "error", message: "Återställningssessionen saknas eller har ändrats. Öppna länken igen." };
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { status: "error", message: error.message };
 

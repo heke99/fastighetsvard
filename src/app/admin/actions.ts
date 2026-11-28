@@ -1,11 +1,15 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
-import { isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
+import { isIP } from "node:net";
+import { parseWorkReport } from "@/lib/work-report";
+import { API_SCOPES, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
 import {
   deleteDraftListing,
@@ -843,7 +847,8 @@ export async function replyToMaintenanceAction(
   try {
     await requireStaff();
     const user = await requirePermission("maintenance", "update");
-    const { requestId, body } = z.object({
+    const { requestId, body, operationId } = z.object({
+      operationId: z.string().uuid(),
       requestId: z.string().min(1).max(100),
       body: z.string().trim().min(1, "Skriv ett meddelande.").max(4000),
     }).parse(Object.fromEntries(form));
@@ -852,14 +857,14 @@ export async function replyToMaintenanceAction(
       actorUserId: user.id,
       requestId,
       authorName: "Förvaltningen",
-      body,
+      body, operationId,
     });
     revalidatePath("/admin/felanmalan");
     revalidatePath(`/mina-sidor/felanmalan/${encodeURIComponent(requestId)}`);
     revalidatePath("/mina-sidor/meddelanden");
-    return { status: "success", message: "Meddelandet skickades." };
+    return { status: "success", message: "Meddelandet skickades.", data: { nextOperationId: randomUUID() } };
   } catch (error) {
-    return errState(error);
+    return { ...errState(error), data: _previous.data };
   }
 }
 
@@ -915,6 +920,7 @@ export async function changeWorkOrderStatusAction(
       actorUserId: user.id,
       expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
       offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
+      ...(toStatus === "DONE" ? parseWorkReport(formData) : {}),
       scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
     });
     revalidatePath("/admin/arbetsorder");
@@ -1110,7 +1116,9 @@ export async function redeliverWebhookAction(formData: FormData): Promise<void> 
 export async function toggleSubscriptionAction(formData: FormData): Promise<void> {
   const user = await requirePermission("webhooks", "update");
   const subscriptionId = String(formData.get("subscriptionId"));
-  await toggleWebhookSubscription(user.organizationId!, subscriptionId);
+  const desired = formData.get("isActive");
+  if (desired !== "true" && desired !== "false") throw new Error("Ogiltig prenumerationsstatus.");
+  await toggleWebhookSubscription(user.organizationId!, subscriptionId, desired === "true");
   revalidatePath("/admin/webhooks");
 }
 
@@ -1127,16 +1135,17 @@ export async function createApiKeyAction(
   try {
     const user = await requirePermission("apikeys", "create");
     const data = apiKeySchema.parse(Object.fromEntries(formData.entries()));
+    const scopes = [...new Set(data.scopes.split(",").map(s => s.trim()).filter(Boolean))];
+    const allowedIps = [...new Set((data.allowedIps ?? "").split(",").map(s => s.trim()).filter(Boolean))];
+    if (!scopes.length || scopes.some(scope => !(API_SCOPES as readonly string[]).includes(scope))) return {status:"error",message:"Ange endast behörigheter från listan."};
+    if (allowedIps.some(ip => !isIP(ip))) return {status:"error",message:"IP-begränsningen innehåller en ogiltig IPv4- eller IPv6-adress."};
     const { key, prefix, hash } = generateApiKey();
     const apiKey = await createApiKeyRecord({
       organizationId: user.organizationId!,
       name: data.name,
       keyPrefix: prefix,
       keyHash: hash,
-      scopes: data.scopes.split(",").map((s) => s.trim()).filter(Boolean),
-      allowedIps: data.allowedIps
-        ? data.allowedIps.split(",").map((s) => s.trim()).filter(Boolean)
-        : [],
+      scopes, allowedIps,
     });
     await audit({
       organizationId: user.organizationId,
@@ -1278,7 +1287,8 @@ export async function createRoleAction(
 }
 
 export async function processWebhookQueueAction(): Promise<void> {
-  await requirePermission("webhooks", "update");
+  const user = await requirePermission("webhooks", "update");
+  if (!user.roleSlugs.includes("superadmin")) throw new AuthError("Endast ägaren får köra den globala kön manuellt.", "forbidden");
   const { processPendingDeliveries } = await import("@/lib/services/webhooks");
   await processPendingDeliveries();
   revalidatePath("/admin/webhooks");
