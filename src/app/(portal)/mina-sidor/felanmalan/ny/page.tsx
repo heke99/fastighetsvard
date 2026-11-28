@@ -1,3 +1,4 @@
+import { EmergencyContact } from "@/components/EmergencyContact";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceForm } from "./MaintenanceForm";
@@ -28,8 +29,7 @@ export default async function NewMaintenancePage({
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Ny felanmälan</h1>
         <p className="mt-1 text-stone-500">
-          Beskriv felet så utförligt som möjligt. Vid akuta fel – ring alltid{" "}
-          <a href="tel:+4613100001" className="font-semibold text-brand-700">013-10 00 01</a>.
+          Beskriv felet så utförligt som möjligt. Vid akuta fel: <EmergencyContact />
         </p>
       </header>
       <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} />
