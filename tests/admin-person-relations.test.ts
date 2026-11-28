@@ -14,7 +14,7 @@ function mockRows(relatedRows: Record<string, ({ id: string } & Record<string, u
     let maxRows = rows.length;
     const query = {
       select: () => query,
-      eq: () => query,
+      eq: vi.fn(() => query),
       is: () => query,
       in: () => query,
       order: () => query,
@@ -30,6 +30,7 @@ function mockRows(relatedRows: Record<string, ({ id: string } & Record<string, u
     return query;
   });
   vi.mocked(createAdminClient).mockReturnValue({ from } as unknown as ReturnType<typeof createAdminClient>);
+  return from;
 }
 
 describe("admin person relations", () => {
@@ -156,4 +157,27 @@ it("hydrates later staff accounts and role names without exposing another organi
   expect(persons[1].user.staffRoles).toMatchObject([
     { role: { name: "Local" } }, { role: null },
   ]);
+});
+
+it("pages the person list's active tenancy relations with scoped contract and unit joins", async () => {
+  const from = mockRows({
+    api_customer_catalog: [{ id: "person" }],
+    ContractParty: [
+      { id: "01", personId: "person", contractId: "first", contract: { id: "first", unit: { address: "A" } } },
+      { id: "02", personId: "person", contractId: "second", contract: { id: "second", unit: null } },
+    ],
+  });
+
+  const { persons } = await listAdminPersons("org", undefined, 0, 50);
+  expect(persons[0].contractParties).toMatchObject([
+    { contract: { id: "first", unit: { address: "A" } } },
+    { contract: { id: "second", unit: null } },
+  ]);
+  const queries = from.mock.results.filter((_, index) => from.mock.calls[index][0] === "ContractParty");
+  expect(queries).toHaveLength(3);
+  for (const { value } of queries) {
+    expect(value.eq).toHaveBeenCalledWith("contract.organizationId", "org");
+    expect(value.eq).toHaveBeenCalledWith("contract.status", "ACTIVE");
+    expect(value.eq).toHaveBeenCalledWith("contract.unit.organizationId", "org");
+  }
 });

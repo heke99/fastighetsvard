@@ -920,38 +920,20 @@ export async function listAdminPersons(
         .order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     }),
-    admin.from("ContractParty").select("id,personId,contractId,role").in("personId", personIds).in("role", ["TENANT", "CO_TENANT"]).limit(2000),
+    readAllRelationRows((afterId) => {
+      const page = admin.from("ContractParty")
+        .select("id,personId,contractId,role,contract:Contract!ContractParty_contractId_fkey!inner(id,unitId,unit:Unit!Contract_unitId_fkey(id,address))")
+        .in("personId", personIds).in("role", ["TENANT", "CO_TENANT"])
+        .eq("contract.organizationId", organizationId).eq("contract.status", "ACTIVE")
+        .eq("contract.unit.organizationId", organizationId).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
   ]);
   if (roleResult.error) fail("Personroller", roleResult.error);
   if (userResult.error) fail("Personkonton", userResult.error);
   if (invitationResult.error) fail("Personinbjudningar", invitationResult.error);
   if (referenceResult.error) fail("Personreferenser", referenceResult.error);
   if (partyResult.error) fail("Personavtalsparter", partyResult.error);
-  const parties = (partyResult.data ?? []) as unknown as Row[];
-  const contractIds = [...new Set(parties.map((row) => row.contractId).filter(Boolean))];
-  const { data: contractData, error: contractError } = contractIds.length
-    ? await admin.from("Contract").select("id,unitId").eq("organizationId", organizationId).eq("status", "ACTIVE").in("id", contractIds)
-    : { data: [], error: null };
-  if (contractError) fail("Personernas aktiva avtal", contractError);
-  const contracts = (contractData ?? []) as unknown as Row[];
-  const activeContractIds = new Set(contracts.map((row) => String(row.id)));
-  const unitIds = [...new Set(contracts.map((row) => row.unitId).filter(Boolean))];
-  const { data: unitData, error: unitError } = unitIds.length
-    ? await admin.from("Unit").select("id,address").eq("organizationId", organizationId).in("id", unitIds)
-    : { data: [], error: null };
-  if (unitError) fail("Personernas objekt", unitError);
-  const units = new Map<string, Row>(
-    ((unitData ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
-  );
-  const contractMap = new Map<string, Row>(
-    contracts.map((row) => [
-      String(row.id),
-      { ...row, unit: units.get(String(row.unitId)) ?? null },
-    ] as const)
-  );
-  const hydratedParties = parties
-    .filter((row) => activeContractIds.has(String(row.contractId)))
-    .map((row) => ({ ...row, contract: contractMap.get(String(row.contractId)) })) as Row[];
   const invitations = (invitationResult.data ?? [])
     .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
     .map((row) => ({
@@ -962,7 +944,7 @@ export async function listAdminPersons(
   const roles = groupBy((roleResult.data ?? []) as unknown as Row[], "personId");
   const invitationGroups = groupBy(invitations, "personId");
   const references = groupBy((referenceResult.data ?? []) as unknown as Row[], "personId");
-  const partyGroups = groupBy(hydratedParties, "personId");
+  const partyGroups = groupBy((partyResult.data ?? []) as unknown as Row[], "personId");
   const userRows = (userResult.data ?? []) as unknown as Row[];
   const userIds = userRows.map((row) => String(row.id));
   const { data: userRoleData, error: userRoleError } = userIds.length

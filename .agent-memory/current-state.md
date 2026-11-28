@@ -5,6 +5,8 @@ person hydration use ID keyset pagination. The unit list also pages active
 contracts, tenant parties and person records. The person list pages staff
 accounts and role assignments. Repository regressions with a one-row cap
 verify complete relations, protected identities and role-name scope.
+The person list also pages active tenancy relations. It filters active
+contracts and scopes embedded contract and unit records in PostgREST.
 Other bounded relations remain in the FAD register.
 
 FAD-247: publishSigningSource validates the PDF header and terminal EOF on
