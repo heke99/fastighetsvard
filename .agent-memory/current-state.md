@@ -1,3 +1,12 @@
+## 2026-11-28 – Stage B continuation (not released)
+
+- FAD-216: classified the new pending-termination RPC in static and database grant allowlists. Prior CI failed at both gates because the new signature was missing; full rerun still needed.
+- Maintenance mail: require a matching organization and active worker claim plus returned row when acknowledging delivery; regression for lost claim.
+- Accounting push: invoice/payment batch validation now shares date, identifier, finite bounded amount and currency rules with accounting webhooks; bounded line count and text lengths, 29 parameterized/positive regression cases.
+- API idempotency: addressed prior PR #2's unresolved unsafe replay risk; conservative UNCERTAIN state and expired API leases block replay; explicit external-identity batch retry retained. Added service-only RPC, SQL ACL/behavior and unit tests, and OpenAPI guidance. Migration changes are in the unreleased Stage B migration, not in production. Confirm old constraint and full clean-install/upgrade SQL suite before deployment. A manual reconciliation workflow for uncertain outcomes is not implemented.
+- Do not count parameterized tests as distinct closed FAD findings. Existing Stage B changes were reported as touching 27 findings before this continuation; newly changed areas above still need individual acceptance against the master register. No merge, production migration, or live changes in this continuation.
+- Next: check CI for exact branch head, fix failures, validate in staging and then merge/deploy only with correct migration rollout. Reconcile remaining FAD IDs and continue the requested 30-new-finding batch.
+
 ## 2026-11-28 – Stage A released to main; Stage B work
 
 - PR #5 merged as e6786c03d9ec6b96389374805820cb3ec26eebc2; tree matches tested 7b67b2ae002e0fd1e04698942d5cd50890ae6d0e.
