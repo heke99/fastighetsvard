@@ -27,16 +27,16 @@ export function DeleteSavedSearchButton({ id }: { id: string }) {
   }
 
   return (
-    <div className="min-w-0 max-w-full">
+    <>
       <button
         type="button"
         onClick={remove}
         disabled={pending}
-        className="btn-secondary text-red-700 hover:bg-red-50"
+        className="btn-secondary shrink-0 text-red-700 hover:bg-red-50"
       >
         {pending ? "Tar bort …" : "Ta bort"}
       </button>
-      {error && <p role="alert" className="form-error max-w-[220px] break-words">Bevakningen kunde inte tas bort. Försök igen.</p>}
-    </div>
+      {error && <p role="alert" className="form-error basis-full min-w-0 break-words">Bevakningen kunde inte tas bort. Försök igen.</p>}
+    </>
   );
 }

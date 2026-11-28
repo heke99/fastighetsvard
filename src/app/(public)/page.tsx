@@ -223,8 +223,8 @@ export default async function HomePage() {
       <Section
         id="senaste"
         title="Senast publicerade"
-        moreHref="/lediga-bostader?sort=latest"
-        moreLabel="Fler bostäder"
+        moreHref="/lediga-objekt"
+        moreLabel="Fler bostäder och lokaler"
         listings={latest}
         favoriteIds={data.favoriteIds}
       />

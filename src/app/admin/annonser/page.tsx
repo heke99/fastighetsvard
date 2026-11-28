@@ -85,7 +85,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         transitions={(listingTransitions[l.status] ?? []).map(next => ({ value: next, label: statusLabels[next] }))} />
                       {["DRAFT", "SCHEDULED", "PUBLISHED"].includes(l.status) && (
                         <details>
-                          <summary className="cursor-pointer text-xs font-semibold text-brand-700">Lägg till visning</summary>
+                          <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">Lägg till visning</summary>
                           <ActionForm action={scheduleViewingAction} submitLabel="Spara visning" className="mt-2 min-w-60 space-y-2">
                             <input type="hidden" name="listingId" value={l.id} />
                             <label className="block">
@@ -105,7 +105,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         </details>
                       )}
                       <details>
-                        <summary className="cursor-pointer text-xs font-semibold text-brand-700">Lägg till media</summary>
+                        <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">Lägg till media</summary>
                         <div className="mt-2 min-w-[260px]">
                           <ListingUploadForm action={uploadListingMediaAction} submitLabel="Ladda upp">
                             <input type="hidden" name="listingId" value={l.id} />
@@ -116,7 +116,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         </div>
                       </details>
                       <details>
-                        <summary className="cursor-pointer text-xs font-semibold text-brand-700">
+                        <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
                           Hantera bilder ({l.unit.media.length})
                         </summary>
                         <div className="mt-2 min-w-[280px]">
@@ -127,7 +127,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                     </div>
                   )}
                       <details>
-                        <summary className="cursor-pointer text-xs font-semibold text-brand-700">
+                        <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
                           Anteckningar ({notesByListing.get(l.id)?.length ?? 0})
                         </summary>
                         <div className="mt-2 min-w-[280px]">

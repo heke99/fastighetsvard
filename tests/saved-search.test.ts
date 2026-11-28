@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/auth/saved-searches/route";
-import { normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
 import { NextRequest } from "next/server";
 
 const { upsert, select } = vi.hoisted(() => {
@@ -16,6 +16,13 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 describe("saved listing searches", () => {
+  it("distinguishes categories and sort orders using Swedish labels", () => {
+    expect(describeSavedSearch({ basePath: "/parkering", city: "Motala", sort: "rent_asc", elevator: "1" }))
+      .toBe("Parkering · Ort: Motala · Lägsta hyra först");
+    expect(describeSavedSearch({ basePath: "/till-salu", city: "Motala", sort: "price_desc", elevator: "1" }))
+      .toBe("Bostäder till salu · Ort: Motala · Hiss · Högsta pris först");
+  });
+
   it("drops page, default sort and irrelevant filters before recreating a legacy link", () => {
     const criteria = normalizeSavedSearch({
       basePath: "/lokaler", city: " Vadstena ", student: "1", sort: "latest", page: "3", extra: "ignored",

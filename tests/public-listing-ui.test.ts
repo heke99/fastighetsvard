@@ -44,6 +44,37 @@ describe("public listing search", () => {
       .toEqual(["1", "5", "6", "7", "12"]);
   });
 
+  it("shows active floor, elevator and selected city and preserves them across pages", async () => {
+    const html = await renderSearch({ city: "Motala", floorMin: "2", elevator: "1", rentMax: "9000" });
+    expect(html).toContain('<details open=');
+    expect(html).toContain('name="floorMin"');
+    expect(html).toContain('<option value="Motala" selected="">Motala</option>');
+    expect(html).toContain('city=Motala&amp;rentMax=9000&amp;floorMin=2&amp;elevator=1&amp;page=5');
+    expect(searchListings.mock.calls[0][0]).toMatchObject({ city: "Motala", floorMin: 2, elevator: true, rentMax: 9000 });
+  });
+
+  it("keeps both home-page categories in the mixed catalog", async () => {
+    vi.stubGlobal("React", React);
+    const html = renderToStaticMarkup(await ListingSearchPage({
+      title: "Lediga bostäder och lokaler",
+      description: "Publicerade objekt",
+      basePath: "/lediga-objekt",
+      searchParams: { floorMin: "2", elevator: "1", page: "6" },
+    }));
+    expect(searchListings.mock.calls[0][0]).toMatchObject({
+      categories: ["RENTAL", "COMMERCIAL"], elevator: true, floorMin: undefined,
+    });
+    expect(html).toContain("/lediga-objekt?elevator=1&amp;page=5");
+    expect(html).not.toContain('name="floorMin"');
+  });
+
+  it("offers a return that preserves filters when the result page is out of range", async () => {
+    searchListings.mockResolvedValueOnce({ items: [], total: 13, page: 1000, totalPages: 2 });
+    const html = await renderSearch({ city: "Vadstena", page: "1000" });
+    expect(html).toContain("Den här resultatsidan finns inte längre");
+    expect(html).toContain('href="/lediga-bostader?city=Vadstena"');
+  });
+
   it("explains an impossible date without sending it to the catalog", async () => {
     const html = await renderSearch({ moveIn: "2026-02-30" });
     expect(html).toContain("Datumet i söklänken är ogiltigt");

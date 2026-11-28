@@ -37,11 +37,11 @@ export default async function SavedSearchesPage() {
             return (
               <li key={s.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="font-semibold text-stone-900">{s.name}</p>
-                  <p className="truncate text-sm text-stone-500">{filterText || "Alla publicerade objekt"}</p>
+                  <p className="break-words font-semibold text-stone-900">{s.name}</p>
+                  <p className="break-words text-sm text-stone-500">{filterText}</p>
                 </div>
-                <div className="flex flex-wrap items-start gap-2">
-                  <Link href={savedSearchHref(criteria)} className="btn-secondary">Visa träffar</Link>
+                <div className="flex min-w-0 flex-wrap items-start gap-2 sm:w-56 sm:shrink-0">
+                  <Link href={savedSearchHref(criteria)} className="btn-secondary shrink-0">Visa träffar</Link>
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
               </li>

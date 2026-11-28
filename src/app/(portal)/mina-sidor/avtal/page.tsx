@@ -13,7 +13,11 @@ export default async function MyContractsPage() {
   if (!user?.personId) redirect("/logga-in");
 
   const contracts = await listMyContracts();
-  const eligible = new Set((await Promise.all(contracts.filter(c=>["SENT_FOR_SIGNING","PARTIALLY_SIGNED"].includes(c.status)).map(async c=> (await getCurrentSigningSource(c.id))?.canSign?c.id:null))).filter(Boolean));
+  const signingStatuses = new Set(["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "ACTIVE", "RESCINDED", "TERMINATED", "ENDED", "ARCHIVED"]);
+  const signingSources = new Map(await Promise.all(
+    contracts.filter((contract) => signingStatuses.has(contract.status))
+      .map(async (contract) => [contract.id, await getCurrentSigningSource(contract.id)] as const),
+  ));
 
   return (
     <div className="space-y-6">
@@ -28,7 +32,7 @@ export default async function MyContractsPage() {
         <ul className="space-y-3">
           {contracts.map((contract) => {
             const needsMySignature =
-              eligible.has(contract.id);
+              signingSources.get(contract.id)?.canSign === true;
             return (
               <li key={contract.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -42,9 +46,14 @@ export default async function MyContractsPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <ContractStatusBadge status={contract.status} />
-                  <Link href={`/mina-sidor/avtal/${contract.id}`} className={needsMySignature ? "btn-primary" : "btn-secondary"}>
+                  <Link href={`/mina-sidor/avtal/${contract.id}${needsMySignature ? "#signera" : ""}`} className={needsMySignature ? "btn-primary" : "btn-secondary"}>
                     {needsMySignature ? "Signera" : "Visa"}
                   </Link>
+                  {!needsMySignature && signingSources.get(contract.id) && (
+                    <Link href={`/mina-sidor/avtal/${contract.id}#signera`} className="text-sm text-brand-700 underline">
+                      Signeringsunderlag
+                    </Link>
+                  )}
                 </div>
               </li>
             );

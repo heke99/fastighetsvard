@@ -4,6 +4,7 @@ import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { getCurrentUser } from "@/lib/auth";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { ApplicationOffer } from "../ApplicationOffer";
 import { CreateCoApplicantInviteForm } from "../CoApplicantForms";
 import { ApplicationSupplementForm } from "./ApplicationSupplementForm";
 import { WithdrawApplicationForm } from "./WithdrawApplicationForm";
@@ -48,6 +49,21 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   if (!data) notFound();
 
   const detail = data as ApplicationDetail;
+  let offer: React.ComponentProps<typeof ApplicationOffer>["offer"] | null = null;
+  let isInternalTransfer = false;
+  if (detail.isMainApplicant && detail.status === "OFFER_SENT") {
+    const now = new Date().toISOString();
+    const [offerResult, applicationResult] = await Promise.all([
+      client.from("Offer")
+        .select("id,expiresAt,offeredStartDate,offeredRent,offeredDeposit,offeredNoticePeriodMonths")
+        .eq("applicationId", id).eq("personId", user.personId).eq("status", "SENT")
+        .gt("expiresAt", now).order("expiresAt", { ascending: false }).order("id").limit(1).maybeSingle(),
+      client.from("Application").select("isInternalTransfer").eq("id", id).maybeSingle(),
+    ]);
+    if (offerResult.error || applicationResult.error) throw new Error("Kunde inte läsa erbjudandet.");
+    offer = offerResult.data as React.ComponentProps<typeof ApplicationOffer>["offer"] | null;
+    isInternalTransfer = applicationResult.data?.isInternalTransfer === true;
+  }
   const answers = answerFields.flatMap(([key, label]) => {
     const value = detail.answers?.[key];
     return typeof value === "number" || (typeof value === "string" && value.trim())
@@ -91,7 +107,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       {detail.isMainApplicant && ["SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT"].includes(detail.status) && (
         <CreateCoApplicantInviteForm applicationId={detail.id} />
       )}
-      {detail.isMainApplicant && detail.status === "OFFER_SENT" && <section className="card p-5 space-y-2"><h2 className="font-semibold">Erbjudande</h2><Link className="btn-primary min-h-11" href={`/mina-sidor/ansokningar#ansokan-${encodeURIComponent(detail.id)}`}>Se villkor och svara på erbjudandet</Link></section>}
+      {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}
       {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
     </div>
   );

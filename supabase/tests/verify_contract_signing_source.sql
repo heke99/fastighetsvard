@@ -14,6 +14,8 @@ DECLARE
   source jsonb;
   replacement jsonb;
   challenge jsonb;
+  first_signature jsonb;
+  replayed_signature jsonb;
   assets jsonb := jsonb_build_array(jsonb_build_object(
     'name', 'avtal.pdf', 'sha256', repeat('a', 64),
     'key', org || '/' || contract_id || '/' || gen_random_uuid()::text || '.pdf'),
@@ -73,7 +75,8 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claim.sub', verifier::text, true);
-  IF public.current_contract_signing_source(contract_id)->>'documentHash' IS DISTINCT FROM replacement->>'documentHash' THEN
+  IF public.current_contract_signing_source(contract_id)->>'documentHash' IS DISTINCT FROM replacement->>'documentHash'
+    OR jsonb_array_length(public.current_contract_signing_source(contract_id)->'assets') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'wrong_current_version';
   END IF;
   BEGIN
@@ -91,11 +94,15 @@ BEGIN
       replacement->>'documentHash', NULL)->>'error' IS DISTINCT FROM 'invalid_signing_code' THEN
     RAISE EXCEPTION 'missing_signing_code_not_rejected';
   END IF;
-  PERFORM public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id, replacement->>'documentHash', 'code');
-  IF public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id,
-      replacement->>'documentHash', 'code')->>'isReplay' IS DISTINCT FROM 'true' THEN
-    RAISE EXCEPTION 'signed_challenge_retry_not_idempotent';
-  END IF;
+  first_signature := public.verify_contract_source_signing_challenge(
+    challenge->>'challengeId', contract_id, replacement->>'documentHash', 'code');
+  replayed_signature := public.verify_contract_source_signing_challenge(
+    challenge->>'challengeId', contract_id, replacement->>'documentHash', 'code');
+  IF replayed_signature->>'isReplay' IS DISTINCT FROM 'true'
+    OR first_signature->>'signatureId' IS NULL
+    OR replayed_signature->>'signatureId' IS DISTINCT FROM first_signature->>'signatureId'
+    OR (SELECT count(*) FROM public."ContractSignature" WHERE "contractId" = contract_id) <> 1
+  THEN RAISE EXCEPTION 'signed_challenge_retry_not_idempotent'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public."ContractSignature"
      WHERE "contractId" = contract_id AND "documentHash" = replacement->>'documentHash') THEN
     RAISE EXCEPTION 'source_manifest_hash_missing_from_signature';

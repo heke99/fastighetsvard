@@ -90,3 +90,28 @@ it("does not report a sent job as completed if its worker lease was lost before 
   finishResult.mockResolvedValueOnce({ data: { id: job.id }, error: null }).mockResolvedValueOnce({ data: null, error: null });
   await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
 });
+
+it("uses the first delivery attempt rather than an old queue date for the retry window", async () => {
+  const job = {
+    id: "queue-delay", organizationId: "organization", aggregateId: "request",
+    eventType: "maintenance.mail.internal", recipient: null, attemptCount: 1,
+    createdAt: new Date(Date.now() - 48 * 3_600_000).toISOString(),
+  };
+  claim.mockResolvedValueOnce({ data: [job] });
+  notificationContext.mockResolvedValueOnce({ title: "Fördröjt ärende" });
+  sendAlert.mockRejectedValueOnce(new Error("temporary outage"));
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "FAILED" }));
+
+  const snapshot = finish.mock.calls.map(([values]) => values.payload)
+    .filter((payload) => payload?.frozenEmail).at(-1);
+  expect(Date.parse(snapshot.firstAttemptAt)).toBeGreaterThan(Date.parse(job.createdAt));
+  claim.mockResolvedValueOnce({ data: [{ ...job, attemptCount: 2, payload: snapshot }] });
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 1, failed: 0 });
+
+  const previousSendCount = sendAlert.mock.calls.length;
+  claim.mockResolvedValueOnce({ data: [{ ...job, attemptCount: 2, payload: { ...snapshot, firstAttemptAt: job.createdAt } }] });
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "DEAD_LETTER", lastError: "retry_window_expired" }));
+  expect(sendAlert).toHaveBeenCalledTimes(previousSendCount);
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 
 const initialState: AdminFormState = { status: "idle" };
@@ -29,6 +29,18 @@ export function DangerActionForm({
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
   const [confirming, setConfirming] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const confirmationId = useId();
+
+  useEffect(() => {
+    if (confirming) cancel.current?.focus();
+    else if (restoreFocus.current) {
+      trigger.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [confirming]);
 
   return (
     <div className="space-y-2">
@@ -45,18 +57,21 @@ export function DangerActionForm({
 
       {!confirming ? (
         <button
+          ref={trigger}
           type="button"
-          onClick={() => setConfirming(true)}
+          onClick={() => { restoreFocus.current = true; setConfirming(true); }}
           className="min-h-11 rounded border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
         >
           {label}
         </button>
       ) : (
-        <form action={formAction} className="rounded-lg border border-red-200 bg-red-50 p-3">
+        <form action={formAction} aria-labelledby={confirmationId} onKeyDown={(event) => {
+          if (event.key === "Escape" && !pending) { event.preventDefault(); setConfirming(false); }
+        }} className="rounded-lg border border-red-200 bg-red-50 p-3">
           {Object.entries(fields).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <p className="text-xs font-semibold text-red-900">{confirmTitle}</p>
+          <p id={confirmationId} className="text-xs font-semibold text-red-900">{confirmTitle}</p>
           <p className="mt-1 text-xs text-red-800">{confirmDescription}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
@@ -68,6 +83,7 @@ export function DangerActionForm({
             </button>
             <button
               type="button"
+              ref={cancel}
               onClick={() => setConfirming(false)}
               disabled={pending}
               className="min-h-11 rounded border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"

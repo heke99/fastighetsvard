@@ -21,11 +21,11 @@ export default async function ContractorLayout({ children }: { children: React.R
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
             <Logo />
             <span className="badge bg-accent-500 text-stone-900">Entreprenör</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm sm:w-auto">
             <Link href="/entreprenor" className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-stone-600 hover:text-brand-700">
               Mina arbetsorder
             </Link>

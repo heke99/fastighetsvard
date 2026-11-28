@@ -123,6 +123,12 @@ BEGIN
   THEN RAISE EXCEPTION 'invalid_transition_changed_financial_snapshot'; END IF;
 
   INSERT INTO public."Person" (id,"organizationId","firstName","lastName") VALUES (org_id||'-other',org_id,'Other','Person');
+  result := public.persist_external_invoice(org_id, 'test', 'credit_note', 'valid-credit', person_id,
+    NULL,NULL,invoice_id,'SENT',invoice || '{"invoiceNumber":"VALID-CREDIT","isCreditNote":true}', '1',source_time);
+  IF result->>'status' IS DISTINCT FROM 'created' OR NOT EXISTS (
+    SELECT 1 FROM public."Invoice" WHERE "organizationId" = org_id AND "invoiceNumber" = 'VALID-CREDIT'
+      AND "creditsInvoiceId" = invoice_id AND "isCreditNote"
+  ) THEN RAISE EXCEPTION 'valid_credit_relation_missing'; END IF;
   result := public.persist_external_invoice(org_id, 'test', 'credit_note', 'bad-credit', org_id||'-other',
     NULL,NULL,invoice_id,'SENT',invoice || '{"invoiceNumber":"BAD-CREDIT","isCreditNote":true}', '1',source_time);
   IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'credit_origin_mismatch'

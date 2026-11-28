@@ -9,7 +9,7 @@ export function Logo({ variant = "dark" }: { variant?: "dark" | "light" }) {
   return (
     <Link
       href="/"
-      className="flex shrink-0 items-center gap-2.5"
+      className="flex min-w-0 items-center gap-2.5"
       aria-label={`${brand.brandName} – till startsidan`}
     >
       <span
@@ -27,16 +27,16 @@ export function Logo({ variant = "dark" }: { variant?: "dark" | "light" }) {
           className="h-full w-full object-contain"
         />
       </span>
-      <span className="leading-none">
+      <span className="min-w-0 leading-none">
         <span
-          className={`block font-serif text-[1.12rem] tracking-[0.22em] ${
+          className={`block [overflow-wrap:anywhere] font-serif text-[1.12rem] tracking-[0.22em] ${
             light ? "text-white" : "text-[#153d20]"
           }`}
         >
           FADDEBO
         </span>
         <span
-          className={`mt-1 block text-[9px] font-semibold uppercase tracking-[0.2em] ${
+          className={`mt-1 block [overflow-wrap:anywhere] text-[9px] font-semibold uppercase tracking-[0.2em] ${
             light ? "text-brand-200" : "text-brand-700"
           }`}
         >

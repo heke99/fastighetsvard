@@ -7,9 +7,9 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
-import { isIP } from "node:net";
+import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { parseWorkReport } from "@/lib/work-report";
-import { API_SCOPES, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
+import { isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
 import {
   deleteDraftListing,
@@ -1160,10 +1160,7 @@ export async function createApiKeyAction(
   try {
     const user = await requirePermission("apikeys", "create");
     const data = apiKeySchema.parse(Object.fromEntries(formData.entries()));
-    const scopes = [...new Set(data.scopes.split(",").map(s => s.trim()).filter(Boolean))];
-    const allowedIps = [...new Set((data.allowedIps ?? "").split(",").map(s => s.trim()).filter(Boolean))];
-    if (!scopes.length || scopes.some(scope => !(API_SCOPES as readonly string[]).includes(scope))) return {status:"error",message:"Ange endast behörigheter från listan."};
-    if (allowedIps.some(ip => !isIP(ip))) return {status:"error",message:"IP-begränsningen innehåller en ogiltig IPv4- eller IPv6-adress."};
+    const { scopes, allowedIps } = parseApiKeyRestrictions(data.scopes, data.allowedIps);
     const { key, prefix, hash } = generateApiKey();
     const apiKey = await createApiKeyRecord({
       organizationId: user.organizationId!,

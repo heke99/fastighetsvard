@@ -242,17 +242,19 @@ export async function finishIntegrationSyncJob(input: {
   values: Row;
 }) {
   const admin = createAdminClient();
+  const finishedAt = new Date().toISOString();
   const { data, error } = await admin
     .from("IntegrationSyncJob")
-    .update({ ...input.values, finishedAt: new Date().toISOString() })
+    .update({ ...input.values, finishedAt })
     .eq("organizationId", input.organizationId)
     .eq("id", input.jobId)
     .select("id,status,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error")
     .single();
   if (error) fail("Slutför integrationsjobb", error);
+  if (data?.status !== "COMPLETED") return data as unknown as Row;
   const { error: connectionError } = await admin
     .from("IntegrationConnection")
-    .update({ lastSyncAt: new Date().toISOString() })
+    .update({ lastSyncAt: finishedAt })
     .eq("organizationId", input.organizationId)
     .eq("id", input.connectionId);
   if (connectionError) fail("Uppdatera integrationens synktid", connectionError);

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 import type { WorkOrderStatus } from "@/lib/database-types";
@@ -8,7 +9,8 @@ import { WORK_ORDER_ACTION_LABELS } from "@/lib/work-order-workspace";
 
 const contractorStatuses: WorkOrderStatus[] = ["ACCEPTED", "REJECTED", "BOOKED", "IN_PROGRESS", "DONE"];
 
-export function WorkOrderActions({ id, status, supplierId, suppliers = [], action, contractor = false }: {
+export function WorkOrderActions({ id, status, scheduledAt, supplierId, suppliers = [], action, contractor = false }: {
+  scheduledAt?: string | null;
   id: string;
   status: WorkOrderStatus;
   supplierId?: string | null;
@@ -18,7 +20,7 @@ export function WorkOrderActions({ id, status, supplierId, suppliers = [], actio
 }) {
   const transitions = (workOrderTransitions[status] ?? []).filter(next => !contractor || contractorStatuses.includes(next));
   const [next, setNext] = useState<WorkOrderStatus | "">(transitions[0] ?? "");
-  const [values, setValues] = useState({ offeredSupplierId: supplierId ?? "", scheduledAt: "", timeReported: "", cost: "", materialsUsed: "", notes: "" });
+  const [values, setValues] = useState({ offeredSupplierId: supplierId ?? "", scheduledAt: formatStockholmDateTimeInput(scheduledAt) ?? "", timeReported: "", cost: "", materialsUsed: "", notes: "" });
   const [confirmed, setConfirmed] = useState(false);
   const feedback = useRef<HTMLDivElement>(null);
   const [state, formAction, pending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
@@ -39,8 +41,8 @@ export function WorkOrderActions({ id, status, supplierId, suppliers = [], actio
       {next === "OFFERED" && <div><label htmlFor={`supplier-${id}`} className="label">Entreprenör som ska få uppdraget</label><select id={`supplier-${id}`} name="offeredSupplierId" value={values.offeredSupplierId} onChange={event => change("offeredSupplierId", event.target.value)} required className="input"><option value="">Välj entreprenör</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></div>}
       {next === "BOOKED" && <div><label htmlFor={`scheduled-${id}`} className="label">Datum och tid (svensk tid)</label><input id={`scheduled-${id}`} name="scheduledAt" type="datetime-local" required className="input" value={values.scheduledAt} onChange={event => change("scheduledAt", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Bekräfta tillträdet med hyresgästen innan du bokar.</p></div>}
       {next === "DONE" && <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-4 sm:grid-cols-2"><legend className="px-1 font-semibold">Arbetsrapport</legend>
-        <div><label htmlFor={`time-${id}`} className="label">Arbetad tid (timmar)</label><input id={`time-${id}`} name="timeReported" type="number" min="0" max="999999.99" step="0.01" required className="input" value={values.timeReported} onChange={event => change("timeReported", event.target.value)} /></div>
-        <div><label htmlFor={`cost-${id}`} className="label">Kostnad (kr, valfritt)</label><input id={`cost-${id}`} name="cost" type="number" min="0" max="100000000" step="0.01" className="input" value={values.cost} onChange={event => change("cost", event.target.value)} /></div>
+        <div><label htmlFor={`time-${id}`} className="label">Arbetad tid (timmar)</label><input id={`time-${id}`} name="timeReported" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" required className="input" value={values.timeReported} onChange={event => change("timeReported", event.target.value)} /></div>
+        <div><label htmlFor={`cost-${id}`} className="label">Kostnad (kr, valfritt)</label><input id={`cost-${id}`} name="cost" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" className="input" value={values.cost} onChange={event => change("cost", event.target.value)} /></div>
         <div className="sm:col-span-2"><label htmlFor={`materials-${id}`} className="label">Material (valfritt)</label><textarea id={`materials-${id}`} name="materialsUsed" maxLength={4000} rows={2} className="input" value={values.materialsUsed} onChange={event => change("materialsUsed", event.target.value)} /></div>
         <div className="sm:col-span-2"><label htmlFor={`notes-${id}`} className="label">Utfört arbete och kvarstående åtgärder</label><textarea id={`notes-${id}`} name="notes" maxLength={4000} rows={3} className="input" value={values.notes} onChange={event => change("notes", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Rapporten blir synlig för förvaltningen. Ärendet avslutas först efter dess bedömning.</p></div>
       </fieldset>}

@@ -1,16 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 
 export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
-  const [saved, setSaved] = useState(initiallySaved);
+  const router = useRouter();
+  const [saved, setSaved] = useOptimistic(initiallySaved);
+  const [refreshing, startTransition] = useTransition();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestInFlight = useRef(false);
 
+  useEffect(() => {
+    function refreshSavedStatus() {
+      if (document.visibilityState === "visible") router.refresh();
+    }
+    document.addEventListener("visibilitychange", refreshSavedStatus);
+    return () => document.removeEventListener("visibilitychange", refreshSavedStatus);
+  }, [router]);
+
   async function save() {
-    if (requestInFlight.current || saved) return;
+    if (requestInFlight.current || saved || refreshing) return;
     requestInFlight.current = true;
     setPending(true);
     setError(null);
@@ -24,7 +35,10 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
         }),
       });
       if (!response.ok) throw new Error();
-      setSaved(true);
+      startTransition(() => {
+        setSaved(true);
+        router.refresh();
+      });
     } catch {
       setError("Kunde inte spara sökningen. Försök igen.");
     } finally {
@@ -35,7 +49,7 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
 
   return (
     <div className="mt-3">
-      <button type="button" onClick={save} disabled={saved || pending} className="btn-secondary w-full">
+      <button type="button" onClick={save} disabled={saved || pending || refreshing} className="btn-secondary w-full">
         {saved ? "Sökningen är sparad" : pending ? "Sparar sökningen …" : "Spara sökning"}
       </button>
       {error && <p role="alert" className="form-error">{error}</p>}
