@@ -8,6 +8,7 @@ import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from
 import { scheduleViewingAction } from "./viewing-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
+import { NewListingChoices } from "@/components/admin/NewListingChoices";
 import { ListingUploadForm } from "@/components/admin/ListingUploadForm";
 import { ListingMediaManager } from "@/components/admin/ListingMediaManager";
 import { NotesPanel } from "@/components/admin/NotesPanel";
@@ -238,23 +239,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           ) : (
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="unitId" className="label">Objekt</label>
-                  <select id="unitId" name="unitId" required className="input">
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>{u.unitNumber} · {u.address}, {u.city}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="category" className="label">Kategori</label>
-                  <select id="category" name="category" required className="input">
-                    <option value="RENTAL">Uthyrning</option>
-                    <option value="SALE">Försäljning</option>
-                    <option value="COMMERCIAL">Lokal</option>
-                    <option value="PARKING">Parkering</option>
-                  </select>
-                </div>
+                <NewListingChoices units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price) }))} />
                 <div className="sm:col-span-2">
                   <label htmlFor="title" className="label">Rubrik</label>
                   <input id="title" name="title" required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" />
@@ -262,14 +247,6 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 <div className="sm:col-span-2">
                   <label htmlFor="description" className="label">Beskrivning</label>
                   <textarea id="description" name="description" required rows={4} className="input" />
-                </div>
-                <div>
-                  <label htmlFor="rent" className="label">Hyra (kr/mån, lämna tomt för objektets)</label>
-                  <input id="rent" name="rent" type="number" min="0.01" step="0.01" className="input" />
-                </div>
-                <div>
-                  <label htmlFor="price" className="label">Pris (kr, lämna tomt för objektets)</label>
-                  <input id="price" name="price" type="number" min="0.01" step="0.01" className="input" />
                 </div>
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
