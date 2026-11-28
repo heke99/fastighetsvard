@@ -38,6 +38,7 @@ export function MaintenanceForm({
   const fileInput = useRef<HTMLInputElement>(null);
   const [location, setLocation] = useState(preselectedUnitId ? `unit:${preselectedUnitId}` : units.length === 1 ? `unit:${units[0].id}` : "");
   const [category, setCategory] = useState("");
+  const [problem, setProblem] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [emergency, setEmergency] = useState(false);
@@ -184,13 +185,15 @@ export function MaintenanceForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="category" className="label">Kategori <span aria-hidden="true" className="text-red-600">*</span></label>
-          <select id="category" name="category" aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} required value={category} onChange={event => setCategory(event.target.value)} className="input">
-            <option value="">Välj kategori …</option>
-            {Object.keys(categories).map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+          <fieldset aria-describedby={state.fieldErrors?.category ? "category-error" : undefined}>
+            <legend className="label">Vad gäller felet? <span aria-hidden="true" className="text-red-600">*</span></legend>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.keys(categories).map(value => <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${category === value ? "border-brand-700 bg-brand-50 font-semibold" : "border-stone-200"}`}>
+                <input type="radio" name="category" value={value} required checked={category === value} onChange={() => { setCategory(value); setProblem(""); }} aria-invalid={Boolean(state.fieldErrors?.category)} className="h-5 w-5 shrink-0" />{value}
+              </label>)}
+            </div>
+          </fieldset>
+          {category && <div className="mt-3"><label htmlFor="problem" className="label">Typ av problem (valfritt)</label><select id="problem" value={problem} onChange={event => { const value = event.target.value; if (!title.trim() || title === problem) setTitle(value === "Annat" ? "" : value); setProblem(value); }} className="input"><option value="">Välj problem</option>{categories[category]?.map(value => <option key={value}>{value}</option>)}</select></div>}
           {state.fieldErrors?.category && <p id="category-error" className="form-error">{state.fieldErrors.category}</p>}
         </div>
         <div>
@@ -235,7 +238,8 @@ export function MaintenanceForm({
           accept="image/jpeg,image/png,image/webp,application/pdf"
           className="input"
         />
-        <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil. Ett nytt filval ersätter tidigare val.</p>
+        <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil. Ett nytt filval ersätter tidigare val. Du kan också ta en bild med mobilen.</p>
+        <div className="mt-2 sm:hidden"><label className="label" htmlFor="camera-attachment">Ta en bild</label><input id="camera-attachment" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={pending || selectedFiles.length >= MAX_MAINTENANCE_FILES} className="input" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) setSelectedFiles(previous => previous.length < MAX_MAINTENANCE_FILES ? [...previous, file] : previous); event.currentTarget.value = ""; }} /></div>
         {selectedFiles.length > 0 && <ul className="mt-2 space-y-2">{selectedFiles.map((file, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-2 text-sm"><span className="min-w-0 break-all">{file.name}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name}`} onClick={() => { setSelectedFiles(previous => previous.filter((_, i) => i !== index)); if (fileInput.current) fileInput.current.value = ""; }}>Ta bort</button></li>)}</ul>}
         {state.fieldErrors?.attachments && <p id="attachments-error" className="form-error">{state.fieldErrors.attachments}</p>}
       </div>
@@ -258,7 +262,7 @@ export function MaintenanceForm({
 
       <fieldset className="space-y-2">
         <legend className="label">Tillträde</legend>
-        <label className="flex items-start gap-2 text-sm text-stone-700">
+        <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
           <input type="checkbox" name="masterKeyAllowed" value="1" checked={masterKeyAllowed} onChange={event => setMasterKeyAllowed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Ni får använda huvudnyckel om jag inte är hemma.</span>
         </label>
