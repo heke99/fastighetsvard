@@ -81,6 +81,31 @@ BEGIN
   IF (SELECT "status" FROM public."MaintenanceRequest" WHERE id = request_id) <> 'DONE' THEN
     RAISE EXCEPTION 'maintenance_should_be_done';
   END IF;
+  IF (SELECT "completedAt" FROM public."WorkOrder" WHERE id=order_id) IS NULL THEN
+    RAISE EXCEPTION 'completion_not_recorded';
+  END IF;
+  PERFORM public.change_work_order_status(org_id,order_id,'DONE','IN_PROGRESS',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  IF (SELECT "completedAt" FROM public."WorkOrder" WHERE id=order_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'work_order_completion_not_reset';
+  END IF;
+  PERFORM public.change_work_order_status(org_id,order_id,'IN_PROGRESS','DONE',NULL,NULL,1,NULL,NULL,NULL,NULL,NULL);
+  IF (SELECT "completedAt" FROM public."WorkOrder" WHERE id=order_id) IS NULL THEN
+    RAISE EXCEPTION 'work_order_completion_not_restored';
+  END IF;
+  PERFORM public.change_maintenance_status(org_id,request_id,'DONE','CLOSED','First close',NULL);
+  IF (SELECT "closedAt" FROM public."MaintenanceRequest" WHERE id=request_id) IS NULL THEN
+    RAISE EXCEPTION 'maintenance_close_time_missing';
+  END IF;
+  PERFORM public.change_maintenance_status(org_id,request_id,'CLOSED','REOPENED','Reopen',NULL);
+  IF (SELECT "closedAt" FROM public."MaintenanceRequest" WHERE id=request_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'maintenance_close_time_not_reset';
+  END IF;
+  PERFORM public.change_maintenance_status(org_id,request_id,'REOPENED','IN_PROGRESS',NULL,NULL);
+  PERFORM public.change_maintenance_status(org_id,request_id,'IN_PROGRESS','DONE',NULL,NULL);
+  PERFORM public.change_maintenance_status(org_id,request_id,'DONE','CLOSED','Second close',NULL);
+  IF (SELECT "closedAt" FROM public."MaintenanceRequest" WHERE id=request_id) IS NULL
+    OR (SELECT count(*) FROM public."MaintenanceStatusEvent" WHERE "requestId"=request_id AND "toStatus"='CLOSED') <> 2
+  THEN RAISE EXCEPTION 'maintenance_current_or_historical_close_missing'; END IF;
 END
 $test$;
 
