@@ -57,3 +57,9 @@ textarea:focus-visible,
   .admin-responsive-table td [class*="min-w-"] { min-width:0!important; }
   .admin-responsive-table td form { min-width:0; }
 }
+
+/* Improve mobile form readability and interactive targets. */
+@media (max-width: 767px) {
+  .input { font-size: 16px; min-height: 44px; }
+  summary { min-height: 44px; padding-block: .75rem; }
+}
