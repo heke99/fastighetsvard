@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listAdminPersons, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { listAdminApplications, listAdminContracts, listAdminPersons, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("server-only", () => ({}));
@@ -87,4 +87,29 @@ it("hydrates later role assignments and permissions in staff administration", as
   expect(users[0].person.roles).toHaveLength(2);
   expect(users[0].userRoles).toHaveLength(2);
   expect(roles[0].permissions).toHaveLength(2);
+});
+
+it("keeps all application members and contract parties at the server row cap", async () => {
+  mockRows({
+    Application: [{ id: "application" }],
+    ApplicationMember: [
+      { id: "01", applicationId: "application", personId: "a" },
+      { id: "02", applicationId: "application", personId: "b" },
+    ],
+    Contract: [{ id: "contract" }],
+    ContractParty: [
+      { id: "01", contractId: "contract", personId: "a" },
+      { id: "02", contractId: "contract", personId: "b" },
+    ],
+    Person: [{ id: "a" }, { id: "b", firstName: "Private", protectedIdentity: true }],
+  });
+
+  const { applications } = await listAdminApplications("org", { limit: 50, offset: 0, propertyIds: null });
+  const { items } = await listAdminContracts("org");
+  expect(applications[0].members.map((member: { person: unknown }) => member.person)).toMatchObject([
+    { id: "a" }, { id: "b", firstName: "Skyddad" },
+  ]);
+  expect(items[0].parties.map((party: { person: unknown }) => party.person)).toMatchObject([
+    { id: "a" }, { id: "b", firstName: "Skyddad" },
+  ]);
 });

@@ -1,5 +1,15 @@
 ## 2026-11-28 — FAD after the O release
 
+FAD-148/185: application members, contract parties and organization-scoped
+person hydration use ID keyset pagination. A repository regression with
+a one-row cap verifies complete membership and protected identity masking.
+Other bounded relations remain in the FAD register.
+
+FAD-247: publishSigningSource validates the PDF header and terminal EOF on
+each file before accessing storage or the database. Targeted tests verify
+truncation and invalid headers. Recover original acceptance before closing
+the finding, especially if internal document structure must be validated.
+
 FAD-203: the manual retry is organization-scoped on read and update. The
 conditional update preserves successful delivery evidence, including when
 delivery completes between read and update. `tests/webhook-redelivery.test.ts`
