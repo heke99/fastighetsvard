@@ -142,6 +142,7 @@ BEGIN
     'public.accept_rental_offer(text,text,timestamp without time zone,text,text)',
     'public.decline_rental_offer(text,text,text,text)',
     'public.request_contract_termination(text,text,timestamp without time zone,text,boolean,text,text,text)',
+    'public.cancel_requested_contract_termination(text,integer,text)',
     'public.verify_signing_challenge(text,text,text,text,text)',
     'public.change_application_status(text,public."ApplicationStatus",public."ApplicationStatus",text)',
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',
