@@ -25,7 +25,7 @@ export default async function AdminWebhooksPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">Webhooks</h1>
-        {canUpdate && (
+        {canUpdate && user.roleSlugs.includes("superadmin") && (
           <form action={processWebhookQueueAction}>
             <button type="submit" className="btn-secondary">Processa leveranskön nu</button>
           </form>

@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!isCronRequest(req)) {
     const user = await getCurrentUser();
-    if (!user || !hasPermission(user.permissions, "webhooks", "update")) {
+    if (!user || !user.roleSlugs.includes("superadmin") || !hasPermission(user.permissions, "webhooks", "update")) {
       return forbidden();
     }
   }

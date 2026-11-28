@@ -7,6 +7,9 @@ DECLARE
   other_id text := gen_random_uuid()::text;
   request_id text;
   exported jsonb;
+  actor_id text := gen_random_uuid()::text;
+  operation_id text := gen_random_uuid()::text;
+  reply_count integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -36,6 +39,7 @@ BEGIN
   INSERT INTO public."MaintenanceComment" ("requestId", "authorName", body, "isInternal")
   VALUES (request_id, 'Personal', 'Internt', true), (request_id, 'Förvaltningen', 'Delat', false);
 
+  -- Existing export assertions run before the reply-specific regression.
   exported := public.portal_person_export(org_id, tenant_id);
   IF jsonb_array_length(exported->'messages') <> 505
     OR jsonb_array_length(exported->'maintenanceRequests'->0->'messages') <> 1
@@ -43,6 +47,21 @@ BEGIN
   THEN
     RAISE EXCEPTION 'portal_export_scope_incorrect';
   END IF;
+  INSERT INTO public."User" (id,"organizationId",email,"personId","isActive")
+  VALUES (actor_id,org_id,'reply-test@example.invalid',tenant_id,true);
+  PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Första svar',operation_id);
+  PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Första svar',operation_id);
+  SELECT count(*) INTO reply_count FROM public."MaintenanceComment" WHERE "requestId"=request_id AND body='Första svar';
+  IF reply_count <> 1 THEN RAISE EXCEPTION 'reply_retry_duplicated'; END IF;
+  BEGIN
+    PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Annat svar',operation_id);
+    RAISE EXCEPTION 'changed_reply_payload_accepted';
+  EXCEPTION WHEN others THEN
+    IF SQLERRM NOT LIKE '%idempotency_key_reused_with_different_request%' THEN RAISE; END IF;
+  END;
+  PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Första svar',gen_random_uuid()::text);
+  IF (SELECT count(*) FROM public."MaintenanceComment" WHERE "requestId"=request_id AND body='Första svar') <> 2
+  THEN RAISE EXCEPTION 'intentional_identical_reply_not_saved'; END IF;
 END
 $test$;
 

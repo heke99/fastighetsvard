@@ -864,7 +864,7 @@ export async function replyToMaintenanceAction(
     revalidatePath("/mina-sidor/meddelanden");
     return { status: "success", message: "Meddelandet skickades.", data: { nextOperationId: randomUUID() } };
   } catch (error) {
-    return errState(error);
+    return { ...errState(error), data: _previous.data };
   }
 }
 
@@ -1287,7 +1287,8 @@ export async function createRoleAction(
 }
 
 export async function processWebhookQueueAction(): Promise<void> {
-  await requirePermission("webhooks", "update");
+  const user = await requirePermission("webhooks", "update");
+  if (!user.roleSlugs.includes("superadmin")) throw new AuthError("Endast ägaren får köra den globala kön manuellt.", "forbidden");
   const { processPendingDeliveries } = await import("@/lib/services/webhooks");
   await processPendingDeliveries();
   revalidatePath("/admin/webhooks");
