@@ -29,6 +29,7 @@ function contactPhone(name: string): ContactPhone | null {
   const digits = display.replace(/[\s().-]/g, "");
   const normalized = digits.startsWith("0") ? `+46${digits.slice(1)}` : digits;
   if (normalized !== href || /^\+46(?:70|13)0+$/.test(href)) return null;
+  if (href.startsWith("+4610") && !/^\+4610[1-8]\d{6}$/.test(href)) return null;
   return { display, href };
 }
 

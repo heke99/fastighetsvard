@@ -1,3 +1,4 @@
+import { EmergencyContact } from "@/components/EmergencyContact";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
@@ -24,15 +25,7 @@ export default async function PublicMaintenancePage() {
             Kontorstid: <a href={`tel:${brand.phone.href}`} className="font-semibold text-brand-700">{brand.phone.display}</a>
           </p>
         )}
-        {brand.emergencyPhone ? (
-          <p className="mt-1 text-sm text-stone-600">
-            Jour dygnet runt: <a href={`tel:${brand.emergencyPhone.href}`} className="font-semibold text-brand-700">{brand.emergencyPhone.display}</a>
-          </p>
-        ) : (
-          <p className="mt-1 text-sm text-stone-600">
-            Använd jouruppgifterna för din fastighet om du har dem. Vid omedelbar fara, ring 112.
-          </p>
-        )}
+        <p className="mt-1 text-sm text-stone-600"><EmergencyContact /></p>
       </div>
 
       <div className="card mt-4 p-5">

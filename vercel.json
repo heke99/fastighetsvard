@@ -6,5 +6,8 @@
       "path": "/api/internal/webhooks/process",
       "schedule": "*/5 * * * *"
     }
+  ],
+  "regions": [
+    "dub1"
   ]
 }
