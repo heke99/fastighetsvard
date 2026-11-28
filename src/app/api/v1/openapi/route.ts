@@ -80,7 +80,7 @@ const spec = {
         name: "Idempotency-Key",
         in: "header",
         schema: { type: "string" },
-        description: "Gör muterande anrop idempotenta. Samma nyckel + samma body ⇒ samma svar.",
+        description: "Samma nyckel och body återger slutfört svar. Misslyckade batchrader kan behandlas igen med samma nyckel.",
       },
     },
   },
@@ -217,7 +217,7 @@ const spec = {
             },
           },
         }),
-        responses: { "200": { description: "Resultat per faktura" }, "422": errorResponse },
+        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "503": { description: "Batchen misslyckades; återförsök med samma nyckel" }, "422": errorResponse },
       },
     },
     "/payments": {
@@ -239,7 +239,7 @@ const spec = {
           method: textField,
           reference: textField,
         }),
-        responses: { "200": { description: "Resultat per betalning" } },
+        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "503": { description: "Batchen misslyckades; återförsök med samma nyckel" } },
       },
     },
     "/contracts": {

@@ -66,23 +66,23 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       </form>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[820px] text-sm">
           <caption className="sr-only">Annonser</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Rubrik</th>
-              <th scope="col" className="px-4 py-3">Objekt</th>
-              <th scope="col" className="px-4 py-3">Kategori</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3 text-right">Ansökn.</th>
-              <th scope="col" className="px-4 py-3 text-right">Favoriter</th>
-              <th scope="col" className="px-4 py-3 text-right">Media</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Kategori</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Ansökn.</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Favoriter</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Media</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {listings.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
             )}
             {listings.map((l) => {
               const propertyId = l.unit?.propertyId;
@@ -90,27 +90,27 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
               const canDelete = propertyScopeIncludes(deleteScope, propertyId);
               const canReadApplications = propertyScopeIncludes(applicationsScope, propertyId);
               return (
-              <tr key={l.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">
+              <tr role="row" key={l.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Rubrik" className="px-4 py-3 font-medium text-stone-900">
                   <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
                 </td>
-                <td className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
-                <td className="px-4 py-3">{l.category}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
+                <td role="cell" data-label="Kategori" className="px-4 py-3">{l.category}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3">
                   <span className={`badge ${l.status === "PUBLISHED" ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-700"}`}>
                     {statusLabels[l.status]}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td role="cell" data-label="Ansökn." className="px-4 py-3 text-right">
                   {canReadApplications ? (
                     <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
                       {l._count.applications}
                     </Link>
                   ) : l._count.applications}
                 </td>
-                <td className="px-4 py-3 text-right">{l._count.favorites}</td>
-                <td className="px-4 py-3 text-right">{l.unit.media.length}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Favoriter" className="px-4 py-3 text-right">{l._count.favorites}</td>
+                <td role="cell" data-label="Media" className="px-4 py-3 text-right">{l.unit.media.length}</td>
+                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
                   {canUpdate && (
                     <div className="space-y-2">
                       <AdminEditDetails key={l.updatedAt} id={l.id} updatedAt={l.updatedAt} action={updateListingAction}>

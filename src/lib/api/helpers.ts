@@ -135,7 +135,7 @@ export async function withIdempotency(
   req: NextRequest,
   ctx: ApiContext,
   bodyText: string,
-  execute: () => Promise<{ status: number; body: unknown }>
+  execute: () => Promise<{ status: number; body: unknown; retryable?: boolean }>
 ): Promise<NextResponse> {
   const key = req.headers.get("idempotency-key");
   if (!key) {
@@ -178,6 +178,11 @@ export async function withIdempotency(
 
   try {
     const result = await execute();
+    if (result.retryable) {
+      const failure = await client.rpc("fail_idempotent_operation", { p_record_id: claim.recordId, p_error: "batch_incomplete" });
+      if (failure.error) throw new ApiError(503, "idempotency_completion_failed", "Batchens återförsöksstatus kunde inte sparas.");
+      return apiJson(result.body, result.status, ctx);
+    }
     const completion = await client.rpc("complete_idempotent_operation", {
       p_record_id: claim.recordId,
       p_response_status: result.status,

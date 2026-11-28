@@ -46,37 +46,37 @@ export default async function AdminInvoicesPage({
       </header>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Fakturor</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Fakturanr</th>
-              <th scope="col" className="px-4 py-3">Kund</th>
-              <th scope="col" className="px-4 py-3">Avtal</th>
-              <th scope="col" className="px-4 py-3">Förfaller</th>
-              <th scope="col" className="px-4 py-3 text-right">Belopp</th>
-              <th scope="col" className="px-4 py-3 text-right">Betalt</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3">Extern källa</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Fakturanr</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Kund</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Avtal</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Förfaller</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Belopp</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Betalt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Extern källa</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {invoices.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga fakturor.</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga fakturor.</td></tr>
             )}
             {invoices.map((inv) => (
-              <tr key={inv.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">
+              <tr role="row" key={inv.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
                   {inv.invoiceNumber}
                   {inv.isCreditNote && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Kredit</span>}
                 </td>
-                <td className="px-4 py-3">{inv.person ? `${inv.person.firstName} ${inv.person.lastName}` : "Kunduppgift saknas"}</td>
-                <td className="px-4 py-3">{inv.contract?.contractNumber ?? "–"}</td>
-                <td className="px-4 py-3">{new Date(inv.dueDate).toLocaleDateString("sv-SE")}</td>
-                <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount,inv.currency)}</td>
-                <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.paidAmount,inv.currency)}</td>
-                <td className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
-                <td className="px-4 py-3 text-xs text-stone-500">
+                <td role="cell" data-label="Kund" className="px-4 py-3">{inv.person ? `${inv.person.firstName} ${inv.person.lastName}` : "Kunduppgift saknas"}</td>
+                <td role="cell" data-label="Avtal" className="px-4 py-3">{inv.contract?.contractNumber ?? "–"}</td>
+                <td role="cell" data-label="Förfaller" className="px-4 py-3">{new Date(inv.dueDate).toLocaleDateString("sv-SE")}</td>
+                <td role="cell" data-label="Belopp" className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount,inv.currency)}</td>
+                <td role="cell" data-label="Betalt" className="px-4 py-3 text-right">{formatInvoiceAmount(inv.paidAmount,inv.currency)}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
+                <td role="cell" data-label="Extern källa" className="px-4 py-3 text-xs text-stone-500">
                   {inv.externalReferences.map((r) => `${r.externalSystem}:${r.externalId}`).join(", ") || "Intern"}
                 </td>
               </tr>

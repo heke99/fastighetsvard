@@ -31,40 +31,40 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Uppsägningar</h1>
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[800px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[800px] text-sm">
           <caption className="sr-only">Uppsägningar</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Avtal</th>
-              <th scope="col" className="px-4 py-3">Objekt</th>
-              <th scope="col" className="px-4 py-3">Begärd av</th>
-              <th scope="col" className="px-4 py-3">Begärd</th>
-              <th scope="col" className="px-4 py-3">Slutdatum</th>
-              <th scope="col" className="px-4 py-3">Typ</th>
-              <th scope="col" className="px-4 py-3">Status</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Avtal</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Begärd av</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Begärd</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Slutdatum</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Typ</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {terminations.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga uppsägningar.</td></tr>
+              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga uppsägningar.</td></tr>
             )}
             {terminations.map((t) => (
-              <tr key={t.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">{t.contract?.contractNumber ?? "–"}</td>
-                <td className="px-4 py-3">{t.contract?.unit ? `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
-                <td className="px-4 py-3">{t.requestedBy ? `${t.requestedBy.firstName} ${t.requestedBy.lastName}` : "–"}</td>
-                <td className="px-4 py-3">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</td>
-                <td className="px-4 py-3 font-medium">
+              <tr role="row" key={t.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Avtal" className="px-4 py-3 font-medium text-stone-900">{t.contract?.contractNumber ?? "–"}</td>
+                <td role="cell" data-label="Objekt" className="px-4 py-3">{t.contract?.unit ? `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
+                <td role="cell" data-label="Begärd av" className="px-4 py-3">{t.requestedBy ? `${t.requestedBy.firstName} ${t.requestedBy.lastName}` : "–"}</td>
+                <td role="cell" data-label="Begärd" className="px-4 py-3">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</td>
+                <td role="cell" data-label="Slutdatum" className="px-4 py-3 font-medium">
                   {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
                 </td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Typ" className="px-4 py-3">
                   {t.isInternalTransfer ? (
                     <span className="badge bg-brand-700 text-white">Intern flytt</span>
                   ) : (
                     "Ordinarie"
                   )}
                 </td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Status" className="px-4 py-3">
                   <span className="badge bg-stone-100 text-stone-700">{statusLabels[t.status]}</span>
                   {canUpdate && t.status === "REQUESTED" && (
                     <ActionForm action={runMoveWorkflowAction} submitLabel="Bekräfta uppsägning"

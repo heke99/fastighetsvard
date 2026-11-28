@@ -66,23 +66,23 @@ export default async function AdminUnitsPage({
       </header>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[760px] text-sm">
           <caption className="sr-only">Objekt</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Objektsnr</th>
-              <th scope="col" className="px-4 py-3">Typ</th>
-              <th scope="col" className="px-4 py-3">Adress</th>
-              <th scope="col" className="px-4 py-3">Fastighet</th>
-              <th scope="col" className="px-4 py-3 text-right">Hyra/Pris</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3">Hyresgäst</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Objektsnr</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Typ</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Adress</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Fastighet</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Hyra/Pris</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Hyresgäst</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {units.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">
                 Inga objekt matchade filtret.{canCreate ? " Skapa ett nytt objekt nedan." : ""}
               </td></tr>
             )}
@@ -93,23 +93,23 @@ export default async function AdminUnitsPage({
                   .map((party) => ({ ...party.person, role: party.role }))
               );
               return (
-                <tr key={u.id} className="align-top hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">{u.unitNumber}</td>
-                  <td className="px-4 py-3">{u.type}</td>
-                  <td className="px-4 py-3">{u.address}, {u.city}</td>
-                  <td className="px-4 py-3">{u.property?.name ?? "Fastighet saknas"}</td>
-                  <td className="px-4 py-3 text-right">
+                <tr role="row" key={u.id} className="align-top hover:bg-stone-50">
+                  <td role="cell" data-label="Objektsnr" className="px-4 py-3 font-medium text-stone-900">{u.unitNumber}</td>
+                  <td role="cell" data-label="Typ" className="px-4 py-3">{u.type}</td>
+                  <td role="cell" data-label="Adress" className="px-4 py-3">{u.address}, {u.city}</td>
+                  <td role="cell" data-label="Fastighet" className="px-4 py-3">{u.property?.name ?? "Fastighet saknas"}</td>
+                  <td role="cell" data-label="Hyra/Pris" className="px-4 py-3 text-right">
                     {u.rent ? `${formatSek(u.rent)} kr/mån` : u.price ? `${formatSek(u.price)} kr` : "–"}
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Status" className="px-4 py-3">
                     <span className="badge bg-stone-100 text-stone-700">{statusLabels[u.status]}</span>
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Hyresgäst" className="px-4 py-3">
                     {tenants.length > 0
                       ? tenants.map((tenant) => `${tenant.firstName} ${tenant.lastName}${tenant.role === "CO_TENANT" ? " (medhyresgäst)" : ""}`).join(", ")
                       : "–"}
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Åtgärder" className="px-4 py-3">
                     <div className="space-y-3">
                       {canUpdate && (
                         <AdminEditDetails key={u.updatedAt} id={u.id} updatedAt={u.updatedAt} action={updateUnitAction}>

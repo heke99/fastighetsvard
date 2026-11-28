@@ -2,6 +2,7 @@ import { z } from "zod";
 import { withApiAuth, parseJsonBody, withIdempotency } from "@/lib/api/helpers";
 import { upsertExternalPayment } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
+import { summarizeSyncBatch } from "@/lib/api/sync-batch";
 
 /**
  * POST /api/v1/payments/sync
@@ -42,7 +43,7 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
       } catch (e) {
         results.push({
           external_id: p.external_id,
-          result: `error: ${e instanceof Error ? e.message : "okänt fel"}`,
+          result: "error",
         });
       }
     }
@@ -57,6 +58,6 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
       correlationId: ctx.correlationId,
     });
 
-    return { status: 200, body: { data: { results } } };
+    return summarizeSyncBatch(results);
   });
 });

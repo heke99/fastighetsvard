@@ -20,7 +20,10 @@ const LISTING_COLUMNS = [
   "yearBuilt", "media", "viewings",
 ].join(",");
 
+const CARD_COLUMNS = "id,slug,title,description,category,publishedAt,moveInDate,rent,price,featured,unitId,unitType,address,city,area,rooms,livingArea,unitRent,unitPrice,media";
+
 export interface PublicListingSearchParams {
+  includeTotal?: boolean;
   q?: string;
   propertyId?: string;
   category?: ListingCategory;
@@ -145,7 +148,7 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   const perPage = Math.min(48, Math.max(1, Math.floor(params.perPage ?? 12)));
   let query = supabase
     .from("published_listing_catalog")
-    .select(LISTING_COLUMNS, { count: "exact" })
+    .select(CARD_COLUMNS, params.includeTotal === false ? undefined : { count: "exact" })
     .eq("brandSlug", brandSlug());
 
   if (params.propertyId) query = query.eq("propertyId", params.propertyId);
@@ -189,7 +192,7 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   const ordered = query.order("id", { ascending: true });
   const { data, error, count } = await ordered.range((page - 1) * perPage, page * perPage - 1);
   if (error && error.code !== "PGRST103") fail("Publik annonssökning", error);
-  let total = count ?? 0;
+  let total = count ?? (data?.length ?? 0);
   if (error?.code === "PGRST103") {
     // Same filtered query, reset range; only one row is needed for the exact count.
     const fallback = await ordered.range(0, 0);

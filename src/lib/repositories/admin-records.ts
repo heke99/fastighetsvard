@@ -1083,7 +1083,7 @@ export async function listAdminWebhooks(organizationId: string, pages={subscript
   const subscriptions=((subscriptionResult.data??[]) as unknown as Row[]).map(({deliveryCount,...row})=>({...row,_count:{deliveries:Number(deliveryCount?.[0]?.count??0)}}));
   return {
     subscriptions:subscriptions as Row[],
-    deliveries:((deliveryResult.data??[]) as unknown as Row[]).map(row=>({...row,subscription:row.subscription?.organizationId===organizationId?row.subscription:null})),
+    deliveries:((deliveryResult.data??[]) as unknown as Row[]).map(row=>({...row,subscription:row.subscription?.organizationId===organizationId?row.subscription:null})) as Row[],
     inboundEvents:(inboundResult.data??[]) as unknown as Row[],
     totals:{subscriptions:subscriptionResult.count??0,deliveries:deliveryResult.count??0,inbound:inboundResult.count??0}
   };
