@@ -33,13 +33,19 @@ const statusActionLabels: Record<string, string> = {
   REOPENED: "Återöppna",
 };
 
-export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[] }> }) {
+export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[]; q?: string | string[]; prio?: string | string[]; kategori?: string | string[]; sort?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }
 
-  const { status: filter, sida, arende } = await searchParams;
+  const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort } = await searchParams;
+  const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 120) : "";
+  const priorities: Record<string,string> = { LOW: "Låg", NORMAL: "Normal", HIGH: "Hög", URGENT: "Akut" };
+  const priority = typeof prio === "string" && Object.hasOwn(priorities, prio) ? prio : "";
+  const categories = ["VVS", "El", "Kök", "Badrum", "Dörrar och lås", "Fönster", "Allmänna utrymmen", "Skadedjur", "Övrigt"];
+  const category = typeof kategori === "string" && categories.includes(kategori) ? kategori : "";
+  const oldest = sort === "oldest";
   const detailId = typeof arende === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(arende) ? arende : undefined;
   if (arende && !detailId) redirect("/admin/felanmalan");
   const status = filter === "closed" || filter === "all" ? filter : "open";
@@ -50,6 +56,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
     detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE,
     detailId ? 1 : ADMIN_PAGE_SIZE,
     detailId,
+    detailId ? {} : { search: q, priority, category, oldest },
   );
 
   const notesByRequest = await listNotesForEntities({
@@ -75,8 +82,9 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
-  const listHref = `/admin/felanmalan?${new URLSearchParams({ status, sida: String(page) })}`;
-  const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ status, sida: String(page), arende: id })}`;
+  const filters: Record<string,string> = { status, ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}) };
+  const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page) })}`;
+  const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), arende: id })}`;
 
   return (
     <div className="space-y-6">
@@ -85,9 +93,17 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
       {!detailId && <>
       <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
         {([{ value: "open", label: "Öppna" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
-          <Link key={item.value} href={`?status=${item.value}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</Link>
+          <Link key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</Link>
         ))}
       </nav>
+      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
+        <input type="hidden" name="status" value={status} />
+        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärenderubrik</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
+        <div><label htmlFor="prio" className="label">Prioritet</label><select id="prio" name="prio" defaultValue={priority} className="input"><option value="">Alla</option>{Object.entries(priorities).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{categories.map(value => <option key={value}>{value}</option>)}</select></div>
+        <div><label htmlFor="sort" className="label">Sortering</label><select id="sort" name="sort" defaultValue={oldest ? "oldest" : "newest"} className="input"><option value="newest">Nyast</option><option value="oldest">Äldst</option></select></div>
+        <button type="submit" className="btn-primary">Filtrera</button><Link href={`?status=${status}`} className="btn-secondary">Rensa</Link>
+      </form>
       <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först.</p>
       </>}
 
@@ -247,7 +263,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           ))}
         </ul>
       )}
-      {!detailId && <AdminPagination page={page} total={total} query={{ status }} />}
+      {!detailId && <AdminPagination page={page} total={total} query={filters} />}
     </div>
   );
 }
