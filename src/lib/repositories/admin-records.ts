@@ -7,6 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 type Row = Record<string, any>;
 
+function publicRelatedPerson(row:Row):Row { return row.protectedIdentity ? {id:row.id,firstName:"Skyddad",lastName:"person",protectedIdentity:true,email:null,phone:null} : row; }
+
 function fail(operation: string, error: { code?: string } | null): never {
   throw new Error(`${operation} misslyckades (${error?.code ?? "database_error"}).`);
 }
@@ -375,7 +377,7 @@ export async function listAdminApplications(
       ? admin.from("Unit").select("id,propertyId,address,unitNumber").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? admin.from("Person").select("id,firstName,lastName,email,phone").eq("organizationId", organizationId).in("id", personIds)
+      ? admin.from("Person").select("id,firstName,lastName,email,phone,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitResult.error) fail("Ansökningarnas objekt", unitResult.error);
@@ -390,7 +392,7 @@ export async function listAdminApplications(
     ] as const)
   );
   const personMap = new Map<string, Row>(
-    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const hydratedMembers = members.map((row) => ({
     ...row,
@@ -425,22 +427,30 @@ export async function getAdminApplicationDetail(applicationId: string) {
   if (error) fail("Ansökningsdetaljer", error);
   if (!application) return null;
 
-  const [listing, person, supplements] = await Promise.all([
+  const [listing, person, supplements, membership] = await Promise.all([
     admin.from("Listing").select("title")
       .eq("organizationId", user.organizationId).eq("id", application.listingId).maybeSingle(),
     application.mainApplicantPersonId
-      ? admin.from("Person").select("firstName,lastName,email,phone")
+      ? admin.from("Person").select("id,firstName,lastName,email,phone,protectedIdentity")
         .eq("organizationId", user.organizationId).eq("id", application.mainApplicantPersonId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     admin.from("ApplicationStatusEvent").select("id,fromStatus,toStatus,comment,createdAt")
       .eq("applicationId", application.id)
       .or("toStatus.eq.NEEDS_SUPPLEMENT,and(fromStatus.eq.NEEDS_SUPPLEMENT,toStatus.eq.UNDER_REVIEW,changedByUserId.is.null)")
       .not("comment", "is", null).order("createdAt", { ascending: true }).order("id"),
+    admin.from("ApplicationMember").select("id,personId,role").eq("applicationId",application.id).order("id"),
   ]);
   if (listing.error) fail("Ansökningens annons", listing.error);
   if (person.error) fail("Ansökningens huvudsökande", person.error);
   if (supplements.error) fail("Ansökningskompletteringar", supplements.error);
-  return { application, title: listing.data?.title ?? "Ansökan", person: person.data, supplements: supplements.data ?? [] };
+  if(membership.error) fail("Ansökningsmedlemmar",membership.error);
+  const members=(membership.data??[]) as unknown as Row[];
+  const memberIds=[...new Set(members.map(m=>String(m.personId)))];
+  const result=memberIds.length?await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId",user.organizationId).in("id",memberIds):{data:[],error:null};
+  if(result.error) fail("Ansökningsmedlemmarnas personer",result.error);
+  const people=new Map<string,Row>(((result.data??[]) as unknown as Row[]).map(p=>[String(p.id),publicRelatedPerson(p)] as const));
+  const main=person.data?publicRelatedPerson(person.data as unknown as Row):null;
+  return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplements.data ?? [] };
 }
 
 export async function listAdminContracts(organizationId: string, status?: string, page = 1) {
@@ -477,14 +487,14 @@ export async function listAdminContracts(organizationId: string, status?: string
   const parties = (partyResult.data ?? []) as unknown as Row[];
   const personIds = [...new Set(parties.map((row) => row.personId).filter(Boolean))];
   const { data: personData, error: personError } = personIds.length
-    ? await admin.from("Person").select("id,firstName,lastName,email").eq("organizationId", organizationId).in("id", personIds)
+    ? await admin.from("Person").select("id,firstName,lastName,email,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
     : { data: [], error: null };
   if (personError) fail("Avtalspersoner", personError);
   const unitMap = new Map<string, Row>(
     ((unitResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
   );
   const personMap = new Map<string, Row>(
-    ((personData ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personData ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const partyGroups = groupBy(parties.map((row) => ({
     ...row,
@@ -516,7 +526,7 @@ export async function listAdminInvoices(organizationId: string, status?: string,
   const contractIds = [...new Set(invoices.map((row) => row.contractId).filter(Boolean))];
   const [personResult, contractResult, referenceResult] = await Promise.all([
     personIds.length
-      ? admin.from("Person").select("id,firstName,lastName").eq("organizationId", organizationId).in("id", personIds)
+      ? admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     contractIds.length
       ? admin.from("Contract").select("id,contractNumber").eq("organizationId", organizationId).in("id", contractIds)
@@ -529,7 +539,7 @@ export async function listAdminInvoices(organizationId: string, status?: string,
   if (contractResult.error) fail("Fakturaavtal", contractResult.error);
   if (referenceResult.error) fail("Fakturareferenser", referenceResult.error);
   const persons = new Map<string, Row>(
-    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const contracts = new Map<string, Row>(
     ((contractResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
@@ -580,7 +590,7 @@ export async function listAdminMaintenance(
       ? admin.from("Property").select("id,address,city").eq("organizationId", organizationId).in("id", propertyIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? admin.from("Person").select("id,firstName,lastName,email,phone").eq("organizationId", organizationId).in("id", personIds)
+      ? admin.from("Person").select("id,firstName,lastName,email,phone,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     ids.length
       ? admin.from("WorkOrder").select("id,requestId,orderNumber,status").eq("organizationId", organizationId).in("requestId", ids).limit(1000)
@@ -605,7 +615,7 @@ export async function listAdminMaintenance(
   );
   const properties = new Map((propertyResult.data ?? []).map((row) => [row.id, row] as const));
   const persons = new Map<string, Row>(
-    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const workOrders = groupBy((workOrderResult.data ?? []) as unknown as Row[], "requestId");
   const signedDocuments = (documentResult.data ?? []) as unknown as Row[];
@@ -616,6 +626,7 @@ export async function listAdminMaintenance(
       unit: units.get(String(request.unitId)) ?? null,
       property: properties.get(String(request.propertyId)) ?? null,
       person: persons.get(String(request.personId)) ?? null,
+      contactPhone: persons.get(String(request.personId))?.protectedIdentity ? null : request.contactPhone,
       workOrders: workOrders.get(String(request.id)) ?? [],
       attachments: documents.get(String(request.id)) ?? [],
     })) as Row[],
@@ -666,11 +677,11 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
   const parties = (partyData ?? []) as unknown as Row[];
   const personIds = [...new Set(parties.map((row) => row.personId).filter(Boolean))];
   const { data: personData, error: personError } = personIds.length
-    ? await admin.from("Person").select("id,firstName,lastName").eq("organizationId", organizationId).in("id", personIds)
+    ? await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
     : { data: [], error: null };
   if (personError) fail("Objektens hyresgäster", personError);
   const persons = new Map<string, Row>(
-    ((personData ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personData ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const hydratedParties = parties.map((row) => ({
     ...row,
@@ -712,7 +723,7 @@ export async function listAdminTerminations(organizationId: string, page = 1) {
       ? admin.from("Contract").select("id,unitId,contractNumber").eq("organizationId", organizationId).in("id", contractIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? admin.from("Person").select("id,firstName,lastName").eq("organizationId", organizationId).in("id", personIds)
+      ? admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     rows.length
       ? admin.from("MoveOutCase").select("id,terminationId,status,completedAt")
@@ -738,7 +749,7 @@ export async function listAdminTerminations(organizationId: string, page = 1) {
     ] as const)
   );
   const persons = new Map<string, Row>(
-    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
+    ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
   );
   const moveOuts = new Map((moveOutResult.data ?? []).map((row) => [row.terminationId, row] as const));
   return { items: rows.map((row) => ({
@@ -1103,7 +1114,7 @@ export async function listAdminIntegrations(organizationId: string) {
     admin
       .from("Person")
       .select("id,firstName,lastName,email")
-      .eq("organizationId", organizationId)
+      .eq("organizationId", organizationId).eq("protectedIdentity",false)
       .order("lastName", { ascending: true })
       .order("id", { ascending: true })
       .limit(500),
@@ -1191,7 +1202,7 @@ export async function listAdminUsersAndRoles(organizationId: string) {
   const roleIds = roles.map((row) => String(row.id));
   const [personResult, personRoleResult, supplierResult, userRoleResult, permissionResult] = await Promise.all([
     personIds.length
-      ? admin.from("Person").select("id,firstName,lastName").eq("organizationId", organizationId).in("id", personIds)
+      ? admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
       ? admin.from("PersonRole").select("id,personId,role").in("personId", personIds).limit(2000)
@@ -1215,7 +1226,7 @@ export async function listAdminUsersAndRoles(organizationId: string) {
   const persons = new Map<string, Row>(
     ((personResult.data ?? []) as unknown as Row[]).map((row) => [
       String(row.id),
-      { ...row, roles: personRoles.get(String(row.id)) ?? [] },
+      { ...publicRelatedPerson(row), roles: personRoles.get(String(row.id)) ?? [] },
     ] as const)
   );
   const suppliers = new Map<string, Row>(
@@ -1233,6 +1244,7 @@ export async function listAdminUsersAndRoles(organizationId: string) {
     users: users.map((row) => ({
       ...row,
       person: persons.get(String(row.personId)) ?? null,
+      email: persons.get(String(row.personId))?.protectedIdentity ? "Skyddad uppgift" : row.email,
       supplier: suppliers.get(String(row.supplierId)) ?? null,
       userRoles: userRoles.get(String(row.id)) ?? [],
     })) as Row[],

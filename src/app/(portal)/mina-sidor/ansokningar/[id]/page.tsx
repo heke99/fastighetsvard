@@ -33,6 +33,7 @@ type ApplicationDetail = {
   canWithdraw: boolean;
   isMainApplicant: boolean;
   supplementRequest: string | null;
+  coApplicantCount?:number;
   answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
 };
 
@@ -64,6 +65,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         {detail.submittedAt && <p className="mt-2 text-sm text-stone-500">Inskickad {new Date(detail.submittedAt).toLocaleDateString("sv-SE")}</p>}
       </header>
 
+      {Boolean(detail.coApplicantCount) && <section className="card p-5"><h2 className="font-semibold">Medsökande</h2><p className="text-sm text-stone-700">{detail.coApplicantCount} accepterade medsökande.</p></section>}
       {answers.length > 0 && (
         <section className="card p-5" aria-labelledby="submitted-answers">
           <h2 id="submitted-answers" className="font-semibold">Inskickade uppgifter</h2>

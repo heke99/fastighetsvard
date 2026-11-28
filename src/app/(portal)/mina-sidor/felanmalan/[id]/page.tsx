@@ -32,7 +32,7 @@ export default async function MaintenanceDetailPage({
             #{request.requestNumber} · {request.title}
           </h1>
           <p className="mt-1 text-stone-500">
-            {request.unit ? `${request.unit.address}, ${request.unit.city}` : "Allmänt utrymme"} ·{" "}
+            {request.unit ? `${request.unit.address}, ${request.unit.city}` : request.unitId ? "Tidigare objekt" : "Allmänt utrymme"} ·{" "}
             {request.category}
             {request.room ? ` · ${request.room}` : ""}
           </p>
