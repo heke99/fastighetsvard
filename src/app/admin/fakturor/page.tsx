@@ -1,4 +1,5 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -11,16 +12,18 @@ export const metadata = { title: "Admin – Fakturor" };
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[]; person?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "invoices", "read")) {
     redirect("/admin");
   }
-  const {status,sida}=await searchParams;
+  const {status,sida,person}=await searchParams;
+  const personId = typeof person === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(person) ? person : undefined;
+  if (person && !personId) redirect("/admin/fakturor");
   const page=parseAdminPage(sida);
 
-  const {items:invoices,total} = await listAdminInvoices(user.organizationId, status, page);
+  const {items:invoices,total} = await listAdminInvoices(user.organizationId, status, page, personId);
 
   return (
     <div className="space-y-6">
@@ -32,7 +35,8 @@ export default async function AdminInvoicesPage({
             ändras manuellt här – rätta i källsystemet eller via granskningskön.
           </p>
         </div>
-        <form method="GET" className="flex items-center gap-2">
+        <form method="GET" className="flex flex-wrap items-center gap-2">
+          {personId && <input type="hidden" name="person" value={personId} />}
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
             <option value="">Alla</option>
@@ -45,6 +49,7 @@ export default async function AdminInvoicesPage({
         </form>
       </header>
 
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar fakturor för vald person.</p><Link className="btn-secondary" href="/admin/fakturor">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Fakturor</caption>
@@ -84,7 +89,7 @@ export default async function AdminInvoicesPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={status?{status}:{}} />
+      <AdminPagination page={page} total={total} query={{ ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
     </div>
   );
 }
