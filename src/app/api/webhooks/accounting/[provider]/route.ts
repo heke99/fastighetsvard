@@ -30,6 +30,7 @@ export async function POST(
 ) {
   const { provider } = await routeCtx.params;
   const bodyText = await req.text();
+  if (Buffer.byteLength(bodyText,"utf8") > 1024*1024) return NextResponse.json({error:{code:"payload_too_large",message:"För stort meddelande."}},{status:413});
   const signature = req.headers.get("x-webhook-signature") ?? "";
 
   let envelope: WebhookEnvelope;
@@ -41,7 +42,7 @@ export async function POST(
       { status: 400 }
     );
   }
-  if (!envelope || typeof envelope.id !== "string" || !envelope.id || typeof envelope.type !== "string" || !envelope.type) {
+  if (!envelope || typeof envelope.id !== "string" || !envelope.id || typeof envelope.type !== "string" || !envelope.type || envelope.id.length>200 || envelope.type.length>100 || (envelope.organization_id!==undefined && (typeof envelope.organization_id!=="string" || !envelope.organization_id || envelope.organization_id.length>128))) {
     return NextResponse.json(
       { error: { code: "invalid_event", message: "Event måste ha id och type." } },
       { status: 400 }
@@ -82,6 +83,10 @@ export async function POST(
     eventType: envelope.type,
     payload: envelope,
   });
+  if(event.conflict){
+    await audit({organizationId:connection.organizationId,actorType:"webhook",action:"webhook_event_payload_conflict",entityType:"inbound_webhook",entityId:event.id,after:{provider,eventId:envelope.id}});
+    return NextResponse.json({error:{code:"event_id_conflict",message:"Händelsens ID har redan använts med annat innehåll."}},{status:409});
+  }
   if (event.processingState === null || event.processingState === "PROCESSED" || event.processingState === "DEAD_LETTER") {
     return NextResponse.json({ received: true, duplicate: event.duplicate }, { status: 200 });
   }

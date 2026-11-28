@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
+import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import {
   getMyPortalCounts,
@@ -41,11 +42,7 @@ export default async function PortalOverviewPage() {
       .filter((offer) => offer.status === "SENT" && new Date(offer.expiresAt) >= new Date())
       .map((offer) => ({ ...offer, listing: application.listing } as Record<string, any>))
   );
-  const unsignedForPerson = unsignedContracts.filter((contract) =>
-    contract.parties.some((party: Record<string, any>) =>
-      party.personId === personId && !party.signedAt
-    )
-  );
+  const unsignedForPerson=(await Promise.all(unsignedContracts.map(async contract=>(await getCurrentSigningSource(contract.id))?.canSign?contract:null))).filter((contract):contract is Record<string,any>=>Boolean(contract));
   const {
     unpaidInvoiceCount,
     activeRequestCount,

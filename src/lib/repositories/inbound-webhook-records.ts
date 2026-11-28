@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   findContractByReference,
@@ -51,16 +52,16 @@ export async function createInboundWebhookEvent(input: {
     .select("id,processingState")
     .maybeSingle();
   if (error) fail("Registrera inkommande webhook", error);
-  if (data) return { ...data, duplicate: false };
+  if (data) return { ...data, duplicate: false, conflict: false };
 
   const { data: existing, error: readError } = await admin.from("InboundWebhookEvent")
-    .select("id,processingState")
+    .select("id,processingState,eventType,payload")
     .eq("organizationId", input.organizationId)
     .eq("provider", input.provider)
     .eq("eventId", input.eventId)
     .single();
   if (readError) fail("Läs mottagen webhook", readError);
-  return { ...existing, duplicate: true };
+  return { id:existing.id,processingState:existing.processingState, duplicate:true, conflict: existing.eventType!==input.eventType || !isDeepStrictEqual(existing.payload,input.payload) };
 }
 
 export interface InboundAccountingJob {

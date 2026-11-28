@@ -56,7 +56,7 @@ t=<unix-timestamp>,v1=<hex(hmac_sha256(secret, "<timestamp>.<raw body>"))>
 
 ### Idempotens och dubblettskydd
 
-- Varje event dedupliceras på `(organisation, provider, event.id)` – samma
+- Ett återanvänt event-ID med annat innehåll avvisas med HTTP 409. Endast de dokumenterade eventtyperna och giltiga fält accepteras för domänbehandling.\n- Varje event dedupliceras på `(organisation, provider, event.id)` – samma
   event flera gånger besvaras med `{"received": true, "duplicate": true}` och
   processas inte om.
 - Fakturor/betalningar upsertas via `ExternalReference` med unikt

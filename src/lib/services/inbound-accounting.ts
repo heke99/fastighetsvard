@@ -1,6 +1,6 @@
 import "server-only";
 import { upsertExternalInvoice, upsertExternalPayment } from "@/lib/integrations/sync";
-import type { ExternalInvoice, ExternalPayment } from "@/lib/integrations/provider";
+import { parseAccountingEvent } from "@/lib/integrations/accounting-event";
 import {
   applyInboundContractReference,
   applyInboundCustomerEvent,
@@ -50,48 +50,12 @@ async function processInboundEvent(
   provider: string,
   envelope: InboundAccountingJob["payload"]
 ) {
-  const type = envelope.type;
-  const data = envelope.data ?? {};
-
-  if (type.startsWith("invoice.")) {
-    // invoice.created / invoice.updated / invoice.sent / invoice.paid /
-    // invoice.partially_paid / invoice.overdue / invoice.credited
-    await upsertExternalInvoice(
-      organizationId,
-      provider,
-      data as unknown as ExternalInvoice
-    );
-  } else if (type.startsWith("payment.")) {
-    await upsertExternalPayment(
-      organizationId,
-      provider,
-      data as unknown as ExternalPayment
-    );
-  } else if (type.startsWith("credit_note.")) {
-    await upsertExternalInvoice(organizationId, provider, {
-      ...(data as unknown as ExternalInvoice),
-      isCreditNote: true,
-    });
-  } else if (type.startsWith("customer.")) {
-    // Kunduppdatering: uppdatera endast om säker mappning finns.
-    const externalId = String((data as { externalId?: string }).externalId ?? "");
-    if (!externalId) throw new InvalidAccountingEvent();
-    await applyInboundCustomerEvent({
-      organizationId,
-      provider,
-      externalId,
-      data: data as { phone?: string; address?: string },
-    });
-  } else if (type.startsWith("contract_reference.")) {
-    const d = data as { externalContractId?: string; contractNumber?: string };
-    if (!d.externalContractId || !d.contractNumber) throw new InvalidAccountingEvent();
-    await applyInboundContractReference({
-      organizationId,
-      provider,
-      externalContractId: d.externalContractId,
-      contractNumber: d.contractNumber,
-    });
-  } else {
-    throw new InvalidAccountingEvent();
+  const parsed=parseAccountingEvent(envelope);
+  if(!parsed) throw new InvalidAccountingEvent();
+  switch(parsed.kind){
+    case "invoice": await upsertExternalInvoice(organizationId,provider,parsed.data); return;
+    case "payment": await upsertExternalPayment(organizationId,provider,parsed.data); return;
+    case "customer": await applyInboundCustomerEvent({organizationId,provider,externalId:parsed.data.externalId,data:parsed.data}); return;
+    case "contract": await applyInboundContractReference({organizationId,provider,...parsed.data}); return;
   }
 }

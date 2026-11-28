@@ -274,6 +274,7 @@ export async function upsertExternalInvoice(
       );
   const personId = current?.personId ?? customerRef?.personId ?? null;
   if (!personId) {
+    await queueForReview(organizationId, opts.syncJobId ?? null,"customer",externalSystem,inv.externalCustomerId,{externalId:inv.externalCustomerId},"Bekräfta extern kundidentitet innan fakturagranskning.");
     await queueForReview(
       organizationId,
       opts.syncJobId ?? null,
@@ -560,6 +561,8 @@ export async function resolveReviewItem(
   }
 
   if (item.entityType === "customer" && resolution.personId) {
+    const existing=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",item.externalId);
+    if(existing?.personId && existing.personId!==resolution.personId) throw new Error("Kund-ID har redan en annan identitetskoppling.");
     await upsertExternalReferenceRecord({
       organizationId,
       externalSystem: item.externalSystem,
@@ -568,22 +571,28 @@ export async function resolveReviewItem(
       personId: resolution.personId,
       syncStatus: "synced",
     });
+    const {applyInboundCustomerEvent}=await import("@/lib/repositories/inbound-webhook-records");
+    const payload=item.payload as {phone?:string,address?:string};
+    if(payload.phone!==undefined || payload.address!==undefined){
+      const result=await applyInboundCustomerEvent({organizationId,provider:item.externalSystem,externalId:item.externalId,data:{phone:payload.phone,address:payload.address}});
+      if(result==="review") throw new Error("Kundändringen kräver fortfarande granskning.");
+    }
   } else if (item.entityType === "invoice") {
     if (resolution.personId) {
       const payload = item.payload as unknown as ExternalInvoice;
-      await upsertExternalReferenceRecord({
-        organizationId,
-        externalSystem: item.externalSystem,
-        entityType: "customer",
-        externalId: payload.externalCustomerId,
-        personId: resolution.personId,
-        syncStatus: "synced",
-      });
+      const mapping=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",payload.externalCustomerId);
+      if(mapping?.personId!==resolution.personId) {
+        throw new Error("Kundkopplingen måste först bekräftas separat under kundgranskning. Ingen koppling har ändrats.");
+      }
       const result = await upsertExternalInvoice(organizationId, item.externalSystem, payload);
       if (result === "review") throw new Error("Fakturan kräver fortfarande granskning.");
     } else {
       throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
     }
+  } else if (item.entityType === "contract") {
+    const {applyInboundContractReference}=await import("@/lib/repositories/inbound-webhook-records");
+    const payload=item.payload as {externalContractId?:string,contractNumber?:string};
+    if(!payload.externalContractId || !payload.contractNumber || !await applyInboundContractReference({organizationId,provider:item.externalSystem,externalContractId:payload.externalContractId,contractNumber:payload.contractNumber})) throw new Error("Avtalsreferensen är fortfarande inte entydig.");
   } else if (item.entityType === "payment") {
     const payload = item.payload as unknown as ExternalPayment;
     const result = await upsertExternalPayment(organizationId, item.externalSystem, payload);
