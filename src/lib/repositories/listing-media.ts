@@ -1,5 +1,4 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { LISTING_MEDIA_MAX_BYTES, LISTING_STAGE_BUCKET, type ListingMediaKind } from "@/lib/listing-upload";
@@ -117,13 +116,16 @@ export async function uploadListingMedia(input: {
     }
 
     const { kind } = file;
-    const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${randomUUID()}.${extensionFor(detectedType)}`;
+    const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
     const { error: uploadError } = await admin.storage
       .from(BUCKET)
       .upload(storageKey, buffer, { contentType: detectedType, upsert: false });
     if (uploadError) {
-      failed.push(file.name);
-      continue;
+      const stored = await admin.storage.from(BUCKET).download(storageKey);
+      if (stored.error || !stored.data || !Buffer.from(await stored.data.arrayBuffer()).equals(buffer)) {
+        failed.push(file.name);
+        continue;
+      }
     }
 
     const { error: mediaError } = await admin.rpc("append_listing_media", {
@@ -134,8 +136,11 @@ export async function uploadListingMedia(input: {
       p_storage_key: storageKey,
     });
     if (mediaError) {
-      await admin.storage.from(BUCKET).remove([storageKey]);
-      if (mediaError.code !== "23505") {
+      // The response may have been lost after commit. Never remove an unverified
+      // permanent object; retries use the same object key.
+      const { data: committed, error: checkError } = await admin.from("UnitMedia")
+        .select("id,storageKey").eq("id",file.id).eq("unitId",input.unitId).maybeSingle();
+      if (checkError || !committed || committed.storageKey !== storageKey) {
         failed.push(file.name);
         continue;
       }

@@ -89,7 +89,7 @@ export async function claimWebhookDeliveries(limit: number) {
   return (data ?? []).map((row: { id: string }) => row.id);
 }
 
-export async function resetWebhookDelivery(deliveryId: string) {
+export async function resetWebhookDelivery(deliveryId: string, expectedStatus: "FAILED" | "DEAD_LETTER", expectedAttempts: number) {
   const { data, error } = await createAdminClient()
     .from("WebhookDelivery")
     .update({
@@ -97,8 +97,12 @@ export async function resetWebhookDelivery(deliveryId: string) {
       nextAttemptAt: new Date().toISOString(),
       attempts: 0,
       lastError: null,
+      deliveredAt: null,
+      lastStatusCode: null,
     })
     .eq("id", deliveryId)
+    .eq("status", expectedStatus)
+    .eq("attempts", expectedAttempts)
     .select("id,organizationId")
     .maybeSingle();
   if (error) fail("Återställ webhook-leverans", error);

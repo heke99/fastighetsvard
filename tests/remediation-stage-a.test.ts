@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { reportCsv } from "@/lib/report-csv";
 import { respondToOfferAction } from "@/app/(portal)/mina-sidor/ansokningar/actions";
@@ -15,7 +16,7 @@ describe("FAD-233 offer response", () => {
   it.each([null, "", "unexpected", "ACCEPT"])("rejects %s without changing the offer", async response => {
     const form = new FormData();
     form.set("offerId", "offer");
-    form.set("idempotencyKey", "9ef48576-6481-4151-a8a8-056b7070d317");
+    form.set("idempotencyKey", randomUUID());
     if (response !== null) form.set("response", response);
     expect((await respondToOfferAction({status:"idle"}, form)).status).toBe("error");
     expect(respond).not.toHaveBeenCalled();
@@ -24,7 +25,7 @@ describe("FAD-233 offer response", () => {
     respond.mockResolvedValue({});
     const form = new FormData();
     form.set("offerId", "offer");
-    form.set("idempotencyKey", "9ef48576-6481-4151-a8a8-056b7070d317");
+    form.set("idempotencyKey", randomUUID());
     form.set("response", response);
     expect((await respondToOfferAction({status:"idle"}, form)).status).toBe("success");
     expect(respond).toHaveBeenCalledWith("org","offer","person",accept,expect.any(Object));
