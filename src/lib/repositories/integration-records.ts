@@ -48,7 +48,7 @@ export async function findIntegrationPersonMatches(
 ) {
   const { data, error } = await createAdminClient()
     .from("Person")
-    .select("id,firstName,lastName,email")
+    .select("id,protectedIdentity")
     .eq("organizationId", organizationId)
     .eq(field, value)
     .limit(2);
