@@ -1,11 +1,12 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { addSharedMaintenanceReply } from "@/lib/repositories/maintenance-comments";
 
-export type ReplyFormState = { status: "idle" | "error" | "success"; message?: string };
+export type ReplyFormState = { status: "idle" | "error" | "success"; message?: string; nextOperationId?: string };
 
 export async function replyToMyMaintenanceAction(
   _previous: ReplyFormState,
@@ -17,7 +18,8 @@ export async function replyToMyMaintenanceAction(
   }
   const requestId = z.string().min(1).max(100).safeParse(form.get("requestId"));
   const body = z.string().trim().min(1).max(4000).safeParse(form.get("body"));
-  if (!requestId.success || !body.success) {
+  const operation = z.string().uuid().safeParse(form.get("operationId"));
+  if (!requestId.success || !body.success || !operation.success) {
     return { status: "error", message: "Skriv ett svar på högst 4 000 tecken." };
   }
   try {
@@ -30,11 +32,12 @@ export async function replyToMyMaintenanceAction(
         ? `${user.person.firstName} ${user.person.lastName}`.trim() || "Hyresgäst"
         : "Hyresgäst",
       body: body.data,
+      operationId: operation.data,
     });
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Svaret kunde inte sparas." };
   }
   revalidatePath(`/mina-sidor/felanmalan/${encodeURIComponent(requestId.data)}`);
   revalidatePath("/admin/felanmalan");
-  return { status: "success", message: "Meddelandet skickades." };
+  return { status: "success", message: "Meddelandet skickades.", nextOperationId: randomUUID() };
 }

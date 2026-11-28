@@ -148,11 +148,18 @@ jobs:
       - run: npm ci
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=critical
-      - name: Dependency review
+      - name: Compare dependency advisories against the PR base (lockfile audit)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: critical
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach /tmp/faddebo-audit-base "$BASE_SHA"
+          trap 'git worktree remove --force /tmp/faddebo-audit-base' EXIT
+          (cd /tmp/faddebo-audit-base && npm audit --json > /tmp/faddebo-base-audit.json) || true
+          npm audit --json > /tmp/faddebo-head-audit.json || true
+          node scripts/compare-dependency-audit.mjs /tmp/faddebo-base-audit.json /tmp/faddebo-head-audit.json
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:

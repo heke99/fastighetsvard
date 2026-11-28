@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -176,7 +177,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   ))}
                 </ul>
                 {canUpdate && (
-                  <ActionForm action={replyToMaintenanceAction} submitLabel="Skicka svar" className="mt-3 space-y-2">
+                  <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
                     <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
                     <textarea id={`reply-${r.id}`} name="body" maxLength={4000} required rows={3} className="input" />

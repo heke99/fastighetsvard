@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -97,7 +98,7 @@ export default async function MaintenanceDetailPage({
               </li>
             ))}
           </ul>
-          <ReplyForm requestId={request.id} />
+          <ReplyForm requestId={request.id} initialOperationId={randomUUID()} />
       </section>
 
       <section aria-labelledby="historik" className="card p-5">

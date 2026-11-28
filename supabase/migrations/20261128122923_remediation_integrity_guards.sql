@@ -1479,4 +1479,33 @@ AS $function$
   ORDER BY s."createdAt" DESC, s."id" LIMIT 1
 $function$;
 
+-- FAD-252: the existing shared-reply command and its notification run within the same idempotent transaction.
+CREATE FUNCTION public.add_shared_maintenance_reply_once(
+  p_organization_id text, p_request_id text, p_actor_user_id text, p_person_id text,
+  p_author_name text, p_body text, p_operation_id text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, extensions, pg_temp
+AS $function$
+DECLARE
+  v_claim record;
+  v_response jsonb := '{"saved":true}'::jsonb;
+BEGIN
+  PERFORM public.assert_service_role();
+  IF p_operation_id IS NULL OR p_operation_id !~ '^[0-9a-fA-F-]{36}$' OR p_actor_user_id IS NULL
+    OR nullif(btrim(p_body),'') IS NULL OR length(p_body)>4000
+  THEN RAISE EXCEPTION 'maintenance_reply_invalid' USING ERRCODE='22023'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."User" u WHERE u.id=p_actor_user_id AND u."organizationId"=p_organization_id AND u."isActive"
+      AND (p_person_id IS NULL OR u."personId"=p_person_id))
+  THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  SELECT * INTO v_claim FROM public.claim_idempotent_operation(
+    p_organization_id, 'user', p_actor_user_id, 'maintenance_shared_reply', p_operation_id,
+    encode(digest(convert_to(jsonb_build_array(p_request_id,p_person_id,btrim(p_body))::text,'UTF8'),'sha256'),'hex'),120);
+  IF v_claim."isReplay" THEN RETURN v_claim."responseBody"; END IF;
+  PERFORM public.add_shared_maintenance_reply(p_organization_id,p_request_id,p_actor_user_id,p_person_id,p_author_name,p_body);
+  PERFORM public.complete_idempotent_operation(v_claim."recordId",200,v_response);
+  RETURN v_response;
+END
+$function$;
+REVOKE ALL ON FUNCTION public.add_shared_maintenance_reply_once(text,text,text,text,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.add_shared_maintenance_reply_once(text,text,text,text,text,text,text) TO service_role;
+
 COMMIT;

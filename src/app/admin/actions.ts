@@ -1,5 +1,7 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -845,7 +847,8 @@ export async function replyToMaintenanceAction(
   try {
     await requireStaff();
     const user = await requirePermission("maintenance", "update");
-    const { requestId, body } = z.object({
+    const { requestId, body, operationId } = z.object({
+      operationId: z.string().uuid(),
       requestId: z.string().min(1).max(100),
       body: z.string().trim().min(1, "Skriv ett meddelande.").max(4000),
     }).parse(Object.fromEntries(form));
@@ -854,12 +857,12 @@ export async function replyToMaintenanceAction(
       actorUserId: user.id,
       requestId,
       authorName: "Förvaltningen",
-      body,
+      body, operationId,
     });
     revalidatePath("/admin/felanmalan");
     revalidatePath(`/mina-sidor/felanmalan/${encodeURIComponent(requestId)}`);
     revalidatePath("/mina-sidor/meddelanden");
-    return { status: "success", message: "Meddelandet skickades." };
+    return { status: "success", message: "Meddelandet skickades.", data: { nextOperationId: randomUUID() } };
   } catch (error) {
     return errState(error);
   }

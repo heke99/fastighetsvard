@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 
 const initialState: AdminFormState = { status: "idle" };
@@ -16,6 +16,7 @@ export function ActionForm({
   children,
   className,
   renderResult,
+  initialOperationId,
 }: {
   action: (prev: AdminFormState, formData: FormData) => Promise<AdminFormState>;
   submitLabel: string;
@@ -23,8 +24,10 @@ export function ActionForm({
   children: React.ReactNode;
   className?: string;
   renderResult?: (data: Record<string, unknown>) => React.ReactNode;
+  initialOperationId?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
+  const [operationId] = useState(initialOperationId);
 
   return (
     <form action={formAction} className={className ?? "space-y-4"} noValidate>
@@ -41,6 +44,7 @@ export function ActionForm({
           ) : null}
         </div>
       )}
+      {operationId && <input type="hidden" name="operationId" value={String(state.data?.nextOperationId ?? operationId)} />}
       {children}
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
