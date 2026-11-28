@@ -1,6 +1,10 @@
+import { EmergencyContact } from "@/components/EmergencyContact";
+import type { ReactNode } from "react";
+
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Vanliga frågor" };
 
-const faqs: { q: string; a: string }[] = [
+const faqs: { q: string; a: ReactNode }[] = [
   {
     q: "Hur ansöker jag om en lägenhet?",
     a: "Skapa ett konto, öppna annonsen och klicka på Ansök. Fyll i uppgifter om hushåll, sysselsättning och inkomst. Du följer sedan ansökans status under Mina sidor.",
@@ -19,7 +23,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: "Hur gör jag en felanmälan?",
-    a: "Via Mina sidor → Felanmälan. Vid akuta fel ska du alltid ringa vår jour på 013000000.",
+    a: <>Via Mina sidor → Felanmälan. Vid akuta fel: <EmergencyContact /></>,
   },
   {
     q: "Vad krävs för att bli godkänd som hyresgäst?",
