@@ -84,7 +84,7 @@ export default async function AdminDashboardPage() {
             <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>
           )}
           {hasOperationalPermission(user, "listings", "read") && hasOperationalPermission(user, "listings", "create") && (
-            <Link href="/admin/annonser#ny-annons" className="btn-primary">Ny annons</Link>
+            <Link href="/admin/annonser?vy=ny#ny-annons" className="btn-primary">Ny annons</Link>
           )}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href="/admin/felanmalan" className="btn-secondary">Felanmälningar</Link>}
           {hasOperationalPermission(user, "applications", "read") && <Link href="/admin/ansokningar" className="btn-secondary">Ansökningar</Link>}
