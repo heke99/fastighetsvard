@@ -22,6 +22,7 @@ BEGIN
     'public.claim_inbound_accounting_webhooks(text,integer)',
     'public.finish_inbound_accounting_webhook(text,text,text,boolean)',
     'public.claim_idempotent_operation(text,text,text,text,text,text,integer)',
+    'public.mark_idempotent_operation_uncertain(text,integer,jsonb,text)',
     'public.contract_type_for_unit(public."UnitType")',
     'public.expire_unsigned_rental_reservation(text,text)',
     'public.rental_period_is_current(timestamp,timestamp,timestamp)',
