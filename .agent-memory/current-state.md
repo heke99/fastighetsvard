@@ -1,3 +1,14 @@
+## 2026-11-28 – Stage B merged and database rollout complete
+
+This entry supersedes all older progress headings below.
+
+- PR #6 squash-merged to main as ea3a85a5281481de84c20cadf8dab61efd0406a5. Vercel production deployment 36HK7qQNSKTCy2nxPtQvW1Pn2g4N reached READY. The only subsequent functional change is the forward database ACL correction in 59de2bf18b8c5278583359e378c96bda4637a629.
+- Production Supabase: 107 migration versions, including 20261128132857_remediation_stage_b and 20261128143547_restrict_legacy_termination_rpc. Exact stored SQL was compared with repository source; stage B ledger normalized to canonical version. No DNS changes or historic contract/signature deletion.
+- Production schema, RLS/audit and strict function ACL tests passed. A production-only legacy cancellation grant was discovered during post-release verification, removed in the forward migration and checked again. Version-guarded staff entry point remains accessible to authenticated users and enforces authorization.
+- Stage B app code: CI run 46152536726 verify and security passed (234 tests, 44 test files, typecheck, production build); database failed only at the second grant allowlist before the final test correction. The amended test passed in staging. All 29 SQL suites had passing evidence across staging (28) and that CI run (retention suite). All four public smoke routes passed on exact branch revision 0320961641fb273a08faa81b740a91942ef18245. Final branch CI 46155117591 was cancelled, so this is combined evidence, not an all-green exact-revision CI claim. Check current main CI and production smoke.
+- Stage B touches 27 previously tracked FAD items, including partial fixes: 32, 41, 54, 70, 110, 138, 143, 148, 149, 152, 155, 166, 178, 185, 187, 188, 200, 212, 213, 214, 216, 217, 220, 223, 225, 227, 232. Additional accounting API validation, mail lease and uncertainty fixes are included; do not count as individually closed FAD IDs without matching acceptance.
+- Remaining: reconcile all 252 findings individually, continue unresolved high-priority items (including FAD-160 and 241), complete protected-person/export, pagination and concurrent-update acceptance where partial, run authenticated desktop/mobile and email delivery tests with disposable accounts, real parallel DB tests, review existing Supabase advisor warnings and add controlled uncertain API reconciliation workflow. FAD-01 remains paused. Do not restart from scratch or reopen previously fixed issues unless a regression is proven.
+
 ## 2026-11-28 – Stage B continuation (not released)
 
 - FAD-216: classified the new pending-termination RPC in static and database grant allowlists. Prior CI failed at both gates because the new signature was missing; full rerun still needed.
