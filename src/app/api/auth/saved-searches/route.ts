@@ -9,7 +9,7 @@ import {
 
 const schema = z.object({
   name: z.string().min(1).max(120),
-  criteria: z.record(z.string()),
+  criteria: z.record(z.string(), z.string()),
 });
 
 export async function POST(req: NextRequest) {

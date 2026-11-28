@@ -29,7 +29,7 @@ const schema = z.object({
   vehicles: z.string().optional(),
   specialNeeds: z.string().optional(),
   message: z.string().optional(),
-  consent: z.literal("1", { errorMap: () => ({ message: "Bekräfta att du tagit del av integritetsinformationen." }) }),
+  consent: z.literal("1", { error: "Bekräfta att du tagit del av integritetsinformationen." }),
 });
 
 export async function submitApplicationAction(
