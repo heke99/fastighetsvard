@@ -514,3 +514,11 @@ export async function getMyGdprExport(organizationId: string, personId: string) 
   if (error) fail("Registerutdrag", error);
   return data;
 }
+
+export async function hasMySavedSearch(organizationId:string, personId:string, criteria:Record<string,string>) {
+ const client=await createServerSupabaseClient();
+ const id=sha256(JSON.stringify([organizationId,personId,criteria]));
+ const {data,error}=await client.from("SavedSearch").select("id").eq("id",id).eq("personId",personId).maybeSingle();
+ if(error) fail("Sparad sökning",error);
+ return Boolean(data);
+}

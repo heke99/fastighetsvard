@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { listMySavedSearches } from "@/lib/repositories/portal-records";
-import { normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
 import { DeleteSavedSearchButton } from "./DeleteSavedSearchButton";
 
 export const metadata = { title: "Sparade sökningar" };
@@ -33,10 +33,7 @@ export default async function SavedSearchesPage() {
         <ul className="space-y-3">
           {searches.map((s) => {
             const criteria = normalizeSavedSearch(s.criteria ?? {});
-            const filterText = Object.entries(criteria)
-              .filter(([k]) => k !== "basePath" && k !== "sort")
-              .map(([k, v]) => `${k}: ${v}`)
-              .join(", ");
+            const filterText = describeSavedSearch(criteria);
             return (
               <li key={s.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">

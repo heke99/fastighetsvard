@@ -54,9 +54,10 @@ function Section({
         <h2 id={id} className="text-xl font-bold text-stone-900 sm:text-2xl">
           {title}
         </h2>
-        <Link href={moreHref} className="text-sm font-semibold text-brand-700 hover:underline">
-          {moreLabel} →
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href={moreHref} className="text-sm font-semibold text-brand-700 hover:underline">{moreLabel} →</Link>
+          {["featured","senaste"].includes(id) && <Link href="/lokaler" className="text-sm font-semibold text-brand-700 hover:underline">Alla lokaler →</Link>}
+        </div>
       </div>
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {listings.map((l) => (
@@ -71,6 +72,9 @@ export default async function HomePage() {
   const brand = getBranding();
   const user = await getCurrentUser();
   const data = await getHomeData(user?.personId ?? null);
+  const seen = new Set<string>();
+  const unique = (items: ListingWithUnit[]) => items.filter(item => { if(seen.has(item.id)) return false; seen.add(item.id); return true; });
+  const featured = unique(data.featured as ListingWithUnit[]), rentals = unique(data.rentals as ListingWithUnit[]), commercial = unique(data.commercial as ListingWithUnit[]), latest = unique(data.latest as ListingWithUnit[]);
 
   return (
     <>
@@ -161,8 +165,8 @@ export default async function HomePage() {
         id="featured"
         title="Utvalda objekt"
         moreHref="/lediga-bostader"
-        moreLabel="Visa alla"
-        listings={data.featured as ListingWithUnit[]}
+        moreLabel="Alla bostäder"
+        listings={featured}
         favoriteIds={data.favoriteIds}
       />
       <Section
@@ -170,7 +174,7 @@ export default async function HomePage() {
         title="Till uthyrning"
         moreHref="/lediga-bostader"
         moreLabel="Alla lediga bostäder"
-        listings={data.rentals as ListingWithUnit[]}
+        listings={rentals}
         favoriteIds={data.favoriteIds}
       />
       <Section
@@ -178,7 +182,7 @@ export default async function HomePage() {
         title="Lediga lokaler"
         moreHref="/lokaler"
         moreLabel="Alla lokaler"
-        listings={data.commercial as ListingWithUnit[]}
+        listings={commercial}
         favoriteIds={data.favoriteIds}
       />
 
@@ -220,8 +224,8 @@ export default async function HomePage() {
         id="senaste"
         title="Senast publicerade"
         moreHref="/lediga-bostader?sort=latest"
-        moreLabel="Visa fler"
-        listings={data.latest as ListingWithUnit[]}
+        moreLabel="Fler bostäder"
+        listings={latest}
         favoriteIds={data.favoriteIds}
       />
 

@@ -5,6 +5,11 @@ import { ListingCard } from "@/components/ListingCard";
 import { getPublicProperty, searchPublicListings } from "@/lib/repositories/public-catalog";
 
 export const dynamic = "force-dynamic";
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){
+ const {id}=await params; const property=await getPublicProperty(id);
+ if(!property) return {robots:{index:false}};
+ return {title:`${property.name} – ${property.city}`,description:`${property.address}, ${property.city}. Tillgängliga objekt i fastigheten.`,alternates:{canonical:`/vara-fastigheter/${encodeURIComponent(id)}`}};
+}
 
 export default async function PublicPropertyPage({ params, searchParams }: {
   params: Promise<{ id: string }>;

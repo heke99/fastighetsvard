@@ -446,7 +446,7 @@ export async function listAdminContracts(organizationId: string, status?: string
     .from("Contract")
     .select("id,unitId,contractNumber,type,status,version,startDate,endDate,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt")
     .eq("organizationId", organizationId);
-  if (status) query = query.eq("status", status);
+  if(status==="awaiting_signature") query=query.in("status",["SENT_FOR_SIGNING","PARTIALLY_SIGNED"]); else if(status && ["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].includes(status)) query=query.eq("status",status);
   const { data, error } = await query.order("createdAt", { ascending: false }).limit(100);
   if (error) fail("Avtalsadministration", error);
   const contracts = data ?? [];
@@ -504,7 +504,7 @@ export async function listAdminInvoices(organizationId: string, status?: string)
     .from("Invoice")
     .select("id,personId,contractId,invoiceNumber,status,invoiceDate,dueDate,totalAmount,paidAmount,currency,isCreditNote,createdAt,updatedAt")
     .eq("organizationId", organizationId);
-  if (status) query = query.eq("status", status);
+  if(status==="overdue_group") query=query.in("status",["OVERDUE","REMINDED","COLLECTION"]); else if(status && ["DRAFT","SENT","PARTIALLY_PAID","PAID","OVERDUE","REMINDED","COLLECTION","CREDITED","CANCELLED","DISPUTED"].includes(status)) query=query.eq("status",status);
   const { data, error } = await query.order("invoiceDate", { ascending: false }).limit(200);
   if (error) fail("Fakturaadministration", error);
   const invoices = (data ?? []) as unknown as Row[];
