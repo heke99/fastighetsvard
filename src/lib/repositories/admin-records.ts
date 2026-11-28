@@ -1079,52 +1079,47 @@ export async function listAdminWebhooks(organizationId: string, pages={subscript
   };
 }
 
-export async function listAdminIntegrations(organizationId: string) {
+export async function listAdminIntegrations(organizationId: string, pages = { connections: 1, jobs: 1, reviews: 1 }, personSearch = "") {
   const admin = createAdminClient();
+  const range = (page: number) => [(page-1)*50, page*50-1] as const;
+  let personQuery = admin.from("Person").select("id,firstName,lastName,email", {count:"exact"}).eq("organizationId", organizationId).eq("protectedIdentity",false);
+  if (personSearch) personQuery = personSearch.includes("@") ? personQuery.eq("email", personSearch.toLowerCase()) : personQuery.ilike("lastName", `%${escapeAdminSearch(personSearch)}%`);
   const [connectionResult, jobResult, reviewResult, personResult] = await Promise.all([
     admin
       .from("IntegrationConnection")
-      .select("id,provider,name,isActive,settings,lastSyncAt,createdAt,updatedAt")
+      .select("id,provider,name,isActive,settings,lastSyncAt,createdAt,updatedAt",{count:"exact"})
       .eq("organizationId", organizationId)
       .order("createdAt", { ascending: false })
-      .limit(100),
+      .order("id").range(...range(pages.connections)),
     admin
       .from("IntegrationSyncJob")
-      .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt")
+      .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt,connection:IntegrationConnection!IntegrationSyncJob_connectionId_fkey(name,organizationId)",{count:"exact"})
       .eq("organizationId", organizationId)
       .order("createdAt", { ascending: false })
-      .limit(15),
+      .order("id").range(...range(pages.jobs)),
     admin
       .from("SyncReviewItem")
-      .select("id,syncJobId,entityType,externalSystem,externalId,payload,reason,status,createdAt")
+      .select("id,syncJobId,entityType,externalSystem,externalId,payload,reason,status,createdAt",{count:"exact"})
       .eq("organizationId", organizationId)
       .eq("status", "PENDING")
       .order("createdAt", { ascending: true })
-      .limit(50),
-    admin
-      .from("Person")
-      .select("id,firstName,lastName,email")
-      .eq("organizationId", organizationId).eq("protectedIdentity",false)
-      .order("lastName", { ascending: true })
-      .order("id", { ascending: true })
-      .limit(500),
+      .order("id").range(...range(pages.reviews)),
+    personQuery.order("lastName").order("id").limit(50),
   ]);
-  if (connectionResult.error) fail("Integrationsanslutningar", connectionResult.error);
-  if (jobResult.error) fail("Integrationsjobb", jobResult.error);
-  if (reviewResult.error) fail("Integrationsgranskning", reviewResult.error);
+  if (connectionResult.error && connectionResult.error.code !== "PGRST103") fail("Integrationsanslutningar", connectionResult.error);
+  if (jobResult.error && jobResult.error.code !== "PGRST103") fail("Integrationsjobb", jobResult.error);
+  if (reviewResult.error && reviewResult.error.code !== "PGRST103") fail("Integrationsgranskning", reviewResult.error);
   if (personResult.error) fail("Integrationspersoner", personResult.error);
   const connections = (connectionResult.data ?? []) as unknown as Row[];
-  const connectionMap = new Map<string, Row>(
-    connections.map((row) => [String(row.id), row] as const)
-  );
   return {
     connections,
     syncJobs: ((jobResult.data ?? []) as unknown as Row[]).map((row) => ({
       ...row,
-      connection: connectionMap.get(String(row.connectionId)) ?? null,
+      connection: row.connection?.organizationId === organizationId ? row.connection : null,
     })) as Row[],
     reviewItems: (reviewResult.data ?? []) as unknown as Row[],
     persons: (personResult.data ?? []) as unknown as Row[],
+    totals: { connections: connectionResult.count ?? 0, jobs: jobResult.count ?? 0, reviews: reviewResult.count ?? 0, persons: personResult.count ?? 0 },
   };
 }
 
