@@ -169,7 +169,8 @@ BEGIN
     WHEN 'APPROVED' THEN p_to_status = 'DRAFT'
     WHEN 'SENT_FOR_SIGNING' THEN false
     WHEN 'PARTIALLY_SIGNED' THEN false
-    WHEN 'ACTIVE' THEN p_to_status = 'RESCINDED'
+    WHEN 'ACTIVE' THEN false
+    WHEN 'ENDED' THEN p_to_status = 'ARCHIVED'
     WHEN 'RESCINDED' THEN p_to_status = 'ARCHIVED'
     ELSE false
   END;
