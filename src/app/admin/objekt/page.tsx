@@ -1,6 +1,7 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updateUnitAction } from "../listing-edit-actions";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -25,13 +26,13 @@ const statusLabels: Record<string, string> = {
 export default async function AdminUnitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?:string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?:string|string[]; vy?:string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
     redirect("/admin");
   }
-  const {status,sida}=await searchParams;
+  const {status,sida,vy}=await searchParams;
   const page=parseAdminPage(sida);
 
   const { units, properties,total } = await listAdminUnits(
@@ -48,12 +49,14 @@ export default async function AdminUnitsPage({
   const canCreate = hasPermission(user.permissions, "units", "create");
   const canUpdate = hasPermission(user.permissions, "units", "update");
   const canDelete = hasPermission(user.permissions, "units", "delete");
+  const creating = vy === "ny" && canCreate;
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-stone-900">Objekt</h1>
-        <form method="GET" className="flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-stone-900">{creating ? "Nytt objekt" : "Objekt"}</h1>
+        {creating ? <Link href="/admin/objekt" className="btn-secondary">Till objekt</Link> : canCreate && <Link href="/admin/objekt?vy=ny" className="btn-primary">Nytt objekt</Link>}
+        {!creating && <form method="GET" className="flex items-center gap-2">
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
             <option value="">Alla</option>
@@ -62,9 +65,10 @@ export default async function AdminUnitsPage({
             ))}
           </select>
           <button type="submit" className="btn-secondary py-1.5">Filtrera</button>
-        </form>
+        </form>}
       </header>
 
+      {!creating && <>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[760px] text-sm">
           <caption className="sr-only">Objekt</caption>
@@ -151,7 +155,8 @@ export default async function AdminUnitsPage({
       </div>
       <AdminPagination page={page} total={total} query={status?{status}:{}}/>
 
-      {canCreate && (
+      </>}
+      {creating && (
         <section aria-labelledby="nytt-objekt" className="card p-5">
           <h2 id="nytt-objekt" className="font-semibold text-stone-900">Nytt objekt eller lägenhet</h2>
           <p className="mb-4 mt-1 text-sm text-stone-600">
