@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount } from "@/lib/invoice-money";
-import { getAdminDashboardMetrics, getAdminInvoiceCurrencyMetrics } from "@/lib/repositories/admin-records";
+import { getAdminDashboardMetrics, getAdminInvoiceCurrencyMetrics, getAdminDashboardPropertyOverview } from "@/lib/repositories/admin-records";
 import {
   getRoleDisplayNames,
   hasOperationalPermission,
@@ -13,7 +13,7 @@ import {
 
 export const metadata = { title: "Admin – Dashboard" };
 
-export default async function AdminDashboardPage() {
+export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ fastighet?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/logga-in");
   if (user.permissions.length === 0) {
@@ -22,7 +22,9 @@ export default async function AdminDashboardPage() {
   }
   const organizationId = user.organizationId;
 
-  const [metrics, currencyTotals] = await Promise.all([getAdminDashboardMetrics(organizationId), getAdminInvoiceCurrencyMetrics(organizationId)]);
+  const { fastighet } = await searchParams;
+  const propertyId = typeof fastighet === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fastighet) ? fastighet : undefined;
+  const [metrics, currencyTotals, propertyOverview] = await Promise.all([getAdminDashboardMetrics(organizationId), hasPermission(user.permissions, "invoices", "read") ? getAdminInvoiceCurrencyMetrics(organizationId) : Promise.resolve([]), getAdminDashboardPropertyOverview(organizationId, propertyId)]);
   const {
     totalUnits, rentedUnits, availableUnits, upcomingUnits,
     publishedListings, activeApplications, contractsAwaitingSignature,
@@ -94,6 +96,8 @@ export default async function AdminDashboardPage() {
         </div>
       </header>
 
+      {propertyOverview && propertyOverview.properties.length > 0 && <section className="card space-y-4 p-5" aria-labelledby="property-overview"><h2 id="property-overview" className="font-semibold">Fastighetsöversikt</h2><form method="GET" className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="fastighet" className="label">Välj fastighet</label><select id="fastighet" name="fastighet" className="input" defaultValue={propertyOverview.selected?.id ?? ""}><option value="">Välj fastighet …</option>{propertyOverview.properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><button type="submit" className="btn-primary">Visa</button></form>{propertyOverview.selected && propertyOverview.metrics && <><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold break-words">{propertyOverview.selected.name}</h3><Link className="btn-secondary" href={`/admin/fastigheter?fastighet=${encodeURIComponent(propertyOverview.selected.id)}`}>Öppna fastighet</Link></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Objekt",value:propertyOverview.metrics.units,href:"/admin/objekt"},{label:"Uthyrda",value:propertyOverview.metrics.rented,href:"/admin/objekt?status=RENTED"},{label:"Publicerade annonser",value:propertyOverview.metrics.published,href:"/admin/annonser?status=PUBLISHED"},{label:"Öppna felanmälningar",value:propertyOverview.metrics.maintenance,href:"/admin/felanmalan?status=open"}].filter(card => card.value !== null).map(card => <Link key={card.label} className="rounded-lg border p-3" href={`${card.href}${card.href.includes("?") ? "&" : "?"}fastighet=${encodeURIComponent(propertyOverview.selected!.id)}`}><p className="text-sm text-stone-600">{card.label}</p><p className="text-2xl font-bold">{card.value}</p></Link>)}</div></>}</section>}
+      <h2 className="text-lg font-semibold">Hela organisationen</h2>
       {priorityCards.length > 0 && (
         <section aria-labelledby="admin-atgard" className="space-y-3">
           <h2 id="admin-atgard" className="text-lg font-semibold">Behöver uppmärksamhet</h2>
