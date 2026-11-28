@@ -10,7 +10,7 @@ const payment=z.object({externalId:id,externalInvoiceId:id,amount,currency,paidA
 const customer=z.object({externalId:id,phone:z.string().max(30).optional(),address:short});
 const contract=z.object({externalContractId:id,contractNumber:id});
 export function parseAccountingEvent(envelope:unknown){
-  const root=z.object({type:z.string(),data:z.record(z.unknown())}).safeParse(envelope);
+  const root=z.object({type:z.string(),data:z.record(z.string(),z.unknown())}).safeParse(envelope);
   if(!root.success)return null;
   const {type,data}=root.data;
   if(["invoice.created","invoice.updated","invoice.sent","invoice.paid","invoice.partially_paid","invoice.overdue","invoice.credited","credit_note.created"].includes(type)){

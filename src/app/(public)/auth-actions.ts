@@ -44,7 +44,7 @@ const registerSchema = z.object({
   phone: z.string().max(30).optional(),
   password: z.string().min(10, "Lösenordet måste vara minst 10 tecken."),
   passwordConfirm: z.string(),
-  consent: z.literal("1", { errorMap: () => ({ message: "Du måste godkänna behandling av personuppgifter." }) }),
+  consent: z.literal("1", { error: "Du måste godkänna behandling av personuppgifter." }),
 });
 
 export async function registerAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {

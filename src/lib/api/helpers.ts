@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { type ZodTypeDef, ZodError, type ZodSchema } from "zod";
+import { ZodError, type ZodType } from "zod";
 import { sha256 } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ApiError, type ApiContext, authenticateApiRequest, checkRateLimit, touchApiKeyUsage } from "./auth";
@@ -106,11 +106,11 @@ export function withApiAuth(
   };
 }
 
-export async function parseBody<T, Input>(req: NextRequest, schema: ZodSchema<T, ZodTypeDef, Input>): Promise<T> {
+export async function parseBody<T, Input>(req: NextRequest, schema: ZodType<T, Input>): Promise<T> {
   return parseJsonBody(await req.text(), schema);
 }
 
-export function parseJsonBody<T, Input>(bodyText: string, schema: ZodSchema<T, ZodTypeDef, Input>): T {
+export function parseJsonBody<T, Input>(bodyText: string, schema: ZodType<T, Input>): T {
   let json: unknown;
   try {
     json = JSON.parse(bodyText);
