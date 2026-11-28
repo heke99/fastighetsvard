@@ -1,3 +1,4 @@
+import { formatListingDeadline } from "@/lib/listing-deadline";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updateListingAction } from "../listing-edit-actions";
 import Link from "next/link";
@@ -65,23 +66,23 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       </form>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[820px] text-sm">
           <caption className="sr-only">Annonser</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Rubrik</th>
-              <th scope="col" className="px-4 py-3">Objekt</th>
-              <th scope="col" className="px-4 py-3">Kategori</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3 text-right">Ansökn.</th>
-              <th scope="col" className="px-4 py-3 text-right">Favoriter</th>
-              <th scope="col" className="px-4 py-3 text-right">Media</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Kategori</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Ansökn.</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Favoriter</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Media</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {listings.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
             )}
             {listings.map((l) => {
               const propertyId = l.unit?.propertyId;
@@ -89,35 +90,42 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
               const canDelete = propertyScopeIncludes(deleteScope, propertyId);
               const canReadApplications = propertyScopeIncludes(applicationsScope, propertyId);
               return (
-              <tr key={l.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">
+              <tr role="row" key={l.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Rubrik" className="px-4 py-3 font-medium text-stone-900">
                   <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
                 </td>
-                <td className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
-                <td className="px-4 py-3">{l.category}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
+                <td role="cell" data-label="Kategori" className="px-4 py-3">{l.category}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3">
                   <span className={`badge ${l.status === "PUBLISHED" ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-700"}`}>
                     {statusLabels[l.status]}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td role="cell" data-label="Ansökn." className="px-4 py-3 text-right">
                   {canReadApplications ? (
                     <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
                       {l._count.applications}
                     </Link>
                   ) : l._count.applications}
                 </td>
-                <td className="px-4 py-3 text-right">{l._count.favorites}</td>
-                <td className="px-4 py-3 text-right">{l.unit.media.length}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Favoriter" className="px-4 py-3 text-right">{l._count.favorites}</td>
+                <td role="cell" data-label="Media" className="px-4 py-3 text-right">{l.unit.media.length}</td>
+                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
                   {canUpdate && (
                     <div className="space-y-2">
-                      <AdminEditDetails id={l.id} action={updateListingAction}>
+                      <AdminEditDetails key={l.updatedAt} id={l.id} updatedAt={l.updatedAt} action={updateListingAction}>
                         <EditTextField id={`title-${l.id}`} name="title" label="Rubrik" value={l.title} required />
                         <div>
                           <label htmlFor={`description-${l.id}`} className="label">Beskrivning</label>
                           <textarea id={`description-${l.id}`} name="description" className="input" rows={4} defaultValue={l.description} required />
                         </div>
+                        {l.category==="SALE" ? <EditTextField id={`price-${l.id}`} name="price" label="Pris (tomt = objektets pris)" value={l.price} step="0.01" /> : <EditTextField id={`rent-${l.id}`} name="rent" label="Hyra (tomt = objektets hyra)" value={l.rent} step="0.01" />}
+                        <input type="hidden" name={l.category==="SALE"?"rent":"price"} value={l.category==="SALE"?(l.rent??""):(l.price??"")} />
+                        <label className="block"><span className="label">Tillträde</span><input name="moveInDate" type="date" className="input" defaultValue={l.moveInDate?.slice(0,10)??""}/></label>
+                        <label className="block"><span className="label">Sista ansökningsdag</span><input name="applicationDeadline" type="date" className="input" defaultValue={l.applicationDeadline?formatListingDeadline(l.applicationDeadline):""}/></label>
+                        <EditTextField id={`contact-name-${l.id}`} name="contactName" label="Kontaktperson" value={l.contactName}/>
+                        <EditTextField id={`contact-email-${l.id}`} name="contactEmail" label="Kontaktmejl" value={l.contactEmail}/>
+                        <EditTextField id={`contact-phone-${l.id}`} name="contactPhone" label="Kontakttelefon" value={l.contactPhone}/>
                       </AdminEditDetails>
                       {l.status === "DRAFT" && (
                         <p className="text-xs text-stone-600">Publicering görs manuellt.</p>

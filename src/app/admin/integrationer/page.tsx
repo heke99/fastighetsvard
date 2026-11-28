@@ -52,7 +52,7 @@ export default async function AdminIntegrationsPage() {
                       <form key={jobType} action={runSyncAction}>
                         <input type="hidden" name="connectionId" value={c.id} />
                         <input type="hidden" name="jobType" value={jobType} />
-                        <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
+                        <button type="submit" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100">
                           Synka {jobType === "full" ? "allt" : jobType === "customers" ? "kunder" : jobType === "invoices" ? "fakturor" : "betalningar"}
                         </button>
                       </form>

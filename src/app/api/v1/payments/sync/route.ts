@@ -1,30 +1,18 @@
-import { z } from "zod";
+import { paymentSyncSchema } from "@/lib/api/accounting-sync-input";
 import { withApiAuth, parseJsonBody, withIdempotency } from "@/lib/api/helpers";
 import { upsertExternalPayment } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
+import { summarizeSyncBatch } from "@/lib/api/sync-batch";
 
 /**
  * POST /api/v1/payments/sync
  * Extern push av betalningar. Idempotent per externt betalnings-ID.
  */
 
-const paymentSchema = z.object({
-  external_system: z.string().min(1),
-  external_id: z.string().min(1),
-  external_invoice_id: z.string().min(1),
-  amount: z.number(),
-  currency: z.string().default("SEK"),
-  paid_at: z.string(),
-  method: z.string().optional(),
-  reference: z.string().optional(),
-});
-
-const syncSchema = z.object({ payments: z.array(paymentSchema).min(1).max(500) });
-
 export const POST = withApiAuth("payments:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = parseJsonBody(bodyText, syncSchema);
+    const input = parseJsonBody(bodyText, paymentSyncSchema);
     const results: { external_id: string; result: string }[] = [];
 
     for (const p of input.payments) {
@@ -42,7 +30,7 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
       } catch (e) {
         results.push({
           external_id: p.external_id,
-          result: `error: ${e instanceof Error ? e.message : "okänt fel"}`,
+          result: "error",
         });
       }
     }
@@ -57,6 +45,6 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
       correlationId: ctx.correlationId,
     });
 
-    return { status: 200, body: { data: { results } } };
+    return summarizeSyncBatch(results);
   });
 });

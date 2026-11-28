@@ -12,7 +12,11 @@ export const metadata = { title: "Admin – Gallringsöversyn" };
 type ReviewItem = {
   id: string;
   type: string;
-  retentionUntil: string;
+  retentionUntil: string | null;
+  createdAt: string;
+  sizeBytes: number;
+  mimeType: string;
+  requestStatus: string | null;
   archived: boolean;
   canPurge: boolean | null;
   purgePending: boolean;
@@ -46,7 +50,7 @@ export default async function RetentionReviewPage({
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Gallringsöversyn</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Dokument vars registrerade bevarandedatum har passerat. Bedöm fortsatt behov och bevarandekrav innan en åtgärd beslutas.
+          Dokument med passerat bevarandedatum och felanmälningsbilagor utan beslutad bevarandetid. Ej bedömda bilagor kan inte gallras här. Bedöm fortsatt behov innan ett beslut tas.
         </p>
       </header>
       <div className="card overflow-x-auto">
@@ -64,8 +68,8 @@ export default async function RetentionReviewPage({
             {items.map((item) => (
               <tr key={item.id}>
                 <td className="px-4 py-3 font-mono text-xs">{item.id}</td>
-                <td className="px-4 py-3">{item.type}</td>
-                <td className="px-4 py-3">{dateFormat.format(new Date(`${item.retentionUntil}Z`))}</td>
+                <td className="px-4 py-3">{item.type}<span className="block text-xs text-stone-600">{item.mimeType} · {Math.ceil(item.sizeBytes/1024)} KB · {item.requestStatus ?? "Inget ärende"}</span></td>
+                <td className="px-4 py-3">{item.retentionUntil ? dateFormat.format(new Date(`${item.retentionUntil}Z`)) : "Ej bedömt"}</td>
                 <td className="px-4 py-3">{item.purgePending ? "Gallring påbörjad" : item.archived ? "Arkiverat" : "Aktivt"}</td>
                 <td className="px-4 py-3">
                   {item.canPurge ? (
@@ -83,7 +87,7 @@ export default async function RetentionReviewPage({
             {items.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-stone-600">
-                  {total ? "Inga dokument på den här sidan." : "Inga dokument med passerat bevarandedatum hittades."}
+                  {total ? "Inga dokument på den här sidan." : "Inga dokument för gallringsöversyn hittades."}
                 </td>
               </tr>
             )}

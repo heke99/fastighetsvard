@@ -13,11 +13,11 @@ export const dynamic = "force-dynamic";
 async function getHomeData(personId: string | null) {
   const [rentals, commercial, latest, upcoming, featured, favoriteIds] =
     await Promise.all([
-      searchPublicListings({ category: "RENTAL", perPage: 6 }),
-      searchPublicListings({ category: "COMMERCIAL", perPage: 3 }),
-      searchPublicListings({ categories: ["RENTAL", "COMMERCIAL"], perPage: 3 }),
+      searchPublicListings({ includeTotal: false, category: "RENTAL", perPage: 6 }),
+      searchPublicListings({ includeTotal: false, category: "COMMERCIAL", perPage: 3 }),
+      searchPublicListings({ includeTotal: false, categories: ["RENTAL", "COMMERCIAL"], perPage: 3 }),
       listUpcomingUnits(4),
-      searchPublicListings({ categories: ["RENTAL", "COMMERCIAL"], featured: true, perPage: 3 }),
+      searchPublicListings({ includeTotal: false, categories: ["RENTAL", "COMMERCIAL"], featured: true, perPage: 3 }),
       personId
         ? listFavoriteListingIds(personId)
         : Promise.resolve(new Set<string>()),

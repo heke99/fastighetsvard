@@ -67,7 +67,7 @@ export default async function AdminPropertiesPage() {
                 <td className="px-4 py-3">
                   <div className="space-y-3">
                     {canUpdate && (
-                      <AdminEditDetails id={p.id} action={updatePropertyAction}>
+                      <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction}>
                         <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required />
                         <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required />
                         <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required />

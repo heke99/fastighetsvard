@@ -39,7 +39,7 @@ export default async function AdminApplicationDetailPage({ params }: { params: P
   const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser()]);
   if (!detail) notFound();
 
-  const { application, title, person, supplements } = detail;
+  const { application, title, person, members, supplements } = detail;
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
   const fields = [
     ["Önskad inflyttning", formatDate(application.desiredMoveInDate)],
@@ -78,13 +78,14 @@ export default async function AdminApplicationDetailPage({ params }: { params: P
             <p>{person.firstName} {person.lastName}</p>
             {person.email && <p className="break-words">{person.email}</p>}
             {person.phone && <p>{person.phone}</p>}
-            {canOpenPerson && application.mainApplicantPersonId && (
+            {canOpenPerson && !person.protectedIdentity && application.mainApplicantPersonId && (
               <Link href={`/admin/hyresgaster/${application.mainApplicantPersonId}`} className="text-brand-700 underline">Öppna personkort</Link>
             )}
           </address>
         ) : <p className="text-sm text-stone-600">Uppgift saknas.</p>}
       </section>
 
+      {members.some(member=>member.role==="CO_APPLICANT") && <section className="card p-5 space-y-2"><h2 className="font-semibold">Accepterade medsökande</h2><ul className="space-y-1">{members.filter(member=>member.role==="CO_APPLICANT").map(member=><li key={member.id}>{member.person?`${member.person.firstName} ${member.person.lastName}`:"Personuppgift saknas"}</li>)}</ul></section>}
       {supplements.length > 0 && (
         <section className="card space-y-3 p-5">
           <h2 className="font-semibold">Kompletteringar</h2>

@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -14,15 +15,16 @@ export const metadata = { title: "Admin – Avtal" };
 export default async function AdminContractsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) {
     redirect("/admin");
   }
-  const { status } = await searchParams;
+  const {status,sida}=await searchParams;
+  const page=parseAdminPage(sida);
 
-  const contracts = await listAdminContracts(user.organizationId, status);
+  const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page);
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
@@ -32,40 +34,40 @@ export default async function AdminContractsPage({
       <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2"><label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{s}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Avtal</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Avtalsnr</th>
-              <th scope="col" className="px-4 py-3">Objekt</th>
-              <th scope="col" className="px-4 py-3">Hyresgäst</th>
-              <th scope="col" className="px-4 py-3 text-right">Hyra</th>
-              <th scope="col" className="px-4 py-3">Start</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Avtalsnr</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Hyresgäst</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Hyra</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Start</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {contracts.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga avtal.</td></tr>
+              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga avtal.</td></tr>
             )}
             {contracts.map((c) => {
               const tenants = c.parties
                 .filter((p) => ["TENANT", "CO_TENANT"].includes(p.role))
-                .map((p) => `${p.person.firstName} ${p.person.lastName}`)
+                .map((p) => p.person ? `${p.person.firstName} ${p.person.lastName}` : "Personuppgift saknas")
                 .join(", ");
               return (
-                <tr key={c.id} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">
+                <tr role="row" key={c.id} className="hover:bg-stone-50">
+                  <td role="cell" data-label="Avtalsnr" className="px-4 py-3 font-medium text-stone-900">
                     {c.contractNumber}
                     {c.isImported && <span className="badge ml-1.5 bg-stone-100 text-stone-600">Importerat</span>}
                   </td>
-                  <td className="px-4 py-3">{c.unit ? `${c.unit.unitNumber} · ${c.unit.address}` : "Objekt saknas"}</td>
-                  <td className="px-4 py-3">{tenants || "–"}</td>
-                  <td className="px-4 py-3 text-right">{formatSek(c.rent)} kr</td>
-                  <td className="px-4 py-3">{new Date(c.startDate).toLocaleDateString("sv-SE")}</td>
-                  <td className="px-4 py-3"><ContractStatusBadge status={c.status} /></td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Objekt" className="px-4 py-3">{c.unit ? `${c.unit.unitNumber} · ${c.unit.address}` : "Objekt saknas"}</td>
+                  <td role="cell" data-label="Hyresgäst" className="px-4 py-3">{tenants || "–"}</td>
+                  <td role="cell" data-label="Hyra" className="px-4 py-3 text-right">{formatSek(c.rent)} kr</td>
+                  <td role="cell" data-label="Start" className="px-4 py-3">{new Date(c.startDate).toLocaleDateString("sv-SE")}</td>
+                  <td role="cell" data-label="Status" className="px-4 py-3"><ContractStatusBadge status={c.status} /></td>
+                  <td role="cell" data-label="Åtgärder" className="px-4 py-3">
                     {canApprove && ["APPROVED", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "RESCINDED", "ACTIVE", "TERMINATED", "ENDED", "ARCHIVED"].includes(c.status) && (
                       <Link href={`/admin/avtal/${c.id}/signering`} className="mb-2 inline-block text-brand-700 underline">
                         Signeringsunderlag
@@ -81,8 +83,8 @@ export default async function AdminContractsPage({
                       <div className="flex flex-wrap gap-1.5">
                         {(contractTransitions[c.status] ?? [])
                           .filter((next) => (
-                            next === "ACTIVE" ? canApprove && Boolean(c.landlordCountersignedAt)
-                            : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED"].includes(next)
+                            next === "ACTIVE" ? c.status === "SIGNED" && canApprove && Boolean(c.landlordCountersignedAt)
+                            : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED", "RESCINDED"].includes(next)
                           ))
                           .map((next) => (
                             <form key={next} action={changeContractStatusAction}>
@@ -110,6 +112,7 @@ export default async function AdminContractsPage({
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total} query={status?{status}:{}} />
     </div>
   );
 }

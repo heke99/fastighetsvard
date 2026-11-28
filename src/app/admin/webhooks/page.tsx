@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { parseAdminPage } from "@/components/admin/AdminPagination";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import {
@@ -10,14 +12,22 @@ import { listAdminWebhooks } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Webhooks" };
 
-export default async function AdminWebhooksPage() {
+type Pages = { subscriptions:number; deliveries:number; inbound:number };
+function WebhookPages({pages,section,total}:{pages:Pages;section:keyof Pages;total:number}) {
+ const last=Math.ceil(total/50),page=pages[section];
+ if(!last)return null;
+ const href=(value:number)=>"?"+new URLSearchParams(Object.entries({...pages,[section]:value}).map(([key,n])=>[key,String(n)])).toString();
+ return <nav aria-label="Sidindelning" className="mt-3 flex flex-wrap gap-3 items-center text-sm"><span>{page<=last?`Sida ${page} av ${last}`:"Sidan finns inte"} · {total} totalt</span>{page>1&&<Link className="btn-secondary" href={href(Math.min(last,page-1))}>Föregående</Link>}{page<last&&<Link className="btn-secondary" href={href(page+1)}>Nästa</Link>}</nav>;
+}
+export default async function AdminWebhooksPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "webhooks", "read")) {
     redirect("/admin");
   }
 
-  const { subscriptions, deliveries, inboundEvents } =
-    await listAdminWebhooks(user.organizationId);
+  const query=await searchParams;
+  const pages:Pages={subscriptions:parseAdminPage(query.subscriptions),deliveries:parseAdminPage(query.deliveries),inbound:parseAdminPage(query.inbound)};
+  const { subscriptions, deliveries, inboundEvents, totals } = await listAdminWebhooks(user.organizationId,pages);
 
   const canUpdate = hasPermission(user.permissions, "webhooks", "update");
 
@@ -69,6 +79,7 @@ export default async function AdminWebhooksPage() {
             ))}
           </ul>
         )}
+        <WebhookPages pages={pages} section="subscriptions" total={totals.subscriptions}/>
       </section>
 
       <section aria-labelledby="leveranser" className="card overflow-x-auto p-5">
@@ -108,7 +119,7 @@ export default async function AdminWebhooksPage() {
                   {d.lastStatusCode ?? "–"} {d.lastError ? `· ${d.lastError}` : ""}
                 </td>
                 <td className="py-2">
-                  {canUpdate && ["FAILED", "DEAD_LETTER"].includes(d.status) && (
+                  {canUpdate && d.subscription?.isActive && ["FAILED", "DEAD_LETTER"].includes(d.status) && (
                     <form action={redeliverWebhookAction}>
                       <input type="hidden" name="deliveryId" value={d.id} />
                       <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
@@ -121,6 +132,7 @@ export default async function AdminWebhooksPage() {
             ))}
           </tbody>
         </table>
+        <WebhookPages pages={pages} section="deliveries" total={totals.deliveries}/>
       </section>
 
       <section aria-labelledby="inkommande" className="card overflow-x-auto p-5">
@@ -159,6 +171,7 @@ export default async function AdminWebhooksPage() {
             ))}
           </tbody>
         </table>
+        <WebhookPages pages={pages} section="inbound" total={totals.inbound}/>
       </section>
     </div>
   );

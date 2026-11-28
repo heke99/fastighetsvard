@@ -60,6 +60,9 @@ function batchBody(key: string, required: string[], properties: Record<string, u
   };
 }
 
+function objectBody(properties: Record<string, unknown>, required: string[] = []) {
+  return {required:true,content:{"application/json":{schema:{type:"object",properties,required}}}};
+}
 const brand = getBranding();
 const spec = {
   openapi: "3.0.3",
@@ -80,7 +83,7 @@ const spec = {
         name: "Idempotency-Key",
         in: "header",
         schema: { type: "string" },
-        description: "Gör muterande anrop idempotenta. Samma nyckel + samma body ⇒ samma svar.",
+        description: "Samma nyckel och body återger slutfört svar. En uttryckligen återförsöksbar batch kan behandlas igen med samma nyckel. Vid idempotency_outcome_uncertain (409) eller idempotency_completion_uncertain (503) måste tidigare utfall kontrolleras; använd inte en ny nyckel.",
       },
     },
   },
@@ -135,7 +138,8 @@ const spec = {
       patch: {
         summary: "Uppdatera kund",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-        responses: { "200": { description: "Uppdaterad" }, "404": errorResponse },
+        requestBody: objectBody({first_name:{...requiredText,maxLength:100},last_name:{...requiredText,maxLength:100},email:{...textField,format:"email",nullable:true},phone:{...textField,maxLength:30,nullable:true},address:{...textField,maxLength:200,nullable:true},postal_code:{...textField,maxLength:10,nullable:true},city:{...textField,maxLength:100,nullable:true}}),
+        responses: { "200": { description: "Uppdaterad" }, "404": errorResponse, "422":errorResponse },
       },
     },
     "/tenants": {
@@ -217,7 +221,7 @@ const spec = {
             },
           },
         }),
-        responses: { "200": { description: "Resultat per faktura" }, "422": errorResponse },
+        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" }, "422": errorResponse },
       },
     },
     "/payments": {
@@ -239,7 +243,7 @@ const spec = {
           method: textField,
           reference: textField,
         }),
-        responses: { "200": { description: "Resultat per betalning" } },
+        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" } },
       },
     },
     "/contracts": {
@@ -274,6 +278,7 @@ const spec = {
       get: { summary: "Lista felanmälningar", parameters: paginationParams, responses: { "200": { description: "Lista" } } },
       post: {
         summary: "Skapa felanmälan",
+        requestBody:objectBody({unit_id:textField,property_id:textField,category:requiredText,title:{...requiredText,maxLength:200},description:requiredText,priority:{...textField,enum:["LOW","NORMAL","HIGH","URGENT"]},is_emergency:{type:"boolean"}},["category","title","description"]),
         parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
         responses: {
           "201": {
@@ -306,6 +311,7 @@ const spec = {
       get: { summary: "Lista webhook-prenumerationer", responses: { "200": { description: "Lista" } } },
       post: {
         summary: "Skapa webhook-prenumeration",
+        requestBody:objectBody({url:{...textField,format:"uri",description:"HTTPS i produktion"},events:{type:"array",minItems:1,items:{type:"string"}}},["url","events"]),
         description: "Svaret innehåller `secret` (visas endast en gång) för HMAC-verifiering av leveranser.",
         responses: { "201": { description: "Skapad" } },
       },

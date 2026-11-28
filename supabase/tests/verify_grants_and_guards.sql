@@ -50,7 +50,7 @@ DECLARE
     'current_person_document_catalog','current_person_viewing_bookings','run_admin_move_workflow','schedule_listing_viewing',
     'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing','close_partial_contract_signing','purge_retired_webhook_payloads','create_application_coapplicant_invite','accept_application_coapplicant_invite',
     'create_viewing_booking','cancel_viewing_booking','accept_rental_offer','decline_rental_offer',
-    'request_contract_termination','verify_signing_challenge',
+    'request_contract_termination','cancel_requested_contract_termination','verify_signing_challenge',
     'send_rental_offer','change_application_status','change_listing_status','complete_unit_listings',
     'change_contract_status','create_contract_version','activate_signed_contract','note_entity_permission'
   ];

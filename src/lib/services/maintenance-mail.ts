@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getBranding } from "@/lib/branding";
-import { sendMaintenanceInternalAlertEmail, sendMaintenanceReceiptEmail } from "@/lib/email";
+import { renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, sendEmail, type SendEmailInput } from "@/lib/email";
+import { encryptSecret,decryptSecret } from "@/lib/crypto";
 import {
   getMaintenanceNotificationContext,
   toMaintenanceEmailInput,
@@ -16,18 +17,31 @@ type MaintenanceMailJob = {
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
+  payload?: { firstAttemptAt?: string; frozenEmail?: string };
 };
 
-export async function deliverMaintenanceMail(job: MaintenanceMailJob) {
+export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:string) {
+  if (job.payload?.frozenEmail) {
+    const input=JSON.parse(decryptSecret(job.payload.frozenEmail)) as SendEmailInput;
+    if(input.idempotencyKey!==`maintenance-mail/${job.id}`) throw new Error("mail_snapshot_mismatch");
+    await sendEmail(input);
+    return;
+  }
+  // Legacy retries may already have been accepted with an unknown rendered body.
+  if(job.attemptCount>1 && !job.payload?.firstAttemptAt) throw new Error("legacy_delivery_requires_review");
   const context = await getMaintenanceNotificationContext(job.organizationId, job.aggregateId);
-  if (!context) return;
+  if (!context) throw new Error("maintenance_context_missing");
   const input = toMaintenanceEmailInput(context);
   const key = `maintenance-mail/${job.id}`;
-  if (job.eventType === "maintenance.mail.internal") {
-    await sendMaintenanceInternalAlertEmail(getBranding().faultReportEmail, input, key);
-  } else if (job.recipient) {
-    await sendMaintenanceReceiptEmail(job.recipient, input, key);
-  }
+  const rendered=job.eventType==="maintenance.mail.internal"
+    ? renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key)
+    : job.recipient ? renderMaintenanceReceiptEmail(job.recipient,input,key) : null;
+  if(!rendered) throw new Error("maintenance_recipient_missing");
+  const payload={...job.payload,firstAttemptAt:job.payload?.firstAttemptAt??new Date().toISOString(),frozenEmail:encryptSecret(JSON.stringify(rendered))};
+  const saved=await createAdminClient().from("OutboxEvent").update({payload}).eq("id",job.id).eq("organizationId",job.organizationId).eq("status","PROCESSING").eq("claimedBy",workerId).select("id").maybeSingle();
+  if(saved.error||!saved.data)throw new Error("mail_snapshot_not_saved");
+  job.payload=payload;
+  await sendEmail(rendered);
 }
 
 export async function processMaintenanceMailQueue() {
@@ -43,28 +57,32 @@ export async function processMaintenanceMailQueue() {
     try {
       // Resend keeps an idempotency key for 24 hours. Do not retry an uncertain
       // delivery after that window, even if the worker was offline.
-      const createdAt = Date.parse(/Z$|[+-]\d{2}:\d{2}$/i.test(job.createdAt) ? job.createdAt : `${job.createdAt}Z`);
-      if (job.attemptCount > 1 && now - createdAt >= 23 * 3_600_000) {
+      const firstAttemptAt=job.payload?.firstAttemptAt;
+      if (job.attemptCount>1 && !firstAttemptAt) {
+        status="DEAD_LETTER";
+        lastError="legacy_delivery_requires_review";
+      } else if (firstAttemptAt && (!Number.isFinite(Date.parse(firstAttemptAt)) || now - Date.parse(firstAttemptAt) >= 23 * 3_600_000)) {
         status = "DEAD_LETTER";
         lastError = "retry_window_expired";
       } else {
-        await deliverMaintenanceMail(job);
+        await deliverMaintenanceMail(job,workerId);
       }
     } catch {
       status = job.attemptCount >= 6 ? "DEAD_LETTER" : "FAILED";
       lastError = "email_delivery_failed";
     }
-    const { error: finishError } = await admin.from("OutboxEvent").update({
+    const { data: finished, error: finishError } = await admin.from("OutboxEvent").update({
       status,
       lastError,
+      ...(status==="COMPLETED" ? {payload:{firstAttemptAt:job.payload?.firstAttemptAt??null}} : {}),
       claimedAt: null,
       claimedBy: null,
       leaseExpiresAt: null,
       completedAt: status === "COMPLETED" ? new Date().toISOString() : null,
       deadLetterAt: status === "DEAD_LETTER" ? new Date().toISOString() : null,
       nextAttemptAt: new Date(now + Math.min(60, 2 ** job.attemptCount) * 60_000).toISOString(),
-    }).eq("id", job.id).eq("status", "PROCESSING").eq("claimedBy", workerId);
-    if (finishError) throw new Error("Aviseringsjobbet kunde inte kvitteras.");
+    }).eq("id", job.id).eq("organizationId", job.organizationId).eq("status", "PROCESSING").eq("claimedBy", workerId).select("id").maybeSingle();
+    if (finishError || !finished) throw new Error("Aviseringsjobbet kunde inte kvitteras.");
     return status;
   }));
   return {

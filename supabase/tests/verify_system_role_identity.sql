@@ -32,6 +32,12 @@ BEGIN
     IF SQLERRM <> 'privileged_role_assignment_denied' THEN RAISE; END IF;
   END;
   BEGIN
+    PERFORM public.create_custom_role(org_id,actor_id,'Escalated role','escalated-role','Fixture description',ARRAY['apikeys:*']);
+    RAISE EXCEPTION 'unexpected_delegation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'permission_delegation_denied' THEN RAISE; END IF;
+  END;
+  BEGIN
     PERFORM public.create_custom_role(org_id,actor_id,'Reserved role','org-admin','Fixture description',ARRAY['persons:read']);
     RAISE EXCEPTION 'unexpected_reserved_role';
   EXCEPTION WHEN raise_exception THEN

@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -25,15 +26,16 @@ const orderActions: Record<WorkOrderStatus, string> = {
 
 export const metadata = { title: "Admin – Arbetsorder" };
 
-export default async function AdminWorkOrdersPage() {
+export default async function AdminWorkOrdersPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "workorders", "read")) {
     redirect("/admin");
   }
 
   const canUpdate = hasPermission(user.permissions, "workorders", "update");
-  const [workOrders, suppliers] = await Promise.all([
-    listAdminWorkOrders(user.organizationId),
+  const page=parseAdminPage((await searchParams).sida);
+  const [{items:workOrders,total}, suppliers] = await Promise.all([
+    listAdminWorkOrders(user.organizationId,page),
     canUpdate ? listAdminSuppliers(user.organizationId, true) : Promise.resolve([]),
   ]);
 
@@ -42,28 +44,28 @@ export default async function AdminWorkOrdersPage() {
       <h1 className="text-2xl font-bold text-stone-900">Arbetsorder</h1>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Arbetsorder</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Nr</th>
-              <th scope="col" className="px-4 py-3">Rubrik</th>
-              <th scope="col" className="px-4 py-3">Entreprenör</th>
-              <th scope="col" className="px-4 py-3">Felanmälan</th>
-              <th scope="col" className="px-4 py-3 text-right">Tid (h)</th>
-              <th scope="col" className="px-4 py-3 text-right">Kostnad</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              <th scope="col" className="px-4 py-3">Åtgärder</th>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Nr</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Entreprenör</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Felanmälan</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Tid (h)</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Kostnad</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
             {workOrders.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga arbetsorder.</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">Inga arbetsorder.</td></tr>
             )}
             {workOrders.map((wo) => (
-              <tr key={wo.id} className="hover:bg-stone-50">
-                <td className="px-4 py-3 font-medium text-stone-900">#{wo.orderNumber}</td>
-                <td className="px-4 py-3">
+              <tr role="row" key={wo.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Nr" className="px-4 py-3 font-medium text-stone-900">#{wo.orderNumber}</td>
+                <td role="cell" data-label="Rubrik" className="px-4 py-3">
                   {wo.title}
                   {(["DONE", "APPROVED", "INVOICED"].includes(wo.status) || wo.materialsUsed || wo.notes) && (
                     <details className="mt-2 text-sm">
@@ -75,19 +77,19 @@ export default async function AdminWorkOrdersPage() {
                     </details>
                   )}
                 </td>
-                <td className="px-4 py-3">{wo.supplier?.name ?? "Intern"}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Entreprenör" className="px-4 py-3">{wo.supplier?.name ?? "Intern"}</td>
+                <td role="cell" data-label="Felanmälan" className="px-4 py-3">
                   {wo.request ? `#${wo.request.requestNumber} · ${wo.request.unit?.address ?? ""}` : "–"}
                 </td>
-                <td className="px-4 py-3 text-right">{wo.timeReported != null ? Number(wo.timeReported) : "–"}</td>
-                <td className="px-4 py-3 text-right">{wo.cost != null ? `${formatSek(wo.cost)} kr` : "–"}</td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Tid (h)" className="px-4 py-3 text-right">{wo.timeReported != null ? Number(wo.timeReported) : "–"}</td>
+                <td role="cell" data-label="Kostnad" className="px-4 py-3 text-right">{wo.cost != null ? `${formatSek(wo.cost)} kr` : "–"}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3">
                   <WorkOrderStatusBadge status={wo.status} />
                   {wo.scheduledAt && (
                     <p className="mt-1 text-xs text-stone-500">{formatViewingDateTime(wo.scheduledAt)}</p>
                   )}
                 </td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
                   {canUpdate && (
                     <div className="flex flex-wrap gap-1.5">
                       {(workOrderTransitions[wo.status] ?? []).map((next) => (
@@ -134,6 +136,7 @@ export default async function AdminWorkOrdersPage() {
           </tbody>
         </table>
       </div>
+      <AdminPagination page={page} total={total}/>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -7,12 +8,13 @@ import { listContractorWorkOrders } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Mina arbetsorder" };
 
-export default async function ContractorPage() {
+export default async function ContractorPage({searchParams}:{searchParams:Promise<{sida?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.supplierId) redirect("/logga-in");
 
   // Entreprenören ser ENDAST arbetsorder tilldelade den egna leverantören.
-  const workOrders = await listContractorWorkOrders(user.supplierId);
+  const page=parseAdminPage((await searchParams).sida);
+  const {items:workOrders,total}=await listContractorWorkOrders(user.supplierId,user.organizationId!,page);
 
   return (
     <div className="space-y-6">
@@ -85,6 +87,7 @@ export default async function ContractorPage() {
           ))}
         </ul>
       )}
+      <AdminPagination page={page} total={total} />
     </div>
   );
 }

@@ -22,16 +22,16 @@ textarea:focus-visible,
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:bg-stone-50;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 shadow-sm transition hover:bg-stone-50;
   }
   .btn-accent {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-stone-900 shadow-sm transition hover:bg-accent-600;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-stone-900 shadow-sm transition hover:bg-accent-600;
   }
   .input {
-    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 placeholder-stone-400 shadow-sm focus:border-brand-600;
+    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 placeholder-stone-600 shadow-sm focus:border-brand-600;
   }
   .label {
     @apply mb-1 block text-sm font-medium text-stone-700;
@@ -45,4 +45,15 @@ textarea:focus-visible,
   .form-error {
     @apply mt-1 text-sm font-medium text-red-700;
   }
+}
+
+@media (max-width: 767px) {
+  .admin-responsive-table { display:block; width:100%; min-width:0!important; }
+  .admin-responsive-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .admin-responsive-table tbody, .admin-responsive-table tr { display:block; min-width:0; }
+  .admin-responsive-table tr { padding:.5rem 0; }
+  .admin-responsive-table td { display:block; min-width:0; text-align:left; overflow-wrap:anywhere; }
+  .admin-responsive-table td[data-label]::before { content:attr(data-label); display:block; font-weight:600; font-size:.75rem; color:#57534e; margin-bottom:.25rem; }
+  .admin-responsive-table td [class*="min-w-"] { min-width:0!important; }
+  .admin-responsive-table td form { min-width:0; }
 }

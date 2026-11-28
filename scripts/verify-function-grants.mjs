@@ -69,6 +69,7 @@ const postLockAuthenticatedRpcNames = new Set([
   "accept_application_coapplicant_invite",
   "verify_contract_source_signing_challenge",
   "set_favorite",
+  "cancel_requested_contract_termination",
 ]);
 
 /**
@@ -114,6 +115,7 @@ const serviceOnlyRpcNames = new Set([
   "finish_inbound_accounting_webhook",
   "claim_webhook_deliveries",
   "complete_idempotent_operation",
+  "mark_idempotent_operation_uncertain",
   "complete_move_in",
   "complete_move_out",
   "confirm_contract_termination",
