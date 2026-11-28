@@ -1,5 +1,44 @@
 # Completed Work
 
+## 2026-11-28 — O implementation and final local acceptance
+
+Completed the explicitly defined operational O scope on top of the already
+released UX continuation and concurrent main PR #25. See
+[the O report](ux-stage-o-2026-11-28.md) for scope/provenance and
+[the runtime record](ux-runtime-verification.md) for executed scenarios.
+
+- Shared staff/tenant maintenance status labels now cover lists, detail,
+  history, person cards and tenant email without changing domain transitions.
+- Canonical metadata and exact permissions for 13 system roles are preserved
+  by an ID-stable reseed. The real rollback SQL test passed with two seed
+  executions and preserved custom roles. Production's 13 system roles and 118 migration versions already
+  matched source; no new production migration or reseed is needed.
+- Environment examples and OpenAPI now describe actual supported values and
+  existing 409/503 idempotency behavior. The stronger existing API uncertainty
+  protections are retained; PR #2's older code is not merged.
+- Real browser testing exposed and repaired consent loss during React's
+  native form reset and ambiguous UTC signing expiry. The full corrected OTP
+  recovery/resend/consent/signature chain passed on final production build 157
+  without diagnostic injection. Signatures bind the canonical authenticated
+  person, version, document hash and challenge.
+- Ordinary worker completion has bounded, non-sensitive event logging with
+  the existing HTTP response/status preserved.
+- Final unit run: **646/646 tests, 91 files PASS**. Typecheck, lint, grants,
+  account/login/consistency checks and final production build passed.
+- **30/30 distinct documented browser scenarios** have passing evidence.
+  All nine areas affected by the O/PR25 integration passed; the last signing
+  run had zero browser JavaScript errors. Unchanged database/RLS/concurrency
+  boundaries retain the existing 118-migration, 38-suite and 8+5 race evidence;
+  main PR25 passed its expanded SQL/CI gate and O adds a separately executed
+  seed suite. The final O CI runs all 40 SQL suites together.
+
+Resend DNS and external delivery are explicitly deferred by the user. Local
+captured OTP is not external delivery proof. The original UX-001–280 list is
+unavailable; O is the documented new operational scope, and the separate FAD
+register is not reclassified. Hosted CI/merge/production outcomes are recorded
+only after verification in [PR #20](https://github.com/heke99/fastighetsvard/pull/20)
+and the O PR, so a source checkpoint never invents future release evidence.
+
 ## 2026-11-28 — Consolidated UX implementation and local acceptance
 
 Completed the concrete documented UX continuation across administration,

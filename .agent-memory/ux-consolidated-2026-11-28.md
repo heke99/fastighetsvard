@@ -1,5 +1,23 @@
 # Consolidated UX completion — 2026-11-28
 
+## Release status superseding this implementation checkpoint
+
+This consolidated work was delivered through PR #20, followed by the scanner
+repair in PR #24. Main `13de537f444eab535ebd0f5b5f1a472938014e7b` passed all
+four CI jobs, the eight forward migrations were applied and verified, and
+the exact READY production deployment, three aliases and eight live HTTP
+checks passed. The detailed hosted record is maintained in
+[PR #20](https://github.com/heke99/fastighetsvard/pull/20).
+
+The user then authorized completing and releasing O. Its new, explicit
+operational definition and additional acceptance are in
+[the O report](ux-stage-o-2026-11-28.md). It does not recreate the unavailable
+original UX-001–280 list. O includes concurrent main PR #25. Resend DNS and
+external email delivery are deferred at the user's request. The historical
+release instructions below must not be used to repeat already applied work.
+
+## Original source checkpoint
+
 Repository: `heke99/fastighetsvard`. Branch: `ux/portal-foundation-stage-a`.
 Release record: [PR #20](https://github.com/heke99/fastighetsvard/pull/20).
 The branch includes main `34b1d1be975c7f89da989d99a2094aa068dd3333`

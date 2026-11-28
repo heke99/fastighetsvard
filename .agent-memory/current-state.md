@@ -1,4 +1,49 @@
-## 2026-11-28 — Consolidated UX completion, PR #20
+## 2026-11-28 — Etapp O och kanonisk produktionsstatus
+
+Aktiv leveransomfattning är [operativ etapp O](ux-stage-o-2026-11-28.md),
+ovanpå den redan levererade dokumenterade UX-fortsättningen. Användaren har
+uttryckligen auktoriserat slutförande, merge och produktion. CI avvaktar den
+sammanhållna implementationen och lokala slutacceptansen.
+
+**Implementation och lokal slutacceptans är klara:** 646 tester i 91 filer,
+30 distinkta dokumenterade browserfall, slutbuild, typkontroll och statiska
+grindar är godkända. Samtliga nio berörda områden efter PR #25 har färska
+godkända bevis. Slutlig signering kördes på build 157 utan diagnostiska
+ingrepp. CI/merge/produktion får endast markeras från den separata faktiska
+leveransjournalen nedan.
+
+- PR #20 och #24 är mergade och produktionsverifierade på
+  `13de537f444eab535ebd0f5b5f1a472938014e7b`; main-CI 302 är grön. De gamla
+  instruktionerna nedan att först pusha PR #20 eller applicera dess åtta
+  migrationer är därmed historiska och ska inte utföras igen.
+- Den parallella PR #25 mergades därefter till
+  `5250b218f255a3009731ada28fed641573579826`. `release/ux-stage-o` inkluderar
+  den huvudgrenen och bevarar samtliga rättningar. O:s slutkontroller avser
+  den integrerade källkoden.
+- O omfattar rollriktiga felanmälningsetiketter, kanonisk och ID-bevarande
+  systemrollsseed, korrekta miljöexempel/OpenAPI-kontrakt,
+  signeringsåterhämtning, avgränsad cron-loggning samt releaseavstämning.
+  Detaljer och faktiskt körda resultat finns i etapprapporten och
+  [runtimejournalen](ux-runtime-verification.md).
+- Produktionens 118 migrationsversioner/namn och 13 kanoniska globala
+  systemroller har jämförts utan avvikelse. O kräver ingen ny migration,
+  produktionsreseed eller ändring av verkliga poster.
+- **Resend-DNS och extern e-postleverans är uppskjutna på användarens
+  uttryckliga begäran.** DNS eller avsändarinställningar ska inte ändras som
+  en del av denna leverans. Lokala OTP-flöden är separat verifierbara.
+- Den ursprungliga UX-001–280-listan och dess O-definition är inte tillgängliga.
+  Den nya operativa O-definitionen är explicit; ingen originalacceptans
+  rekonstrueras och det separata FAD-registret omklassificeras inte.
+
+**Kanonisk releasejournal:**
+[PR #20](https://github.com/heke99/fastighetsvard/pull/20) är platsen för den
+efterföljande O-releasens faktiska PR, merge-SHA, CI och produktionsbevis,
+som registreras först när respektive utfall har verifierats.
+Den källkodsbundna checkpointen ska läsas tillsammans med journalen. Om den
+visar verifierad produktion ska O inte startas om på grund av äldre
+pre-commit-text längre ned.
+
+## Historisk konsolideringscheckpoint — före leveransen av PR #20
 
 This checkpoint supersedes the historical progress entries below for the
 active UX task. See [consolidated scope and release gates](ux-consolidated-2026-11-28.md)

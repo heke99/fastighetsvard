@@ -4,12 +4,13 @@ import { randomUUID } from "node:crypto";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { MaintenanceStatusBadge as BaseMaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/StatusBadges";
+import { MaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createWorkOrderAction, replyToMaintenanceAction } from "../actions";
 import { maintenanceTransitions } from "@/lib/state-machines";
+import { maintenanceStatusLabels } from "@/lib/status-labels";
 import { listMaintenanceMailStates } from "@/lib/repositories/maintenance-notifications";
 import { getMaintenanceWorkspaceHistory, listMaintenancePropertyChoices, listWorkspaceNotes } from "@/lib/repositories/maintenance-workspace";
 import { MaintenanceStatusForm } from "@/components/admin/MaintenanceStatusForm";
@@ -23,16 +24,6 @@ import { workspaceRecordId } from "@/lib/work-order-workspace";
 import { listAdminMaintenance, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Felanmälningar" };
-
-const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
-  RECEIVED: "Inkommen", CONFIRMED: "Bekräftad", ASSESSING: "Under bedömning", NEEDS_INFO: "Komplettering krävs",
-  ASSIGNED: "Tilldelad", BOOKED: "Bokad", IN_PROGRESS: "Pågår", WAITING_TENANT: "Väntar på hyresgästen",
-  WAITING_CONTRACTOR: "Väntar på entreprenör", WAITING_MATERIAL: "Väntar på material", DONE: "Färdig",
-  QUALITY_CHECK: "Kvalitetskontroll", CLOSED: "Stängd", REJECTED: "Avvisad", REOPENED: "Återöppnad",
-};
-function MaintenanceStatusBadge({ status }: { status: MaintenanceStatus }) {
-  return status === "WAITING_TENANT" ? <span className="badge bg-amber-100 text-amber-900">Väntar på hyresgästen</span> : <BaseMaintenanceStatusBadge status={status} />;
-}
 
 const statusActionLabels: Record<string, string> = {
   CONFIRMED: "Bekräfta",

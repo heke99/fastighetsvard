@@ -1,18 +1,35 @@
 # Next Actions
 
-## Active continuation — 2026-11-28
+## Active continuation — etapp O, 2026-11-28
 
-Resume PR #20 from `ux-consolidated-2026-11-28.md` and
-`ux-runtime-verification.md`, not from the historical tasks below. All local
-source/runtime gates have passed. Continue with the consolidated commit/push
-to trigger the user's deferred CI, verify final-head results and apply the exact forward migrations in order,
-merge the authorized PR and verify its Vercel production SHA plus live smoke.
-Check the PR release record first if this source checkpoint has since shipped.
+Read [the canonical release journal in PR #20](https://github.com/heke99/fastighetsvard/pull/20)
+first. The original UX consolidation and PR #24 scanner repair are already
+merged and production-verified. Do not reapply their migrations or reopen
+that completed release sequence.
 
-Do not restart FAD remediation or invent the unavailable UX-001–280 master
-list/group O. The original archive's dependency, Git and local-runtime blockers
-have been superseded by the verified current clone/runtime; external mail
-provider delivery remains a separately scoped acceptance claim.
+The current O scope and its explicit provenance are in
+`ux-stage-o-2026-11-28.md`; executed browser/database results are in
+`ux-runtime-verification.md`. The O branch includes concurrent main PR #25.
+If its release journal already records green final PR/main CI, the correct
+READY deployment, production aliases/smoke and ordinary cron completion,
+the operational O delivery is complete. Do not create another commit/CI
+cycle solely to copy the resulting commit SHA into its own source files.
+
+At a source-only checkpoint, finish only genuinely remaining affected local
+checks, publish the consolidated O change, verify all four PR CI jobs,
+merge with the expected head, verify main CI, promote the exact READY
+deployment and confirm its aliases/live behavior. Observe the next ordinary
+worker tick; do not manually execute the production queue for acceptance.
+Close PR #2 as superseded only after its remaining intended behavior is
+included in the delivered version. No new database migration or reseed is
+needed for O.
+
+Resend DNS and external email delivery are deferred by the user. Do not
+request the same authorization again or treat this explicit deferral as an
+instruction to hold the rest of the production release. The original
+UX-001–280 list remains unavailable; the new operational O definition is
+documented, not reconstructed. Keep the separate FAD register independent.
+The original archive/dependency/local-runtime blockers below are historical.
 
 ## Historical tasks
 

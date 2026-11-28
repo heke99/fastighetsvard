@@ -1,8 +1,39 @@
 # Known Failures
 
+## FAILURE-0007: Signing form reset and ambiguous expiry timezone
+
+Status: RESOLVED; VERIFIED IN THE FINAL LOCAL PRODUCTION BUILD
+
+O's real Chromium run reproduced two errors after requesting a signing code.
+React 19's native action reset cleared the consent checkbox in the DOM after
+an incorrect-code response even though controlled React state remained true.
+The server also returned the canonical database expiry without a timezone;
+a Europe/Stockholm browser interpreted this UTC timestamp as local time and
+showed a newly issued, valid code as expired.
+
+The first React `onReset` cancellation was insufficient in the actual new
+build. Installed ReactDOM disables its delegated event system during the
+commit that calls the native form reset; a native listener on the form is
+required for that boundary. The existing challenge-ID effect must still
+deliberately clear code and consent when a replacement challenge is issued.
+The action serializes the authoritative expiry as an explicit ISO
+instant at the client boundary; it does not add a new duration or move server
+validation into the browser. Missing/invalid expiry remains absent.
+
+Action/helper regressions cover naive UTC, PostgreSQL whitespace, explicit
+offsets, invalid values and native-event cancellation/cleanup. Final browser
+job 159 on build 157 passed without diagnostic DOM or response overrides:
+database-matching positive Stockholm countdown, preserved code/consent after
+wrong and expired codes, no premature signature, empty-field resend, renewed
+consent and exactly one signature with canonical identity/version/hash/
+challenge evidence. UI settlement, reload and version-file links passed with
+zero browser JavaScript errors. See the O entry in
+`ux-runtime-verification.md`; diagnostic job 151 is explicitly excluded from
+acceptance. Hosted release status is recorded separately in PR #20.
+
 ## FAILURE-0006: Business conflict SQLSTATE caused RPC retry loops
 
-Status: REPRODUCED; FORWARD REPAIR IN THE UX CONSOLIDATION
+Status: RESOLVED AND VERIFIED IN PRODUCTION THROUGH PR #20
 
 Actual stale-editor browser testing found deliberately raised 40001 caused
 PostgREST to retry instead of returning the conflict. The application remained
@@ -10,6 +41,11 @@ pending and the disposable database log filled the local disk. The forward
 migration changes only the catalog-verified deterministic raises to PT409,
 retaining guards, ACLs and genuine database serialization handling. See
 `non-retryable-business-conflicts.md` and the final runtime/PR release record.
+
+The forward migration is applied in production and its stored SQL, function
+ACLs and absence of intentional 40001 raises were verified during the PR #20
+rollout. The subsequent main `13de537f444eab535ebd0f5b5f1a472938014e7b` has
+green CI and verified production aliases. Do not reapply this repair.
 
 Local recovery retained database files and test evidence; only the temporary
 process log was trimmed. Already executing retry loops require targeted

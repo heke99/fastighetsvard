@@ -4,6 +4,7 @@ import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-sou
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getClientIp, getCurrentUser } from "@/lib/auth";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import {
   requestContractSigningCode,
   requestTermination,
@@ -49,7 +50,7 @@ export async function signContractAction(
         message: "En sexsiffrig signeringskod har skickats till din verifierade e-postadress.",
         challengeId: result.challengeId,
         maskedDestination: result.maskedDestination,
-        expiresAt: result.expiresAt,
+        expiresAt: utcTimestampForClient(result.expiresAt),
       };
     }
 

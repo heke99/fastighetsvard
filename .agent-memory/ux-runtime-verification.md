@@ -1,5 +1,55 @@
 # UX runtime verification — local acceptance evidence
 
+## Stage O — targeted local acceptance complete
+
+Date: 2026-11-28. **All 9 affected browser areas passed: 6 existing scenarios rerun after concurrent PR #25, plus 3 new scenarios. The cumulative evidence contains 30 distinct passing scenarios: 27 prior + 3 new.** This is grouped acceptance of the explicit operational O scope. The original UX-001–280 criteria and original O definition remain unavailable; no numbered acceptance or independent FAD closure is inferred.
+
+The final real browser signing run, job **159**, passed on the production build from job **157**, with **0 browser JavaScript errors** and no diagnostic DOM or response override. The build passed in **43.09 seconds**. Execution identity:
+
+- Branch: `release/ux-stage-o`, integrated base commit `5250b218f255a3009731ada28fed641573579826` plus the reviewed local O changes.
+- Application source SHA-256: `408b8c222c2c2e1b963981029dae5d1687ab74a062b7c2717129bd15aef079f8`.
+- Next build ID: `v7tr4hfl_zlgmlJfOEVA2`.
+- Final browser completion: `2026-11-28T21:16:11.672Z`.
+- Manifest: `runtime/stage-o-native-final-build-source.json`; persisted index: `.agent-memory/ux-runtime-evidence.json`; scratch snapshot: `runtime/stage-o-final-verification.json`.
+
+The earlier integrated build 148 used application hash `6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6`. An exact manifest comparison proves that only the signing form and its new native reset helper changed before build 157. The eight unrelated targeted areas therefore retain their actual build-148 acceptance; the entire affected signing chain ran again on build 157. The final manifest was compared against all application inputs after acceptance and remained unchanged.
+
+### Executed targeted matrix
+
+| Browser scenario | Evidence job | Verified outcome |
+|---|---|---|
+| Contract signing: invalid code, expiry and resend — new | 159 | Actual local Auth, immutable PDF upload/publication and download, valid Stockholm countdown, wrong code and real expired challenge denied, retry state preserved, empty-field resend, fresh consent, exactly one bound signature, final UI and reload. Overview signing/source links also work. |
+| Maintenance status perspectives — new | 150 | Staff list/detail/history/person card says “Väntar på hyresgäst”; resident list/detail/history says “Väntar på dig”; contractor wording remains correct. Mobile detail fits and domain status is unchanged. |
+| Favorite and saved-search recovery — new | 153 | Rendered favorite pending/state, one stored favorite, portal removal, exact saved criteria, no email alerts, failed delete retained with retry, mobile feedback, cross-tab visibility refresh and canonical identity on resave. |
+| Mobile navigation and overflow | 152 | Existing 390px resident/admin paths plus the affected 900px administrative lists fit their viewports. |
+| Public catalog, gallery and menu | 154 | Actual filter-chip and first-page recovery clicks preserve search state, mixed `/lediga-objekt` contains rental and commercial fixtures, mobile resize closes the menu and releases scrolling, gallery/floorplan controls and real image bytes work. The suspected query-link failure did not recur. |
+| Admin search/query and API keys | 152 | Real scoped filters render; active key returns 200, expired/disabled/revoked keys return 401 with correct labels. Only the active key records use. Invalid IP and tampered scope create no key. Raw keys remain private. |
+| Maintenance creation/upload/private notes | 152 | Real resident submission, attachment bytes/hash, reply, private staff note and shared reply preserve owner/foreign visibility. Common-property location renders its canonical address and label. |
+| Contractor lifecycle | 155 | A new order accepts, books its untouched Swedish 10:30 prefill while retaining 09:30Z, starts, stores `1,5` hours and `750,50` cost, then receives owner approval. Internal assignee remains; another supplier is denied. Mobile touch targets and overflow pass. |
+| Application supplement and offer acceptance | 152 | A fresh application receives a staff supplement request, applicant response and Swedish offer deadline. Detail preview/cancel does not mutate; confirmed acceptance creates exactly one linked contract and reservation. |
+
+All selected cases have a terminal passing result and zero browser JavaScript errors. Failed earlier candidate or setup attempts remain retained and are not counted as acceptance. The index identifies each selected result and source hash; per-job result copies are kept alongside logs.
+
+### Signing failures discovered and resolved
+
+The original incorrect-code response performed a native form reset: the consent checkbox DOM became unchecked while React still held `checked: true`. The first JSX `onReset` patch did not prevent it. Inspection of the installed React DOM implementation showed that delegated events are disabled during the commit that calls `form.reset()`. The final fix attaches a stable native reset listener through a callback ref and removes it during cleanup. Native required validation, operation submitters, resend `formNoValidate`, pending state and deliberate challenge-change resets remain intact.
+
+Diagnostic 151 confirmed that a native listener received a cancelable event, set `defaultPrevented`, preserved the checkbox and allowed the full recovery chain. That run used an injected DOM listener and is **excluded from acceptance**. Real run 159 verified the actual built source without such intervention.
+
+A separate real defect returned a naive UTC expiry timestamp. The database reported 600 valid seconds while a Europe/Stockholm browser already displayed expiry. The action now normalizes the authoritative timestamp to explicit UTC ISO. Final acceptance compares the displayed countdown to the actual database expiry within three seconds.
+
+After each wrong/expired/missing-consent attempt, the stored signature count remains zero and the party remains unsigned. Resend cancels the previous challenge and clears code/consent for the new one. Only the correct new code plus renewed consent produces exactly one signature whose authenticated person, user, contract version, document hash and challenge match the canonical rows; the party and visible signed UI agree. There is no separate persisted consent boolean, and none is claimed.
+
+### Test setup corrections and retained boundaries
+
+Three harness assumptions were corrected without product changes: the homepage intentionally deduplicates cards, so favorite assertions cover the controls actually rendered; commercial fixtures use the canonical `livingArea` column; and a JavaScript Date must be bound as an explicit UTC ISO string when seeding a timestamp without time zone from a Stockholm process. The contractor's initial failing assertion occurred before browser/action execution. Its later real UI round trip passed and no booking product defect was inferred.
+
+The parent reports the final frozen-source gate: **646/646 unit tests in 91 files**, typecheck, **118-migration lint**, function-grant counts **72/52/66/0**, **17 account checks**, **10 login checks**, **28 consistency checks** and diffcheck all passed. The unit log is `/tmp/faddebo-stage-o-accepted-unit.log`. The separate new seed rollback regression passed in job 131; it reseeded twice, repaired deliberate system-role drift, preserved custom roles and IDs, and proved complete rollback in the separate clean database. O introduces no migration or browser-database reset, so the established schema/concurrency evidence below remains historical rather than being claimed as a new broad run.
+
+**External mail and Resend DNS are explicitly deferred by the user.** Captured OTPs came only from the disabled-provider local path. No provider acceptance or delivery, DNS change, real external email, hosted mutation or CI run was performed by this runtime agent. The parent owns commit/push/CI and final production release. The task's isolated services and evidence remain available until that handoff completes; synthetic records remain only in disposable local databases.
+
+## Historical 27-scenario baseline — completed before Stage O
+
 Date: 2026-11-28. Owner: runtime verification agent. The user's instruction is to finish all agreed work and defer new CI until that work is complete. This agent has triggered no CI, hosted migrations, commits, pushes, real email or production mutation.
 
 **Local gate complete:** **27/27 distinct browser scenarios PASS**, final affected E batch **3/3 PASS with 0 browser JavaScript errors**, clean **118/118 migrations and 38/38 SQL suites PASS**, and **8+5 actual concurrency scenarios PASS**. Final production build 122 passed at 2026-11-28T19:47:53.319Z. The parent owns commit/push/CI/hosted release; none was triggered by this agent. Persisted evidence index: `.agent-memory/ux-runtime-evidence.json` (scratch copy: `runtime/final-verification.json`).
@@ -14,6 +64,8 @@ The scratch supervisor keeps PostgreSQL, Auth, Storage, PostgREST, a local Kong-
 
 Reusable repository scripts:
 
+- `scripts/e2e-stage-o.mjs`: focused real signing recovery, maintenance perspective and favorite/saved-search acceptance with loopback and disabled-email guards.
+- `scripts/e2e-stage-o-work-order.mjs` and `scripts/e2e-stage-o-api-keys.mjs`: the fresh contractor/time/decimal and scoped API-key cases called by the affected baseline harness.
 - `scripts/e2e-ux-fixtures.mjs`: eight synthetic account capacities, two organizations, property scope, applicant/rental/signing records, invoices, private documents, maintenance, assigned contractor/internal staff work orders, messages and public catalog media.
 - `scripts/e2e-ux-browser.mjs`: real browser actions and canonical database read-back, with independent scenario cleanup and an explicit failure for unknown/empty requested scenario names.
 - `scripts/e2e-ux-maintenance-scenarios.mjs`: final personal-read, navigation, service due date, race and read-only-permission workflows.
@@ -95,6 +147,6 @@ The browser harness uses real sign-in, visible form/navigation operations, API/s
 
 Do not count diagnostic Flight-response substitutions, 0/0 harness runs, interrupted infrastructure batches or assertions that failed before functional execution as product acceptance. Deliberate network-loss and partial-upload fault injection remains part of the verified recovery scenarios. Earlier completed independent scenarios remain valid; affected scenarios are rerun after their fixes.
 
-## Final source and parent gate handoff
+## Historical source and parent gate handoff
 
 Tested application source aggregate SHA-256: `deff9049586e6a0f2b5d460b85e113d14a29ecd2dc8d4617245afe02a653a551`. The manifest was compared again after the final browser batch; no application input changed. Next build ID: `3nA2WF5528XJO5yjsaiUj`. The parent separately reports the final full suite at **73 files/577 tests PASS**, plus typecheck, lint/function grants, account/login/consistency gates. All final runtime code, fixture and browser-script syntax checks passed. No optional broad rerun is needed after this evidence; changes made later must rerun the affected gates.

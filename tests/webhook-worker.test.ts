@@ -36,6 +36,7 @@ const url = "https://example.test/api/internal/webhooks/process";
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
   vi.stubEnv("CRON_SECRET", "test-cron-secret");
   mocks.claim.mockResolvedValue([]);
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
@@ -46,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -58,6 +60,7 @@ describe("webhook queue routes", () => {
     expect(denied.status).toBe(403);
     expect(mocks.getCurrentUser).not.toHaveBeenCalled();
     expect(mocks.claim).not.toHaveBeenCalled();
+    expect(console.info).not.toHaveBeenCalled();
 
     const accepted = await GET(new NextRequest(url, {
       headers: { authorization: "Bearer test-cron-secret" },
@@ -75,6 +78,10 @@ describe("webhook queue routes", () => {
     expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
     expect(mocks.claim).toHaveBeenCalledWith(5);
     expect(mocks.retryListingMediaDeletions).toHaveBeenCalledOnce();
+    expect(console.info).toHaveBeenCalledOnce();
+    expect(JSON.parse(vi.mocked(console.info).mock.calls[0][0])).toMatchObject({
+      event: "faddebo.cron.completed", status: 200, queueResponseOk: true, cleanupOk: true,
+    });
   });
 
   it("rejects session users for the global queue even when they are owners", async () => {
@@ -96,6 +103,38 @@ describe("webhook queue routes", () => {
     }));
     expect(scheduled.status).toBe(200);
     expect(mocks.claim).toHaveBeenCalledWith(5);
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 503])("logs only whitelisted completion values for HTTP %i", async status => {
+    const sensitive = { jobId: "private-job", personId: "private-person", email: "private@example.test", token: "private-token", error: { message: "private-error" } };
+    mocks.dispatchOutbox.mockResolvedValue({ processed: sensitive.token, deliveries: 3, failed: 0, payload: sensitive });
+    mocks.inboundAccounting.mockResolvedValue({ processed: 2, discarded: 1, failed: 0, payload: sensitive });
+    mocks.maintenanceMail.mockResolvedValue({ sent: 4, failed: 1, payload: sensitive });
+    mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 3, removed: status === 200 ? 3 : 2, payload: sensitive });
+    mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 5, payload: sensitive });
+
+    const response = await GET(new NextRequest(url, { headers: { authorization: "Bearer test-cron-secret" } }));
+    expect(response.status).toBe(status);
+    expect((await response.json()).data.outbox.payload).toEqual(sensitive);
+    expect(console.info).toHaveBeenCalledOnce();
+    const call = vi.mocked(console.info).mock.calls[0];
+    expect(call).toHaveLength(1);
+    const entry = JSON.parse(call[0]);
+    expect(entry).toEqual({
+      event: "faddebo.cron.completed", status, durationMs: expect.any(Number),
+      queueResponseOk: true, cleanupOk: status === 200,
+      webhooksDelivered: 0, webhooksFailed: 0,
+      outboxProcessed: 0, outboxDeliveries: 3, outboxFailed: 0,
+      accountingProcessed: 2, accountingDiscarded: 1, accountingFailed: 0,
+      maintenanceMailSent: 4, maintenanceMailFailed: 1,
+      listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, maintenanceStagingRemoved: 5,
+    });
+    expect(Number.isSafeInteger(entry.durationMs)).toBe(true);
+    expect(entry.durationMs).toBeGreaterThanOrEqual(0);
+    expect(call[0]).not.toContain("private-");
+    expect(call[0]).not.toContain("private@example.test");
+    expect(call[0]).not.toContain("test-cron-secret");
   });
 });
 

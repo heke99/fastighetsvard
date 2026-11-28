@@ -1,145 +1,265 @@
 {
-  "verdict": "PASS_LOCAL_READY_FOR_PARENT_RELEASE_GATES",
-  "finished_utc": "2026-11-28T19:50:10.307762+00:00",
-  "application_source_sha256": "deff9049586e6a0f2b5d460b85e113d14a29ecd2dc8d4617245afe02a653a551",
-  "next_build_id": "3nA2WF5528XJO5yjsaiUj",
-  "production_build_job": "122-final-production-build",
-  "affected_final_browser_job": "124-final-maintenance-browser",
+  "verdict": "PASS_LOCAL_STAGE_O_ACCEPTANCE_RELEASE_OWNED_BY_PARENT",
+  "finished_utc": "2026-11-28T21:16:11.672Z",
+  "application_source_sha256": "408b8c222c2c2e1b963981029dae5d1687ab74a062b7c2717129bd15aef079f8",
+  "next_build_id": "v7tr4hfl_zlgmlJfOEVA2",
+  "production_build_job": "157-stage-o-native-final-build",
+  "affected_final_browser_job": "159-stage-o-final-signing-browser",
   "browser_scenarios": [
     {
       "name": "owner-navigation",
       "result": "PASS",
-      "evidence_log": "071-browser-stable-final.log"
+      "evidence_log": "071-browser-stable-final.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "portal-navigation",
       "result": "PASS",
-      "evidence_log": "071-browser-stable-final.log"
+      "evidence_log": "071-browser-stable-final.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "document-filter-paging-download",
       "result": "PASS",
-      "evidence_log": "072-browser-documents.log"
+      "evidence_log": "072-browser-documents.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "message-read-isolation",
       "result": "PASS",
-      "evidence_log": "089-preview-and-empty-tenant.log"
+      "evidence_log": "089-preview-and-empty-tenant.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "listing-autosave-and-conflict",
       "result": "PASS",
-      "evidence_log": "095-final-affected-browser.log"
+      "evidence_log": "095-final-affected-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "property-and-organization-scope",
       "result": "PASS",
-      "evidence_log": "071-browser-stable-final.log"
+      "evidence_log": "071-browser-stable-final.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "mobile-navigation-and-overflow",
       "result": "PASS",
-      "evidence_log": "071-browser-stable-final.log"
+      "evidence_log": "152-stage-o-affected-browser.log",
+      "prior_evidence_log": "071-browser-stable-final.log",
+      "evidence_result": "152-stage-o-affected-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "public-catalog-gallery-and-mobile-menu",
       "result": "PASS",
-      "evidence_log": "102-final-public-browser.log"
+      "evidence_log": "154-stage-o-public-retry.log",
+      "prior_evidence_log": "102-final-public-browser.log",
+      "evidence_result": "154-stage-o-public-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "admin-search-and-query-filters",
       "result": "PASS",
-      "evidence_log": "095-final-affected-browser.log"
+      "evidence_log": "152-stage-o-affected-browser.log",
+      "prior_evidence_log": "095-final-affected-browser.log",
+      "evidence_result": "152-stage-o-affected-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "listing-creation-lost-response-retry",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "listing-creation-partial-media-retry",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "listing-media-upload-order-caption",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "property-photo-adoption-and-cleanup",
       "result": "PASS",
-      "evidence_log": "095-final-affected-browser.log"
+      "evidence_log": "095-final-affected-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-create-upload-and-private-notes",
       "result": "PASS",
-      "evidence_log": "086-maintenance-complete-ui.log"
+      "evidence_log": "152-stage-o-affected-browser.log",
+      "prior_evidence_log": "086-maintenance-complete-ui.log",
+      "evidence_result": "152-stage-o-affected-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "listing-unsaved-navigation-cancel-race",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-partial-upload-retry",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-attachment-owner-boundary",
       "result": "PASS",
-      "evidence_log": "074-browser-property-and-maintenance.log"
+      "evidence_log": "074-browser-property-and-maintenance.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-reply-lost-response-retry",
       "result": "PASS",
-      "evidence_log": "065-browser-final-files.log"
+      "evidence_log": "065-browser-final-files.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-attachment-preview-and-download",
       "result": "PASS",
-      "evidence_log": "095-final-affected-browser.log"
+      "evidence_log": "095-final-affected-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "applicant-without-active-tenancy",
       "result": "PASS",
-      "evidence_log": "089-preview-and-empty-tenant.log"
+      "evidence_log": "089-preview-and-empty-tenant.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "contractor-order-lifecycle",
       "result": "PASS",
-      "evidence_log": "041-browser-operations.log"
+      "evidence_log": "155-stage-o-contractor-retry.log",
+      "prior_evidence_log": "041-browser-operations.log",
+      "evidence_result": "155-stage-o-contractor-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "contract-signing-full-file-cycle",
       "result": "PASS",
-      "evidence_log": "039-browser-stable-portals.log"
+      "evidence_log": "039-browser-stable-portals.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "tenant-termination-reviewed-request",
       "result": "PASS",
-      "evidence_log": "040-browser-recovered.log"
+      "evidence_log": "040-browser-recovered.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "application-supplement-and-offer-acceptance",
       "result": "PASS",
-      "evidence_log": "049-application-readback.log"
+      "evidence_log": "152-stage-o-affected-browser.log",
+      "prior_evidence_log": "049-application-readback.log",
+      "evidence_result": "152-stage-o-affected-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "coverage": "Rerun after concurrent PR25 integration"
     },
     {
       "name": "maintenance-query-navigation",
       "result": "PASS",
-      "evidence_log": "124-final-maintenance-browser.log"
+      "evidence_log": "124-final-maintenance-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-personal-read-receipts",
       "result": "PASS",
-      "evidence_log": "124-final-maintenance-browser.log"
+      "evidence_log": "124-final-maintenance-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
     },
     {
       "name": "maintenance-service-due-conflict-and-permissions",
       "result": "PASS",
-      "evidence_log": "124-final-maintenance-browser.log"
+      "evidence_log": "124-final-maintenance-browser.log",
+      "coverage": "Retained prior acceptance; outside the affected Stage O rerun matrix"
+    },
+    {
+      "name": "contract-signing-invalid-expired-resend",
+      "result": "PASS",
+      "new_distinct_scenario": true,
+      "evidence_log": "159-stage-o-final-signing-browser.log",
+      "evidence_result": "159-stage-o-final-signing-results.json",
+      "application_source_sha256": "408b8c222c2c2e1b963981029dae5d1687ab74a062b7c2717129bd15aef079f8",
+      "browser_javascript_errors": 0,
+      "assertions": {
+        "freshChallengeCountdownMatchesDatabaseInStockholm": true,
+        "wrongCodeDenied": true,
+        "persistedAttemptIncrement": true,
+        "expiredChallengeDenied": true,
+        "noSignatureBeforeValidCodeAndConsent": true,
+        "emptyFieldResend": true,
+        "replacementCancelledPriorChallenge": true,
+        "consentRetainedOnErrors": true,
+        "consentResetForNewChallenge": true,
+        "missingConsentBlockedSubmission": true,
+        "exactlyOneSignature": true,
+        "authenticatedSignerVersionHashAndChallengeEvidenceMatch": true,
+        "finalUiSettledAndReloaded": true,
+        "overviewSigningAndSourceLinks": true,
+        "localOtpOnly": true
+      },
+      "coverage": "New Stage O acceptance"
+    },
+    {
+      "name": "maintenance-status-role-perspectives",
+      "result": "PASS",
+      "new_distinct_scenario": true,
+      "evidence_log": "150-stage-o-integrated-browser.log",
+      "evidence_result": "150-stage-o-browser-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "assertions": {
+        "staffListDetailHistoryAndPersonCard": true,
+        "tenantListDetailAndHistory": true,
+        "staffWaitsForTenant": true,
+        "tenantWaitsForYou": true,
+        "contractorLabelPreserved": true,
+        "mobileNoOverflow": true,
+        "domainStatusUnchanged": true
+      },
+      "coverage": "New Stage O acceptance"
+    },
+    {
+      "name": "favorite-and-saved-search-recovery",
+      "result": "PASS",
+      "new_distinct_scenario": true,
+      "evidence_log": "153-stage-o-favorites-browser.log",
+      "evidence_result": "153-stage-o-favorite-results.json",
+      "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+      "browser_javascript_errors": 0,
+      "assertions": {
+        "renderedFavoriteControls": 1,
+        "favoritePendingAndState": true,
+        "oneFavoritePerPerson": true,
+        "favoritePortalRemoval": true,
+        "savedCriteriaReadBack": true,
+        "emailAlertsDisabled": true,
+        "failedDeleteRetainedRecordAndRetry": true,
+        "savedSearchMobileNoOverflow": true,
+        "visibleTabRefreshObservedDelete": true,
+        "canonicalSearchIdentityOnResave": true,
+        "cleanupThroughUi": true
+      },
+      "coverage": "New Stage O acceptance"
     }
   ],
   "clean_database": {
@@ -165,5 +285,212 @@
   "ci_started_by_runtime_agent": false,
   "hosted_mutations_by_runtime_agent": false,
   "real_email_sent": false,
-  "behavior": "Read receipts and due-date saves return action-only results. Fresh document navigation or explicit reload reads colleagues’ changes; stale due-date writes return PT409. Automatic live collaboration refresh is not part of this workflow."
+  "behavior": "Read receipts and due-date saves return action-only results. Fresh document navigation or explicit reload reads colleagues’ changes; stale due-date writes return PT409. Automatic live collaboration refresh is not part of this workflow.",
+  "stage_o": {
+    "status": "PASS_LOCAL_TARGETED_ACCEPTANCE",
+    "branch": "release/ux-stage-o",
+    "base_commit": "5250b218f255a3009731ada28fed641573579826",
+    "final_application_source_sha256": "408b8c222c2c2e1b963981029dae5d1687ab74a062b7c2717129bd15aef079f8",
+    "next_build_id": "v7tr4hfl_zlgmlJfOEVA2",
+    "production_build_job": "157-stage-o-native-final-build",
+    "build_duration_ms": 43090,
+    "source_manifest": "stage-o-native-final-build-source.json",
+    "integrated_build_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+    "integrated_next_build_id": "AE7gmoWMm9kTna9JbdSkS",
+    "final_source_delta": [
+      "src/app/(portal)/mina-sidor/avtal/[id]/forms.tsx",
+      "src/lib/preserve-controlled-form.ts"
+    ],
+    "reuse_reason": "Only the signing form and native reset helper changed after build148. Eight unrelated targeted areas retain their executed build148 acceptance; signing ran on final build157.",
+    "counts": {
+      "prior_distinct": 27,
+      "new_distinct": 3,
+      "rerun_existing": 6,
+      "targeted_areas_passed": 9,
+      "targeted_areas_total": 9,
+      "cumulative_distinct_passed": 30
+    },
+    "browser_scenarios": [
+      {
+        "name": "contract-signing-invalid-expired-resend",
+        "result": "PASS",
+        "new_distinct_scenario": true,
+        "evidence_log": "159-stage-o-final-signing-browser.log",
+        "evidence_result": "159-stage-o-final-signing-results.json",
+        "application_source_sha256": "408b8c222c2c2e1b963981029dae5d1687ab74a062b7c2717129bd15aef079f8",
+        "browser_javascript_errors": 0,
+        "assertions": {
+          "freshChallengeCountdownMatchesDatabaseInStockholm": true,
+          "wrongCodeDenied": true,
+          "persistedAttemptIncrement": true,
+          "expiredChallengeDenied": true,
+          "noSignatureBeforeValidCodeAndConsent": true,
+          "emptyFieldResend": true,
+          "replacementCancelledPriorChallenge": true,
+          "consentRetainedOnErrors": true,
+          "consentResetForNewChallenge": true,
+          "missingConsentBlockedSubmission": true,
+          "exactlyOneSignature": true,
+          "authenticatedSignerVersionHashAndChallengeEvidenceMatch": true,
+          "finalUiSettledAndReloaded": true,
+          "overviewSigningAndSourceLinks": true,
+          "localOtpOnly": true
+        }
+      },
+      {
+        "name": "maintenance-status-role-perspectives",
+        "result": "PASS",
+        "new_distinct_scenario": true,
+        "evidence_log": "150-stage-o-integrated-browser.log",
+        "evidence_result": "150-stage-o-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0,
+        "assertions": {
+          "staffListDetailHistoryAndPersonCard": true,
+          "tenantListDetailAndHistory": true,
+          "staffWaitsForTenant": true,
+          "tenantWaitsForYou": true,
+          "contractorLabelPreserved": true,
+          "mobileNoOverflow": true,
+          "domainStatusUnchanged": true
+        }
+      },
+      {
+        "name": "favorite-and-saved-search-recovery",
+        "result": "PASS",
+        "new_distinct_scenario": true,
+        "evidence_log": "153-stage-o-favorites-browser.log",
+        "evidence_result": "153-stage-o-favorite-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0,
+        "assertions": {
+          "renderedFavoriteControls": 1,
+          "favoritePendingAndState": true,
+          "oneFavoritePerPerson": true,
+          "favoritePortalRemoval": true,
+          "savedCriteriaReadBack": true,
+          "emailAlertsDisabled": true,
+          "failedDeleteRetainedRecordAndRetry": true,
+          "savedSearchMobileNoOverflow": true,
+          "visibleTabRefreshObservedDelete": true,
+          "canonicalSearchIdentityOnResave": true,
+          "cleanupThroughUi": true
+        }
+      },
+      {
+        "name": "mobile-navigation-and-overflow",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "152-stage-o-affected-browser.log",
+        "evidence_result": "152-stage-o-affected-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      },
+      {
+        "name": "public-catalog-gallery-and-mobile-menu",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "154-stage-o-public-retry.log",
+        "evidence_result": "154-stage-o-public-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      },
+      {
+        "name": "admin-search-and-query-filters",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "152-stage-o-affected-browser.log",
+        "evidence_result": "152-stage-o-affected-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      },
+      {
+        "name": "maintenance-create-upload-and-private-notes",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "152-stage-o-affected-browser.log",
+        "evidence_result": "152-stage-o-affected-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      },
+      {
+        "name": "contractor-order-lifecycle",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "155-stage-o-contractor-retry.log",
+        "evidence_result": "155-stage-o-contractor-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      },
+      {
+        "name": "application-supplement-and-offer-acceptance",
+        "result": "PASS",
+        "new_distinct_scenario": false,
+        "evidence_log": "152-stage-o-affected-browser.log",
+        "evidence_result": "152-stage-o-affected-browser-results.json",
+        "application_source_sha256": "6913fd1816d6a11f85f0768a04c29142c7bf0a2903495bbb8f3292fccff320d6",
+        "browser_javascript_errors": 0
+      }
+    ],
+    "parent_reported_final_gates": {
+      "unit_tests": 646,
+      "unit_files": 91,
+      "unit_result": "PASS",
+      "unit_log": "/tmp/faddebo-stage-o-accepted-unit.log",
+      "typecheck": "PASS",
+      "migration_lint_count": 118,
+      "function_grants": [
+        72,
+        52,
+        66,
+        0
+      ],
+      "account_checks": 17,
+      "login_checks": 10,
+      "consistency_checks": 28,
+      "diff_check": "PASS"
+    },
+    "database_scope": "No Stage O schema migration or runtime configuration change. Synthetic fixture writes are isolated locally. The new canonical seed rollback regression passed in job131 on the separate clean database; established migration/concurrency acceptance is retained.",
+    "signing_evidence": "Wrong and expired codes leave zero signatures and unsigned party. New challenge resets code/consent. Required consent prevents submission. Correct new code creates exactly one signature bound to authenticated signer, contract version, document hash and challenge; signed party and visible/read-back UI agree. No separate persisted consent-boolean is claimed.",
+    "resolved_product_failures": [
+      {
+        "defect": "Native reset cleared controlled consent after an invalid code",
+        "evidence": "146 and150",
+        "diagnostic": "151 native listener is excluded from acceptance",
+        "fix": "Stable native reset listener through callback ref, with cleanup",
+        "acceptance": "159 real final build PASS"
+      },
+      {
+        "defect": "Naive UTC challenge expiry displayed expired in Europe/Stockholm",
+        "evidence": "146 DB-valid challenge with 600 seconds remaining",
+        "fix": "Normalize authoritative challenge timestamp to explicit UTC ISO",
+        "acceptance": "159 countdown agrees with actual DB expiry within three seconds"
+      }
+    ],
+    "test_setup_corrections_excluded_from_product_defects": [
+      "Homepage intentionally deduplicates listing cards; assert all rendered favorite controls rather than an invented two-card requirement.",
+      "COMMERCIAL Unit uses canonical livingArea, not a nonexistent commercialArea fixture field.",
+      "Bind the synthetic scheduledAt as an explicit UTC ISO string; a pg Date parameter serializes Stockholm wall time into timestamp without time zone. Real booking later preserved the correct UTC instant."
+    ],
+    "diagnostic_only_exclusions": [
+      "146 signing reset/expiry inspection",
+      "151 native-listener DOM override; never counted as acceptance",
+      "Pre-functional fixture assertions in150/152"
+    ],
+    "external_mail_dns": "Explicitly deferred by the user; all OTPs came from the disabled-provider local path. No provider acceptance or delivery is claimed.",
+    "ci_started": false,
+    "hosted_mutations": false,
+    "real_email_sent": false,
+    "cleanup": "Only synthetic local records. Retained isolated runtime and evidence await the parent release handoff; no production test data or deletion.",
+    "limits": "30 grouped scenarios do not establish unavailable original UX-001–280 criteria or close the independent FAD register."
+  },
+  "baseline_verdict": "PASS_LOCAL_READY_FOR_PARENT_RELEASE_GATES",
+  "pre_stage_o_baseline": {
+    "finished_utc": "2026-11-28T19:50:10.307762+00:00",
+    "application_source_sha256": "deff9049586e6a0f2b5d460b85e113d14a29ecd2dc8d4617245afe02a653a551",
+    "next_build_id": "3nA2WF5528XJO5yjsaiUj",
+    "production_build_job": "122-final-production-build",
+    "affected_final_browser_job": "124-final-maintenance-browser",
+    "distinct_browser_scenarios": 27
+  }
 }
