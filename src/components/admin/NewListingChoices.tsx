@@ -2,9 +2,9 @@
 import { useState } from "react";
 
 type Unit = { id: string; label: string; rent: string; price: string };
-export function NewListingChoices({ units }: { units: Unit[] }) {
+export function NewListingChoices({ units, initialUnitId }: { units: Unit[]; initialUnitId?: string }) {
   const [query, setQuery] = useState("");
-  const [unitId, setUnitId] = useState("");
+  const [unitId, setUnitId] = useState(units.some(unit => unit.id === initialUnitId) ? initialUnitId! : "");
   const [category, setCategory] = useState("RENTAL");
   const selected = units.find(unit => unit.id === unitId);
   const matches = units.filter(unit => unit.id === unitId || unit.label.toLocaleLowerCase("sv-SE").includes(query.trim().toLocaleLowerCase("sv-SE")));
