@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { signContractAction, terminateContractAction, type ContractFormState } from "./actions";
 
 const initialState: ContractFormState = { status: "idle" };
@@ -33,8 +34,10 @@ export function SignContractForm({ contractId, documentHash }: { contractId: str
 
   const challengeRequested = Boolean(state.challengeId);
 
+  // Use a native listener: React disables delegated onReset during its commit.
+  // A new challenge clears these controlled fields explicitly in the effect above.
   return (
-    <form action={formAction} className="mt-4 space-y-3" aria-busy={pending}>
+    <form ref={preserveControlledForm} action={formAction} className="mt-4 space-y-3" aria-busy={pending}>
       <ol aria-label="Signeringssteg" className="grid gap-2 text-sm sm:grid-cols-3"><li className="rounded-lg bg-stone-100 p-2">1. Läs avtalsfilerna</li><li aria-current={!challengeRequested ? "step" : undefined} className={`rounded-lg p-2 ${!challengeRequested ? "bg-brand-100 font-semibold" : "bg-stone-100"}`}>2. Begär kod</li><li aria-current={challengeRequested ? "step" : undefined} className={`rounded-lg p-2 ${challengeRequested ? "bg-brand-100 font-semibold" : "bg-stone-100"}`}>3. Godkänn och signera</li></ol>
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="documentHash" value={documentHash} />

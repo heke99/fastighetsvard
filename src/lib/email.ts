@@ -1,5 +1,6 @@
 import { getBranding } from "@/lib/branding";
 import { cleanEnvValue } from "@/lib/env-value";
+import { getMaintenanceStatusLabel, isMaintenanceStatus } from "@/lib/status-labels";
 
 export interface SendEmailInput {
   from?: string;
@@ -206,24 +207,9 @@ export async function sendMaintenanceStatusEmail(
 ): Promise<void> {
   const brand = getBranding();
   const url = `${brand.appUrl}/mina-sidor/felanmalan/${input.requestId}`;
-  const statusLabels: Record<string, string> = {
-    RECEIVED: "Inkommen",
-    CONFIRMED: "Bekräftad",
-    ASSESSING: "Under bedömning",
-    NEEDS_INFO: "Komplettering krävs",
-    ASSIGNED: "Tilldelad",
-    BOOKED: "Bokad",
-    IN_PROGRESS: "Pågående",
-    WAITING_TENANT: "Väntar på hyresgäst",
-    WAITING_CONTRACTOR: "Väntar på entreprenör",
-    WAITING_MATERIAL: "Väntar på material",
-    DONE: "Färdig",
-    QUALITY_CHECK: "Kvalitetskontroll",
-    CLOSED: "Stängd",
-    REJECTED: "Avvisad",
-    REOPENED: "Återöppnad",
-  };
-  const status = statusLabels[input.status ?? ""] ?? input.status ?? "Uppdaterad";
+  const status = isMaintenanceStatus(input.status)
+    ? getMaintenanceStatusLabel(input.status, "tenant")
+    : input.status ?? "Uppdaterad";
   await sendEmail({
     to,
     subject: `Felanmälan #${input.requestNumber} har status ${status}`,

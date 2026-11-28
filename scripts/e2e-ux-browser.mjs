@@ -1,5 +1,6 @@
 /** Browser → server actions → local database acceptance. Requires e2e-ux-fixtures. */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,6 +19,7 @@ const fixtures=JSON.parse(readFileSync(`${directory}/fixtures.json`,'utf8'));
 const evidence=`${directory}/evidence`;
 mkdirSync(evidence,{recursive:true});
 const selected=new Set(process.argv.slice(2));
+const stageOReverify=process.env.FADDEBO_STAGE_O_REVERIFY==='true';
 const db=new Client({connectionString:database.href});await db.connect();
 await db.query("SET TIME ZONE 'UTC'");
 const browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE} : {}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -56,6 +58,21 @@ async function poll(read,predicate,label,timeout=15000){
  throw new Error(`${label}: expected database/UI state did not arrive`);
 }
 async function row(table,id){return (await db.query(`SELECT * FROM public."${table}" WHERE id=$1`,[id])).rows[0];}
+async function insertLocalFixture(table,values){
+ const names=Object.keys(values);
+ return (await db.query(`INSERT INTO public."${table}" (${names.map(name=>`"${name}"`).join(',')}) VALUES (${names.map((_,i)=>`$${i+1}`).join(',')}) RETURNING *`,Object.values(values))).rows[0];
+}
+async function freshStageOApplication(){
+ const tag=`${fixtures.prefix}-offer-${randomUUID().slice(0,8)}`;
+ await db.query('BEGIN');
+ try{
+  const unit=await insertLocalFixture('Unit',{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,unitNumber:tag,type:'APARTMENT',status:'PUBLISHED',address:'Lokal offertgata 1',city:'Teststad',rent:7500,rooms:2,livingArea:55,availableFrom:new Date(Date.now()+40*86400000)});
+  const listing=await insertLocalFixture('Listing',{organizationId:fixtures.organizationId,unitId:unit.id,title:tag,slug:tag,description:'Isolerad bostad för verklig erbjudandeacceptans efter integrerad portaländring.',category:'RENTAL',status:'PUBLISHED',rent:7500});
+  const application=await insertLocalFixture('Application',{organizationId:fixtures.organizationId,listingId:listing.id,status:'UNDER_REVIEW',submittedAt:new Date(),consentGivenAt:new Date()});
+  await insertLocalFixture('ApplicationMember',{applicationId:application.id,personId:fixtures.accounts.applicant.personId,role:'MAIN_APPLICANT'});
+  await db.query('COMMIT');return application.id;
+ }catch(error){await db.query('ROLLBACK');throw error;}
+}
 async function unavailable(response,label){
  const body=await response.text();
  assert.ok([403,404].includes(response.status())||body.includes('Sidan kunde inte hittas'),`${label}: expected denial, HTTP ${response.status()}`);
@@ -204,6 +221,13 @@ await scenario('mobile-navigation-and-overflow',async()=>{
   await visit(owner.page,path);const sizes=await owner.page.evaluate(()=>({width:window.innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(sizes.scroll<=sizes.width+1,`${path}: horizontal overflow ${JSON.stringify(sizes)}`);
  }
  await owner.page.screenshot({path:`${evidence}/owner-mobile.png`,fullPage:true});await owner.page.setViewportSize({width:1440,height:1000});
+ if(stageOReverify){
+  await owner.page.setViewportSize({width:900,height:1000});
+  for(const path of ['/admin/annonser','/admin/ansokningar','/admin/avtal','/admin/fakturor','/admin/arbetsorder']){
+   await visit(owner.page,path);assert.ok(await owner.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${path}: tablet horizontal overflow`);
+  }
+  await owner.page.screenshot({path:`${evidence}/stage-o-admin-tablet.png`,fullPage:true});await owner.page.setViewportSize({width:1440,height:1000});
+ }
 });
 
 await scenario('public-catalog-gallery-and-mobile-menu',async()=>{
@@ -213,11 +237,24 @@ await scenario('public-catalog-gallery-and-mobile-menu',async()=>{
   assert.ok(await page.locator('details').filter({has:page.locator('summary').filter({hasText:'Fler filter'})}).evaluate(element=>element.open));
   console.log('Public filter link',await page.getByRole('link',{name:/Ta bort filter:.*Balkong/i}).getAttribute('href'));
   await page.getByRole('link',{name:/Ta bort filter:.*Balkong/i}).click();console.log('Public URL after chip click',page.url());await page.waitForURL(url=>!url.searchParams.has('balcony'));
-  await visit(page,`/lediga-bostader?q=${fixtures.prefix}&page=99`);await page.getByText('Den här resultatsidan finns inte',{exact:true}).waitFor();
-  await page.getByRole('link',{name:'Till första resultatsidan',exact:true}).click();await page.waitForURL(url=>url.searchParams.get('page')==='1');
+  await visit(page,`/lediga-bostader?q=${fixtures.prefix}&page=99`);await page.getByText(/^Den här resultatsidan finns inte/).waitFor();
+  await page.getByRole('link',{name:'Till första resultatsidan',exact:true}).click();await page.waitForURL(url=>!url.searchParams.has('page')||url.searchParams.get('page')==='1');
+  assert.equal(new URL(page.url()).searchParams.get('q'),fixtures.prefix,'First-page recovery preserves the original search filter');
   await page.getByRole('link',{name:`Läs mer om ${fixtures.prefix} Publik katalogbostad`,exact:true}).waitFor();
   await page.getByRole('button',{name:'Meny',exact:true}).click();const menu=page.getByRole('dialog',{name:'Mobilmeny',exact:true});await menu.waitFor();
   await menu.getByRole('link',{name:'Lediga bostäder',exact:true}).click();await menu.waitFor({state:'hidden'});assert.equal(new URL(page.url()).pathname,'/lediga-bostader');
+  if(stageOReverify){
+   await page.getByRole('button',{name:'Meny',exact:true}).click();await menu.waitFor();await page.setViewportSize({width:1440,height:1000});await menu.waitFor({state:'hidden'});
+   assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden','Desktop resize releases the mobile scroll lock');await page.setViewportSize({width:390,height:844});
+   const slug=`${fixtures.prefix}-stage-o-commercial`;let commercial=(await db.query('SELECT id,title FROM public."Listing" WHERE slug=$1',[slug])).rows[0];
+   if(!commercial){
+    const unit=await insertLocalFixture('Unit',{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,unitNumber:slug,type:'COMMERCIAL',status:'PUBLISHED',address:'Lokal testgata 2',city:'Teststad',rent:8800,livingArea:80});
+    commercial=await insertLocalFixture('Listing',{organizationId:fixtures.organizationId,unitId:unit.id,title:`${fixtures.prefix} Blandad kataloglokal`,slug,description:'Lokal för verifiering av den blandade publicerade katalogen.',category:'COMMERCIAL',status:'PUBLISHED',rent:8800});
+   }
+   await visit(page,`/lediga-objekt?q=${fixtures.prefix}`);
+   await page.getByRole('link',{name:`Läs mer om ${fixtures.prefix} Publik katalogbostad`,exact:true}).waitFor();
+   await page.getByRole('link',{name:`Läs mer om ${commercial.title}`,exact:true}).waitFor();
+  }
   await visit(page,`/annons/${fixtures.catalogSlug}`);
   await page.getByRole('button',{name:'Förstora Balkong mot gården',exact:true}).click();
   const gallery=page.getByRole('dialog',{name:`${fixtures.prefix} Publik katalogbostad`,exact:true});await gallery.waitFor();
@@ -233,6 +270,7 @@ await scenario('public-catalog-gallery-and-mobile-menu',async()=>{
 
 await scenario('admin-search-and-query-filters',async()=>{
  const {page}=await session('owner');
+ if(stageOReverify){const {runStageOApiKeyScenario}=await import('./e2e-stage-o-api-keys.mjs');await runStageOApiKeyScenario({session,visit,poll,row,fixtures,db,evidence});}
  for(const path of [`/admin/anvandare?q=${fixtures.prefix}`,'/admin/anvandare?q=Skyddat','/admin/api-nycklar?status=active','/admin/api-nycklar?status=expired','/admin/api-nycklar?status=revoked','/admin/avtal?status=move_in_30_days','/admin/uppsagningar?period=30','/admin/webhooks?leveransstatus=failed#leveranser','/admin/integrationer?jobbstatus=failed#synklogg',`/admin/entreprenorer?q=${fixtures.prefix}`,`/admin/arbetsorder?status=active&entreprenor=${fixtures.supplierId}&tid=upcoming`,`/admin/felanmalan?fastighet=${fixtures.propertyId}&lage=RECEIVED`,`/admin/ansokningar?annons=${fixtures.publishedListingId}`]){
   await visit(page,path);assert.equal(await page.locator('main').getByRole('alert').count(),0,`${path}: unexpected query error`);
  }
@@ -368,7 +406,7 @@ await scenario('maintenance-create-upload-and-private-notes',async()=>{
  const id=request[0].id;assert.equal(request[0].personId,fixtures.accounts.tenant.personId);assert.equal(request[0].unitId,fixtures.tenantUnitId);
  const attachments=await poll(async()=>(await db.query('SELECT * FROM public."Document" WHERE "maintenanceRequestId"=$1',[id])).rows,rows=>rows.length===1,'One validated uploaded attachment');
  assert.ok(attachments[0].sha256&&attachments[0].storageKey);
- await tenant.page.getByRole('link',{name:'Öppna felanmälan',exact:true}).click();await tenant.page.waitForLoadState('networkidle');
+ await tenant.page.getByRole('link',{name:'Öppna felanmälan',exact:true}).click();await tenant.page.waitForURL(url=>url.pathname===`/mina-sidor/felanmalan/${id}`);
  await tenant.page.getByLabel('Skriv till förvaltaren',{exact:true}).fill(`${fixtures.prefix} Delat boendesvar`);await tenant.page.getByRole('button',{name:'Skicka svar',exact:true}).click();
  await poll(async()=>(await db.query('SELECT * FROM public."MaintenanceComment" WHERE "requestId"=$1 AND body=$2',[id,`${fixtures.prefix} Delat boendesvar`])).rows,r=>r.length===1&&!r[0].isInternal,'Tenant reply saved');
  await visit(owner.page,`/admin/felanmalan?arende=${id}`);assert.ok((await owner.page.locator('main').innerText()).includes(`${fixtures.prefix} Delat boendesvar`));
@@ -379,6 +417,12 @@ await scenario('maintenance-create-upload-and-private-notes',async()=>{
  await tenant.page.reload({waitUntil:'networkidle'});const body=await tenant.page.locator('main').innerText();assert.ok(body.includes(`${fixtures.prefix} Delat personalsvar`));assert.ok(!body.includes('Hemlig personalanteckning'));
  const other=await session('otherTenant');const denied=await other.context.request.get(`/mina-sidor/felanmalan/${id}`);const deniedBody=await unavailable(denied,'Foreign maintenance');assert.ok(!deniedBody.includes(title));
  await tenant.page.screenshot({path:`${evidence}/maintenance-conversation.png`,fullPage:true});
+ if(stageOReverify){
+  const number=Number((await db.query('SELECT MAX("requestNumber")+1 AS n FROM public."MaintenanceRequest" WHERE "organizationId"=$1',[fixtures.organizationId])).rows[0].n);
+  const common=await insertLocalFixture('MaintenanceRequest',{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,personId:fixtures.accounts.tenant.personId,requestNumber:number,title:`${fixtures.prefix} Gemensam plats ${Date.now()}`,description:'Isolerad kontroll av gemensam plats och orggräns.',category:'Övrigt',status:'RECEIVED',priority:'NORMAL',masterKeyAllowed:false});
+  const property=await row('Property',fixtures.propertyId);await visit(tenant.page,`/mina-sidor/felanmalan/${common.id}`);assert.ok((await tenant.page.locator('main').innerText()).includes(`${property.address} · allmänt utrymme`));
+  const foreign=await other.context.request.get(`/mina-sidor/felanmalan/${common.id}`);assert.ok(!(await unavailable(foreign,'Foreign common-area request')).includes(common.title));
+ }
 });
 
 await scenario('listing-unsaved-navigation-cancel-race',async()=>{
@@ -520,6 +564,7 @@ await scenario('applicant-without-active-tenancy',async()=>{
 });
 
 await scenario('contractor-order-lifecycle',async()=>{
+ if(stageOReverify){const {runStageOWorkOrderScenario}=await import('./e2e-stage-o-work-order.mjs');await runStageOWorkOrderScenario({session,visit,poll,row,fixtures,db,evidence});return;}
  const {page,context}=await session('contractor');assert.equal(new URL(page.url()).pathname,'/entreprenor');
  await visit(page,'/entreprenor?status=all');assert.ok((await page.locator('main').innerText()).includes(`${fixtures.prefix} Laga kran`));assert.ok(!(await page.locator('main').innerText()).includes('Annans arbetsorder'));
  const denied=await context.request.get(`/entreprenor?order=${fixtures.excludedWorkOrderId}`);const deniedBody=await unavailable(denied,'Unassigned order');assert.ok(!deniedBody.includes('Annans arbetsorder'));
@@ -581,7 +626,7 @@ await scenario('tenant-termination-reviewed-request',async()=>{
 });
 
 await scenario('application-supplement-and-offer-acceptance',async()=>{
- const owner=await session('owner');const applicant=await session('applicant');const id=fixtures.mainApplicationId;
+ const owner=await session('owner');const applicant=await session('applicant');const id=stageOReverify?await freshStageOApplication():fixtures.mainApplicationId;
  let application=await row('Application',id);
  if(application.status==='UNDER_REVIEW'){
   await visit(owner.page,`/admin/ansokningar/${id}`);await owner.page.getByLabel('Vilka uppgifter behöver kompletteras?').fill('Beskriv din nuvarande anställning.');await owner.page.getByRole('button',{name:'Begär komplettering',exact:true}).click();
@@ -601,7 +646,8 @@ await scenario('application-supplement-and-offer-acceptance',async()=>{
  }
  application=await row('Application',id);
  if(application.status==='OFFER_SENT'){
-  await visit(applicant.page,'/mina-sidor/ansokningar');const card=applicant.page.locator(`[id="ansokan-${id}"]`);
+  await visit(applicant.page,'/mina-sidor/ansokningar');let card=applicant.page.locator(`[id="ansokan-${id}"]`);
+  if(stageOReverify){assert.match(await card.innerText(),/svensk tid/);await visit(applicant.page,`/mina-sidor/ansokningar/${id}`);card=applicant.page.locator('main');assert.match(await card.innerText(),/Du har fått ett erbjudande/);}
   await card.getByRole('button',{name:'Acceptera erbjudandet',exact:true}).click();
   assert.equal((await row('Application',id)).status,'OFFER_SENT','Preview choice does not submit acceptance');
   await card.getByRole('button',{name:'Avbryt',exact:true}).click();assert.equal((await row('Application',id)).status,'OFFER_SENT');

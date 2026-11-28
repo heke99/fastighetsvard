@@ -142,9 +142,15 @@ describe("application action feedback", () => {
 
 describe("signing and notice recovery", () => {
   const signing = { contractId: "contract", documentHash: "current-hash", operation: "request_code" };
-  it("uses exactly the challenge expiry returned by the canonical service", async () => {
-    mocks.requestCode.mockResolvedValue({ challengeId: "challenge", maskedDestination: "t••@example.invalid", expiresAt: "2026-11-28T22:10:00Z" });
-    expect(await signContractAction({ status: "idle" }, form(signing))).toMatchObject({ status: "code_sent", expiresAt: "2026-11-28T22:10:00Z", challengeId: "challenge" });
+  it.each([
+    ["2026-11-28T22:10:00Z", "2026-11-28T22:10:00.000Z"],
+    ["2026-11-28T22:10:00", "2026-11-28T22:10:00.000Z"],
+    ["2026-11-28 22:10:00.319", "2026-11-28T22:10:00.319Z"],
+    ["2026-07-10T19:10:00+02:00", "2026-07-10T17:10:00.000Z"],
+  ])("sends the authoritative expiry %s to the client as an explicit instant", async (expiresAt, expected) => {
+    mocks.requestCode.mockResolvedValue({ challengeId: "challenge", maskedDestination: "t••@example.invalid", expiresAt });
+    expect(await signContractAction({ status: "idle" }, form(signing))).toMatchObject({ status: "code_sent", expiresAt: expected, challengeId: "challenge" });
+    expect(mocks.verifyCode).not.toHaveBeenCalled();
   });
   it("requires a fresh document read when the bound version changed", async () => {
     mocks.signingSource.mockResolvedValue({ documentHash: "changed-hash", canSign: true });

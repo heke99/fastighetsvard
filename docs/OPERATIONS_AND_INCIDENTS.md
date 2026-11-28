@@ -4,6 +4,29 @@
 
 Larma minst på dead-letter outboxjobb, återkommande RLS-fel, misslyckad signering, blockerad kontraktsaktivering, stoppad ekonomisynk, webhookfel och utebliven cron-körning. Loggar ska ha request/correlation ID och aldrig innehålla personnummer, OTP, tokens eller credentials.
 
+## Ordinarie worker
+
+`vercel.json` schemalägger GET `/api/internal/webhooks/process` var femte minut.
+Efter ett behörigt avslutat anrop skriver routen en JSON-logg med händelsen
+`faddebo.cron.completed`, HTTP-status, monotont uppmätt `durationMs`,
+`queueResponseOk`, `cleanupOk` och explicita icke-negativa heltalsräknare.
+Status 200/503 och JSON-svaret följer samma befintliga beslut som före loggen.
+403-anrop avslutas före arbete och completion-logg. Loggen innehåller inga
+köpayloads, adresser, post-ID:n, felobjekt, tokens eller OTP.
+
+Efter en release: välj rätt produktionsdeployment i Vercels runtime-loggar,
+sök på händelsen och invänta en ordinarie schemakörning. Bekräfta rätt
+deployment/tid, status 200 och rimliga räknare. En tom loggsökning före den
+nya versionen bevisar inte att cron saknades; äldre kod saknade success-logg.
+Ett manuellt workeranrop kan skicka verkliga köade mejl eller radera korrekt
+köade mediefiler och ska inte användas som en ofarlig läskontroll.
+
+Vid återkommande 503 eller uteblivna normala körningar, kontrollera Vercels
+schemaläggning, `CRON_SECRET`-konfiguration och respektive kö/cleanup-resultat
+utan att skriva ut credentials eller personuppgifter. En process som kraschar
+innan svaret produceras kan sakna completion-logg och måste utredas via
+Vercels fel-/anropsloggar.
+
 ## Backup och återställning
 
 Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage måste säkerhetskopieras separat. Ett återställningstest ska verifiera databas, Storage-referenser, RLS, Auth-kopplingar, avtalsversioner och dokumenthashar. Inget sådant verkligt återställningstest har genomförts i denna leveransmiljö.

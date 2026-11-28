@@ -68,7 +68,7 @@ describe("focused workflow contracts", () => {
   });
   it("uses server-authoritative signing expiry without replacing OTP verification", () => {
     const actions = source("src/app/(portal)/mina-sidor/avtal/[id]/actions.ts");
-    expect(actions).toContain("expiresAt: result.expiresAt");
+    expect(actions).toContain("expiresAt: utcTimestampForClient(result.expiresAt)");
     expect(actions).toContain("await verifyContractSigningCode");
     expect(actions).toContain('formData.get("confirm") !== "1"');
   });

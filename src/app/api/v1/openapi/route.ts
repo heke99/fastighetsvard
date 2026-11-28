@@ -29,6 +29,17 @@ const errorResponse = {
   },
 };
 
+const idempotencyErrorResponses = {
+  "409": {
+    ...errorResponse,
+    description: "Idempotenskonflikt eller pågående operation. Vid idempotency_outcome_uncertain måste tidigare utfall kontrolleras; använd inte en ny nyckel.",
+  },
+  "503": {
+    ...errorResponse,
+    description: "Vid idempotency_completion_uncertain är skrivutfallet osäkert. Kontrollera tidigare utfall innan ett nytt skrivförsök och använd inte en ny nyckel.",
+  },
+};
+
 const textField = { type: "string" };
 const requiredText = { ...textField, minLength: 1 };
 const numberField = { type: "number" };
@@ -68,7 +79,7 @@ const spec = {
   openapi: "3.0.3",
   info: {
     title: `${brand.brandName} Fastighets-API`,
-    version: "1.0.0",
+    version: "1.0.1",
     description:
       "REST API för externa system (bokföring m.m.). Autentisering via API-nyckel som Bearer-token. " +
       "Muterande anrop stöder Idempotency-Key-header. Alla svar innehåller X-Request-Id och X-Correlation-Id.",
@@ -82,7 +93,7 @@ const spec = {
       idempotencyKey: {
         name: "Idempotency-Key",
         in: "header",
-        schema: { type: "string" },
+        schema: { type: "string", maxLength: 200 },
         description: "Samma nyckel och body återger slutfört svar. En uttryckligen återförsöksbar batch kan behandlas igen med samma nyckel. Vid idempotency_outcome_uncertain (409) eller idempotency_completion_uncertain (503) måste tidigare utfall kontrolleras; använd inte en ny nyckel.",
       },
     },
@@ -126,7 +137,7 @@ const spec = {
             },
           },
         },
-        responses: { "201": { description: "Skapad" }, "200": { description: "Befintlig återanvänd" }, "422": errorResponse },
+        responses: { "201": { description: "Skapad" }, "200": { description: "Befintlig återanvänd" }, "422": errorResponse, ...idempotencyErrorResponses },
       },
     },
     "/customers/{id}": {
@@ -284,6 +295,7 @@ const spec = {
         requestBody:objectBody({unit_id:textField,property_id:textField,category:requiredText,title:{...requiredText,maxLength:200},description:requiredText,priority:{...textField,enum:["LOW","NORMAL","HIGH","URGENT"]},is_emergency:{type:"boolean"}},["category","title","description"]),
         parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
         responses: {
+          ...idempotencyErrorResponses,
           "201": {
             description: "Ärendet är sparat. Svaret är en kvittens. Hela ärendeposten återfinns i läslistan.",
             content: {
@@ -314,9 +326,10 @@ const spec = {
       get: { summary: "Lista webhook-prenumerationer", responses: { "200": { description: "Lista" } } },
       post: {
         summary: "Skapa webhook-prenumeration",
+        parameters: [{ $ref: "#/components/parameters/idempotencyKey" }],
         requestBody:objectBody({url:{...textField,format:"uri",description:"HTTPS i produktion"},events:{type:"array",minItems:1,items:{type:"string"}}},["url","events"]),
         description: "Svaret innehåller `secret` (visas endast en gång) för HMAC-verifiering av leveranser.",
-        responses: { "201": { description: "Skapad" } },
+        responses: { "201": { description: "Skapad" }, ...idempotencyErrorResponses },
       },
     },
     "/webhook-subscriptions/{id}": {

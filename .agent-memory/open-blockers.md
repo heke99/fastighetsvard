@@ -1,18 +1,39 @@
 # Open Blockers
 
-## Current UX release gates — 2026-11-28
+## Current O scope and evidence boundaries — 2026-11-28
 
 The historical archive/environment blockers below are not the current task
 status. The canonical Git clone, locked dependency installation, real local
 PostgreSQL/Auth/Storage and rendered browser are available. See
 `ux-runtime-verification.md` for executed results and
-`ux-consolidated-2026-11-28.md` for the exact remaining release sequence.
+`ux-stage-o-2026-11-28.md` and the
+[canonical PR release journal](https://github.com/heke99/fastighetsvard/pull/20)
+for O's current release status. The original UX release and its eight forward
+migrations are already delivered; production has the exact 118-version set.
 
-The original detailed UX-001–280 list and definition of group O are unavailable;
-grouped implementation evidence cannot prove individual numbered closure.
-External provider delivery and physical-device coverage must not be inferred
-from captured local mail or a browser viewport. These evidence boundaries do
-not prevent completing and testing the concrete documented UX workflows.
+The original detailed UX-001–280 list and definition of group O are unavailable.
+O is now explicitly defined as operational closure in the linked report;
+grouped evidence still cannot prove closure of missing numbered criteria.
+The separate FAD register retains its own unresolved entries.
+
+**User-deferred:** Resend sender DNS and actual external delivery. Read-only
+inspection found the sender domain unverified and no sent/delivered volume
+in the inspected period. No DNS or mail configuration was changed. This
+known limitation is recorded and does not block the user's authorized
+remainder of O. Captured local OTP is not provider-delivery acceptance.
+
+Physical-device coverage, all browser engines and a full backup/PITR restore
+are not established by browser viewports or local database replay. Do not
+claim those outcomes. Actual local failures must be repaired and the affected
+scenario rerun before O's local gate is marked green; see the live runtime
+evidence record rather than treating an earlier passing unit suite as proof.
+
+O's actual signing failures are now repaired and verified in final browser
+job 159 on production build 157, with no diagnostic override. All nine affected
+areas and 30 distinct documented browser scenarios have passing evidence;
+646 unit tests in 91 files, typecheck and static gates passed. No known local
+O implementation blocker remains. CI and hosted release results are separate
+and must be read from the canonical journal above.
 
 ## Historical blockers
 

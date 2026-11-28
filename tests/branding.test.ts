@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getBranding } from "@/lib/branding";
 
 const original = {
@@ -15,6 +17,7 @@ const original = {
 };
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const [key, value] of Object.entries(original)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -64,6 +67,31 @@ describe("FaddeBo identity", () => {
     const brand = getBranding();
     expect(brand.appUrl).toBe("https://faddebo.se");
     expect(() => new URL(brand.appUrl)).not.toThrow();
+  });
+
+  it("keeps the example branding configuration equal to the application defaults", () => {
+    const example = parseEnv(readFileSync(".env.example", "utf8"));
+    const brandingEntries = Object.entries(example).filter(([key]) => key.startsWith("BRAND_"));
+    for (const [key] of brandingEntries) vi.stubEnv(key, undefined);
+    vi.stubEnv("BRAND_SLUG", undefined);
+    vi.stubEnv("BRAND_LEGAL_DISPLAY_NAME", undefined);
+    const defaults = getBranding();
+    for (const [key, value] of brandingEntries) vi.stubEnv(key, value);
+    expect(getBranding()).toEqual(defaults);
+  });
+
+  it("does not advertise or honor legacy public-contact environment overrides", () => {
+    const example = parseEnv(readFileSync(".env.example", "utf8"));
+    for (const key of ["SUPPORT_EMAIL", "PRIVACY_EMAIL", "LEASING_EMAIL", "FAULT_REPORT_EMAIL"]) {
+      expect(example).not.toHaveProperty(key);
+      vi.stubEnv(key, "stale-contact@example.invalid");
+    }
+    expect(getBranding()).toMatchObject({
+      supportEmail: "info@faddebo.se",
+      privacyEmail: "info@faddebo.se",
+      leasingEmail: "info@faddebo.se",
+      faultReportEmail: "felanmalan@faddebo.se",
+    });
   });
 
 });

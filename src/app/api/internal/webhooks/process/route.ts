@@ -18,6 +18,10 @@ function forbidden() {
   );
 }
 
+function logCount(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
 async function processWebhookQueue(cron=false) {
   const outbound = async () => {
     let outbox: Awaited<ReturnType<typeof dispatchOutboxWebhooks>> | null = null;
@@ -45,6 +49,7 @@ async function processWebhookQueue(cron=false) {
 
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
+  const startedAt = performance.now();
   const [response, listingCleanup, maintenanceCleanup] = await Promise.all([
     processWebhookQueue(true),
     retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
@@ -52,7 +57,29 @@ export async function GET(req: NextRequest) {
   ]);
   const payload = await response.json();
   const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null;
-  return NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup } }, {status: response.ok && cleanupOk ? 200 : 503});
+  const status = response.ok && cleanupOk ? 200 : 503;
+  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup } }, { status });
+  console.info(JSON.stringify({
+    event: "faddebo.cron.completed",
+    status,
+    durationMs: Math.round(performance.now() - startedAt),
+    queueResponseOk: response.ok,
+    cleanupOk,
+    webhooksDelivered: logCount(payload.data?.delivered),
+    webhooksFailed: logCount(payload.data?.failed),
+    outboxProcessed: logCount(payload.data?.outbox?.processed),
+    outboxDeliveries: logCount(payload.data?.outbox?.deliveries),
+    outboxFailed: logCount(payload.data?.outbox?.failed),
+    accountingProcessed: logCount(payload.data?.accounting?.processed),
+    accountingDiscarded: logCount(payload.data?.accounting?.discarded),
+    accountingFailed: logCount(payload.data?.accounting?.failed),
+    maintenanceMailSent: logCount(payload.data?.maintenanceMail?.sent),
+    maintenanceMailFailed: logCount(payload.data?.maintenanceMail?.failed),
+    listingChecked: logCount(listingCleanup?.checked),
+    listingRemoved: logCount(listingCleanup?.removed),
+    maintenanceStagingRemoved: logCount(maintenanceCleanup?.removed),
+  }));
+  return result;
 }
 
 export async function POST(req: NextRequest) {
