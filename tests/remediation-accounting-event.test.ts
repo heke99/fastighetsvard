@@ -25,16 +25,18 @@ const invoice = {
 const payment = { externalId: "p", externalInvoiceId: "i", amount: 500, currency: "SEK", paidAt: "2026-01-02" };
 const customer = { externalId: "c", phone: "123" };
 
-it.each([
+const documentedEvents: [string, unknown, string][] = [
   ...["created", "updated", "sent", "paid", "partially_paid", "overdue", "credited"]
-    .map(suffix => [`invoice.${suffix}`, invoice, "invoice"] as const),
+    .map(suffix => [`invoice.${suffix}`, invoice, "invoice"] as [string, unknown, string]),
   ["credit_note.created", invoice, "invoice"],
   ["payment.created", payment, "payment"],
   ["payment.updated", payment, "payment"],
   ["customer.created", customer, "customer"],
   ["customer.updated", customer, "customer"],
   ["contract_reference.updated", { externalContractId: "a", contractNumber: "1" }, "contract"],
-])("validates documented event %s", (type, data, kind) => {
+];
+
+it.each(documentedEvents)("validates documented event %s", (type, data, kind) => {
   expect(parseAccountingEvent({ type, data })?.kind).toBe(kind);
 });
 
