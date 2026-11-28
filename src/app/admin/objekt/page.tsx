@@ -26,18 +26,21 @@ const statusLabels: Record<string, string> = {
 export default async function AdminUnitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?:string|string[]; vy?:string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
     redirect("/admin");
   }
-  const {status,sida,vy}=await searchParams;
+  const {status,sida,vy,fastighet,q:rawQuery,adress}=await searchParams;
+  const propertyId = typeof fastighet === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fastighet) ? fastighet : "";
+  const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0,120) : "";
+  const address = typeof adress === "string" ? adress.trim().slice(0,120) : "";
   const page=parseAdminPage(sida);
 
   const { units, properties,total } = await listAdminUnits(
     user.organizationId,
-    status && Object.hasOwn(statusLabels,status) ? status : undefined, page
+    status && Object.hasOwn(statusLabels,status) ? status : undefined, page, { propertyId, unitNumber: q, address }
   );
 
   const notesByUnit = await listNotesForEntities({
@@ -50,13 +53,19 @@ export default async function AdminUnitsPage({
   const canUpdate = hasPermission(user.permissions, "units", "update");
   const canDelete = hasPermission(user.permissions, "units", "delete");
   const creating = vy === "ny" && canCreate;
+  const selectedProperty = properties.find(p => p.id === propertyId);
+  const filters: Record<string,string> = { ...(status && Object.hasOwn(statusLabels,status) ? { status } : {}), ...(propertyId ? { fastighet: propertyId } : {}), ...(q ? { q } : {}), ...(address ? { adress: address } : {}) };
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">{creating ? "Nytt objekt" : "Objekt"}</h1>
-        {creating ? <Link href="/admin/objekt" className="btn-secondary">Till objekt</Link> : canCreate && <Link href="/admin/objekt?vy=ny" className="btn-primary">Nytt objekt</Link>}
-        {!creating && <form method="GET" className="flex items-center gap-2">
+        {creating ? <Link href={`/admin/objekt?${new URLSearchParams(filters)}`} className="btn-secondary">Till objekt</Link> : canCreate && <Link href={`/admin/objekt?${new URLSearchParams({ ...filters, vy: "ny" })}`} className="btn-primary">Nytt objekt</Link>}
+        {!creating && <form method="GET" className="card flex w-full flex-wrap items-end gap-3 p-3">
+          <div><label htmlFor="q" className="label">Objektsnummer</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
+          <div><label htmlFor="adress" className="label">Adress</label><input id="adress" name="adress" type="search" maxLength={120} defaultValue={address} className="input" /></div>
+          <div><label htmlFor="fastighet" className="label">Fastighet</label><select id="fastighet" name="fastighet" defaultValue={propertyId} className="input"><option value="">Alla</option>{properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+          <div>
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
             <option value="">Alla</option>
@@ -64,7 +73,7 @@ export default async function AdminUnitsPage({
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <button type="submit" className="btn-secondary py-1.5">Filtrera</button>
+          </div><button type="submit" className="btn-primary">Filtrera</button><Link href="/admin/objekt" className="btn-secondary">Rensa</Link>
         </form>}
       </header>
 
@@ -153,7 +162,7 @@ export default async function AdminUnitsPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={status?{status}:{}}/>
+      <AdminPagination page={page} total={total} query={filters}/>
 
       </>}
       {creating && (
@@ -169,7 +178,8 @@ export default async function AdminUnitsPage({
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="propertyId" className="label">Fastighet</label>
-                  <select id="propertyId" name="propertyId" required className="input">
+                  <select id="propertyId" name="propertyId" required defaultValue={selectedProperty?.id ?? ""} className="input">
+                    <option value="">Välj fastighet …</option>
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
                     ))}
