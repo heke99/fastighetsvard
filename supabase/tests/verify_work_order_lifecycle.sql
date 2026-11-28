@@ -7,6 +7,7 @@ DECLARE
   request_id text;
   order_id text;
   sibling_id text;
+  attempt integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -48,6 +49,19 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'work_order_schedule_required' THEN RAISE; END IF;
   END;
+  FOR attempt IN 1..2 LOOP
+    BEGIN
+      PERFORM public.change_work_order_status(org_id,order_id,'ACCEPTED','BOOKED',NULL,
+        CASE WHEN attempt=1 THEN supplier_id ELSE NULL END,NULL,NULL,NULL,NULL,
+        (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - interval '1 day',NULL);
+      RAISE EXCEPTION 'past_initial_booking_accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN
+      IF SQLERRM <> 'work_order_schedule_in_past' THEN RAISE; END IF;
+    END;
+    IF (SELECT status FROM public."WorkOrder" WHERE id=order_id) <> 'ACCEPTED'
+      OR (SELECT status FROM public."MaintenanceRequest" WHERE id=request_id) = 'BOOKED'
+    THEN RAISE EXCEPTION 'past_booking_changed_state'; END IF;
+  END LOOP;
   PERFORM public.change_work_order_status(
     org_id, order_id, 'ACCEPTED', 'BOOKED', NULL, supplier_id, NULL, NULL, NULL, NULL, LOCALTIMESTAMP + interval '1 day', NULL
   );
