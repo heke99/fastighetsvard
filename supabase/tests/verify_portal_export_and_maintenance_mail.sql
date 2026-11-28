@@ -8,6 +8,7 @@ DECLARE
   request_id text;
   exported jsonb;
   actor_id text := gen_random_uuid()::text;
+  actor_auth uuid := gen_random_uuid();
   operation_id text := gen_random_uuid()::text;
   reply_count integer;
 BEGIN
@@ -47,8 +48,9 @@ BEGIN
   THEN
     RAISE EXCEPTION 'portal_export_scope_incorrect';
   END IF;
-  INSERT INTO public."User" (id,"organizationId",email,"personId","isActive")
-  VALUES (actor_id,org_id,'reply-test@example.invalid',tenant_id,true);
+  INSERT INTO auth.users (id,email) VALUES (actor_auth,'reply-test@example.invalid');
+  INSERT INTO public."User" (id,"authUserId","organizationId",email,"personId","isActive")
+  VALUES (actor_id,actor_auth,org_id,'reply-test@example.invalid',tenant_id,true);
   PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Första svar',operation_id);
   PERFORM public.add_shared_maintenance_reply_once(org_id,request_id,actor_id,tenant_id,'Test','Första svar',operation_id);
   SELECT count(*) INTO reply_count FROM public."MaintenanceComment" WHERE "requestId"=request_id AND body='Första svar';
