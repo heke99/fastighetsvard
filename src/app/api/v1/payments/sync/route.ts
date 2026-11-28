@@ -23,6 +23,7 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
           amount: p.amount,
           currency: p.currency,
           paidAt: p.paid_at,
+          sourceUpdatedAt: p.source_updated_at,
           method: p.method,
           reference: p.reference,
         });

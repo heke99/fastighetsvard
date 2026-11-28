@@ -444,6 +444,7 @@ export async function upsertExternalPayment(
     amount: p.amount,
     currency: p.currency,
     paidAt: new Date(p.paidAt),
+    sourceUpdatedAt: p.sourceUpdatedAt ? new Date(p.sourceUpdatedAt) : undefined,
     method: p.method,
     reference: p.reference,
   });
@@ -459,7 +460,9 @@ export async function upsertExternalPayment(
         ? "Betalningens valuta skiljer sig från fakturans. Kontrollera underlaget innan betalningen bokförs."
         : result.reason === "invoice_mismatch"
           ? "Betalningen är redan kopplad till en annan faktura. Kontrollera underlaget."
-          : `Betalningen refererar till okänd faktura (${p.externalInvoiceId}).`
+          : result.reason === "payment_source_order_conflict"
+            ? "Betalningen skiljer sig från tidigare uppgifter och saknar en entydig källtidsstämpel."
+            : `Betalningen refererar till okänd faktura (${p.externalInvoiceId}).`
     );
     return "review";
   }

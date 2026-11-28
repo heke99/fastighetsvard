@@ -59,6 +59,7 @@ export interface ExternalPayment {
   amount: number;
   currency: string;
   paidAt: string;
+  sourceUpdatedAt?: string;
   method?: string;
   reference?: string;
 }

@@ -65,11 +65,11 @@ BEGIN
     NULL, NULL, NULL, 'PARTIALLY_PAID', invoice, '9', source_time);
   IF result->>'status' IS DISTINCT FROM 'skipped' THEN RAISE EXCEPTION 'older_revision_accepted'; END IF;
 
-  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 200, 'EUR', source_time, NULL, NULL);
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 200, 'EUR', source_time, NULL, NULL, source_time);
   payment_id := result->>'paymentId';
   IF result->>'status' IS DISTINCT FROM 'created' THEN RAISE EXCEPTION 'payment_not_created'; END IF;
 
-  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 250, 'eur', source_time, NULL, NULL);
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 250, 'eur', source_time, NULL, NULL, source_time + interval '1 second');
   IF result->>'status' IS DISTINCT FROM 'updated'
      OR result->>'paymentId' IS DISTINCT FROM payment_id
      OR NOT EXISTS (SELECT 1 FROM public."PaymentAllocation" WHERE "paymentId" = payment_id AND amount = 250)
@@ -77,8 +77,24 @@ BEGIN
     RAISE EXCEPTION 'payment_correction_overwrote_snapshot_or_created_duplicate';
   END IF;
 
-  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 250, 'EUR', source_time, NULL, NULL);
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 250, 'EUR', source_time, NULL, NULL, source_time + interval '1 second');
   IF result->>'status' IS DISTINCT FROM 'skipped' THEN RAISE EXCEPTION 'identical_payment_not_skipped'; END IF;
+
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 200, 'EUR', source_time, NULL, NULL, source_time);
+  IF result->>'status' IS DISTINCT FROM 'skipped' THEN RAISE EXCEPTION 'older_payment_not_skipped'; END IF;
+
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 300, 'EUR', source_time, NULL, NULL, source_time + interval '1 second');
+  IF result->>'reason' IS DISTINCT FROM 'payment_source_order_conflict' THEN
+    RAISE EXCEPTION 'conflicting_same_timestamp_payment_not_flagged';
+  END IF;
+
+  result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 200, 'EUR', source_time, NULL, NULL);
+  IF result->>'reason' IS DISTINCT FROM 'payment_source_order_conflict'
+     OR NOT EXISTS (SELECT 1 FROM public."Payment" WHERE id = payment_id AND amount = 250)
+     OR NOT EXISTS (SELECT 1 FROM public."PaymentAllocation" WHERE "paymentId" = payment_id AND amount = 250)
+     OR (SELECT "paidAmount" FROM public."Invoice" WHERE id = invoice_id) <> 800 THEN
+    RAISE EXCEPTION 'ambiguous_payment_modified_financial_state';
+  END IF;
 
   INSERT INTO public."Invoice" ("organizationId", "personId", "invoiceNumber", "invoiceDate", "dueDate",
       status, currency, "totalAmount", "paidAmount", "isCreditNote")
