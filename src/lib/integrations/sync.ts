@@ -439,6 +439,9 @@ export async function runSyncJob(
   jobType: "customers" | "invoices" | "payments" | "full",
   actorUserId?: string
 ) {
+  if (!["customers", "invoices", "payments", "full"].includes(jobType)) {
+    throw new Error("Ogiltig synkjobbtyp.");
+  }
   await getProviderForConnection(connectionId, organizationId);
   const job = await startIntegrationSyncJob({
     organizationId,

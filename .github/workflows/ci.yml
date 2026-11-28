@@ -53,8 +53,15 @@ jobs:
       - run: supabase db reset
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - run: npm run db:verify
-      - run: npm run test:rls
+      - name: Run every database regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in supabase/tests/*.sql; do
+            echo "::group::$suite"
+            psql "${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}" -v ON_ERROR_STOP=1 -f "$suite"
+            echo "::endgroup::"
+          done
       - name: Stop Supabase
         if: always()
         run: supabase stop --no-backup

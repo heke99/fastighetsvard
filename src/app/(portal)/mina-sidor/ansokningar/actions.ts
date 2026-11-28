@@ -20,7 +20,12 @@ export async function respondToOfferAction(
     return { status: "error", message: "Inloggning krävs." };
   }
   const offerId = String(formData.get("offerId") ?? "");
-  const accept = formData.get("response") === "accept";
+  const response = formData.get("response");
+  if (response !== "accept" && response !== "decline") {
+    return { status: "error", message: "Välj om du vill acceptera eller tacka nej till erbjudandet." };
+  }
+  if (!offerId || offerId.length > 128) return { status: "error", message: "Erbjudandet saknas." };
+  const accept = response === "accept";
   const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
     return { status: "error", message: "Begäran saknar giltig idempotensnyckel. Ladda om sidan." };

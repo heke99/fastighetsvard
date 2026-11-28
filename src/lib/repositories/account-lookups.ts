@@ -35,9 +35,11 @@ export async function getInvitationPreview(tokenHash: string) {
 export async function findExistingAccountIdentity(email: string) {
   const admin = createAdminClient();
   const normalized = email.toLowerCase().trim();
+  // ILIKE retains case-insensitive matching, but the input must be a literal.
+  const literal = normalized.replace(/[\\%_]/g, "\\$&");
   const [{ data: user, error: userError }, { data: person, error: personError }] = await Promise.all([
-    admin.from("User").select("id").ilike("email", normalized).maybeSingle(),
-    admin.from("Person").select("id").ilike("email", normalized).limit(1).maybeSingle(),
+    admin.from("User").select("id").ilike("email", literal).limit(1).maybeSingle(),
+    admin.from("Person").select("id").ilike("email", literal).limit(1).maybeSingle(),
   ]);
   if (userError) failure("Kontokontroll", userError.code);
   if (personError) failure("Personkontroll", personError.code);
