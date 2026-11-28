@@ -30,13 +30,18 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; status?: string | string[]; kategori?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida, vy, hantera, status: rawStatus, kategori } = await searchParams;
+  const { q: search, sida, vy, hantera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
+  const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
+  const unitId = uuid(objekt);
+  const propertyId = uuid(fastighet);
+  const choiceSearch = typeof objektsok === "string" ? objektsok.trim().slice(0, 120) : "";
+  const choiceAddress = soktyp === "adress";
   const categories: Record<string, string> = { RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" };
   const status = typeof rawStatus === "string" && Object.hasOwn(statusLabels, rawStatus) ? rawStatus : "";
   const category = typeof kategori === "string" && Object.hasOwn(categories, kategori) ? kategori : "";
@@ -48,7 +53,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const canCreate = createScope === null || createScope.length > 0;
   const creating = !detailId && vy === "ny" && canCreate;
   const { listings, units, total } = await listAdminListings(
-    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId, detailId || creating ? {} : { status, category },
+    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId, detailId ? {} : creating ? { choiceUnitId: unitId, choiceSearch: unitId ? undefined : choiceSearch, choiceAddress } : { status, category, unitId, propertyId },
   );
 
   const notesByListing = await listNotesForEntities({
@@ -61,7 +66,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
   const deleteScope = propertyScopeForPermission(user, "listings", "delete");
   const canWriteNotes = hasPermission(user.permissions, "listings", "update");
-  const filters: Record<string,string> = { ...(q ? { q } : {}), ...(status ? { status } : {}), ...(category ? { kategori: category } : {}) };
+  const filters: Record<string,string> = { ...(q ? { q } : {}), ...(status ? { status } : {}), ...(category ? { kategori: category } : {}), ...(unitId ? { objekt: unitId } : {}), ...(propertyId ? { fastighet: propertyId } : {}) };
   const listParams = { ...filters, sida: String(page) };
   const listHref = `/admin/annonser?${new URLSearchParams(listParams)}`;
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
@@ -187,6 +192,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
       {!creating && !detailId && <>
       <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
+        {unitId && <input type="hidden" name="objekt" value={unitId} />}{propertyId && <input type="hidden" name="fastighet" value={propertyId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök annons</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" /></div>
         <div><label htmlFor="status" className="label">Status</label><select id="status" name="status" defaultValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
@@ -265,12 +271,19 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
           <p className="mb-4 text-sm text-stone-600">Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering.</p>
+          <form method="GET" className="mb-5 rounded-lg bg-stone-50 p-3 flex flex-wrap items-end gap-3">
+            <input type="hidden" name="vy" value="ny" />
+            <div className="min-w-0 flex-1"><label htmlFor="objektsok" className="label">Sök i hela beståndet innan du fyller i annonsen</label><input id="objektsok" name="objektsok" type="search" maxLength={120} defaultValue={choiceSearch} className="input" /></div>
+            <div><label htmlFor="soktyp" className="label">Sök på</label><select id="soktyp" name="soktyp" className="input" defaultValue={choiceAddress ? "adress" : "nummer"}><option value="nummer">Objektsnummer</option><option value="adress">Adress</option></select></div>
+            <button className="btn-secondary" type="submit">Sök objekt</button>
+          </form>
+          {units.length >= 1000 && <p className="mb-3 text-sm text-stone-600">Högst 1 000 objekt visas. Sök ovan för att hitta fler.</p>}
           {units.length === 0 ? (
-            <p className="text-sm text-stone-500">Inga publicerbara objekt. Skapa ett objekt först.</p>
+            <p className="text-sm text-stone-500">Inga tillgängliga objekt i urvalet. Ändra sökningen eller skapa ett objekt först.</p>
           ) : (
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <NewListingChoices units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price) }))} />
+                <NewListingChoices key={unitId ?? choiceSearch + String(choiceAddress)} initialUnitId={unitId} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price) }))} />
                 <div className="sm:col-span-2">
                   <label htmlFor="title" className="label">Rubrik</label>
                   <input id="title" name="title" required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" />
