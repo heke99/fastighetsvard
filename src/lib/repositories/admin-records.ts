@@ -473,7 +473,7 @@ export async function listAdminContracts(organizationId: string, status?: string
   if(status==="awaiting_signature") query=query.in("status",["SENT_FOR_SIGNING","PARTIALLY_SIGNED"]); else if(status && ["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].includes(status)) query=query.eq("status",status);
   const { data, error, count } = await query.order("createdAt", { ascending: false }).order("id").range((page - 1) * 50, page * 50 - 1);
   if (error && error.code !== "PGRST103") fail("Avtalsadministration", error);
-  const contracts = data ?? [];
+  const contracts = (data ?? []) as unknown as Row[];
   const ids = contracts.map((row) => String(row.id));
   const unitIds = [...new Set(contracts.map((row) => row.unitId).filter(Boolean))];
   const [unitResult, partyResult, referenceResult, moveInResult] = await Promise.all([
