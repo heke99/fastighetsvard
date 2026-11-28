@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
@@ -11,7 +11,7 @@ import { changeMaintenanceStatusAction, createWorkOrderAction, replyToMaintenanc
 import { maintenanceTransitions } from "@/lib/state-machines";
 import { listMaintenanceMailStates } from "@/lib/repositories/maintenance-notifications";
 import { listSharedMaintenanceReplies } from "@/lib/repositories/maintenance-comments";
-import { listAdminMaintenance } from "@/lib/repositories/admin-records";
+import { listAdminMaintenance, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Felanmälningar" };
@@ -42,6 +42,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person } = await searchParams;
   const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
   const propertyId = uuid(fastighet), unitId = uuid(objekt), personId = uuid(person);
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 120) : "";
   const priorities: Record<string,string> = { LOW: "Låg", NORMAL: "Normal", HIGH: "Hög", URGENT: "Akut" };
   const priority = typeof prio === "string" && Object.hasOwn(priorities, prio) ? prio : "";
