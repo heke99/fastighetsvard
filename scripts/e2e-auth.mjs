@@ -92,6 +92,7 @@ await expectRedirect("/admin", "/mina-sidor", applicant);
 
 const owner = await createAccount("Agare", true);
 await expectPage("/admin", /<h1[^>]*>Dashboard<\/h1>/, owner);
+await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; personer<\/h1>/, owner);
 await expectRedirect("/mina-sidor", "/admin", owner);
 await expectRedirect("/api/auth/logout", "/", owner, "POST");
 await expectRedirect("/admin", "/logga-in?next=/admin", owner);
