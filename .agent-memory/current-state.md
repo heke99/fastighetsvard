@@ -1,3 +1,7 @@
+## 2026-11-28 – Stage D merged; full 252-ID evidence reconciliation
+
+This entry supersedes older progress headings. Stage D PR #8 merged as a609d7b9d4d0106d74e5313669082d965bc2813b. No new database migration; main/prod migration version set compared and exact 108/108 match. Corrected D revision 317d23a1a1e2ff8a1adf9e81c16143a56d187f25 passed verify (267 unit tests, 48 files, lint/typecheck/build), security and preview 6/6. Database passed on previous D revision with identical migration chain; final exact-head CI database/E2E not complete at merge. Production deployment for D was BUILDING at initial check. See [FAD-001–252 status register](fad-status-001-252.md): 93 code/investigation items (55 partial/under-specified + 38 without documented fix), 116 acceptance/reverification items (88 code-fixed + 28 historically fixed), 42 targeted verified, 1 paused. This is an evidence reconciliation, not a claim of 252 new acceptance runs. Missing original detail for FAD-197–252 remains an evidence gap. Continue in order from the register, do not restart from scratch.
+
 ## 2026-11-28 – Stage C released, Stage D next
 
 This entry supersedes older progress headings.
