@@ -59,6 +59,16 @@ export default async function AdminDashboardPage() {
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
   const priorityCards = visibleCards.filter(card => card.alert);
   const remainingCards = visibleCards.filter(card => !card.alert);
+  const isOwner = user.roleSlugs.includes("property-owner") && !user.roleSlugs.includes("superadmin") && !user.roleSlugs.includes("org-admin");
+  const isOperational = user.roleSlugs.some(role => ["caretaker", "facility-worker", "property-manager", "customer-service"].includes(role));
+  const groups: { title: string; resources: Resource[] }[] = [
+    { title: "Fastigheter och uthyrning", resources: ["units", "listings", "applications", "contracts", "terminations", "reports"] },
+    { title: "Förvaltning", resources: ["maintenance", "workorders"] },
+    { title: "Ekonomi", resources: ["invoices"] },
+    { title: "System", resources: ["webhooks", "integrations"] },
+  ];
+  if (isOperational && !isOwner) [groups[0], groups[1]] = [groups[1], groups[0]];
+  const dashboardGroups = groups.map(group => ({ ...group, cards: remainingCards.filter(card => group.resources.includes(card.permission.resource)) })).filter(group => group.cards.length > 0);
 
   return (
     <div className="space-y-6">
@@ -66,7 +76,7 @@ export default async function AdminDashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-stone-900">Dashboard</h1>
           <p className="mt-1 text-stone-500">
-            Inloggad som {roleNames.join(", ") || "personal"}. Läget just nu i FaddeBos bestånd.
+            Inloggad som {roleNames.join(", ") || "personal"}. {isOwner ? "Följ annonser, uthyrning och förvaltning." : isOperational ? "Följ aktuella arbetsuppgifter och ärenden." : "Läget just nu i FaddeBos bestånd."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -76,6 +86,8 @@ export default async function AdminDashboardPage() {
           {hasOperationalPermission(user, "listings", "read") && hasOperationalPermission(user, "listings", "create") && (
             <Link href="/admin/annonser#ny-annons" className="btn-primary">Ny annons</Link>
           )}
+          {hasPermission(user.permissions, "maintenance", "read") && <Link href="/admin/felanmalan" className="btn-secondary">Felanmälningar</Link>}
+          {hasOperationalPermission(user, "applications", "read") && <Link href="/admin/ansokningar" className="btn-secondary">Ansökningar</Link>}
           {hasOperationalPermission(user, "listings", "read") && (
             <Link href="/admin/annonser" className="btn-secondary">Annonser</Link>
           )}
@@ -95,10 +107,10 @@ export default async function AdminDashboardPage() {
           </div>
         </section>
       )}
-      {remainingCards.length > 0 && <section aria-labelledby="admin-nyckeltal" className="space-y-3">
-      <h2 id="admin-nyckeltal" className="text-lg font-semibold">Nyckeltal</h2>
+      {dashboardGroups.map(group => <section key={group.title} aria-label={group.title} className="space-y-3">
+      <h2 className="text-lg font-semibold">{group.title}</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {remainingCards.map((card) => (
+        {group.cards.map((card) => (
           <Link
             key={card.label}
             href={card.href}
@@ -111,7 +123,7 @@ export default async function AdminDashboardPage() {
           </Link>
         ))}
       </div>
-      </section>}
+      </section>)}
     </div>
   );
 }
