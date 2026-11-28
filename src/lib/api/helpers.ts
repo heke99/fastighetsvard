@@ -164,6 +164,9 @@ export async function withIdempotency(
     if (error.message.includes("operation_already_processing")) {
       throw new ApiError(409, "idempotency_in_progress", "En identisk begäran behandlas redan.");
     }
+    if (error.message.includes("operation_outcome_uncertain")) {
+      throw new ApiError(409, "idempotency_outcome_uncertain", "Den tidigare begäran kan ha slutförts. Använd inte en ny nyckel; kontrollera resultatet med support.");
+    }
     throw new ApiError(503, "idempotency_unavailable", "Idempotens kunde inte verifieras.");
   }
 
@@ -176,28 +179,54 @@ export async function withIdempotency(
     return apiJson(claim.responseBody, claim.responseStatus ?? 200, ctx);
   }
 
-  try {
-    const result = await execute();
-    if (result.retryable) {
-      const failure = await client.rpc("fail_idempotent_operation", { p_record_id: claim.recordId, p_error: "batch_incomplete" });
-      if (failure.error) throw new ApiError(503, "idempotency_completion_failed", "Batchens återförsöksstatus kunde inte sparas.");
-      return apiJson(result.body, result.status, ctx);
+  const uncertain = async (result?: { status: number; body: unknown }) => {
+    try {
+      const saved = await client.rpc("mark_idempotent_operation_uncertain", {
+        p_record_id: claim.recordId,
+        p_response_status: result?.status ?? null,
+        p_response_body: result?.body ?? null,
+        p_error: "uncertain_api_outcome",
+      });
+      if (saved.error) console.error("[api] Unable to save uncertain receipt", { recordId: claim.recordId });
+    } catch {
+      console.error("[api] Unable to save uncertain receipt", { recordId: claim.recordId });
     }
+    return new ApiError(503, "idempotency_completion_uncertain", "Operationen kan ha slutförts. Använd inte en ny nyckel; kontrollera resultatet med support.");
+  };
+
+  let result: Awaited<ReturnType<typeof execute>>;
+  try {
+    result = await execute();
+  } catch (error) {
+    // These validation failures occur before domain writes. Other failures may
+    // occur after a successful write and cannot safely be replayed.
+    if (error instanceof ZodError || (error instanceof ApiError && error.code === "invalid_json")) {
+      const failure = await client.rpc("fail_idempotent_operation", {
+        p_record_id: claim.recordId, p_error: "invalid_request",
+      });
+      if (failure.error) throw await uncertain();
+      throw error;
+    }
+    throw await uncertain();
+  }
+
+  if (result.retryable) {
+    // Explicitly retryable batch operations use durable external row identities.
+    const failure = await client.rpc("fail_idempotent_operation", {
+      p_record_id: claim.recordId, p_error: "batch_incomplete",
+    });
+    if (failure.error) throw await uncertain(result);
+    return apiJson(result.body, result.status, ctx);
+  }
+  try {
     const completion = await client.rpc("complete_idempotent_operation", {
       p_record_id: claim.recordId,
       p_response_status: result.status,
       p_response_body: result.body,
     });
-    if (completion.error) {
-      throw new ApiError(503, "idempotency_completion_failed", "Svaret kunde inte lagras idempotent.");
-    }
-    return apiJson(result.body, result.status, ctx);
-  } catch (error) {
-    await client.rpc("fail_idempotent_operation", {
-      p_record_id: claim.recordId,
-      p_error: error instanceof Error ? error.message : "operation_failed",
-    });
-    throw error;
+    if (completion.error) throw new Error("receipt_not_saved");
+  } catch {
+    throw await uncertain(result);
   }
+  return apiJson(result.body, result.status, ctx);
 }
-
