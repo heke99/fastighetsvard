@@ -181,7 +181,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
   const propertyIds = [...new Set(requests.filter(row=>!row.unitId).map(row=>row.propertyId).filter(Boolean))];
   const {data: propertyData,error:propertyError}=propertyIds.length ? await admin.from("Property").select("id,address,city,organizationId").in("id",propertyIds) : {data:[],error:null};
   if(propertyError) fail("Arbetsorderns fastighet",propertyError);
-  const propertyMap=new Map((propertyData??[]).map(row=>[row.id,row]));
+  const propertyMap = new Map<string, Row>(((propertyData ?? []) as unknown as Row[]).map(row => [String(row.id), row] as const));
   const requestMap = new Map<string, Row>(
     requests.map((row) => [String(row.id), row] as const)
   );

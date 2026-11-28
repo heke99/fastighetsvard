@@ -99,8 +99,8 @@ export async function listMyMaintenanceRequests(personId: string): Promise<Recor
     propertyIds.length ? admin.from("Property").select("id,organizationId,address,city").in("id",propertyIds) : Promise.resolve({data:[],error:null}),
   ]);
   if(units.error) fail("Felanmälansobjekt",units.error); if(properties.error) fail("Felanmälansfastighet",properties.error);
-  const unitMap=new Map((units.data??[]).map(row=>[row.id,row]));
-  const propertyMap=new Map((properties.data??[]).map(row=>[row.id,row]));
+  const unitMap = new Map<string, Record<string, any>>(((units.data ?? []) as unknown as Record<string, any>[]).map(row => [String(row.id), row] as const));
+  const propertyMap = new Map<string, Record<string, any>>(((properties.data ?? []) as unknown as Record<string, any>[]).map(row => [String(row.id), row] as const));
   return rows.map(row=>({...row,unit:unitMap.get(row.unitId)?.organizationId===row.organizationId?unitMap.get(row.unitId):null,property:propertyMap.get(row.propertyId)?.organizationId===row.organizationId?propertyMap.get(row.propertyId):null}));
 }
 

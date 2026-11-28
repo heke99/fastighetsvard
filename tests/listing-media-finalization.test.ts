@@ -7,6 +7,7 @@ const operations = vi.hoisted(() => ({
   upload: vi.fn(),
   deletePublic: vi.fn(),
   insert: vi.fn(),
+  readMedia: vi.fn(),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -26,7 +27,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         eq: () => query,
         order: () => query,
         limit: () => ({ maybeSingle: () => ({ data: null, error: null }) }),
-        maybeSingle: () => ({ data: table === "Unit" ? { id: "unit-a" } : null, error: null }),
+        maybeSingle: () => table === "Unit" ? ({ data: { id: "unit-a" }, error: null }) : operations.readMedia(),
         insert: operations.insert,
       };
       return query;
@@ -48,6 +49,7 @@ describe("finalizing listing uploads", () => {
     operations.upload.mockResolvedValue({ error: null });
     operations.insert.mockResolvedValue({ error: null });
     operations.deletePublic.mockResolvedValue({ error: null });
+    operations.readMedia.mockResolvedValue({data:null,error:null});
   });
 
   it("checks staged bytes independently of the advertised type", async () => {
@@ -71,11 +73,19 @@ describe("finalizing listing uploads", () => {
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
   });
 
-  it("removes a newly published object if the media row cannot be saved", async () => {
+  it("preserves a permanent object when commit outcome is unverified", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
     operations.insert.mockResolvedValue({ error: { code: "23503" } });
     expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"] });
-    expect(operations.deletePublic).toHaveBeenCalledWith([expect.stringMatching(/\.png$/)]);
+    expect(operations.deletePublic).not.toHaveBeenCalled();
     expect(operations.clearStage).not.toHaveBeenCalled();
+  });
+  it("recognizes the committed row after a lost response", async () => {
+    operations.download.mockResolvedValue({data:new Blob([png]),error:null});
+    operations.insert.mockResolvedValue({error:{code:"fetch_error"}});
+    operations.readMedia.mockResolvedValueOnce({data:null,error:null}).mockResolvedValueOnce({data:{id:"ticket-a",storageKey:"org-a/unit-a/floorplan/ticket-a.png"},error:null});
+    expect(await uploadListingMedia(input)).toEqual({uploaded:1,failed:[]});
+    expect(operations.deletePublic).not.toHaveBeenCalled();
+    expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
   });
 });
