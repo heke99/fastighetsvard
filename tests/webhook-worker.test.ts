@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   getDelivery: vi.fn(),
   recordAttempt: vi.fn(),
+  send: vi.fn(),
 }));
 
 vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
@@ -21,6 +22,7 @@ vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue:
 vi.mock("@/lib/services/inbound-accounting", () => ({ processInboundAccountingWebhooks: mocks.inboundAccounting }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("@/lib/webhook-destination", () => ({ sendPublicWebhook: mocks.send }));
 vi.mock("@/lib/repositories/webhook-records", () => ({
   claimWebhookDeliveries: mocks.claim,
   dispatchOutboxWebhooks: mocks.dispatchOutbox,
@@ -96,8 +98,7 @@ it("reports a failed cleanup as 503", async () => {
 
 describe("webhook queue processing", () => {
   it("caps the batch and skips a subscription disabled after claiming", async () => {
-    const send = vi.fn();
-    vi.stubGlobal("fetch", send);
+    const send = mocks.send;
     mocks.claim.mockResolvedValue(["paused-delivery"]);
     mocks.getDelivery.mockResolvedValue({ status: "PENDING", subscription: { isActive: false } });
 
@@ -108,8 +109,7 @@ describe("webhook queue processing", () => {
   });
 
   it("continues to other deliveries even when fetching one record fails", async () => {
-    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", send);
+    const send = mocks.send.mockResolvedValue({ status: 204, ok: true });
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.claim.mockResolvedValue(["broken-record", "working-record"]);
     mocks.getDelivery.mockRejectedValueOnce(new Error("Database unavailable"));
@@ -133,8 +133,7 @@ describe("webhook queue processing", () => {
   });
 
   it("does not deliver a paused subscription on an explicit attempt either", async () => {
-    const send = vi.fn();
-    vi.stubGlobal("fetch", send);
+    const send = mocks.send;
     mocks.getDelivery.mockResolvedValue({ status: "PENDING", subscription: { isActive: false } });
     expect(await attemptDelivery("paused-delivery")).toBe(false);
     expect(send).not.toHaveBeenCalled();
