@@ -1,0 +1,5 @@
+# Stage F – person relations and CI queue
+
+- FAD-148/185: page person roles, invitations and customer external references by ID. Keep the latest invitation for each person even when an older busy account fills early pages. Regression exercises the person-list repository with a one-row server cap.
+- FAD-146: run CI on pull requests and pushes to main. The concurrency group is per ref, so another branch or pull request cannot displace a queued review run. A newer revision supersedes old PR CI. Required checks and production promotion enforcement are separate repository/deployment settings and still require verification.
+- FAD-141: the active payment RPC updates financial fields and allocation for every differing replay with a matching external ID. Payment effective time is available, but source event version is missing. Next, reproduce 200 → 250 → old 200 in the database, add a forward version-aware RPC and cover webhook and push callers. Use explicit review for conflicting events with incomparable versions.
