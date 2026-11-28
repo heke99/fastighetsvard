@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
   MAINTENANCE_STAGING_BUCKET,
@@ -36,6 +36,11 @@ export function MaintenanceForm({
   preselectedUnitId?: string;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const [location, setLocation] = useState(preselectedUnitId ? `unit:${preselectedUnitId}` : units.length === 1 ? `unit:${units[0].id}` : "");
+  const [category, setCategory] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [emergency, setEmergency] = useState(false);
   const operation = useRef<string | null>(null);
   const submissionLock = useRef(false);
   const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
@@ -120,7 +125,9 @@ export function MaintenanceForm({
   if (state.status === "saved" && state.requestId) {
     return (
       <div className="card space-y-3 p-6">
+        <h2 className="text-lg font-semibold">Din felanmälan är mottagen</h2>
         <p role="status">{state.message}</p>
+        <p className="text-sm text-stone-600">Du kan följa status och eventuella svar i Mina felanmälningar.</p>
         <Link href={`/mina-sidor/felanmalan/${encodeURIComponent(state.requestId)}`} className="btn-primary">
           Öppna felanmälan
         </Link>
@@ -136,9 +143,18 @@ export function MaintenanceForm({
         </div>
       )}
 
+      <fieldset className="rounded-lg border border-stone-200 p-3">
+        <legend className="label px-1">Är felet akut?</legend>
+        <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+          <input type="checkbox" name="isEmergency" value="1" checked={emergency} onChange={event => setEmergency(event.target.checked)} className="h-5 w-5" />
+          Felet behöver åtgärdas akut.
+        </label>
+        {emergency && <p role="status" className="text-sm font-semibold text-red-800">Använd jourkontakten som anges ovan vid akuta fel. En digital anmälan ersätter inte ett akut telefonsamtal.</p>}
+      </fieldset>
+
       <div>
         <label htmlFor="locationId" className="label">Var är felet? <span aria-hidden="true" className="text-red-600">*</span></label>
-        <select id="locationId" name="locationId" aria-invalid={Boolean(state.fieldErrors?.locationId)} aria-describedby={state.fieldErrors?.locationId ? "locationId-error" : undefined} required defaultValue={preselectedUnitId ? `unit:${preselectedUnitId}` : ""} className="input">
+        <select id="locationId" name="locationId" aria-invalid={Boolean(state.fieldErrors?.locationId)} aria-describedby={state.fieldErrors?.locationId ? "locationId-error" : undefined} required value={location} onChange={event => setLocation(event.target.value)} className="input">
           <option value="">Välj objekt eller gemensamt utrymme …</option>
           <optgroup label="Mina objekt">
             {units.map((unit) => (
@@ -157,7 +173,7 @@ export function MaintenanceForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="category" className="label">Kategori <span aria-hidden="true" className="text-red-600">*</span></label>
-          <select id="category" name="category" aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} required className="input">
+          <select id="category" name="category" aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} required value={category} onChange={event => setCategory(event.target.value)} className="input">
             <option value="">Välj kategori …</option>
             {Object.keys(categories).map((c) => (
               <option key={c} value={c}>{c}</option>
@@ -173,7 +189,7 @@ export function MaintenanceForm({
 
       <div>
         <label htmlFor="title" className="label">Rubrik <span aria-hidden="true" className="text-red-600">*</span></label>
-        <input id="title" name="title" aria-invalid={Boolean(state.fieldErrors?.title)} aria-describedby={state.fieldErrors?.title ? "title-error" : undefined} required maxLength={200} className="input" placeholder="Kort beskrivning av felet" />
+        <input id="title" name="title" aria-invalid={Boolean(state.fieldErrors?.title)} aria-describedby={state.fieldErrors?.title ? "title-error" : undefined} required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} className="input" placeholder="Kort beskrivning av felet" />
         {state.fieldErrors?.title && <p id="title-error" className="form-error">{state.fieldErrors.title}</p>}
       </div>
 
@@ -186,6 +202,7 @@ export function MaintenanceForm({
           aria-describedby={state.fieldErrors?.description ? "description-error" : undefined}
           required
           rows={5}
+          value={description} onChange={event => setDescription(event.target.value)}
           className="input"
           placeholder="Beskriv felet: vad som hänt, när det upptäcktes och hur det påverkar dig."
         />
@@ -233,13 +250,10 @@ export function MaintenanceForm({
           <input type="checkbox" name="petsInHome" value="1" className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Det finns husdjur i bostaden.</span>
         </label>
-        <label className="flex items-start gap-2 text-sm text-stone-700">
-          <input type="checkbox" name="isEmergency" value="1" className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
-          <span className="font-medium text-red-700">Felet är akut (vattenläcka, elavbrott eller liknande).</span>
-        </label>
+
       </fieldset>
 
-      <button type="submit" disabled={pending} className="btn-primary">
+      <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
         {pending ? "Skickar …" : "Skicka felanmälan"}
       </button>
     </form>
