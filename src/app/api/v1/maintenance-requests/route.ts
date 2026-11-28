@@ -1,3 +1,4 @@
+import { enumFilter, MaintenanceStatusValues } from "@/lib/api/enum-filters";
 import { sha256 } from "@/lib/crypto";
 import { z } from "zod";
 import {
@@ -14,7 +15,7 @@ import { listOrganizationRecords } from "@/lib/repositories/api-records";
 export const GET = withApiAuth("maintenance:read", async (req, ctx) => {
   const url = new URL(req.url);
   const pagination = parsePagination(req);
-  const status = url.searchParams.get("status");
+  const status = enumFilter(url.searchParams.get("status"), MaintenanceStatusValues, "status");
 
   const { items, total } = await listOrganizationRecords({
     table: "MaintenanceRequest",

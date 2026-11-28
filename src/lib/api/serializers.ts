@@ -167,6 +167,7 @@ export function serializeInvoice(
     bankgiro: i.bankgiro,
     reference: i.reference,
     is_credit_note: i.isCreditNote,
+    credits_invoice_id: i.creditsInvoiceId ?? null,
     lines: (i.lines ?? []).map((l) => ({
       description: l.description,
       quantity: Number(l.quantity),
@@ -176,6 +177,7 @@ export function serializeInvoice(
     })),
     external_references: (i.externalReferences ?? []).map((r) => ({
       system: r.externalSystem,
+      entity_type: r.entityType,
       external_id: r.externalId,
       sync_status: r.syncStatus,
       last_synced_at: r.lastSyncedAt,

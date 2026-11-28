@@ -1,3 +1,4 @@
+import { enumFilter, InvoiceStatusValues } from "@/lib/api/enum-filters";
 import { withApiAuth, parsePagination, paginatedResponse } from "@/lib/api/helpers";
 import { serializeInvoice } from "@/lib/api/serializers";
 import { listApiInvoices } from "@/lib/repositories/external-api-records";
@@ -5,7 +6,7 @@ import { listApiInvoices } from "@/lib/repositories/external-api-records";
 export const GET = withApiAuth("invoices:read", async (req, ctx) => {
   const url = new URL(req.url);
   const pagination = parsePagination(req);
-  const status = url.searchParams.get("status");
+  const status = enumFilter(url.searchParams.get("status"), InvoiceStatusValues, "status");
   const personId = url.searchParams.get("person_id");
   const contractId = url.searchParams.get("contract_id");
   const dueFrom = url.searchParams.get("due_from");

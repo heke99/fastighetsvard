@@ -1,3 +1,4 @@
+import { enumFilter, ApplicationStatusValues } from "@/lib/api/enum-filters";
 import { withApiAuth, parsePagination, paginatedResponse } from "@/lib/api/helpers";
 import { serializeApplication } from "@/lib/api/serializers";
 import { listOrganizationRecords } from "@/lib/repositories/api-records";
@@ -5,7 +6,7 @@ import { listOrganizationRecords } from "@/lib/repositories/api-records";
 export const GET = withApiAuth("applications:read", async (req, ctx) => {
   const url = new URL(req.url);
   const pagination = parsePagination(req);
-  const status = url.searchParams.get("status");
+  const status = enumFilter(url.searchParams.get("status"), ApplicationStatusValues, "status");
   const listingId = url.searchParams.get("listing_id");
 
   const { items, total } = await listOrganizationRecords({

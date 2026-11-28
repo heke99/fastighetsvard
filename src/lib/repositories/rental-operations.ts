@@ -227,7 +227,12 @@ export async function createEmailSigningChallenge(input: {
   destinationHash: string;
   expiresAt: Date;
 }): Promise<SigningChallengeResult> {
-  return rpc(createAdminClient(), "create_signing_challenge", {
+  const admin = createAdminClient();
+  const { data: limit, error: limitError } = await admin.rpc("consume_rate_limit", {
+    p_scope: "signing_otp_issue", p_subject: input.personId, p_limit: 5, p_window_seconds: 600,
+  });
+  if (limitError || !limit?.allowed) throw new Error("För många kodförfrågningar eller tillfälligt fel. Försök igen senare.");
+  return rpc(admin, "create_signing_challenge", {
     p_contract_id: input.contractId,
     p_person_id: input.personId,
     p_code_hash: input.codeHash,
