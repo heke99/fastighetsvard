@@ -15,6 +15,7 @@ export interface ContractFormState {
   message?: string;
   challengeId?: string;
   maskedDestination?: string;
+  expiresAt?: string;
 }
 
 export async function signContractAction(
@@ -47,6 +48,7 @@ export async function signContractAction(
         message: "En sexsiffrig signeringskod har skickats till din verifierade e-postadress.",
         challengeId: result.challengeId,
         maskedDestination: result.maskedDestination,
+        expiresAt: result.expiresAt,
       };
     }
 
