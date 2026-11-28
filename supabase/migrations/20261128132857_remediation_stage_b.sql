@@ -598,4 +598,36 @@ BEGIN
 END
 $function$;
 
+
+-- First claim marks the conservative start of the provider retry window.
+CREATE OR REPLACE FUNCTION public.claim_maintenance_mail(p_worker_id text, p_limit integer DEFAULT 10)
+ RETURNS SETOF "OutboxEvent"
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+BEGIN
+  PERFORM public.assert_service_role();
+  RETURN QUERY
+  WITH picked AS (
+    SELECT "id" FROM public."OutboxEvent"
+    WHERE "eventType" IN ('maintenance.mail.internal', 'maintenance.mail.receipt')
+      AND (("status" IN ('PENDING', 'FAILED') AND "nextAttemptAt" <= CURRENT_TIMESTAMP)
+        OR ("status" = 'PROCESSING' AND "leaseExpiresAt" <= CURRENT_TIMESTAMP))
+    ORDER BY "nextAttemptAt", "createdAt", "id"
+    FOR UPDATE SKIP LOCKED
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 10), 10))
+  )
+  UPDATE public."OutboxEvent" o
+  SET "status" = 'PROCESSING',
+      "claimedAt" = CURRENT_TIMESTAMP,
+      "claimedBy" = p_worker_id,
+      "leaseExpiresAt" = CURRENT_TIMESTAMP + interval '2 minutes',
+      "attemptCount" = o."attemptCount" + 1,
+      payload = CASE WHEN o."attemptCount"=0 THEN coalesce(o.payload,'{}'::jsonb)||jsonb_build_object('firstAttemptAt',CURRENT_TIMESTAMP) ELSE o.payload END
+  FROM picked WHERE o."id" = picked."id"
+  RETURNING o.*;
+END
+$function$;
+
 COMMIT;

@@ -1,7 +1,8 @@
 import { getBranding } from "@/lib/branding";
 import { cleanEnvValue } from "@/lib/env-value";
 
-interface SendEmailInput {
+export interface SendEmailInput {
+  from?: string;
   to: string;
   subject: string;
   html: string;
@@ -57,12 +58,15 @@ function actionButton(url: string, label: string): string {
   return `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="display:inline-block;background:#205541;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px">${escapeHtml(label)}</a></p>`;
 }
 
-export async function sendEmail(input: SendEmailInput): Promise<void> {
-  const apiKey = cleanEnvValue(process.env.RESEND_API_KEY);
+export function resolveEmailFrom(): string {
   const configuredFrom = cleanEnvValue(process.env.EMAIL_FROM);
-  const from = configuredFrom?.toLowerCase().includes("info@faddebo.se")
+  return configuredFrom?.toLowerCase().includes("info@faddebo.se")
     ? configuredFrom
     : "FaddeBo <info@faddebo.se>";
+}
+export async function sendEmail(input: SendEmailInput): Promise<void> {
+  const apiKey = cleanEnvValue(process.env.RESEND_API_KEY);
+  const from = input.from ?? resolveEmailFrom();
 
   if (!apiKey) {
     if (
@@ -139,14 +143,15 @@ export async function sendPasswordResetEmail(to: string, url: string): Promise<v
   });
 }
 
-export async function sendMaintenanceReceiptEmail(
+export function renderMaintenanceReceiptEmail(
   to: string,
   input: MaintenanceEmailInput,
   idempotencyKey?: string
-): Promise<void> {
+): SendEmailInput {
   const brand = getBranding();
   const url = `${brand.appUrl}/mina-sidor/felanmalan/${input.requestId}`;
-  await sendEmail({
+  return {
+    from:resolveEmailFrom(),
     to,
     idempotencyKey,
     subject: `Felanmälan #${input.requestNumber} är mottagen`,
@@ -159,18 +164,23 @@ export async function sendMaintenanceReceiptEmail(
        ${actionButton(url, "Följ felanmälan på Mina sidor")}
        <p>Du får fortsatt statusinformation i portalen.</p>`
     ),
-  });
+  };
 }
 
-export async function sendMaintenanceInternalAlertEmail(
+export async function sendMaintenanceReceiptEmail(to:string,input:MaintenanceEmailInput,idempotencyKey?:string):Promise<void> {
+  await sendEmail(renderMaintenanceReceiptEmail(to,input,idempotencyKey));
+}
+
+export function renderMaintenanceInternalAlertEmail(
   to: string,
   input: MaintenanceEmailInput,
   idempotencyKey?: string
-): Promise<void> {
+): SendEmailInput {
   const brand = getBranding();
   const url = `${brand.appUrl}/admin/felanmalan`;
   const urgency = input.isEmergency ? "AKUT · " : "";
-  await sendEmail({
+  return {
+    from:resolveEmailFrom(),
     to,
     idempotencyKey,
     subject: `${urgency}Ny felanmälan #${input.requestNumber}: ${input.title}`,
@@ -183,7 +193,11 @@ export async function sendMaintenanceInternalAlertEmail(
        <p style="font-size:13px;color:#57534e">Anmälare: ${escapeHtml(input.reporterName ?? "Okänd")}${input.reporterEmail ? ` · ${escapeHtml(input.reporterEmail)}` : ""}${input.reporterPhone ? ` · ${escapeHtml(input.reporterPhone)}` : ""}</p>
        ${actionButton(url, "Öppna felanmälningar")}`
     ),
-  });
+  };
+}
+
+export async function sendMaintenanceInternalAlertEmail(to:string,input:MaintenanceEmailInput,idempotencyKey?:string):Promise<void> {
+  await sendEmail(renderMaintenanceInternalAlertEmail(to,input,idempotencyKey));
 }
 
 export async function sendMaintenanceStatusEmail(

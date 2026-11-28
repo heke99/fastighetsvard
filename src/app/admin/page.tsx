@@ -32,11 +32,11 @@ export default async function AdminDashboardPage() {
   } = metrics;
 
   const occupancyRate = totalUnits > 0 ? Math.round((rentedUnits / totalUnits) * 100) : 0;
-  const vacancyRate = 100 - occupancyRate;
+  const otherStatusRate = totalUnits>0 ? 100 - occupancyRate : 0;
 
   const cards: { label: string; value: string | number; href: string; alert?: boolean; permission: { resource: Resource; action: Action } }[] = [
     { label: "Totalt antal objekt", value: totalUnits, href: "/admin/objekt", permission: { resource: "units", action: "read" } },
-    { label: "Uthyrda objekt", value: rentedUnits, href: "/admin/objekt?status=RENTED", permission: { resource: "units", action: "read" } },
+    { label: "Objekt med status Uthyrd", value: rentedUnits, href: "/admin/objekt?status=RENTED", permission: { resource: "units", action: "read" } },
     { label: "Lediga objekt", value: availableUnits, href: "/admin/objekt?status=PUBLISHED", permission: { resource: "units", action: "read" } },
     { label: "Kommande lediga", value: upcomingUnits, href: "/admin/objekt?status=UPCOMING", permission: { resource: "units", action: "read" } },
     { label: "Publicerade annonser", value: publishedListings, href: "/admin/annonser", permission: { resource: "listings", action: "read" } },
@@ -47,8 +47,8 @@ export default async function AdminDashboardPage() {
     { label: "Akuta arbetsorder", value: urgentWorkOrders, href: "/admin/arbetsorder", alert: urgentWorkOrders > 0, permission: { resource: "workorders", action: "read" } },
     { label: "Inflyttningar (30 dgr)", value: upcomingMoveIns, href: "/admin/avtal", permission: { resource: "contracts", action: "read" } },
     { label: "Utflyttningar (30 dgr)", value: upcomingMoveOuts, href: "/admin/uppsagningar", permission: { resource: "terminations", action: "read" } },
-    { label: "Uthyrningsgrad", value: `${occupancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
-    { label: "Vakansgrad", value: `${vacancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
+    { label: "Andel objekt med status Uthyrd", value: `${occupancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
+    { label: "Andel objekt med övrig status", value: `${otherStatusRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
     { label: "Inbetalt (externt ekonomisystem)", value: currencyTotals.map(total=>formatInvoiceAmount(total.paidAmount,total.currency)).join(" · ") || "–", href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
     { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
     { label: "Synkfel / granskningskö", value: `${failedSyncJobs} / ${pendingReviewItems}`, href: "/admin/integrationer", alert: pendingReviewItems > 0, permission: { resource: "integrations", action: "read" } },

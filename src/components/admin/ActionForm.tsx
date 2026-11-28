@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useRef, useLayoutEffect } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 
 const initialState: AdminFormState = { status: "idle" };
@@ -26,11 +26,30 @@ export function ActionForm({
   renderResult?: (data: Record<string, unknown>) => React.ReactNode;
   initialOperationId?: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const formRef=useRef<HTMLFormElement>(null);
+  const lastValues=useRef<{element:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;value:string;checked?:boolean;selected?:boolean[]}[]>([]);
+  const [state, formAction, pending] = useActionState(async (prev:AdminFormState,formData:FormData)=>{
+    lastValues.current=Array.from(formRef.current?.elements??[]).flatMap(el=>{
+      if(el instanceof HTMLInputElement && !["hidden","file","password","submit","button","reset"].includes(el.type)) return [{element:el,value:el.value,checked:el.checked}];
+      if(el instanceof HTMLTextAreaElement) return [{element:el,value:el.value}];
+      if(el instanceof HTMLSelectElement) return [{element:el,value:el.value,selected:Array.from(el.options).map(o=>o.selected)}];
+      return [];
+    });
+    return action(prev,formData);
+  }, initialState);
+  useLayoutEffect(()=>{
+    if(state.status==="error") for(const entry of lastValues.current){
+      if(!entry.element.isConnected) continue;
+      entry.element.value=entry.value;
+      if(entry.element instanceof HTMLInputElement && entry.checked!==undefined)entry.element.checked=entry.checked;
+      if(entry.element instanceof HTMLSelectElement && entry.selected) Array.from(entry.element.options).forEach((o,i)=>o.selected=!!entry.selected?.[i]);
+    }
+    lastValues.current=[];
+  },[state]);
   const [operationId] = useState(initialOperationId);
 
   return (
-    <form action={formAction} className={className ?? "space-y-4"} noValidate>
+    <form ref={formRef} action={formAction} className={className ?? "space-y-4"} noValidate>
       {state.status === "error" && (
         <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}

@@ -37,14 +37,14 @@ export default async function AdminReportsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="uthyrning" className="card p-5">
-          <h2 id="uthyrning" className="font-semibold text-stone-900">Uthyrning & vakans</h2>
+          <h2 id="uthyrning" className="font-semibold text-stone-900">Objektstatus (inte faktisk beläggning)</h2>
           <dl className="mt-3 space-y-1.5 text-sm">
             <div className="flex justify-between border-b border-stone-100 py-1.5">
               <dt className="text-stone-500">Totalt antal objekt</dt>
               <dd className="font-medium">{totalUnits}</dd>
             </div>
             <div className="flex justify-between border-b border-stone-100 py-1.5">
-              <dt className="text-stone-500">Uthyrningsgrad</dt>
+              <dt className="text-stone-500">Andel med status Uthyrd</dt>
               <dd className="font-medium">{totalUnits ? Math.round((rented / totalUnits) * 100) : 0} %</dd>
             </div>
             <div className="flex justify-between border-b border-stone-100 py-1.5">
