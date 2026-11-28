@@ -79,7 +79,11 @@ export async function publishSigningSource(input: {
 
   const validated = await Promise.all(files.map(async (file) => {
     const bytes = Buffer.from(await file.arrayBuffer());
-    if (file.type !== "application/pdf" || bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    const header = bytes.subarray(0, 10).toString("latin1");
+    const tail = bytes.subarray(-1024).toString("latin1");
+    if (file.type !== "application/pdf" ||
+        !/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/u.test(header) ||
+        !/(?:^|[\r\n])%%EOF[\x00\t\n\f\r ]*$/u.test(tail)) {
       throw new Error("Avtalet och bilagorna måste vara PDF-filer.");
     }
     const name = file.name.replace(/[^\p{L}\p{N} ._-]/gu, "_").trim().slice(0, 180) || "avtal.pdf";

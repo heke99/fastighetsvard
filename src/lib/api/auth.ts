@@ -34,14 +34,14 @@ export async function authenticateApiRequest(
   requiredScope?: ApiScope
 ): Promise<ApiContext> {
   const header = req.headers.get("authorization");
-  if (!header?.startsWith("Bearer ")) {
+  const key = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!key) {
     throw new ApiError(401, "unauthenticated", "Authorization: Bearer <api-key> krävs.");
   }
-  const key = header.slice(7).trim();
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("ApiKey")
-    .select("id,organizationId,name,keyPrefix,keyHash,scopes,allowedIps,isActive,lastUsedAt,expiresAt,revokedAt")
+    .select("id,organizationId,scopes,allowedIps,isActive,lastUsedAt,expiresAt,revokedAt")
     .eq("keyHash", sha256(key))
     .maybeSingle();
   if (error) {

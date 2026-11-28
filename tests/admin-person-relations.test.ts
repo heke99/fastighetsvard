@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listAdminPersons, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { listAdminApplications, listAdminContracts, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("server-only", () => ({}));
@@ -87,4 +87,73 @@ it("hydrates later role assignments and permissions in staff administration", as
   expect(users[0].person.roles).toHaveLength(2);
   expect(users[0].userRoles).toHaveLength(2);
   expect(roles[0].permissions).toHaveLength(2);
+});
+
+it("keeps all application members and contract parties at the server row cap", async () => {
+  mockRows({
+    Application: [{ id: "application" }],
+    ApplicationMember: [
+      { id: "01", applicationId: "application", personId: "a" },
+      { id: "02", applicationId: "application", personId: "b" },
+    ],
+    Contract: [{ id: "contract" }],
+    ContractParty: [
+      { id: "01", contractId: "contract", personId: "a" },
+      { id: "02", contractId: "contract", personId: "b" },
+    ],
+    Person: [{ id: "a" }, { id: "b", firstName: "Private", protectedIdentity: true }],
+  });
+
+  const { applications } = await listAdminApplications("org", { limit: 50, offset: 0, propertyIds: null });
+  const { items } = await listAdminContracts("org");
+  expect(applications[0].members.map((member: { person: unknown }) => member.person)).toMatchObject([
+    { id: "a" }, { id: "b", firstName: "Skyddad" },
+  ]);
+  expect(items[0].parties.map((party: { person: unknown }) => party.person)).toMatchObject([
+    { id: "a" }, { id: "b", firstName: "Skyddad" },
+  ]);
+});
+
+it("keeps later contracts and tenant records in the unit list at the server row cap", async () => {
+  mockRows({
+    Unit: [{ id: "unit" }],
+    Contract: [
+      { id: "01", unitId: "unit" },
+      { id: "02", unitId: "unit" },
+    ],
+    ContractParty: [
+      { id: "01", contractId: "01", personId: "a", role: "TENANT" },
+      { id: "02", contractId: "02", personId: "b", role: "CO_TENANT" },
+    ],
+    Person: [{ id: "a" }, { id: "b", firstName: "Private", protectedIdentity: true }],
+  });
+
+  const { units } = await listAdminUnits("org");
+  expect(units[0].contracts).toMatchObject([
+    { id: "01", parties: [{ person: { id: "a" } }] },
+    { id: "02", parties: [{ person: { id: "b", firstName: "Skyddad" } }] },
+  ]);
+});
+
+it("hydrates later staff accounts and role names without exposing another organization's names", async () => {
+  mockRows({
+    api_customer_catalog: [{ id: "person-a" }, { id: "person-b" }],
+    User: [{ id: "user-a", personId: "person-a" }, { id: "user-b", personId: "person-b" }],
+    UserRole: [
+      { id: "01", userId: "user-a", roleId: "global" },
+      { id: "02", userId: "user-b", roleId: "local" },
+      { id: "03", userId: "user-b", roleId: "other" },
+    ],
+    Role: [
+      { id: "global", organizationId: null, name: "Global" },
+      { id: "local", organizationId: "org", name: "Local" },
+      { id: "other", organizationId: "other-org", name: "Private" },
+    ],
+  });
+
+  const { persons } = await listAdminPersons("org", undefined, 0, 50);
+  expect(persons[0].user.staffRoles).toMatchObject([{ role: { name: "Global" } }]);
+  expect(persons[1].user.staffRoles).toMatchObject([
+    { role: { name: "Local" } }, { role: null },
+  ]);
 });

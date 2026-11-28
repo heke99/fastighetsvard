@@ -116,11 +116,12 @@ export async function processPendingDeliveries(limit = MAX_DELIVERIES_PER_RUN): 
   return { delivered, failed: due.length - delivered };
 }
 
-/** Manuell återleverans av dead-letter. */
-export async function redeliver(deliveryId: string, actorUserId?: string) {
-  const current = await getWebhookDelivery(deliveryId);
-  if (!current?.subscription.isActive || !["FAILED","DEAD_LETTER"].includes(current.status)) return false;
-  const delivery = await resetWebhookDelivery(deliveryId, current.status as "FAILED" | "DEAD_LETTER", current.attempts);
+/** Köa om en misslyckad leverans inom administratörens organisation. */
+export async function redeliver(organizationId: string, deliveryId: string, actorUserId: string) {
+  if (!organizationId) return false;
+  const current = await getWebhookDelivery(deliveryId, organizationId);
+  if (!current?.subscription.isActive || (current.status !== "FAILED" && current.status !== "DEAD_LETTER")) return false;
+  const delivery = await resetWebhookDelivery(organizationId, deliveryId, current.status, current.attempts);
   if (!delivery) return false;
   await audit({
     organizationId: delivery.organizationId,
