@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id, date, amount, currency } from "@/lib/integrations/accounting-event";
+import { id, date, amount, currency, sourceTimestamp } from "@/lib/integrations/accounting-event";
 
 const lineSchema = z.object({
   description: z.string().trim().min(1).max(2000),
@@ -46,6 +46,7 @@ const paymentSchema = z.object({
   amount,
   currency: currency.default("SEK"),
   paid_at: date,
+  source_updated_at: sourceTimestamp.optional(),
   method: z.string().max(500).optional(),
   reference: z.string().max(500).optional(),
 });

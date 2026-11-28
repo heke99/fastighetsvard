@@ -240,6 +240,7 @@ const spec = {
           amount: numberField,
           currency: currencyField,
           paid_at: textField,
+          source_updated_at: { type: "string", format: "date-time" },
           method: textField,
           reference: textField,
         }),

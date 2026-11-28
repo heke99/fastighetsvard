@@ -9,6 +9,7 @@ export async function applyExternalPayment(input: {
   amount: number;
   currency: string;
   paidAt: Date;
+  sourceUpdatedAt?: Date;
   method?: string;
   reference?: string;
 }) {
@@ -22,7 +23,8 @@ export async function applyExternalPayment(input: {
     p_paid_at: input.paidAt.toISOString(),
     p_method: input.method ?? null,
     p_reference: input.reference ?? null,
+    p_source_updated_at: input.sourceUpdatedAt?.toISOString() ?? null,
   });
   if (error) throw new Error(`Betalningsimporten misslyckades (${error.code}).`);
-  return data as { status: "created" | "updated" | "skipped" | "review"; paymentId?: string; invoiceId?: string; reason?: "currency_mismatch" | "invoice_mismatch" };
+  return data as { status: "created" | "updated" | "skipped" | "review"; paymentId?: string; invoiceId?: string; reason?: "currency_mismatch" | "invoice_mismatch" | "payment_source_order_conflict" };
 }
