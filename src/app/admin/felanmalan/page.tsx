@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -76,17 +77,12 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Felanmälningar</h1>
 
-      <form method="GET" className="flex flex-wrap items-end gap-2">
-        <div>
-          <label htmlFor="status" className="label">Ärendestatus</label>
-          <select id="status" name="status" defaultValue={status} className="input">
-            <option value="open">Öppna</option>
-            <option value="closed">Stängda och avvisade</option>
-            <option value="all">Alla</option>
-          </select>
-        </div>
-        <button type="submit" className="btn-secondary">Visa</button>
-      </form>
+      <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
+        {([{ value: "open", label: "Öppna" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
+          <Link key={item.value} href={`?status=${item.value}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</Link>
+        ))}
+      </nav>
+      <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först.</p>
 
       {requests.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">Inga felanmälningar i det här urvalet.</div>
@@ -114,7 +110,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
                   </p>
                   <p className="mt-1 text-sm text-stone-600">{r.description}</p>
-                  <p className="mt-1 text-xs text-stone-400">
+                  <p className="mt-2 text-sm text-stone-700">
                     Huvudnyckel: {r.masterKeyAllowed ? "OK" : "Nej"} · Husdjur: {r.petsInHome ? "Ja" : "Nej"}
                     {r.preferredTime && ` · Önskad tid: ${r.preferredTime}`}
                   </p>
@@ -126,7 +122,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   {r.attachments.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2 text-xs">
                       <span className="font-semibold text-stone-600">Bilagor:</span>
-                      {r.attachments.map(attachment => <a key={attachment.id} href={`/admin/felanmalan/bilaga/${encodeURIComponent(attachment.id)}`} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">{attachment.fileName}</a>)}
+                      {r.attachments.map(attachment => <a key={attachment.id} href={`/admin/felanmalan/bilaga/${encodeURIComponent(attachment.id)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center break-all font-medium text-brand-700 underline">{attachment.fileName}</a>)}
                     </div>
                   )}
                   {r.workOrders.length > 0 && (
@@ -144,7 +140,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     <form key={next} action={changeMaintenanceStatusAction}>
                       <input type="hidden" name="requestId" value={r.id} />
                       <input type="hidden" name="toStatus" value={next} />
-                      <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
+                      <button type="submit" className="btn-secondary">
                         {statusActionLabels[next] ?? next}
                       </button>
                     </form>
@@ -153,7 +149,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
               )}
 
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
                   Meddelanden till hyresgästen ({repliesByRequest.get(r.id)?.length ?? 0})
                 </summary>
                 <ul className="mt-3 space-y-2">
@@ -174,7 +170,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
               </details>
 
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
                   Interna anteckningar ({notesByRequest.get(r.id)?.length ?? 0})
                 </summary>
                 <div className="mt-3">
@@ -189,7 +185,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               {canCreateWO && !r.workOrders.some(wo=>!["CANCELLED","INVOICED"].includes(wo.status)) && !["CLOSED", "REJECTED"].includes(r.status) && (
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
                     Skapa arbetsorder
                   </summary>
                   <div className="mt-3">
