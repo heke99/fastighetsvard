@@ -266,6 +266,7 @@ export async function listAdminListings(
   limit: number,
   propertyIds: string[] | null,
   createPropertyIds: string[] | null,
+  listingId?: string,
 ) {
   if (propertyIds?.length === 0) return { listings: [], units: [], total: 0 };
   const admin = createAdminClient();
@@ -275,6 +276,7 @@ export async function listAdminListings(
     .eq("organizationId", organizationId);
   listingsQuery = listingsQuery.eq("applicationCount.organizationId", organizationId).eq("favoriteCount.organizationId", organizationId);
   if (search) listingsQuery = listingsQuery.ilike("title", `%${escapeAdminSearch(search)}%`);
+  if (listingId) listingsQuery = listingsQuery.eq("id", listingId);
   if (propertyIds !== null) listingsQuery = listingsQuery.in("scopeUnit.propertyId", propertyIds);
   let unitOptionsQuery = admin.from("Unit")
     .select("id,unitNumber,address,city,type,status,rent,price")
@@ -561,6 +563,7 @@ export async function listAdminMaintenance(
   status: "open" | "closed" | "all",
   offset: number,
   limit: number,
+  requestId?: string,
 ) {
   const admin = createAdminClient();
   let query = admin
@@ -568,6 +571,7 @@ export async function listAdminMaintenance(
     .select("id,unitId,propertyId,personId,requestNumber,status,priority,category,title,description,contactPhone,preferredTime,masterKeyAllowed,petsInHome,isEmergency,createdAt,updatedAt", { count: "exact" })
     .eq("organizationId", organizationId);
 
+  if (requestId) query = query.eq("id", requestId);
   if (status === "open") query = query.not("status", "in", "(CLOSED,REJECTED)");
   if (status === "closed") query = query.in("status", ["CLOSED", "REJECTED"]);
 
