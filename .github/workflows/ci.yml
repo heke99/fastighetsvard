@@ -2,15 +2,16 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-# Avoid overlapping local Supabase containers across CI runs.
+# Hosted runners isolate Supabase per job. Only supersede runs for the same ref.
 concurrency:
-  group: faddebo-ci
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:

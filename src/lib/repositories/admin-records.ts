@@ -822,10 +822,22 @@ export async function listAdminPersons(
   const personIds = persons.map((row) => String(row.id));
   if (personIds.length === 0) return { persons, total: count ?? 0 };
   const [roleResult, userResult, invitationResult, referenceResult, partyResult] = await Promise.all([
-    admin.from("PersonRole").select("id,personId,role").in("personId", personIds).limit(2000),
+    readAllRelationRows((afterId) => {
+      const page = admin.from("PersonRole").select("id,personId,role").in("personId", personIds)
+        .order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
     admin.from("User").select("id,personId,lastLoginAt,isActive").eq("organizationId", organizationId).in("personId", personIds).limit(500),
-    admin.from("Invitation").select("id,personId,expiresAt,acceptedAt,revokedAt,lockedAt,createdAt").eq("organizationId", organizationId).in("personId", personIds).order("createdAt", { ascending: false }).limit(2000),
-    admin.from("ExternalReference").select("id,personId,externalSystem,externalId").eq("organizationId", organizationId).eq("entityType", "customer").in("personId", personIds).limit(2000),
+    readAllRelationRows((afterId) => {
+      const page = admin.from("Invitation").select("id,personId,expiresAt,acceptedAt,revokedAt,lockedAt,createdAt").eq("organizationId", organizationId).in("personId", personIds)
+        .order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = admin.from("ExternalReference").select("id,personId,externalSystem,externalId").eq("organizationId", organizationId).eq("entityType", "customer").in("personId", personIds)
+        .order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
     admin.from("ContractParty").select("id,personId,contractId,role").in("personId", personIds).in("role", ["TENANT", "CO_TENANT"]).limit(2000),
   ]);
   if (roleResult.error) fail("Personroller", roleResult.error);
@@ -858,11 +870,13 @@ export async function listAdminPersons(
   const hydratedParties = parties
     .filter((row) => activeContractIds.has(String(row.contractId)))
     .map((row) => ({ ...row, contract: contractMap.get(String(row.contractId)) })) as Row[];
-  const invitations = ((invitationResult.data ?? []) as unknown as Row[]).map((row) => ({
-    ...row,
-    expiresAt: new Date(String(row.expiresAt)),
-    acceptedAt: row.acceptedAt ? new Date(String(row.acceptedAt)) : null,
-  })) as Row[];
+  const invitations = (invitationResult.data ?? [])
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .map((row) => ({
+      ...row,
+      expiresAt: new Date(row.expiresAt),
+      acceptedAt: row.acceptedAt ? new Date(row.acceptedAt) : null,
+    }));
   const roles = groupBy((roleResult.data ?? []) as unknown as Row[], "personId");
   const invitationGroups = groupBy(invitations, "personId");
   const references = groupBy((referenceResult.data ?? []) as unknown as Row[], "personId");
