@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { logout } from "@/lib/auth";
 
-export async function POST(req: NextRequest) {
+export async function POST() {
   await logout();
-  return NextResponse.redirect(new URL("/", req.url), { status: 303 });
+  return new NextResponse(null, { status: 303, headers: { Location: "/" } });
 }
