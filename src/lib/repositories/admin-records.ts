@@ -1145,7 +1145,7 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
       connection: row.connection?.organizationId === organizationId ? row.connection : null,
     })) as Row[],
     reviewItems: (reviewResult.data ?? []) as unknown as Row[],
-    persons: (personResult.data ?? []) as unknown as Row[],
+    persons: personResult.data ?? [],
     totals: { connections: connectionResult.count ?? 0, jobs: jobResult.count ?? 0, reviews: reviewResult.count ?? 0, persons: personResult.count ?? 0 },
   };
 }

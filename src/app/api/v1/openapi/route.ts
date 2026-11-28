@@ -152,6 +152,7 @@ const spec = {
     "/invoices": {
       get: {
         summary: "Lista fakturor",
+        description: "isCreditNote identifierar en kreditfaktura. creditsInvoiceId anger originalfakturans interna ID när kopplingen är känd. externalReferences innehåller referenser av typen invoice eller credit_note.",
         parameters: [
           ...paginationParams,
           { name: "status", in: "query", schema: { type: "string" } },
@@ -166,6 +167,7 @@ const spec = {
     "/invoices/{id}": {
       get: {
         summary: "Hämta faktura med rader",
+        description: "isCreditNote identifierar en kreditfaktura. creditsInvoiceId anger originalfakturans interna ID när kopplingen är känd. externalReferences innehåller referenser av typen invoice eller credit_note.",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: { "200": { description: "Faktura" }, "404": errorResponse },
       },
