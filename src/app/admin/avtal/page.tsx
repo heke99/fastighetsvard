@@ -15,24 +15,27 @@ export const metadata = { title: "Admin – Avtal" };
 export default async function AdminContractsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?: string|string[] }>;
+  searchParams: Promise<{ status?: string; sida?: string|string[]; person?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) {
     redirect("/admin");
   }
-  const {status,sida}=await searchParams;
+  const {status,sida,person}=await searchParams;
+  const personId = typeof person === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(person) ? person : undefined;
+  if (person && !personId) redirect("/admin/avtal");
   const page=parseAdminPage(sida);
 
-  const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page);
+  const {items:contracts,total} = await listAdminContracts(user.organizationId, status, page, personId);
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2"><label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{s}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><form method="GET" className="flex flex-wrap items-center gap-2">{personId && <input type="hidden" name="person" value={personId} />}<label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{s}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></form></header>
 
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar avtal för vald person.</p><Link className="btn-secondary" href="/admin/avtal">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Avtal</caption>
@@ -112,7 +115,7 @@ export default async function AdminContractsPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={status?{status}:{}} />
+      <AdminPagination page={page} total={total} query={{ ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
     </div>
   );
 }
