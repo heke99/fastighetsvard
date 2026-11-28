@@ -1,3 +1,4 @@
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -11,14 +12,18 @@ import { listAdminIntegrations } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Integrationer" };
 
-export default async function AdminIntegrationsPage() {
+export default async function AdminIntegrationsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "integrations", "read")) {
     redirect("/admin");
   }
 
-  const { connections, syncJobs, reviewItems, persons } =
-    await listAdminIntegrations(user.organizationId);
+  const query = await searchParams;
+  const pages = {connections:parseAdminPage(query.connections),jobs:parseAdminPage(query.jobs),reviews:parseAdminPage(query.reviews)};
+  const personSearch = typeof query.person === "string" ? query.person.trim().slice(0,100) : "";
+  const pageQuery = {connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{})};
+  const { connections, syncJobs, reviewItems, persons, totals } =
+    await listAdminIntegrations(user.organizationId,pages,personSearch);
 
   const canUpdate = hasPermission(user.permissions, "integrations", "update");
   const canCreate = hasPermission(user.permissions, "integrations", "create");
@@ -63,6 +68,7 @@ export default async function AdminIntegrationsPage() {
             ))}
           </ul>
         )}
+        <AdminPagination page={pages.connections} total={totals.connections} query={pageQuery} parameter="connections" />
         {canCreate && (
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-semibold text-brand-700">Ny anslutning</summary>
@@ -98,16 +104,22 @@ export default async function AdminIntegrationsPage() {
       <section aria-labelledby="granskning" className="card p-5">
         <h2 id="granskning" className="font-semibold text-stone-900">
           Granskningskö{" "}
-          {reviewItems.length > 0 && (
-            <span className="badge ml-1 bg-red-100 text-red-800">{reviewItems.length} väntar</span>
+          {totals.reviews > 0 && (
+            <span className="badge ml-1 bg-red-100 text-red-800">{totals.reviews} väntar</span>
           )}
         </h2>
         <p className="mt-1 text-sm text-stone-500">
           Poster från synk/webhooks som inte kunde matchas säkert. Koppla rätt person
           och kör om, eller avvisa.
         </p>
+        {canUpdate && <form method="get" className="my-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="connections" value={pages.connections}/><input type="hidden" name="jobs" value={pages.jobs}/><input type="hidden" name="reviews" value={pages.reviews}/>
+          <div><label htmlFor="person-search" className="label">Sök person för matchning</label><input id="person-search" name="person" defaultValue={personSearch} maxLength={100} placeholder="Efternamn eller exakt e-post" className="input"/></div>
+          <button type="submit" className="btn-secondary">Sök</button>
+          <p className="w-full text-xs text-stone-600">{persons.length} av {totals.persons} personer visas. Förfina sökningen om rätt person saknas.</p>
+        </form>}
         {reviewItems.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Kön är tom – allt är matchat.</p>
+          <p className="mt-3 text-sm text-stone-500">{totals.reviews === 0 ? "Kön är tom – allt är matchat." : "Inga poster på denna sida."}</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {reviewItems.map((item) => (
@@ -149,6 +161,7 @@ export default async function AdminIntegrationsPage() {
             ))}
           </ul>
         )}
+        <AdminPagination page={pages.reviews} total={totals.reviews} query={pageQuery} parameter="reviews" />
       </section>
 
       {/* Synklogg */}
@@ -191,6 +204,7 @@ export default async function AdminIntegrationsPage() {
             ))}
           </tbody>
         </table>
+        <AdminPagination page={pages.jobs} total={totals.jobs} query={pageQuery} parameter="jobs" />
       </section>
     </div>
   );

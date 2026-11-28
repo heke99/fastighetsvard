@@ -9,6 +9,7 @@ import {
 import { serializeWebhookSubscription } from "@/lib/api/serializers";
 import { OUTBOUND_EVENTS } from "@/lib/services/webhooks";
 import { generateToken } from "@/lib/crypto";
+import { parseWebhookDestination } from "@/lib/webhook-destination";
 import { audit } from "@/lib/audit";
 import {
   createApiWebhookSubscription,
@@ -26,8 +27,8 @@ export const GET = withApiAuth("webhook-subscriptions:read", async (req, ctx) =>
 });
 
 const createSchema = z.object({
-  url: z.string().url().refine((u) => u.startsWith("https://") || process.env.NODE_ENV !== "production", {
-    message: "Webhook-URL måste använda HTTPS.",
+  url: z.string().max(2048).refine((u) => parseWebhookDestination(u) !== null, {
+    message: "Webhook-URL måste vara en publik HTTPS-domän på port 443, utan användaruppgifter eller fragment.",
   }),
   events: z
     .array(z.enum(OUTBOUND_EVENTS as unknown as [string, ...string[]]))

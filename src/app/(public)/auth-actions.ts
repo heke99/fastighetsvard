@@ -1,5 +1,7 @@
 "use server";
 
+import { cookies } from "next/headers";
+
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { login, getClientIp, AuthError } from "@/lib/auth";
@@ -171,5 +173,6 @@ export async function resetPasswordAction(_prev: AuthFormState, formData: FormDa
       entityId: profile.id,
     });
   }
+  (await cookies()).delete("faddebo-recovery-account");
   redirect("/logga-in?aterstallt=1");
 }

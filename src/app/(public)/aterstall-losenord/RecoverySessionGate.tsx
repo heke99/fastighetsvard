@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ResetPasswordForm } from "./ResetPasswordForm";
+import { resolveRecoveryAccount } from "@/lib/recovery-account";
 
 type GateState = "checking" | "ready" | "expired";
 
@@ -13,38 +14,25 @@ type GateState = "checking" | "ready" | "expired";
  * and SSR cookies, but this bridge keeps the flow functional before the hosted
  * templates have been pasted into Dashboard as well.
  */
-export function RecoverySessionGate({ hasServerSession }: { hasServerSession: boolean }) {
+export function RecoverySessionGate({ expectedAuthUserId, invalidLink }: { expectedAuthUserId: string | null; invalidLink: boolean }) {
   const [state, setState] = useState<GateState>("checking");
   const [userId, setUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const supabase = createBrowserSupabaseClient();
 
     async function establishSession() {
       try {
-        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-        const accessToken = hash.get("access_token");
-        const refreshToken = hash.get("refresh_token");
-
-        if (hash.has("error") || hash.has("error_code") || Boolean(accessToken) !== Boolean(refreshToken)) throw new Error("Ogiltig återställningslänk.");
-        if (accessToken && refreshToken) {
-          const { error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (error) throw error;
-          window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        const account = await resolveRecoveryAccount(supabase.auth, hash, expectedAuthUserId, invalidLink);
+        if (!cancelled) {
+          if (!account) { setState("expired"); return; }
+          if (hash.has("access_token")) window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+          setUserId(account); setState("ready");
         }
-
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user) {
-          if (!cancelled) setState("expired");
-          return;
-        }
-        if (!cancelled) { setUserId(data.user.id); setState("ready"); }
-      } catch (error) {
-        console.error("FaddeBo recovery session bridge failed", error);
+      } catch {
+        console.error("FaddeBo recovery session bridge failed");
         if (!cancelled) setState("expired");
       }
     }
@@ -53,7 +41,7 @@ export function RecoverySessionGate({ hasServerSession }: { hasServerSession: bo
     return () => {
       cancelled = true;
     };
-  }, [hasServerSession]);
+  }, [expectedAuthUserId, invalidLink]);
 
   if (state === "checking") {
     return <p className="mt-6 text-sm text-stone-600">Verifierar den säkra länken …</p>;

@@ -30,6 +30,7 @@ describe("external invoice relations", () => {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         in: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({ data: { id: "invoice" }, error: null }),
         limit: vi.fn().mockResolvedValue({ data: [], error: null }),
       };
@@ -39,5 +40,53 @@ describe("external invoice relations", () => {
     expect(invoice?.lines).toEqual(allLines);
     expect(range.mock.calls.map(([from]) => from)).toEqual([0, 400, 800, 1200]);
     expect(lineQuery.order).toHaveBeenCalledWith("id", { ascending: true });
+  });
+  it("returns all external references using the last actual ID as cursor", async () => {
+    const references = Array.from({ length: 1201 }, (_, index) => ({
+      id: String(index).padStart(5, "0"),
+      invoiceId: "invoice",
+      externalId: "ref-" + index,
+    }));
+    const cursors: string[] = [];
+    from.mockImplementation((table: string) => {
+      if (table === "InvoiceLine") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          in: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+        };
+      }
+      if (table === "ExternalReference") {
+        let cursor = "";
+        const result = () => ({
+          data: references.filter(row => row.id > cursor).slice(0, 400),
+          error: null,
+        });
+        const query = {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          in: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockReturnThis(),
+          gt: vi.fn((_field: string, value: string) => {
+            cursor = value;
+            cursors.push(value);
+            return query;
+          }),
+          then: (resolve: (value: ReturnType<typeof result>) => void) =>
+            Promise.resolve(result()).then(resolve),
+        };
+        return query;
+      }
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: { id: "invoice" }, error: null }),
+      };
+    });
+    const invoice = await getApiInvoice("organization", "invoice");
+    expect(invoice?.externalReferences).toEqual(references);
+    expect(cursors).toEqual(["00399", "00799", "01199", "01200"]);
   });
 });

@@ -19,18 +19,29 @@ async function externalReferences(
   ids: string[]
 ) {
   if (ids.length === 0) return new Map<string, Record<string, any>[]>();
-  const { data, error } = await createAdminClient()
-    .from("ExternalReference")
-    .select("id,externalSystem,entityType,externalId,syncStatus,lastSyncedAt,createdAt,updatedAt,personId,contractId,invoiceId")
-    .eq("organizationId", organizationId)
-    .in("entityType", entityType === "invoice" ? ["invoice", "credit_note"] : [entityType])
-    .in(foreignKey, ids)
-    .limit(1000);
-  if (error) databaseError("Externa referenser", error);
+  const admin = createAdminClient();
   const byEntity = new Map<string, Record<string, any>[]>();
-  for (const row of (data ?? []) as unknown as Record<string, any>[]) {
-    const key = String(row[foreignKey]);
-    byEntity.set(key, [...(byEntity.get(key) ?? []), row]);
+  let cursor: string | undefined;
+  while (true) {
+    let query = admin.from("ExternalReference")
+      .select("id,externalSystem,entityType,externalId,syncStatus,lastSyncedAt,createdAt,updatedAt,personId,contractId,invoiceId")
+      .eq("organizationId", organizationId)
+      .in("entityType", entityType === "invoice" ? ["invoice", "credit_note"] : [entityType])
+      .in(foreignKey, ids)
+      .order("id")
+      .limit(500);
+    if (cursor) query = query.gt("id", cursor);
+    const { data, error } = await query;
+    if (error) databaseError("Externa referenser", error);
+    const rows = (data ?? []) as unknown as Record<string, any>[];
+    if (!rows.length) break;
+    for (const row of rows) {
+      const key = String(row[foreignKey]);
+      const group = byEntity.get(key);
+      if (group) group.push(row);
+      else byEntity.set(key, [row]);
+    }
+    cursor = String(rows[rows.length - 1].id);
   }
   return byEntity;
 }
@@ -41,28 +52,18 @@ export async function listApiContracts(input: PageInput & {
   personId?: string | null;
 }) {
   const admin = createAdminClient();
-  let contractIds: string[] | null = null;
-  if (input.personId) {
-    const { data, error } = await admin
-      .from("ContractParty")
-      .select("contractId")
-      .eq("personId", input.personId)
-      .limit(1000);
-    if (error) databaseError("Avtalsparter", error);
-    contractIds = [...new Set((data ?? []).map((row) => row.contractId))];
-    if (contractIds.length === 0) return { items: [], total: 0 };
-  }
+  const columns = "id,organizationId,unitId,contractNumber,type,status,startDate,endDate,noticePeriodMonths,rent,deposit,invoiceReference,isImported,createdAt,updatedAt";
 
   let query = admin
     .from("Contract")
     .select(
-      "id,organizationId,unitId,contractNumber,type,status,startDate,endDate,noticePeriodMonths,rent,deposit,invoiceReference,isImported,createdAt,updatedAt",
+      input.personId ? columns + ",matchingParty:ContractParty!ContractParty_contractId_fkey!inner(personId)" : columns,
       { count: "exact" }
     )
     .eq("organizationId", input.organizationId);
   if (input.status) query = query.eq("status", input.status);
   if (input.unitId) query = query.eq("unitId", input.unitId);
-  if (contractIds) query = query.in("id", contractIds);
+  if (input.personId) query = query.eq("matchingParty.personId", input.personId);
   const { data, error, count } = await query
     .order("createdAt", { ascending: false })
     .order("id", { ascending: true })
@@ -311,6 +312,7 @@ export async function getApiCustomer(
     .from("Person")
     .select(CUSTOMER_COLUMNS)
     .eq("organizationId", organizationId)
+    .eq("protectedIdentity", false)
     .eq("id", personId)
     .maybeSingle();
   if (error) databaseError("Kund", error);
@@ -333,6 +335,7 @@ export async function updateApiCustomer(
     .from("Person")
     .update(updates)
     .eq("organizationId", organizationId)
+    .eq("protectedIdentity", false)
     .eq("id", personId)
     .select(CUSTOMER_COLUMNS)
     .maybeSingle();
