@@ -3,15 +3,17 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
-import { listMyMaintenanceRequests } from "@/lib/repositories/portal-records";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { listMyMaintenanceHistoryPage } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina felanmälningar" };
 
-export default async function MyMaintenancePage() {
+export default async function MyMaintenancePage({ searchParams }: { searchParams: Promise<{ sida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const [requests, tenancy] = await Promise.all([listMyMaintenanceRequests(user.personId), getCurrentActiveTenancy()]);
+  const page = parseAdminPage((await searchParams).sida);
+  const [{ items: requests, total }, tenancy] = await Promise.all([listMyMaintenanceHistoryPage(user.personId, page), getCurrentActiveTenancy()]);
 
   return (
     <div className="space-y-6">
@@ -25,7 +27,7 @@ export default async function MyMaintenancePage() {
 
       {requests.length === 0 ? (
         <div className="card p-10 text-center">
-          <p className="font-semibold text-stone-700">Du har inga felanmälningar.</p>
+          <p className="font-semibold text-stone-700">{total ? "Inga felanmälningar på denna sida." : "Du har inga felanmälningar."}</p>
           {tenancy && <Link href="/mina-sidor/felanmalan/ny" className="btn-primary mt-4">Gör en felanmälan</Link>}
         </div>
       ) : (
@@ -49,6 +51,7 @@ export default async function MyMaintenancePage() {
           ))}
         </ul>
       )}
+      <AdminPagination page={page} total={total} />
     </div>
   );
 }
