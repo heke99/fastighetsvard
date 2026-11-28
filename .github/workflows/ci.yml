@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# Hosted runners isolate Supabase per job. Only supersede runs for the same ref.
+# Supabase instances use job-specific container names and host ports.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -55,6 +55,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.109.1
+      - name: Isolate local Supabase
+        run: python3 scripts/configure-ci-supabase.py
       - run: supabase start
       - run: supabase db reset
       - name: Install PostgreSQL client
@@ -65,7 +67,7 @@ jobs:
           set -euo pipefail
           for suite in supabase/tests/*.sql; do
             echo "::group::$suite"
-            psql "${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}" -v ON_ERROR_STOP=1 -f "$suite"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$suite"
             echo "::endgroup::"
           done
       - name: Stop Supabase
@@ -77,8 +79,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      APP_URL: http://127.0.0.1:3000
-      E2E_BASE_URL: http://127.0.0.1:3000
       APP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       SIGNING_OTP_PEPPER: ci-signing-otp-pepper-with-at-least-32-characters
       CRON_SECRET: ci-only-secret-with-at-least-32-characters
@@ -96,6 +96,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.109.1
+      - name: Isolate local Supabase
+        run: python3 scripts/configure-ci-supabase.py
       - run: supabase start
       - run: supabase db reset
       - name: Export local Supabase credentials
@@ -110,26 +112,26 @@ jobs:
           echo "SUPABASE_SECRET_KEY=${SERVICE_ROLE_KEY}" >> "$GITHUB_ENV"
       - run: npm run build
       - name: Start application
-        run: npm run start > /tmp/fastighetsvard-next.log 2>&1 & echo $! > /tmp/fastighetsvard-next.pid
+        run: npm run start -- --port "$FADDEBO_CI_APP_PORT" > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log" 2>&1 & echo $! > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.pid"
       - name: Wait for application
         shell: bash
         run: |
           for attempt in {1..60}; do
-            if curl --fail --silent http://127.0.0.1:3000/ >/dev/null; then
+            if curl --fail --silent "$E2E_BASE_URL/" >/dev/null; then
               exit 0
             fi
             sleep 1
           done
-          cat /tmp/fastighetsvard-next.log
+          cat "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log"
           exit 1
       - run: npm run test:e2e
       - name: Print application log on failure
         if: failure()
-        run: cat /tmp/fastighetsvard-next.log || true
+        run: cat "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log" || true
       - name: Stop services
         if: always()
         run: |
-          test ! -f /tmp/fastighetsvard-next.pid || kill "$(cat /tmp/fastighetsvard-next.pid)" || true
+          test ! -f "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.pid" || kill "$(cat "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.pid")" || true
           supabase stop --no-backup
 
   security:
