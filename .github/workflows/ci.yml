@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+# Avoid overlapping local Supabase containers across CI runs.
+concurrency:
+  group: faddebo-ci
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -67,6 +72,7 @@ jobs:
         run: supabase stop --no-backup
 
   e2e:
+    needs: database
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
