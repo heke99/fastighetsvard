@@ -74,6 +74,15 @@ export default async function PortalOverviewPage() {
         </section>
       )}
 
+      {isTenant && unpaidInvoices[0] && (
+        <Link href={`/mina-sidor/fakturor/${unpaidInvoices[0].id}`} className="card block p-5 hover:shadow-md">
+          <p className="text-sm font-semibold text-stone-600">Obetald faktura</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{formatInvoiceAmount(invoiceBalance(unpaidInvoices[0].totalAmount, unpaidInvoices[0].paidAmount), unpaidInvoices[0].currency)}</p>
+          <p className="mt-1 text-sm text-stone-600">Förfallodatum {new Date(unpaidInvoices[0].dueDate).toLocaleDateString("sv-SE")}</p>
+          <p className="mt-3 text-sm font-semibold text-brand-700 underline">Visa betalningsuppgifter</p>
+        </Link>
+      )}
+
       {!isTenant && (
         <section aria-labelledby="kom-igang" className="card border-l-4 border-l-brand-600 p-5">
           <h2 id="kom-igang" className="font-semibold text-stone-900">Kom igång som bostadssökande</h2>
@@ -138,7 +147,7 @@ export default async function PortalOverviewPage() {
               </p>
               {unpaidInvoices[0] && (
                 <p className="text-xs text-stone-500">
-                  Nästa förfaller {new Date(unpaidInvoices[0].dueDate).toLocaleDateString("sv-SE")}
+                  Förfallodatum {new Date(unpaidInvoices[0].dueDate).toLocaleDateString("sv-SE")}
                 </p>
               )}
             </Link>
