@@ -132,7 +132,7 @@ export async function listMyMaintenanceHistoryPage(personId: string, page: numbe
   return { items: await attachMaintenanceLocations((data ?? []) as Record<string, any>[]), total: total ?? 0 };
 }
 
-async function attachMaintenanceLocations(rows: Record<string, any>[]) {
+async function attachMaintenanceLocations(rows: Record<string, any>[]): Promise<Record<string, any>[]> {
   if (!rows.length) return [];
   const admin=createAdminClient();
   const unitIds=[...new Set(rows.map(row=>row.unitId).filter(Boolean))];
