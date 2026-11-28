@@ -37,9 +37,10 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const selected = detailId ? properties[0] : undefined;
   const listHref = `/admin/fastigheter?${new URLSearchParams(q ? { q } : {})}`;
   const listingScope = propertyScopeForPermission(user, "listings", "read");
+  const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
 
   function renderPropertyActions(p: (typeof properties)[number]) {
-    return (                  <div className="space-y-3">{hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create") && <Link href={`/admin/objekt?vy=ny&fastighet=${encodeURIComponent(p.id)}`} className="btn-secondary">Nytt objekt</Link>}
+    return (                  <div className="space-y-3">{canCreateUnit && <Link href={`/admin/objekt?vy=ny&fastighet=${encodeURIComponent(p.id)}`} className="btn-secondary">Nytt objekt</Link>}
                     {canUpdate && (
                       <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction}>
                         <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required />
