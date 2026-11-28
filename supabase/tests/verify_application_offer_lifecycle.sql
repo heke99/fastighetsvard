@@ -156,6 +156,15 @@ BEGIN
 
   v_replacement_contract := public.accept_rental_offer(v_second_offer, v_other_person)->>'contractId';
   UPDATE public."Contract" SET status = 'ACTIVE' WHERE id = v_replacement_contract;
+  BEGIN
+    PERFORM public.change_contract_status(v_replacement_contract, 'ACTIVE', 'RESCINDED', 'fixture');
+    RAISE EXCEPTION 'active_contract_rescinded_without_workflow';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_contract_transition' THEN RAISE; END IF;
+  END;
+  IF NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_replacement_contract AND status = 'ACTIVE') THEN
+    RAISE EXCEPTION 'active_contract_status_not_preserved';
+  END IF;
   INSERT INTO public."MoveInCase" ("organizationId", "contractId", "unitId")
   VALUES (v_org, v_replacement_contract, v_unit) RETURNING id INTO v_move_in;
   PERFORM public.complete_move_in(v_move_in, v_checklist, 1);
