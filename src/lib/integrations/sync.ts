@@ -99,18 +99,24 @@ export async function matchCustomer(
   organizationId: string,
   externalSystem: string,
   customer: ExternalCustomer
-): Promise<{ personId: string | null; certain: boolean; reason?: string }> {
+): Promise<{ personId: string | null; certain: boolean; reason?: string; restricted?: boolean }> {
   const existingRef = await findExternalReferenceRecord(
     organizationId,
     externalSystem,
     "customer",
     customer.externalId
   );
-  if (existingRef?.personId) return { personId: existingRef.personId, certain: true };
+  const restricted = () => ({ personId: null, certain: false, restricted: true, reason: "Kundidentiteten är skyddad eller otillgänglig för automatisk matchning." });
+  if (existingRef?.personId) {
+    const matches = await findIntegrationPersonMatches(organizationId, "id", existingRef.personId);
+    if (matches.length !== 1 || matches[0].protectedIdentity) return restricted();
+    return { personId: existingRef.personId, certain: true };
+  }
 
   if (customer.personalNumber) {
     const normalized = customer.personalNumber.replace(/[^0-9]/g, "");
     const matches = await findIntegrationPersonMatches(organizationId, "personalNumber", normalized);
+    if (matches.some(person => person.protectedIdentity)) return restricted();
     if (matches.length === 1) return { personId: matches[0].id, certain: true };
     if (matches.length > 1) {
       return { personId: null, certain: false, reason: "Flera personer med samma personnummer." };
@@ -118,6 +124,7 @@ export async function matchCustomer(
   }
   if (customer.orgNumber) {
     const matches = await findIntegrationPersonMatches(organizationId, "orgNumber", customer.orgNumber);
+    if (matches.some(person => person.protectedIdentity)) return restricted();
     if (matches.length === 1) return { personId: matches[0].id, certain: true };
   }
   if (customer.email) {
@@ -126,6 +133,7 @@ export async function matchCustomer(
       "email",
       customer.email.toLowerCase().trim()
     );
+    if (matches.some(person => person.protectedIdentity)) return restricted();
     if (matches.length === 1) return { personId: matches[0].id, certain: true };
     if (matches.length > 1) {
       return { personId: null, certain: false, reason: "Flera personer med samma e-post." };
@@ -179,7 +187,7 @@ export async function syncCustomers(
           "customer",
           connection.provider,
           customer.externalId,
-          customer,
+          match.restricted ? { externalId: customer.externalId } : customer,
           match.reason ?? "Osäker matchning."
         );
         counters.skipped++;
@@ -557,7 +565,7 @@ export async function resolveReviewItem(
 
   if (resolution.personId && (item.entityType === "customer" || item.entityType === "invoice")) {
     const matches = await findIntegrationPersonMatches(organizationId, "id", resolution.personId);
-    if (matches.length !== 1) throw new Error("Välj en person i den här organisationen.");
+    if (matches.length !== 1 || matches[0].protectedIdentity) throw new Error("Välj en tillgänglig person i den här organisationen.");
   }
 
   if (item.entityType === "customer" && resolution.personId) {
