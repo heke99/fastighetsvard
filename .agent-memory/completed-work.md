@@ -1,5 +1,36 @@
 # Completed Work
 
+## 2026-11-28 — Consolidated UX implementation and local acceptance
+
+Completed the concrete documented UX continuation across administration,
+property/unit/listing/media workflows, maintenance and contractors, people and
+applications, signing/notices, resident documents/inbox/invoices, settings and
+public/mobile navigation. The exact implementation and scope boundary are in
+[the consolidation record](ux-consolidated-2026-11-28.md).
+
+Executed local gates:
+
+- 577 passing tests in 73 Vitest files on the final application sources.
+- Typecheck, lint, function-grant guards and production build passed.
+- Clean replay of 118 application migrations after real Auth/Storage setup;
+  all 38 SQL regression suites passed in one continuous run.
+- Eight real two-session command races and five media cleanup/adoption races
+  passed, including final PT409 behavior and legacy-worker denial.
+- All 27 distinct rendered-browser acceptance scenarios have PASS evidence.
+  The final affected maintenance batch passed 3/3 with zero JavaScript errors,
+  covering real navigation, exact personal read receipts, lost replies and
+  concurrent unread messages, manual date conflicts, permission denial and
+  preservation of unsent form input.
+
+Runtime details and evidence boundaries are in
+[the runtime record](ux-runtime-verification.md). Local captured mail/OTP does
+not establish external provider delivery. The original individual UX-001–280
+register/group O remains unavailable; no numbered completion count is invented.
+
+At this source checkpoint the new work has not yet triggered CI or changed
+production. [PR #20](https://github.com/heke99/fastighetsvard/pull/20) records the
+subsequent exact-head CI, forward rollout, merge and live deployment outcome.
+
 ## 2026-07-25 — Baseline and FaddeBo identity
 
 STATICALLY VERIFIED: FaddeBo brand/legal-entity separation, migration backfill,

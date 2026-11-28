@@ -37,6 +37,7 @@ const adminMaintenance = read("src/app/admin/felanmalan/page.tsx");
 const portalMaintenance = read("src/app/(portal)/mina-sidor/felanmalan/[id]/page.tsx");
 const unitsPage = read("src/app/admin/objekt/page.tsx");
 const listingsPage = read("src/app/admin/annonser/page.tsx");
+const listingUploadForm = read("src/components/admin/ListingUploadForm.tsx");
 const listingMedia = read("src/lib/repositories/listing-media.ts");
 const publicListing = read("src/app/(public)/annons/[slug]/page.tsx");
 const adminRecords = read("src/lib/repositories/admin-records.ts");
@@ -67,13 +68,20 @@ check("Felanmälan köar intern avisering och hyresgästkvittens vid samma skriv
   && maintenanceMailMigration.includes("'maintenance.mail.internal'")
   && maintenanceMailMigration.includes("'maintenance.mail.receipt'"));
 check("Arbetaren skickar köade felanmälningsmejl med en stabil nyckel",
-  maintenanceMail.includes("sendMaintenanceInternalAlertEmail")
-  && maintenanceMail.includes("sendMaintenanceReceiptEmail")
+  maintenanceMail.includes("renderMaintenanceInternalAlertEmail")
+  && maintenanceMail.includes("renderMaintenanceReceiptEmail")
+  && maintenanceMail.includes("await sendEmail(")
+  && maintenanceMail.includes("mail_snapshot_mismatch")
   && maintenanceMail.includes("maintenance-mail/${job.id}"));
 check("Eftereffekter kan inte rulla tillbaka portalärendet", maintenanceService.includes("runPostCommitEffects") && maintenanceService.includes("Promise.allSettled") && maintenanceService.includes("created webhook"));
 check("Bilagor syns för både personal och hyresgäst", adminMaintenance.includes("r.attachments") && portalMaintenance.includes("request.attachments"));
 check("Objektvyn visar både hyresgäst och medhyresgäst", unitsPage.includes('"CO_TENANT"') && unitsPage.includes("medhyresgäst"));
-check("Annonsadmin kan ladda upp bilder och planritningar", listingsPage.includes('name="images"') && listingsPage.includes('name="floorplans"') && listingsPage.includes("uploadListingMediaAction"));
+check("Annonsadmin kan ladda upp bilder och planritningar",
+  listingsPage.includes('<ListingFileInput kind="IMAGE"')
+  && listingsPage.includes('<ListingFileInput kind="FLOORPLAN"')
+  && listingsPage.includes("uploadListingMediaAction")
+  && listingUploadForm.includes('type="file"')
+  && listingUploadForm.includes("uploadToSignedUrl"));
 check("Annonsmedia är objekt- och organisationsavgränsad", listingMedia.includes('.eq("organizationId", input.organizationId)') && listingMedia.includes('.eq("unitId", input.unitId)'));
 check("Annonsmedia sparas canonical och visas publikt", listingMedia.includes('.from("UnitMedia")') && adminRecords.includes('mediaByUnit') && publicListing.includes('unit.media.filter'));
 check("Mediafel efter annonskapande orsakar inte dubbla annonser", adminActions.includes("listing media upload failed after listing creation") && adminActions.includes("mediaResult = { uploaded: 0"));

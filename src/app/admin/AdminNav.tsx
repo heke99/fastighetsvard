@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasPermission, type Action, type Resource } from "@/lib/permissions";
+import { adminWorkspace } from "@/lib/admin-workspace";
 
 interface NavItem {
   href: string;
@@ -14,7 +15,7 @@ interface NavItem {
 const groups: { title: string; items: NavItem[] }[] = [
   {
     title: "Översikt",
-    items: [{ href: "/admin", label: "Översikt" }],
+    items: [{ href: "/admin", label: "Översikt" }, { href: "/admin/sok", label: "Sök" }],
   },
   {
     title: "Fastigheter",
@@ -50,6 +51,7 @@ const groups: { title: string; items: NavItem[] }[] = [
   {
     title: "Systeminställningar",
     items: [
+      { href: "/admin/installningar", label: "Inställningsöversikt" },
       { href: "/admin/integrationer", label: "Integrationer & synk", permission: { resource: "integrations", action: "read" } },
       { href: "/admin/webhooks", label: "Webhooks", permission: { resource: "webhooks", action: "read" } },
       { href: "/admin/api-nycklar", label: "API-nycklar", permission: { resource: "apikeys", action: "read" } },
@@ -60,10 +62,11 @@ const groups: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-export function AdminNav({ permissions }: { permissions: string[] }) {
+export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[]; roleSlugs?: string[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const workspace = adminWorkspace(roleSlugs);
   useEffect(() => { setOpen(false); }, [pathname]);
   const visibleGroups = groups
     .map((group) => ({
@@ -72,7 +75,14 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
         (item) => !item.permission || hasPermission(permissions, item.permission.resource, item.permission.action)
       ),
     }))
-    .filter((group) => group.items.length > 0);
+    .filter((group) => group.items.length > 0 && (group.title !== "Systeminställningar" || group.items.some(item => item.permission)))
+    .sort((a, b) => {
+      const order = workspace === "operations" ? ["Översikt", "Förvaltning", "Fastigheter", "Uthyrning", "Ekonomi", "Systeminställningar"]
+        : workspace === "finance" ? ["Översikt", "Ekonomi", "Uthyrning", "Fastigheter", "Förvaltning", "Systeminställningar"]
+        : workspace === "leasing" ? ["Översikt", "Uthyrning", "Fastigheter", "Förvaltning", "Ekonomi", "Systeminställningar"]
+        : ["Översikt", "Fastigheter", "Uthyrning", "Förvaltning", "Ekonomi", "Systeminställningar"];
+      return order.indexOf(a.title) - order.indexOf(b.title);
+    });
 
   const nav = (
     <nav aria-label="Adminmeny" className="w-full space-y-5 p-4 lg:w-60">

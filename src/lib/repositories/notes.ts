@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Action, Resource } from "@/lib/permissions";
+import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
 
 /** Domänobjekt som kan förses med interna anteckningar. */
 export const NOTE_ENTITY_TYPES = [
@@ -65,21 +66,9 @@ interface NoteRow {
   authorUserId: string | null;
 }
 
-async function hydrateAuthors(rows: NoteRow[]): Promise<NoteRecord[]> {
+async function hydrateAuthors(rows: NoteRow[], organizationId: string): Promise<NoteRecord[]> {
   const authorIds = [...new Set(rows.map((row) => row.authorUserId).filter((id): id is string => Boolean(id)))];
-  const names = new Map<string, string>();
-
-  if (authorIds.length > 0) {
-    const { data, error } = await createAdminClient()
-      .from("User")
-      .select("id,firstName,lastName,email")
-      .in("id", authorIds);
-    if (error) throw new Error(`Anteckningarnas författare kunde inte läsas (${error.code}).`);
-    for (const user of data ?? []) {
-      const name = `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim();
-      names.set(user.id, name || user.email);
-    }
-  }
+  const authors = await readWorkspaceUserLabels(organizationId, authorIds);
 
   return rows.map((row) => ({
     id: row.id,
@@ -90,7 +79,7 @@ async function hydrateAuthors(rows: NoteRow[]): Promise<NoteRecord[]> {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     author: row.authorUserId
-      ? { id: row.authorUserId, name: names.get(row.authorUserId) ?? "Okänd användare" }
+      ? authors.get(row.authorUserId) ?? { id: row.authorUserId, name: "Okänd användare" }
       : null,
   }));
 }
@@ -112,7 +101,7 @@ export async function listNotes(input: {
     .order("createdAt", { ascending: false })
     .limit(input.limit ?? 50);
   if (error) throw new Error(`Anteckningarna kunde inte läsas (${error.code}).`);
-  return hydrateAuthors((data ?? []) as NoteRow[]);
+  return hydrateAuthors((data ?? []) as NoteRow[], input.organizationId);
 }
 
 /** Anteckningar för flera objekt av samma typ, grupperade per objekt. */
@@ -135,7 +124,7 @@ export async function listNotesForEntities(input: {
     .limit(1000);
   if (error) throw new Error(`Anteckningarna kunde inte läsas (${error.code}).`);
 
-  for (const note of await hydrateAuthors((data ?? []) as NoteRow[])) {
+  for (const note of await hydrateAuthors((data ?? []) as NoteRow[], input.organizationId)) {
     const bucket = grouped.get(note.entityId);
     if (bucket) bucket.push(note);
     else grouped.set(note.entityId, [note]);

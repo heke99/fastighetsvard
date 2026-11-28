@@ -1,20 +1,18 @@
 import { formatListingDeadline } from "@/lib/listing-deadline";
-import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
-import { updateListingAction } from "../listing-edit-actions";
+import { ListingEditor } from "@/components/admin/ListingEditor";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { scheduleViewingAction } from "./viewing-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NewListingChoices } from "@/components/admin/NewListingChoices";
-import { ListingUploadForm } from "@/components/admin/ListingUploadForm";
+import { ListingFileInput, ListingUploadForm } from "@/components/admin/ListingUploadForm";
 import { ListingMediaManager } from "@/components/admin/ListingMediaManager";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import {
   createListingAction,
-  changeListingStatusAction,
   deleteListingAction,
   uploadListingMediaAction,
 } from "../actions";
@@ -37,7 +35,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   if (readScope?.length === 0) redirect("/admin");
 
   const { q: search, sida, vy, hantera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
-  const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
+  const uuid = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
   const unitId = uuid(objekt);
   const propertyId = uuid(fastighet);
   const choiceSearch = typeof objektsok === "string" ? objektsok.trim().slice(0, 120) : "";
@@ -45,7 +43,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const categories: Record<string, string> = { RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" };
   const status = typeof rawStatus === "string" && Object.hasOwn(statusLabels, rawStatus) ? rawStatus : "";
   const category = typeof kategori === "string" && Object.hasOwn(categories, kategori) ? kategori : "";
-  const detailId = typeof hantera === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hantera) ? hantera : undefined;
+  const detailId = typeof hantera === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(hantera) ? hantera : undefined;
   if (hantera && !detailId) redirect("/admin/annonser");
   const q = typeof search === "string" ? search.trim().slice(0, 120) : undefined;
   const page = parseAdminPage(sida);
@@ -71,6 +69,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const listHref = `/admin/annonser?${new URLSearchParams(listParams)}`;
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
   const selected = detailId ? listings[0] : undefined;
+  if (detailId && !selected?.unit) notFound();
 
   function renderListingActions(l: (typeof listings)[number]) {
     const propertyId = l.unit?.propertyId;
@@ -79,34 +78,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
     return <div className="space-y-5">
                   {canUpdate && (
                     <div className="space-y-2">
-                      <AdminEditDetails key={l.updatedAt} id={l.id} updatedAt={l.updatedAt} action={updateListingAction}>
-                        <EditTextField id={`title-${l.id}`} name="title" label="Rubrik" value={l.title} required />
-                        <div>
-                          <label htmlFor={`description-${l.id}`} className="label">Beskrivning</label>
-                          <textarea id={`description-${l.id}`} name="description" className="input" rows={4} defaultValue={l.description} required />
-                        </div>
-                        {l.category==="SALE" ? <EditTextField id={`price-${l.id}`} name="price" label="Pris (tomt = objektets pris)" value={l.price} step="0.01" /> : <EditTextField id={`rent-${l.id}`} name="rent" label="Hyra (tomt = objektets hyra)" value={l.rent} step="0.01" />}
-                        <input type="hidden" name={l.category==="SALE"?"rent":"price"} value={l.category==="SALE"?(l.rent??""):(l.price??"")} />
-                        <label className="block"><span className="label">Tillträde</span><input name="moveInDate" type="date" className="input" defaultValue={l.moveInDate?.slice(0,10)??""}/></label>
-                        <label className="block"><span className="label">Sista ansökningsdag</span><input name="applicationDeadline" type="date" className="input" defaultValue={l.applicationDeadline?formatListingDeadline(l.applicationDeadline):""}/></label>
-                        <EditTextField id={`contact-name-${l.id}`} name="contactName" label="Kontaktperson" value={l.contactName}/>
-                        <EditTextField id={`contact-email-${l.id}`} name="contactEmail" label="Kontaktmejl" value={l.contactEmail}/>
-                        <EditTextField id={`contact-phone-${l.id}`} name="contactPhone" label="Kontakttelefon" value={l.contactPhone}/>
-                      </AdminEditDetails>
-                      {l.status === "DRAFT" && (
-                        <p className="text-xs text-stone-600">Publicering görs manuellt.</p>
-                      )}
-                      <div className="flex flex-wrap gap-1.5">
-                      {(listingTransitions[l.status] ?? []).map((next) => (
-                        <ActionForm key={next} action={changeListingStatusAction}
-                          submitLabel={statusLabels[next]} className="space-y-1"
-                          submitClassName="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-60">
-                          <input type="hidden" name="listingId" value={l.id} />
-                          <input type="hidden" name="expectedStatus" value={l.status} />
-                          <input type="hidden" name="toStatus" value={next} />
-                        </ActionForm>
-                      ))}
-                      </div>
+                      <ListingEditor id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
+                        values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
+                          moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
+                          contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}
+                        transitions={(listingTransitions[l.status] ?? []).map(next => ({ value: next, label: statusLabels[next] }))} />
                       {["DRAFT", "SCHEDULED", "PUBLISHED"].includes(l.status) && (
                         <details>
                           <summary className="cursor-pointer text-xs font-semibold text-brand-700">Lägg till visning</summary>
@@ -134,14 +110,8 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                           <ListingUploadForm action={uploadListingMediaAction} submitLabel="Ladda upp">
                             <input type="hidden" name="listingId" value={l.id} />
                             <input type="hidden" name="unitId" value={l.unitId} />
-                            <div>
-                              <label htmlFor={`images-${l.id}`} className="label">Bilder</label>
-                              <input id={`images-${l.id}`} name="images" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="input" />
-                            </div>
-                            <div>
-                              <label htmlFor={`floorplans-${l.id}`} className="label">Planritningar</label>
-                              <input id={`floorplans-${l.id}`} name="floorplans" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="input" />
-                            </div>
+                            <ListingFileInput kind="IMAGE" label="Bilder" />
+                            <ListingFileInput kind="FLOORPLAN" label="Planritningar" />
                           </ListingUploadForm>
                         </div>
                       </details>
@@ -150,7 +120,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                           Hantera bilder ({l.unit.media.length})
                         </summary>
                         <div className="mt-2 min-w-[280px]">
-                          <ListingMediaManager media={l.unit.media} />
+                          <ListingMediaManager unitId={l.unitId} media={l.unit.media} />
                         </div>
                       </details>
 
@@ -271,26 +241,17 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
           <p className="mb-4 text-sm text-stone-600">Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering.</p>
-          <form method="GET" className="mb-5 rounded-lg bg-stone-50 p-3 flex flex-wrap items-end gap-3">
-            <input type="hidden" name="vy" value="ny" />
-            <div className="min-w-0 flex-1"><label htmlFor="objektsok" className="label">Sök i hela beståndet innan du fyller i annonsen</label><input id="objektsok" name="objektsok" type="search" maxLength={120} defaultValue={choiceSearch} className="input" /></div>
-            <div><label htmlFor="soktyp" className="label">Sök på</label><select id="soktyp" name="soktyp" className="input" defaultValue={choiceAddress ? "adress" : "nummer"}><option value="nummer">Objektsnummer</option><option value="adress">Adress</option></select></div>
-            <button className="btn-secondary" type="submit">Sök objekt</button>
-          </form>
-          {units.length >= 1000 && <p className="mb-3 text-sm text-stone-600">Högst 1 000 objekt visas. Sök ovan för att hitta fler.</p>}
-          {units.length === 0 ? (
-            <p className="text-sm text-stone-500">Inga tillgängliga objekt i urvalet. Ändra sökningen eller skapa ett objekt först.</p>
-          ) : (
+          {(
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
                 <NewListingChoices key={unitId ?? choiceSearch + String(choiceAddress)} initialUnitId={unitId} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price) }))} />
                 <div className="sm:col-span-2">
                   <label htmlFor="title" className="label">Rubrik</label>
-                  <input id="title" name="title" required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" />
+                  <input id="title" name="title" minLength={3} maxLength={300} required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" />
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="description" className="label">Beskrivning</label>
-                  <textarea id="description" name="description" required rows={4} className="input" />
+                  <textarea id="description" name="description" minLength={10} maxLength={10000} required rows={4} className="input" />
                 </div>
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
@@ -308,14 +269,8 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                   <label htmlFor="contactEmail" className="label">Kontakt-e-post</label>
                   <input id="contactEmail" name="contactEmail" type="email" className="input" />
                 </div>
-                <div>
-                  <label htmlFor="images" className="label">Bilder på objektet</label>
-                  <input id="images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="input" />
-                </div>
-                <div>
-                  <label htmlFor="floorplans" className="label">Planritningar</label>
-                  <input id="floorplans" name="floorplans" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple className="input" />
-                </div>
+                <ListingFileInput kind="IMAGE" label="Bilder på objektet" />
+                <ListingFileInput kind="FLOORPLAN" label="Planritningar" />
                 <p className="sm:col-span-2 text-xs text-stone-500">
                   Högst 12 filer per uppladdning och 15 MB per fil. Media kopplas till objektet och visas på dess publika annonser.
                 </p>

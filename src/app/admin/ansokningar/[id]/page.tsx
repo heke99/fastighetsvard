@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { applicationTransitions } from "@/lib/state-machines";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { changeApplicationStatusAction, sendOfferAction } from "../../actions";
+import { changeApplicationStatusFormAction, sendApplicationOfferFormAction } from "../actions";
 import { getAdminApplicationDetail } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Ansökningsdetaljer" };
@@ -37,7 +37,7 @@ function formatDate(value: string | null) {
   return value ? new Date(value).toLocaleDateString("sv-SE", { timeZone: "UTC" }) : null;
 }
 
-export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string }> }) {
+export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string; person?: string }> }) {
   const { id } = await params;
   const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser()]);
   if (!detail) notFound();
@@ -45,7 +45,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const { application, title, person, members, supplements, offers } = detail;
   const listQuery = await searchParams;
   const backParams = new URLSearchParams();
-  for (const key of ["annons","status","sida"] as const) if (typeof listQuery[key] === "string") backParams.set(key, listQuery[key].slice(0, 120));
+  for (const key of ["annons","status","sida","person"] as const) if (typeof listQuery[key] === "string") backParams.set(key, listQuery[key].slice(0, key === "person" ? 128 : 120));
   const backHref = `/admin/ansokningar?${backParams}`;
   const relation = (value: unknown) => Array.isArray(value) ? value[0] : value;
   const scopedListing = relation(application.scopeListing) as { scopeUnit?: unknown } | undefined;
@@ -93,12 +93,12 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
         <h2 className="font-semibold">Hantera ansökan</h2>
         {sentOffer && <p className="text-sm text-stone-600">Erbjudandet gäller till {new Date(sentOffer.expiresAt).toLocaleString("sv-SE",{timeZone:"Europe/Stockholm"})}{canRenewOffer ? " · kan behöva förnyas" : ""}.</p>}
         {((canUpdate && nextStatuses.length > 0) || canSendOffer) ? <div className="flex flex-wrap gap-3">
-          {canUpdate && nextStatuses.map(next => <form key={next} action={changeApplicationStatusAction} className={next === "NEEDS_SUPPLEMENT" ? "w-full space-y-2" : undefined}>
+          {canUpdate && nextStatuses.map(next => <ActionForm key={`${status}-${next}`} action={changeApplicationStatusFormAction} submitLabel={next === "NEEDS_SUPPLEMENT" ? "Begär komplettering" : applicationStatusOptions.find(option => option.value === next)?.label ?? next} submitClassName="btn-secondary" className={next === "NEEDS_SUPPLEMENT" ? "w-full space-y-2" : "space-y-2"}>
             <input type="hidden" name="applicationId" value={application.id} /><input type="hidden" name="expectedStatus" value={status} /><input type="hidden" name="toStatus" value={next} />
             {next === "NEEDS_SUPPLEMENT" && <label className="block max-w-lg text-sm">Vilka uppgifter behöver kompletteras?<textarea name="supplementRequest" required maxLength={4000} rows={3} className="input mt-1" /></label>}
-            <button type="submit" className="btn-secondary">{next === "NEEDS_SUPPLEMENT" ? "Begär komplettering" : applicationStatusOptions.find(option => option.value === next)?.label ?? next}</button>
-          </form>)}
-          {canSendOffer && <ActionForm action={sendOfferAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary"><input type="hidden" name="applicationId" value={application.id} /></ActionForm>}
+            {["NOT_QUALIFIED", "CLOSED"].includes(next) && <label className="flex max-w-xs items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat ansökan och bekräftar ändringen till {applicationStatusOptions.find(option => option.value === next)?.label.toLocaleLowerCase("sv-SE")}.</span></label>}
+          </ActionForm>)}
+          {canSendOffer && <ActionForm action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary"><input type="hidden" name="applicationId" value={application.id} /><label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag bekräftar att ett erbjudande ska skickas till den här sökanden.</span></label></ActionForm>}
         </div> : <p className="text-sm text-stone-600">Inga tillgängliga åtgärder för din behörighet och nuvarande status.</p>}
       </section>
       <section className="card space-y-2 p-5">
@@ -106,8 +106,8 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
         {person ? (
           <address className="not-italic text-sm text-stone-700">
             <p>{person.firstName} {person.lastName}</p>
-            {person.email && <p className="break-words">{person.email}</p>}
-            {person.phone && <p>{person.phone}</p>}
+            {person.email && <p className="break-words"><a href={`mailto:${person.email}`} className="text-brand-700 underline">{person.email}</a></p>}
+            {person.phone && <p><a href={`tel:${person.phone}`} className="text-brand-700 underline">{person.phone}</a></p>}
             {canOpenPerson && !person.protectedIdentity && application.mainApplicantPersonId && (
               <Link href={`/admin/hyresgaster/${application.mainApplicantPersonId}`} className="text-brand-700 underline">Öppna personkort</Link>
             )}

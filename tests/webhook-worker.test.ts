@@ -77,7 +77,7 @@ describe("webhook queue routes", () => {
     expect(mocks.retryListingMediaDeletions).toHaveBeenCalledOnce();
   });
 
-  it("restricts manual POST to the owner with permission", async () => {
+  it("rejects session users for the global queue even when they are owners", async () => {
     mocks.getCurrentUser.mockResolvedValue({ permissions: [], roleSlugs: [] });
     expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
     expect(mocks.claim).not.toHaveBeenCalled();
@@ -85,7 +85,16 @@ describe("webhook queue routes", () => {
     mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"], roleSlugs: ["property-manager"] });
     expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
     mocks.getCurrentUser.mockResolvedValue({ permissions: ["webhooks:update"], roleSlugs: ["superadmin"] });
-    expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(200);
+    expect((await POST(new NextRequest(url, { method: "POST" }))).status).toBe(403);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.dispatchOutbox).not.toHaveBeenCalled();
+    expect(mocks.inboundAccounting).not.toHaveBeenCalled();
+    expect(mocks.maintenanceMail).not.toHaveBeenCalled();
+
+    const scheduled = await POST(new NextRequest(url, {
+      method: "POST", headers: { authorization: "Bearer test-cron-secret" },
+    }));
+    expect(scheduled.status).toBe(200);
     expect(mocks.claim).toHaveBeenCalledWith(5);
   });
 });
@@ -94,6 +103,14 @@ it("reports a failed cleanup as 503", async () => {
   mocks.cleanupMaintenanceStaging.mockRejectedValue(new Error("cleanup failed"));
   const response = await GET(new NextRequest(url, {headers:{authorization:"Bearer test-cron-secret"}}));
   expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    data: {
+      outbox: { processed: 2, deliveries: 3, failed: 0 },
+      accounting: { processed: 0, discarded: 0, failed: 0 },
+      maintenanceMail: { sent: 0, failed: 0 },
+    },
+    cleanup: { listing: { checked: 0, removed: 0 }, maintenance: null },
+  });
 });
 
 describe("webhook queue processing", () => {

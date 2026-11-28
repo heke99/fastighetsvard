@@ -1,3 +1,4 @@
+import { adminWorkspace } from "@/lib/admin-workspace";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -23,7 +24,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const organizationId = user.organizationId;
 
   const { fastighet } = await searchParams;
-  const propertyId = typeof fastighet === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fastighet) ? fastighet : undefined;
+  const propertyId = typeof fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(fastighet) ? fastighet : undefined;
   const [metrics, currencyTotals, propertyOverview] = await Promise.all([getAdminDashboardMetrics(organizationId), hasPermission(user.permissions, "invoices", "read") ? getAdminInvoiceCurrencyMetrics(organizationId) : Promise.resolve([]), getAdminDashboardPropertyOverview(organizationId, propertyId)]);
   const {
     totalUnits, rentedUnits, availableUnits, upcomingUnits,
@@ -39,21 +40,22 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const cards: { label: string; value: string | number; href: string; alert?: boolean; permission: { resource: Resource; action: Action } }[] = [
     { label: "Totalt antal objekt", value: totalUnits, href: "/admin/objekt", permission: { resource: "units", action: "read" } },
     { label: "Objekt med status Uthyrd", value: rentedUnits, href: "/admin/objekt?status=RENTED", permission: { resource: "units", action: "read" } },
-    { label: "Lediga objekt", value: availableUnits, href: "/admin/objekt?status=PUBLISHED", permission: { resource: "units", action: "read" } },
+    { label: "Lediga objekt", value: availableUnits, href: "/admin/objekt?status=available", permission: { resource: "units", action: "read" } },
     { label: "Kommande lediga", value: upcomingUnits, href: "/admin/objekt?status=UPCOMING", permission: { resource: "units", action: "read" } },
-    { label: "Publicerade annonser", value: publishedListings, href: "/admin/annonser", permission: { resource: "listings", action: "read" } },
-    { label: "Pågående ansökningar", value: activeApplications, href: "/admin/ansokningar", permission: { resource: "applications", action: "read" } },
+    { label: "Publicerade annonser", value: publishedListings, href: "/admin/annonser?status=PUBLISHED", permission: { resource: "listings", action: "read" } },
+    { label: "Pågående ansökningar", value: activeApplications, href: "/admin/ansokningar?status=active", permission: { resource: "applications", action: "read" } },
     { label: "Avtal som väntar på signering", value: contractsAwaitingSignature, href: "/admin/avtal?status=awaiting_signature", permission: { resource: "contracts", action: "read" } },
     { label: "Förfallna fakturor", value: overdueInvoices, href: "/admin/fakturor?status=overdue_group", alert: overdueInvoices > 0, permission: { resource: "invoices", action: "read" } },
     { label: "Aktiva felanmälningar", value: activeMaintenanceRequests, href: "/admin/felanmalan", permission: { resource: "maintenance", action: "read" } },
-    { label: "Akuta arbetsorder", value: urgentWorkOrders, href: "/admin/arbetsorder", alert: urgentWorkOrders > 0, permission: { resource: "workorders", action: "read" } },
-    { label: "Inflyttningar (30 dgr)", value: upcomingMoveIns, href: "/admin/avtal", permission: { resource: "contracts", action: "read" } },
-    { label: "Utflyttningar (30 dgr)", value: upcomingMoveOuts, href: "/admin/uppsagningar", permission: { resource: "terminations", action: "read" } },
+    { label: "Akuta arbetsorder", value: urgentWorkOrders, href: "/admin/arbetsorder?prio=URGENT&status=active", alert: urgentWorkOrders > 0, permission: { resource: "workorders", action: "read" } },
+    { label: "Inflyttningar (30 dgr)", value: upcomingMoveIns, href: "/admin/avtal?status=move_in_30_days", permission: { resource: "contracts", action: "read" } },
+    { label: "Utflyttningar (30 dgr)", value: upcomingMoveOuts, href: "/admin/uppsagningar?period=30", permission: { resource: "terminations", action: "read" } },
     { label: "Andel objekt med status Uthyrd", value: `${occupancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
     { label: "Andel objekt med övrig status", value: `${otherStatusRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
     { label: "Inbetalt (externt ekonomisystem)", value: currencyTotals.map(total=>formatInvoiceAmount(total.paidAmount,total.currency)).join(" · ") || "–", href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
-    { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
-    { label: "Synkfel / granskningskö", value: `${failedSyncJobs} / ${pendingReviewItems}`, href: "/admin/integrationer", alert: pendingReviewItems > 0 || failedSyncJobs > 0, permission: { resource: "integrations", action: "read" } },
+    { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks?leveransstatus=failed#leveranser", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
+    { label: "Misslyckade synkroniseringar", value: failedSyncJobs, href: "/admin/integrationer?jobbstatus=failed#synklogg", alert: failedSyncJobs > 0, permission: { resource: "integrations", action: "read" } },
+    { label: "Poster att granska", value: pendingReviewItems, href: "/admin/integrationer#granskning", alert: pendingReviewItems > 0, permission: { resource: "integrations", action: "read" } },
   ];
   const visibleCards = cards.filter((card) =>
     hasPermission(user.permissions, card.permission.resource, card.permission.action)
@@ -61,6 +63,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
   const priorityCards = visibleCards.filter(card => card.alert);
   const remainingCards = visibleCards.filter(card => !card.alert);
+  const workspace = adminWorkspace(user.roleSlugs);
   const isOwner = user.roleSlugs.includes("property-owner") && !user.roleSlugs.includes("superadmin") && !user.roleSlugs.includes("org-admin");
   const isOperational = user.roleSlugs.some(role => ["caretaker", "facility-worker", "property-manager", "customer-service"].includes(role));
   const groups: { title: string; resources: Resource[] }[] = [
@@ -69,7 +72,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     { title: "Ekonomi", resources: ["invoices"] },
     { title: "System", resources: ["webhooks", "integrations"] },
   ];
-  if (isOperational && !isOwner) [groups[0], groups[1]] = [groups[1], groups[0]];
+  if (workspace === "operations") [groups[0], groups[1]] = [groups[1], groups[0]];
+  if (workspace === "finance") groups.unshift(...groups.splice(2, 1));
   const dashboardGroups = groups.map(group => ({ ...group, cards: remainingCards.filter(card => group.resources.includes(card.permission.resource)) })).filter(group => group.cards.length > 0);
 
   return (

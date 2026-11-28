@@ -9,7 +9,8 @@ describe("UX stage A source contracts", () => {
   });
   it("retains authorized document routes without fixed width", () => {
     const page = source("src/app/(portal)/mina-sidor/dokument/page.tsx");
-    expect(page).toContain("listMyDocuments()");
+    expect(page).toContain("listMyDocumentPage(page, type, search)");
+    expect(source("src/lib/repositories/portal-document-catalog.ts")).toContain('rpc("current_person_document_catalog_page"');
     expect(page).toContain("doc.hasFile");
     expect(page).toContain("fil?ladda-ner=1");
     expect(page).not.toContain("min-w-[560px]");

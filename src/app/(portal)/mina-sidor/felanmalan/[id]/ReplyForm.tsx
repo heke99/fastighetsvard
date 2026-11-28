@@ -1,18 +1,29 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { replyToMyMaintenanceAction } from "./actions";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { replyToMyMaintenanceAction, type ReplyFormState } from "./actions";
 
 export function ReplyForm({ requestId, initialOperationId }: { requestId: string; initialOperationId: string }) {
   const [operationId] = useState(initialOperationId);
-  const [state, action, pending] = useActionState(replyToMyMaintenanceAction, { status: "idle" });
+  const [body, setBody] = useState("");
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const [state, action, pending] = useActionState(async (previous: ReplyFormState, data: FormData): Promise<ReplyFormState> => {
+    try {
+      const result = await replyToMyMaintenanceAction(previous, data);
+      if (result.status === "success") setBody("");
+      return result;
+    } catch {
+      return { status: "error", nextOperationId: previous.nextOperationId, message: "Svaret uteblev. Texten finns kvar. Försök igen; samma meddelande skickas inte dubbelt." };
+    }
+  }, { status: "idle" });
+  useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
   return (
-    <form action={action} className="mt-4 space-y-2">
+    <form action={action} aria-busy={pending} className="mt-4 space-y-2">
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="operationId" value={state.nextOperationId ?? operationId} />
       <label htmlFor="reply-body" className="label">Skriv till förvaltaren</label>
-      <textarea id="reply-body" name="body" required maxLength={4000} rows={3} className="input" />
-      {state.status === "error" && <p role="alert" className="form-error">{state.message}</p>}
+      <textarea id="reply-body" name="body" required maxLength={4000} rows={3} disabled={pending} value={body} onChange={event => setBody(event.target.value)} className="input" />
+      {state.status === "error" && <p ref={feedback} tabIndex={-1} role="alert" className="form-error">{state.message}</p>}
       {state.status === "success" && <p role="status">{state.message}</p>}
       <button type="submit" className="btn-secondary" disabled={pending}>{pending ? "Skickar …" : "Skicka svar"}</button>
     </form>

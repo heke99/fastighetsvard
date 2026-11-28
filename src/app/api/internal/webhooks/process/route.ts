@@ -2,11 +2,9 @@ import { processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
 import { NextRequest, NextResponse } from "next/server";
 import { processPendingDeliveries,processWebhookCronBatches } from "@/lib/services/webhooks";
 import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
-import { getCurrentUser } from "@/lib/auth";
 import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
 import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files";
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
-import { hasPermission } from "@/lib/permissions";
 
 function isCronRequest(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
@@ -58,12 +56,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isCronRequest(req)) {
-    const user = await getCurrentUser();
-    if (!user || !user.roleSlugs.includes("superadmin") || !hasPermission(user.permissions, "webhooks", "update")) {
-      return forbidden();
-    }
-  }
+  if (!isCronRequest(req)) return forbidden();
 
   return processWebhookQueue();
 }

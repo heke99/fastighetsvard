@@ -2,7 +2,7 @@ import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updateUnitAction } from "../listing-edit-actions";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { formatSek } from "@/components/ListingCard";
@@ -16,6 +16,7 @@ import { listNotesForEntities } from "@/lib/repositories/notes";
 export const metadata = { title: "Admin – Objekt" };
 
 const statusLabels: Record<string, string> = {
+  available: "Lediga (publicerade och ansökan öppen)",
   DRAFT: "Utkast", NOT_PUBLISHED: "Ej publicerad", UPCOMING: "Kommande",
   PUBLISHED: "Publicerad", APPLICATION_OPEN: "Ansökan öppen", VIEWING: "Visning",
   OFFER_SENT: "Erbjudande skickat", RESERVED: "Reserverad", CONTRACT_SENT: "Avtal skickat",
@@ -33,9 +34,9 @@ export default async function AdminUnitsPage({
     redirect("/admin");
   }
   const {status,sida,vy,fastighet,q:rawQuery,adress,objekt}=await searchParams;
-  const detailId = typeof objekt === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(objekt) ? objekt : undefined;
+  const detailId = typeof objekt === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(objekt) ? objekt : undefined;
   if (objekt && !detailId) redirect("/admin/objekt");
-  const propertyId = typeof fastighet === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fastighet) ? fastighet : "";
+  const propertyId = typeof fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(fastighet) ? fastighet : "";
   const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0,120) : "";
   const address = typeof adress === "string" ? adress.trim().slice(0,120) : "";
   const page=parseAdminPage(sida);
@@ -56,6 +57,7 @@ export default async function AdminUnitsPage({
   const canDelete = hasPermission(user.permissions, "units", "delete");
   const creating = !detailId && vy === "ny" && canCreate;
   const selected = detailId ? units[0] : undefined;
+  if (detailId && !selected) notFound();
   const listingRead = propertyScopeForPermission(user, "listings", "read");
   const listingCreate = propertyScopeForPermission(user, "listings", "create");
   const selectedProperty = properties.find(p => p.id === propertyId);
@@ -135,7 +137,7 @@ export default async function AdminUnitsPage({
           <tbody role="rowgroup" className="divide-y divide-stone-100">
             {units.length === 0 && (
               <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">
-                Inga objekt matchade filtret.{canCreate ? " Skapa ett nytt objekt nedan." : ""}
+                Inga objekt matchade filtret.{canCreate ? " Välj Nytt objekt för att skapa ett." : ""}
               </td></tr>
             )}
             {units.map((u) => {

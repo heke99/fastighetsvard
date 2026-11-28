@@ -67,6 +67,16 @@ describe("maintenance request receipt", () => {
       status: "saved",
       requestId: "saved-request",
       message: "Felanmälan #83 är registrerad. Bilagorna kunde inte laddas upp.",
+      retryAttachmentSlots: [0],
     });
+  });
+  it("returns only unfinished original slots after both staging and finalization failures", async () => {
+    const form = validForm();
+    form.append("attachmentClaim", "slot-0");
+    form.append("attachmentClaim", "slot-2");
+    form.set("failedUploads", "1");
+    upload.mockResolvedValue({ uploaded: 1, failed: 1, uploadedSlots: [0] });
+    expect(await createMaintenanceAction({ status: "idle" }, form)).toMatchObject({ status: "saved", requestId: "saved-request", retryAttachmentSlots: [1, 2] });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

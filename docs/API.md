@@ -51,6 +51,13 @@ Authorization: Bearer oet_xxxxxxxx...
 | `/api/v1/webhook-subscriptions` | GET, POST | `webhook-subscriptions:read/write` |
 | `/api/v1/webhook-subscriptions/{id}` | GET, DELETE | `webhook-subscriptions:read/write` |
 
+## Kreditfakturor i läs-API:t
+
+Både fakturalistan och fakturadetaljen innehåller `isCreditNote`, `creditsInvoiceId`
+och `externalReferences`. `creditsInvoiceId` är den ursprungliga fakturans interna
+ID när kopplingen är känd, annars `null`. Externa referenser behåller
+`entityType` (`invoice` eller `credit_note`) och `externalId`.
+
 ## Exempelanrop
 
 ### Lista kunder

@@ -1,7 +1,8 @@
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updatePropertyAction } from "../listing-edit-actions";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
@@ -13,7 +14,7 @@ import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
-export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
@@ -21,9 +22,10 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
 
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
-  const detailId = typeof params.fastighet === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.fastighet) ? params.fastighet : undefined;
+  const detailId = typeof params.fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(params.fastighet) ? params.fastighet : undefined;
   if (params.fastighet && !detailId) redirect("/admin/fastigheter");
-  const properties = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId);
+  const page = parseAdminPage(params.sida);
+  const { items: properties, total } = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId, detailId ? 1 : page);
   const notesByProperty = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "PROPERTY",
@@ -35,7 +37,8 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const canDelete = hasPermission(user.permissions, "properties", "delete");
   const creating = !detailId && params.vy === "ny" && canCreate;
   const selected = detailId ? properties[0] : undefined;
-  const listHref = `/admin/fastigheter?${new URLSearchParams(q ? { q } : {})}`;
+  if (detailId && !selected) notFound();
+  const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page) })}`;
   const listingScope = propertyScopeForPermission(user, "listings", "read");
   const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
 
@@ -89,7 +92,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
 
       {!creating && !detailId && <>
       <form method="GET" className="card flex flex-wrap items-end gap-3 p-4"><div className="flex-1"><label htmlFor="q" className="label">Sök fastighetsnamn</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/fastigheter" className="btn-secondary">Rensa</Link></form>
-      {properties.length >= 500 && <p className="text-sm text-stone-600">Visar de första 500 fastigheterna. Sök för att hitta en specifik fastighet.</p>}
+      <p className="text-sm text-stone-600">{total} fastigheter i urvalet.</p>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[640px] text-sm">
           <caption className="sr-only">Fastigheter</caption>
@@ -122,16 +125,17 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                   <p className="mt-1 text-xs text-stone-600">{p.publiclyListed ? "Publik katalog" : "Intern"}</p>
                 </td>
                 <td role="cell" data-label="Åtgärder" className="px-4 py-3">
-                  <Link href={`/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), fastighet: p.id })}`} className="btn-secondary">Öppna fastighet</Link>
+                  <Link href={`/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), fastighet: p.id })}`} className="btn-secondary">Öppna fastighet</Link>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div></>}
+      </div><AdminPagination page={page} total={total} query={q ? { q } : {}} /></>}
 
       {detailId && (selected ? <article className="card space-y-5 p-5">
         <div><h2 className="text-xl font-semibold break-words">{selected.name}</h2><p className="text-sm text-stone-600">{selected.address}, {selected.city}</p><p className="text-sm text-stone-600">Fastighetsbeteckning: {selected.designation ?? "–"}</p></div>
+        {selected.photoUrl && <img src={selected.photoUrl} alt={selected.name} width={960} height={480} className="max-h-72 w-full rounded-xl object-cover" />}
         <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Objekt</p><p className="text-2xl font-bold">{selected._count.units}</p></div><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Byggnader</p><p className="text-2xl font-bold">{selected._count.buildings}</p></div></div>
         <div className="flex flex-wrap gap-2">
           {hasPermission(user.permissions, "units", "read") && <Link href={`/admin/objekt?fastighet=${encodeURIComponent(selected.id)}`} className="btn-primary">Visa objekt</Link>}

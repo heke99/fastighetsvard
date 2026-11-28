@@ -69,86 +69,71 @@ export async function uploadListingMedia(input: {
   organizationId: string;
   unitId: string;
   media: ListingMediaUpload[];
-}): Promise<{ uploaded: number; failed: string[] }> {
-  if (input.media.length === 0) return { uploaded: 0, failed: [] };
+}): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[] }> {
+  if (input.media.length === 0) return { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
 
   const admin = createAdminClient();
-  const { data: unit, error: unitError } = await admin
-    .from("Unit")
-    .select("id")
-    .eq("id", input.unitId)
-    .eq("organizationId", input.organizationId)
-    .maybeSingle();
+  const { data: unit, error: unitError } = await admin.from("Unit").select("id")
+    .eq("id", input.unitId).eq("organizationId", input.organizationId).maybeSingle();
   if (unitError || !unit) throw new Error("Objektet kunde inte verifieras för mediauppladdning.");
 
   const staging = admin.storage.from(LISTING_STAGE_BUCKET);
-  let uploaded = 0;
   const failed: string[] = [];
-
-  for (const file of input.media) {
-    const { data: existing, error: existingError } = await admin.from("UnitMedia")
-      .select("id").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
-    if (existing) {
-      uploaded += 1;
-      continue;
-    }
-    if (existingError) {
-      failed.push(file.name);
-      continue;
-    }
-    const { data: staged, error: downloadError } = await staging.download(file.id);
-    if (downloadError || !staged) {
-      failed.push(file.name);
-      continue;
-    }
-    if (staged.size !== file.size || staged.size > LISTING_MEDIA_MAX_BYTES) {
-      failed.push(file.name);
-      await staging.remove([file.id]);
-      continue;
-    }
-
-    const buffer = Buffer.from(await staged.arrayBuffer());
-    const detectedType = detectImageMimeType(buffer);
-    if (detectedType !== file.type) {
-      failed.push(file.name);
-      await staging.remove([file.id]);
-      continue;
-    }
-
-    const { kind } = file;
-    const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
-    const { error: uploadError } = await admin.storage
-      .from(BUCKET)
-      .upload(storageKey, buffer, { contentType: detectedType, upsert: false });
-    if (uploadError) {
-      const stored = await admin.storage.from(BUCKET).download(storageKey);
-      if (stored.error || !stored.data || !Buffer.from(await stored.data.arrayBuffer()).equals(buffer)) {
-        failed.push(file.name);
-        continue;
-      }
-    }
-
-    const { error: mediaError } = await admin.rpc("append_listing_media", {
-      p_organization_id: input.organizationId,
-      p_unit_id: input.unitId,
-      p_media_id: file.id,
-      p_kind: kind,
-      p_storage_key: storageKey,
-    });
-    if (mediaError) {
-      // The response may have been lost after commit. Never remove an unverified
-      // permanent object; retries use the same object key.
-      const { data: committed, error: checkError } = await admin.from("UnitMedia")
-        .select("id,storageKey").eq("id",file.id).eq("unitId",input.unitId).maybeSingle();
-      if (checkError || !committed || committed.storageKey !== storageKey) {
-        failed.push(file.name);
-        continue;
-      }
-    }
-
-    uploaded += 1;
-    await staging.remove([file.id]);
+  const uploadedIds: string[] = [];
+  const failedIds: string[] = [];
+  const failFile = (file: ListingMediaUpload) => { failed.push(file.name); failedIds.push(file.id); };
+  async function clearStage(id: string) {
+    try { await staging.remove([id]); }
+    catch (error) { console.error("FaddeBo listing stage cleanup failed after finalization", error); }
   }
 
-  return { uploaded, failed };
+  for (const file of input.media) {
+    try {
+      const { data: existing, error: existingError } = await admin.from("UnitMedia")
+        .select("id").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) {
+        uploadedIds.push(file.id);
+        await clearStage(file.id);
+        continue;
+      }
+      const { data: staged, error: downloadError } = await staging.download(file.id);
+      if (downloadError || !staged) throw downloadError ?? new Error("Staged media missing");
+      if (staged.size !== file.size || staged.size > LISTING_MEDIA_MAX_BYTES) {
+        failFile(file); await clearStage(file.id); continue;
+      }
+      const buffer = Buffer.from(await staged.arrayBuffer());
+      const detectedType = detectImageMimeType(buffer);
+      if (detectedType !== file.type) {
+        failFile(file); await clearStage(file.id); continue;
+      }
+
+      const { kind } = file;
+      const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
+      const { error: uploadError } = await admin.storage.from(BUCKET)
+        .upload(storageKey, buffer, { contentType: detectedType, upsert: false });
+      if (uploadError) {
+        const stored = await admin.storage.from(BUCKET).download(storageKey);
+        if (stored.error || !stored.data || !Buffer.from(await stored.data.arrayBuffer()).equals(buffer)) throw uploadError;
+      }
+
+      const { error: mediaError } = await admin.rpc("append_listing_media", {
+        p_organization_id: input.organizationId, p_unit_id: input.unitId,
+        p_media_id: file.id, p_kind: kind, p_storage_key: storageKey,
+      });
+      if (mediaError) {
+        // A failed response cannot prove a rollback. Check the stable media ID;
+        // never remove an unverified permanent object after an uncertain commit.
+        const { data: committed, error: checkError } = await admin.from("UnitMedia")
+          .select("id,storageKey").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
+        if (checkError || !committed || committed.storageKey !== storageKey) throw mediaError;
+      }
+      uploadedIds.push(file.id);
+      await clearStage(file.id);
+    } catch (error) {
+      console.error("FaddeBo listing media finalization failed", error);
+      failFile(file);
+    }
+  }
+  return { uploaded: uploadedIds.length, failed, uploadedIds, failedIds };
 }

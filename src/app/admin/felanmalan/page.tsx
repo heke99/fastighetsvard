@@ -3,18 +3,35 @@ import { randomUUID } from "node:crypto";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { MaintenanceStatusBadge } from "@/components/StatusBadges";
+import { MaintenanceStatusBadge as BaseMaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
-import { changeMaintenanceStatusAction, createWorkOrderAction, replyToMaintenanceAction } from "../actions";
+import { createWorkOrderAction, replyToMaintenanceAction } from "../actions";
 import { maintenanceTransitions } from "@/lib/state-machines";
 import { listMaintenanceMailStates } from "@/lib/repositories/maintenance-notifications";
-import { listSharedMaintenanceReplies } from "@/lib/repositories/maintenance-comments";
+import { getMaintenanceWorkspaceHistory, listMaintenancePropertyChoices, listWorkspaceNotes } from "@/lib/repositories/maintenance-workspace";
+import { MaintenanceStatusForm } from "@/components/admin/MaintenanceStatusForm";
+import { MaintenanceAttachments } from "@/components/admin/MaintenanceAttachments";
+import { MaintenanceReadObserver } from "@/components/admin/MaintenanceReadObserver";
+import { MaintenanceServiceDueForm } from "@/components/admin/MaintenanceServiceDueForm";
+import { maintenanceDueFilters, maintenanceDueLabel, parseMaintenanceDueFilter } from "@/lib/maintenance-staff-state";
+import { formatViewingDateTime } from "@/lib/viewing-time";
+import type { MaintenanceStatus } from "@/lib/database-types";
+import { workspaceRecordId } from "@/lib/work-order-workspace";
 import { listAdminMaintenance, canFilterAdminPerson } from "@/lib/repositories/admin-records";
-import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Felanmälningar" };
+
+const maintenanceStatusLabels: Record<MaintenanceStatus, string> = {
+  RECEIVED: "Inkommen", CONFIRMED: "Bekräftad", ASSESSING: "Under bedömning", NEEDS_INFO: "Komplettering krävs",
+  ASSIGNED: "Tilldelad", BOOKED: "Bokad", IN_PROGRESS: "Pågår", WAITING_TENANT: "Väntar på hyresgästen",
+  WAITING_CONTRACTOR: "Väntar på entreprenör", WAITING_MATERIAL: "Väntar på material", DONE: "Färdig",
+  QUALITY_CHECK: "Kvalitetskontroll", CLOSED: "Stängd", REJECTED: "Avvisad", REOPENED: "Återöppnad",
+};
+function MaintenanceStatusBadge({ status }: { status: MaintenanceStatus }) {
+  return status === "WAITING_TENANT" ? <span className="badge bg-amber-100 text-amber-900">Väntar på hyresgästen</span> : <BaseMaintenanceStatusBadge status={status} />;
+}
 
 const statusActionLabels: Record<string, string> = {
   CONFIRMED: "Bekräfta",
@@ -33,15 +50,21 @@ const statusActionLabels: Record<string, string> = {
   REOPENED: "Återöppna",
 };
 
-export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[]; q?: string | string[]; prio?: string | string[]; kategori?: string | string[]; sort?: string | string[]; fastighet?: string | string[]; objekt?: string | string[]; person?: string | string[] }> }) {
+export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }
 
-  const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person } = await searchParams;
-  const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
-  const propertyId = uuid(fastighet), unitId = uuid(objekt), personId = uuid(person);
+  const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person, meddelandesida, historiksida, lage, anteckningssida, olasta, frist } = await searchParams;
+  const unreadOnly = olasta === "1";
+  const dueFilter = parseMaintenanceDueFilter(frist);
+  const messagePage = parseAdminPage(meddelandesida);
+  const historyPage = parseAdminPage(historiksida);
+  const notePage = parseAdminPage(anteckningssida);
+  const recordId = (value: unknown) => workspaceRecordId(value) ? value : undefined;
+  const propertyId = recordId(fastighet), unitId = recordId(objekt), personId = recordId(person);
+  if ((fastighet && !propertyId) || (objekt && !unitId)) notFound();
   if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 120) : "";
   const priorities: Record<string,string> = { LOW: "Låg", NORMAL: "Normal", HIGH: "Hög", URGENT: "Akut" };
@@ -49,9 +72,10 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const categories = ["VVS", "El", "Kök", "Badrum", "Dörrar och lås", "Fönster", "Allmänna utrymmen", "Skadedjur", "Övrigt"];
   const category = typeof kategori === "string" && categories.includes(kategori) ? kategori : "";
   const oldest = sort === "oldest";
-  const detailId = typeof arende === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(arende) ? arende : undefined;
-  if (arende && !detailId) redirect("/admin/felanmalan");
-  const status = filter === "closed" || filter === "all" ? filter : "open";
+  const detailId = recordId(arende);
+  if (arende && !detailId) notFound();
+  const exactStatus = typeof lage === "string" && Object.hasOwn(maintenanceStatusLabels, lage) ? lage : "";
+  const status = exactStatus ? "all" : filter === "closed" || filter === "all" ? filter : "open";
   const page = parseAdminPage(sida);
   const { requests, suppliers, total } = await listAdminMaintenance(
     user.organizationId,
@@ -59,72 +83,68 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
     detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE,
     detailId ? 1 : ADMIN_PAGE_SIZE,
     detailId,
-    detailId ? {} : { search: q, priority, category, oldest, propertyId, unitId, personId },
+    detailId ? {} : { search: q, priority, category, oldest, propertyId, unitId, personId, exactStatus, unreadOnly, due: dueFilter },
   );
 
-  const notesByRequest = await listNotesForEntities({
-    organizationId: user.organizationId,
-    entityType: "MAINTENANCE_REQUEST",
-    entityIds: detailId ? requests.map((request) => request.id) : [],
-  });
+  const { notes, total: noteTotal } = detailId && requests.length ? await listWorkspaceNotes("MAINTENANCE_REQUEST", detailId, notePage) : { notes: [], total: 0 };
 
   const requestIds = detailId ? requests.map((request) => request.id) : [];
-  const [replies, mailStates] = await Promise.all([
-    listSharedMaintenanceReplies(requestIds),
+  const [thread, mailStates, propertyChoices] = await Promise.all([
+    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage) : Promise.resolve(null),
     listMaintenanceMailStates(user.organizationId, requestIds),
+    listMaintenancePropertyChoices(),
   ]);
   const mailStatusLabels: Record<string, string> = {
-    PENDING: "I kö", PROCESSING: "Skickas", COMPLETED: "Skickat", FAILED: "Försöker igen", DEAD_LETTER: "Kunde inte skickas",
+    PENDING: "I kö", PROCESSING: "Skickas", COMPLETED: "Överlämnat till e-posttjänsten", FAILED: "Försöker igen", DEAD_LETTER: "Kunde inte skickas",
   };
-  const repliesByRequest = new Map<string, typeof replies>();
-  for (const reply of replies) {
-    const thread = repliesByRequest.get(reply.requestId) ?? [];
-    thread.push(reply);
-    repliesByRequest.set(reply.requestId, thread);
-  }
-
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
-  const filters: Record<string,string> = { status, ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}), ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}) };
+  const canReadWO = hasPermission(user.permissions, "workorders", "read");
+  const filters: Record<string,string> = { status, ...(exactStatus ? { lage: exactStatus } : {}), ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}), ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}), ...(unreadOnly ? { olasta: "1" } : {}), ...(dueFilter !== "all" ? { frist: dueFilter } : {}) };
   const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page) })}`;
   const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), arende: id })}`;
+  if (!detailId && page > 1 && requests.length === 0 && total > 0) redirect(`/admin/felanmalan?${new URLSearchParams(filters)}`);
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Ärendedetaljer" : "Felanmälningar"}</h1>{detailId && <Link href={listHref} className="btn-secondary">Till ärendelistan</Link>}</header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Ärendedetaljer" : "Felanmälningar"}</h1>{detailId && <a href={listHref} className="btn-secondary">Till ärendelistan</a>}</header>
 
       {!detailId && <>
       <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
         {([{ value: "open", label: "Öppna" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
-          <Link key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</Link>
+          <a key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value, lage: "" })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</a>
         ))}
       </nav>
       <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
-        <input type="hidden" name="status" value={status} />{propertyId && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
-        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärenderubrik</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
+        <input type="hidden" name="status" value={status} />{propertyId && !propertyChoices.length && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
+        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärenderubrik eller nummer</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
+        {propertyChoices.length > 0 && <div><label htmlFor="fastighet" className="label">Fastighet</label><select id="fastighet" name="fastighet" defaultValue={propertyId ?? ""} className="input"><option value="">Alla fastigheter</option>{propertyChoices.map(property => <option key={String(property.id)} value={String(property.id)}>{String(property.name)} · {String(property.address)}</option>)}</select></div>}
+        <div><label htmlFor="lage" className="label">Ärendestatus</label><select id="lage" name="lage" defaultValue={exactStatus} className="input"><option value="">Alla i valt urval</option>{Object.entries(maintenanceStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="prio" className="label">Prioritet</label><select id="prio" name="prio" defaultValue={priority} className="input"><option value="">Alla</option>{Object.entries(priorities).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{categories.map(value => <option key={value}>{value}</option>)}</select></div>
         <div><label htmlFor="sort" className="label">Sortering</label><select id="sort" name="sort" defaultValue={oldest ? "oldest" : "newest"} className="input"><option value="newest">Nyast</option><option value="oldest">Äldst</option></select></div>
-        <button type="submit" className="btn-primary">Filtrera</button><Link href={`?status=${status}`} className="btn-secondary">Rensa</Link>
+        <div><label htmlFor="frist" className="label">Servicefrist</label><select id="frist" name="frist" defaultValue={dueFilter} className="input">{Object.entries(maintenanceDueFilters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="olasta" value="1" defaultChecked={unreadOnly} className="h-5 w-5" />Oläst för mig</label>
+        <button type="submit" className="btn-primary">Filtrera</button><a href={`?status=${status}`} className="btn-secondary">Rensa</a>
       </form>
-      <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först.</p>
+      <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först. Oläst gäller din egen läsning av anmälan och nya boendesvar.</p>
       </>}
 
       {requests.length === 0 ? (
-        <div className="card p-10 text-center text-stone-500">{detailId ? "Ärendet kunde inte hittas." : "Inga felanmälningar i det här urvalet."}</div>
+        <div className="card space-y-3 p-10 text-center text-stone-600"><p>{detailId ? "Ärendet kunde inte hittas." : q || priority || category || propertyId || unitId || personId || exactStatus || unreadOnly || dueFilter !== "all" ? "Inga felanmälningar matchar dina filter." : status === "open" ? "Det finns inga öppna felanmälningar." : status === "closed" ? "Det finns inga stängda eller avvisade felanmälningar." : "Inga felanmälningar har kommit in."}</p>{!detailId && <a href="/admin/felanmalan?status=all" className="btn-secondary">Visa alla ärenden</a>}</div>
       ) : (
         <ul className="space-y-4">
           {requests.map((r) => !detailId ? (
             <li key={r.id} className={`card p-4 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
-              <Link href={detailHref(r.id)} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md">
-                <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {new Date(r.createdAt).toLocaleDateString("sv-SE")}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? "Plats saknas"} · {r.category}</p></div>
-                <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
-              </Link>
+              <a href={detailHref(r.id)} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md">
+                <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {new Date(r.createdAt).toLocaleDateString("sv-SE")}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? "Plats saknas"} · {r.category}</p><p className={`mt-2 text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-600"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p></div>
+                <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}{r.unreadCount > 0 && <span className="badge bg-blue-100 text-blue-900">{r.unreadCount} olästa för dig</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
+              </a>
             </li>
           ) : (
-            <li key={r.id} className={`card p-5 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
+            <li key={r.id} id={`maintenance-case-${r.id}`} className={`card p-5 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <h2 className="font-semibold text-stone-900">
                     #{r.requestNumber} · {r.title}
                     {r.isEmergency && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
@@ -137,12 +157,13 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                         : "Plats saknas"} · {r.category}
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Inskickad {new Date(r.createdAt).toLocaleString("sv-SE")}
+                    Inskickad {formatViewingDateTime(r.createdAt)}
                     {r.person && ` · ${r.person.firstName} ${r.person.lastName}`}
                     {r.person?.email && ` · ${r.person.email}`}
                     {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
                   </p>
-                  <p className="mt-1 text-sm text-stone-600">{r.description}</p>
+                  <p data-maintenance-read={r.personId ? "initial" : undefined} className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{r.description}</p>
+                  <p className="mt-2 text-sm text-stone-600">Senast uppdaterad {formatViewingDateTime(r.updatedAt)}</p>
                   <p className="mt-2 text-sm text-stone-700">
                     Huvudnyckel: {r.masterKeyAllowed ? "OK" : "Nej"} · Husdjur: {r.petsInHome ? "Ja" : "Nej"}
                     {r.preferredTime && ` · Önskad tid: ${r.preferredTime}`}
@@ -152,48 +173,32 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                       {mail.eventType === "maintenance.mail.receipt" ? "Kvittens via e-post" : "Intern e-postavisering"} · {mailStatusLabels[mail.status] ?? "Okänd status"}
                     </p>
                   ))}
-                  {r.attachments.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                      <span className="font-semibold text-stone-600">Bilagor:</span>
-                      {r.attachments.map(attachment => <a key={attachment.id} href={`/admin/felanmalan/bilaga/${encodeURIComponent(attachment.id)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center break-all font-medium text-brand-700 underline">{attachment.fileName}</a>)}
-                    </div>
-                  )}
-                  {r.workOrders.length > 0 && (
-                    <p className="mt-1 text-xs text-stone-500">
-                      Arbetsorder: {r.workOrders.map((wo) => `#${wo.orderNumber} (${wo.status})`).join(", ")}
-                    </p>
-                  )}
+                  {r.person?.protectedIdentity ? <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Bilagor och kontaktuppgifter för skyddad person visas inte i denna vy.</p> : <MaintenanceAttachments attachments={r.attachments} />}
+                  {r.workOrders.length > 0 && <section className="mt-4 space-y-2" aria-label="Kopplade arbetsorder"><h3 className="font-semibold">Arbetsorder</h3><ul className="space-y-2">{r.workOrders.map(wo => <li key={wo.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 p-3">{canReadWO ? <Link href={`/admin/arbetsorder?order=${encodeURIComponent(wo.id)}`} className="inline-flex min-h-11 items-center font-medium text-brand-700 underline">Arbetsorder #{wo.orderNumber}</Link> : <span>Arbetsorder #{wo.orderNumber}</span>}<WorkOrderStatusBadge status={wo.status} />{wo.scheduledAt && <span className="text-sm text-stone-600">Bokad {formatViewingDateTime(wo.scheduledAt)}</span>}{wo.supplierId && <span className="text-sm text-stone-600">{suppliers.find(supplier => supplier.id === wo.supplierId)?.name ?? "Entreprenör tilldelad"}</span>}</li>)}</ul></section>}
                 </div>
                 <MaintenanceStatusBadge status={r.status} />
               </div>
 
-              {canUpdate && (
-                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-100 pt-3">
-                  {(maintenanceTransitions[r.status] ?? []).map((next) => (
-                    <form key={next} action={changeMaintenanceStatusAction}>
-                      <input type="hidden" name="requestId" value={r.id} />
-                      <input type="hidden" name="toStatus" value={next} />
-                      <button type="submit" className="btn-secondary">
-                        {statusActionLabels[next] ?? next}
-                      </button>
-                    </form>
-                  ))}
-                </div>
-              )}
+              <div className="mt-4"><MaintenanceReadObserver key={`${r.id}:${r.initialSnapshot}:${thread?.messages.filter(reply => reply.isResidentReply).map(reply => reply.id).join(",") ?? ""}`} requestId={r.id} initialSnapshot={r.personId ? r.initialSnapshot : null} commentIds={thread?.messages.filter(reply => reply.isResidentReply).map(reply => reply.id) ?? []} /></div>
 
-              <details className="mt-3">
+              <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`due-heading-${r.id}`}><h3 id={`due-heading-${r.id}`} className="font-semibold">Servicefrist</h3>{canUpdate ? <MaintenanceServiceDueForm requestId={r.id} dueDate={r.serviceDueDate ?? null} dueState={r.serviceDueState} version={r.serviceDueVersion ?? 0} closed={r.status === "CLOSED" || r.status === "REJECTED"} /> : <p className={`text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-700"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p>}</section>
+
+              {canUpdate && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
+
+              <details className="mt-3" open>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
-                  Meddelanden till hyresgästen ({repliesByRequest.get(r.id)?.length ?? 0})
+                  Meddelanden till hyresgästen ({thread?.messageTotal ?? 0})
                 </summary>
                 <ul className="mt-3 space-y-2">
-                  {repliesByRequest.get(r.id)?.map((reply) => (
-                    <li key={reply.id} className="rounded bg-stone-50 p-3 text-sm">
-                      <p className="font-semibold">{reply.authorName} · {new Date(reply.createdAt).toLocaleString("sv-SE")}</p>
-                      <p className="whitespace-pre-wrap">{reply.body}</p>
+                  {thread?.messages.map((reply) => (
+                    <li key={reply.id} data-maintenance-read={reply.isResidentReply ? reply.id : undefined} className="rounded bg-stone-50 p-3 text-sm">
+                      <p className="font-semibold">{reply.authorName} · {formatViewingDateTime(reply.createdAt)}</p>
+                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{reply.body}</p>
                     </li>
                   ))}
                 </ul>
-                {canUpdate && (
+                <AdminPagination documentNavigation page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
+                {canUpdate && !["CLOSED", "REJECTED"].includes(r.status) && (
                   <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
                     <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
@@ -204,17 +209,21 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               <details className="mt-3">
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
-                  Interna anteckningar ({notesByRequest.get(r.id)?.length ?? 0})
+                  Interna anteckningar ({noteTotal})
                 </summary>
                 <div className="mt-3">
+                  <p className="mb-3 text-sm text-stone-600">Syns bara för behörig personal. Hyresgästen och entreprenören ser inte dessa anteckningar.</p>
                   <NotesPanel
                     entityType="MAINTENANCE_REQUEST"
                     entityId={r.id}
-                    notes={notesByRequest.get(r.id) ?? []}
+                    notes={notes}
                     canWrite={canUpdate}
                   />
+                  <AdminPagination documentNavigation page={notePage} total={noteTotal} parameter="anteckningssida" query={{ ...filters, sida: String(page), arende: r.id, meddelandesida: String(messagePage), historiksida: String(historyPage) }} />
                 </div>
               </details>
+
+              <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Statushistorik ({thread?.historyTotal ?? 0})</summary><ol className="mt-3 space-y-3">{thread?.history.map(event => <li key={event.id} className="border-l-2 border-brand-200 pl-4 text-sm"><p className="mb-1 text-stone-600">{formatViewingDateTime(event.createdAt)}</p><MaintenanceStatusBadge status={event.toStatus} />{event.comment && <p className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{event.comment}</p>}</li>)}</ol><AdminPagination documentNavigation page={historyPage} total={thread?.historyTotal ?? 0} parameter="historiksida" query={{ ...filters, sida: String(page), arende: r.id, meddelandesida: String(messagePage), anteckningssida: String(notePage) }} /></details>
 
               {canCreateWO && !r.workOrders.some(wo=>!["CANCELLED","INVOICED"].includes(wo.status)) && !["CLOSED", "REJECTED"].includes(r.status) && (
                 <details className="mt-3">
@@ -248,6 +257,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                             <option value="URGENT">Akut</option>
                           </select>
                         </div>
+                        <div><label htmlFor={`scheduled-${r.id}`} className="label">Bokad tid (svensk tid, valfritt)</label><input id={`scheduled-${r.id}`} name="scheduledAt" type="datetime-local" className="input" /><p className="mt-1 text-sm text-stone-600">Fyll i när en tid är överenskommen med hyresgästen.</p></div>
                         <div>
                           <label htmlFor={`access-${r.id}`} className="label">Tillträdesinformation</label>
                           <input
@@ -266,7 +276,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           ))}
         </ul>
       )}
-      {!detailId && <AdminPagination page={page} total={total} query={filters} />}
+      {!detailId && <AdminPagination documentNavigation page={page} total={total} query={filters} />}
     </div>
   );
 }

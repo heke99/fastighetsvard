@@ -8,12 +8,14 @@ import { detectImageMimeType } from "@/lib/repositories/listing-media";
 import {
   MAINTENANCE_FILE_EXTENSIONS,
   MAINTENANCE_STAGING_BUCKET,
+  MAX_MAINTENANCE_FILES,
+  maintenanceUploadFile,
   type MaintenanceUploadFile,
 } from "@/lib/maintenance-upload";
 
 const BUCKET = "maintenance-files";
 
-type UploadScope = { organizationId: string; personId: string; operationId: string };
+type UploadScope = { organizationId: string; personId: string; operationId: string; requestId?: string };
 type UploadClaim = UploadScope & MaintenanceUploadFile & {
   objectId: string;
   slot: number;
@@ -29,9 +31,14 @@ function readClaim(token: string, scope: UploadScope): UploadClaim | null {
   const [body, signature, extra] = token.split(".");
   if (!body || !signature || extra !== undefined) return null;
   if (!safeEqual(signature, hmacSha256(getSupabaseSecretKey(), `maintenance-upload:${body}`))) return null;
-  const claim = JSON.parse(Buffer.from(body, "base64url").toString()) as UploadClaim;
-  return claim.organizationId === scope.organizationId && claim.personId === scope.personId
-    && claim.operationId === scope.operationId && claim.expiresAt > Date.now() ? claim : null;
+  try {
+    const claim = JSON.parse(Buffer.from(body, "base64url").toString()) as UploadClaim;
+    return claim.organizationId === scope.organizationId && claim.personId === scope.personId
+      && claim.operationId === scope.operationId && claim.expiresAt > Date.now()
+      && (!claim.requestId || claim.requestId === scope.requestId)
+      && Number.isInteger(claim.slot) && claim.slot >= 0 && claim.slot < MAX_MAINTENANCE_FILES
+      && maintenanceUploadFile.safeParse(claim).success ? claim : null;
+  } catch { return null; }
 }
 
 export async function cleanupMaintenanceStaging() {
@@ -59,15 +66,33 @@ export async function cleanupMaintenanceStaging() {
   return { removed };
 }
 
-export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[]) {
+export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[], slots?: number[]) {
+  if (files.length > MAX_MAINTENANCE_FILES || (slots && (slots.length !== files.length
+    || new Set(slots).size !== slots.length || slots.some(slot => !Number.isInteger(slot) || slot < 0 || slot >= MAX_MAINTENANCE_FILES)))) {
+    throw new Error("Bilageurvalet är ogiltigt.");
+  }
   const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
-  return Promise.all(files.map(async (file, slot) => {
+  return Promise.all(files.map(async (file, index) => {
+    const slot = slots?.[index] ?? index;
     const objectId = randomUUID();
     const { data, error } = await staging.createSignedUploadUrl(objectId, { upsert: false });
     if (error || !data) return null;
     const claim = signClaim({ ...scope, ...file, objectId, slot, expiresAt: Date.now() + 7_200_000 });
-    return { path: objectId, token: data.token, claim };
+    return { path: objectId, token: data.token, claim, slot };
   }));
+}
+
+/** Existing immutable attachment IDs reserve the five resident upload slots. */
+export async function getMaintenanceUploadTarget(organizationId: string, personId: string, requestId: string) {
+  const admin = createAdminClient();
+  const { data: request, error } = await admin.from("MaintenanceRequest").select("id,propertyId,unitId")
+    .eq("organizationId", organizationId).eq("personId", personId).eq("id", requestId).maybeSingle();
+  if (error) throw new Error("Felanmälan kunde inte hämtas. Försök igen.");
+  if (!request?.propertyId) return null;
+  const documents = await admin.from("Document").select("id,sha256")
+    .eq("organizationId", organizationId).eq("personId", personId).eq("maintenanceRequestId", requestId);
+  if (documents.error) throw new Error("Bilagorna kunde inte hämtas. Försök igen.");
+  return { ...request, documents: (documents.data ?? []) as { id: string; sha256: string | null }[] };
 }
 
 export async function finalizeMaintenanceUploads(input: UploadScope & {
@@ -76,7 +101,8 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
   unitId?: string;
   propertyId: string;
   claims: string[];
-}): Promise<{ uploaded: number; failed: number }> {
+  requireRequestBinding?: boolean;
+}): Promise<{ uploaded: number; failed: number; uploadedSlots: number[] }> {
   const admin = createAdminClient();
   const { data: request, error: requestError } = await admin.from("MaintenanceRequest")
     .select("id,propertyId,unitId")
@@ -92,11 +118,12 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
   const destination = admin.storage.from(BUCKET);
   let uploaded = 0;
   let failed = 0;
+  const uploadedSlots: number[] = [];
   const slots = new Set<number>();
 
   for (const token of input.claims) {
     const claim = readClaim(token, input);
-    if (!claim || slots.has(claim.slot)) {
+    if (!claim || (input.requireRequestBinding && claim.requestId !== input.requestId) || slots.has(claim.slot)) {
       failed += 1;
       continue;
     }
@@ -105,8 +132,14 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
     const temporaryKey = claim.objectId;
     try {
       const { data: existing, error: existingError } = await admin.from("Document")
-        .select("id").eq("id", documentId).eq("maintenanceRequestId", input.requestId).maybeSingle();
+        .select("id,sha256,fileName,mimeType,sizeBytes").eq("id", documentId)
+        .eq("organizationId", input.organizationId).eq("personId", input.personId)
+        .eq("maintenanceRequestId", input.requestId).maybeSingle();
       if (existingError) throw existingError;
+      if (existing && (claim.sha256 ? existing.sha256 !== claim.sha256
+        : existing.fileName !== claim.name || existing.mimeType !== claim.type || Number(existing.sizeBytes) !== claim.size)) {
+        throw new Error("Bilageplatsen används av en annan fil. Försök igen med det kvarvarande urvalet.");
+      }
       if (!existing) {
         const { data, error } = await staging.download(temporaryKey);
         if (error || !data || data.size !== claim.size) throw new Error("Bilagan saknas eller har fel storlek.");
@@ -115,6 +148,7 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
           ? "application/pdf" : detectImageMimeType(buffer);
         if (detectedType !== claim.type) throw new Error("Bilagan har fel filtyp.");
         const digest = createHash("sha256").update(buffer).digest("hex");
+        if (claim.sha256 && digest !== claim.sha256) throw new Error("Bilagan har ändrats. Välj filen igen.");
         const storageKey = `${input.organizationId}/${input.personId}/${input.requestId}/${claim.slot}-${digest}.${MAINTENANCE_FILE_EXTENSIONS[claim.type]}`;
         const { error: uploadError } = await destination.upload(storageKey, buffer, {
           contentType: claim.type, upsert: true,
@@ -140,12 +174,15 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
         if (documentError) throw documentError;
         if (!document) {
           const { data: winner, error: winnerError } = await admin.from("Document")
-            .select("storageKey").eq("id", documentId).maybeSingle();
+            .select("storageKey,sha256").eq("id", documentId).eq("organizationId", input.organizationId)
+            .eq("personId", input.personId).eq("maintenanceRequestId", input.requestId).maybeSingle();
           if (winnerError || !winner) throw winnerError ?? new Error("Bilagan kunde inte verifieras.");
           if (winner.storageKey !== storageKey) await destination.remove([storageKey]);
+          if (winner.sha256 !== digest) throw new Error("En annan bilaga hann sparas på platsen. Försök igen.");
         }
       }
       uploaded += 1;
+      uploadedSlots.push(claim.slot);
     } catch (error) {
       console.error("FaddeBo maintenance attachment finalization failed", error);
       failed += 1;
@@ -155,7 +192,7 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
     if (cleanupError) console.error("FaddeBo maintenance staging cleanup failed", cleanupError);
   }
 
-  return { uploaded, failed };
+  return { uploaded, failed, uploadedSlots };
 }
 
 export async function signMaintenanceDocuments(

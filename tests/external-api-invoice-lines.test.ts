@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from }) }));
 
-import { getApiInvoice } from "@/lib/repositories/external-api-records";
+import { getApiInvoice, listApiInvoices } from "@/lib/repositories/external-api-records";
 
 describe("external invoice relations", () => {
   it("returns all invoice lines when the database caps pages below the requested size", async () => {
@@ -89,4 +89,57 @@ describe("external invoice relations", () => {
     expect(invoice?.externalReferences).toEqual(references);
     expect(cursors).toEqual(["00399", "00799", "01199", "01200"]);
   });
+});
+
+it("preserves credit origin and excludes foreign references in invoice list and detail", async () => {
+  const original = { id: "original", organizationId: "a", isCreditNote: false, creditsInvoiceId: null };
+  const credit = { id: "credit", organizationId: "a", isCreditNote: true, creditsInvoiceId: "original" };
+  const own = { id: "1", organizationId: "a", invoiceId: "credit", entityType: "credit_note", externalId: "credit-external" };
+  const originalRef = { ...own, id: "2", invoiceId: "original", entityType: "invoice", externalId: "original-external" };
+  const foreign = { ...own, id: "3", organizationId: "b", externalId: "foreign" };
+  from.mockImplementation((table: string) => {
+    let organizationId = "";
+    let invoiceId = "";
+    let ids: string[] = [];
+    let types: string[] = [];
+    let afterId = "";
+    const referenceRows = () => [own, originalRef, foreign].filter(row =>
+      row.organizationId === organizationId && ids.includes(row.invoiceId) &&
+      types.includes(row.entityType) && row.id > afterId);
+    const query = {
+      select: () => query,
+      eq: (field: string, value: string) => {
+        if (field === "organizationId") organizationId = value;
+        if (field === "id") invoiceId = value;
+        return query;
+      },
+      in: (field: string, values: string[]) => {
+        if (field === "invoiceId") ids = values;
+        if (field === "entityType") types = values;
+        return query;
+      },
+      order: () => query,
+      limit: () => query,
+      gt: (_field: string, value: string) => { afterId = value; return query; },
+      range: async () => table === "Invoice"
+        ? { data: [original, credit].filter(row => row.organizationId === organizationId), count: 2, error: null }
+        : { data: [], count: 0, error: null },
+      maybeSingle: async () => ({
+        data: [original, credit].find(row => row.organizationId === organizationId && row.id === invoiceId) ?? null,
+        error: null,
+      }),
+      then: (resolve: (result: unknown) => void) => resolve({ data: referenceRows(), error: null }),
+    };
+    return query;
+  });
+
+  const list = await listApiInvoices({
+    organizationId: "a", skip: 0, take: 10, order: { column: "invoiceDate", ascending: true },
+  });
+  expect(list.items).toMatchObject([
+    { id: "original", isCreditNote: false, creditsInvoiceId: null, externalReferences: [originalRef] },
+    { id: "credit", isCreditNote: true, creditsInvoiceId: "original", externalReferences: [own] },
+  ]);
+  expect(await getApiInvoice("a", "credit")).toEqual(list.items[1]);
+  expect(await getApiInvoice("b", "credit")).toBeNull();
 });

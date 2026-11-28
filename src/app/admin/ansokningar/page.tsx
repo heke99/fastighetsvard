@@ -1,37 +1,40 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { ApplicationStatusBadge, applicationStatusOptions } from "@/components/StatusBadges";
 import { formatSek } from "@/components/ListingCard";
-import { listAdminApplications } from "@/lib/repositories/admin-records";
+import { listAdminApplications, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Ansökningar" };
 
 export default async function AdminApplicationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; annons?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; annons?: string | string[]; person?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "applications", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { status: filter, sida, annons } = await searchParams;
-  const status = applicationStatusOptions.find((option) => option.value === filter)?.value;
+  const { status: filter, sida, annons, person } = await searchParams;
+  const personId = typeof person === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(person) ? person : undefined;
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
+  const status = filter === "active" ? "active" : applicationStatusOptions.find((option) => option.value === filter)?.value;
   const listingId = typeof annons === "string" && annons.trim() ? annons : undefined;
   const page = parseAdminPage(sida);
   const { applications, total } = await listAdminApplications(user.organizationId, {
     listingId,
+    personId,
     status,
     offset: (page - 1) * ADMIN_PAGE_SIZE,
     limit: ADMIN_PAGE_SIZE,
     propertyIds: readScope,
   });
 
-  const backParams = new URLSearchParams({ ...(status ? { status } : {}), ...(listingId ? { annons: listingId } : {}), sida: String(page) });
+  const backParams = new URLSearchParams({ ...(status ? { status } : {}), ...(listingId ? { annons: listingId } : {}), ...(personId ? { person: personId } : {}), sida: String(page) });
 
   return (
     <div className="space-y-6">
@@ -39,10 +42,12 @@ export default async function AdminApplicationsPage({
 
       <form method="GET" className="flex flex-wrap items-end gap-2">
         {listingId && <input type="hidden" name="annons" value={listingId} />}
+        {personId && <input type="hidden" name="person" value={personId} />}
         <div>
           <label htmlFor="status" className="label">Ansökningsstatus</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input">
             <option value="">Alla statusar</option>
+            <option value="active">Aktiva ansökningar</option>
             {applicationStatusOptions.map(({ value, label }) => (
               <option key={value} value={value}>{label}</option>
             ))}
@@ -51,6 +56,7 @@ export default async function AdminApplicationsPage({
         <button type="submit" className="btn-secondary">Visa</button>
         {listingId && <a href="/admin/ansokningar" className="btn-secondary">Visa alla annonser</a>}
       </form>
+      {personId && <p className="text-sm text-stone-600">Visar vald persons ansökningar. <Link href={`/admin/hyresgaster/${encodeURIComponent(personId)}`} className="text-brand-700 underline">Till personkortet</Link> · <Link href="/admin/ansokningar" className="text-brand-700 underline">Visa alla personer</Link></p>}
       {listingId && (
         <p className="text-sm text-stone-600">
           Visar ansökningar för {applications[0]?.listing?.title ?? "vald annons"}.
@@ -102,6 +108,7 @@ export default async function AdminApplicationsPage({
       <AdminPagination page={page} total={total} query={{
         ...(status ? { status } : {}),
         ...(listingId ? { annons: listingId } : {}),
+        ...(personId ? { person: personId } : {}),
       }} />
     </div>
   );

@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { deleteListingMediaAction, setListingMediaCoverAction } from "@/app/admin/actions";
-import { updateListingMediaCaptionAction } from "@/app/admin/listing-media-actions";
+import { reorderListingMediaAction, updateListingMediaCaptionAction } from "@/app/admin/listing-media-actions";
 import { LISTING_MEDIA_CAPTION_MAX } from "@/lib/listing-upload";
 import type { AdminFormState } from "@/app/admin/actions";
 
@@ -19,16 +20,18 @@ export interface ListingMediaItem {
 
 function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: boolean }) {
   const captionId = useId();
+  const [caption, setCaption] = useState(media.caption ?? "");
   const [captionState, captionAction, captionPending] = useActionState(updateListingMediaCaptionAction, initialState);
   const [coverState, coverAction, coverPending] = useActionState(setListingMediaCoverAction, initialState);
   const message = coverState.status === "error" ? coverState.message : null;
+  useEffect(() => { setCaption(media.caption ?? ""); }, [media.caption]);
 
   return (
     <div className="space-y-1">
       <form action={captionAction} className="space-y-1">
         <input type="hidden" name="mediaId" value={media.id} />
         <label htmlFor={captionId} className="text-xs font-medium text-stone-700">Alternativtext</label>
-        <input key={media.caption} id={captionId} name="caption" defaultValue={media.caption ?? ""}
+        <input id={captionId} name="caption" value={caption} onChange={event => setCaption(event.target.value)} disabled={captionPending}
           placeholder="Beskriv vad bilden visar" maxLength={LISTING_MEDIA_CAPTION_MAX} className="input text-xs" />
         <button type="submit" disabled={captionPending} className="btn-secondary min-h-11 text-brand-700 disabled:opacity-60">
           {captionPending ? "Sparar …" : "Spara alternativtext"}
@@ -69,17 +72,42 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
  * Bildhantering för ett objekts annonser: förhandsvisning, omslagsbild och
  * borttagning. Borttagningen tar bort både databasposten och filen i Storage.
  */
-export function ListingMediaManager({ media }: { media: ListingMediaItem[] }) {
+export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem[]; unitId: string }) {
+  const router = useRouter();
+  const [ordering, setOrdering] = useState(false);
+  const [orderResult, setOrderResult] = useState<AdminFormState>(initialState);
+  const [preview, setPreview] = useState<ListingMediaItem | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  async function move(index: number, direction: -1 | 1) {
+    if (ordering || index + direction < 0 || index + direction >= media.length) return;
+    const ids = media.map(item => item.id);
+    const next = [...ids];
+    [next[index], next[index + direction]] = [next[index + direction], next[index]];
+    const data = new FormData();
+    data.set("unitId", unitId); data.set("expectedIds", JSON.stringify(ids)); data.set("mediaIds", JSON.stringify(next));
+    setOrdering(true);
+    try {
+      const result = await reorderListingMediaAction(initialState, data);
+      setOrderResult(result);
+      if (result.status === "success") router.refresh();
+    } catch { setOrderResult({ status: "error", message: "Bildordningen kunde inte sparas. Försök igen." }); }
+    finally { setOrdering(false); }
+  }
   if (media.length === 0) {
     return <p className="text-xs text-stone-500">Inga bilder uppladdade ännu.</p>;
   }
 
   const coverId = media.find((item) => item.kind === "IMAGE")?.id;
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
-      {media.map((item) => (
+    <div className="space-y-3">
+    <p className="text-sm text-stone-600">Öppna en bild för att förstora den. Flytta bilder med knapparna för att ändra ordningen. Den första bilden används som omslag.</p>
+    {orderResult.message && <p role={orderResult.status === "error" ? "alert" : "status"} className={orderResult.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{orderResult.message}</p>}
+    <ul className="grid gap-4 sm:grid-cols-2" aria-busy={ordering}>
+      {media.map((item, index) => (
         <li key={item.id} className="space-y-1">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-stone-200 bg-stone-50">
+          <button type="button" aria-label={`Förstora ${item.caption || (item.kind === "FLOORPLAN" ? "planritning" : `bild ${index + 1}`)}`} className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-50"
+            onClick={() => { setPreview(item); dialog.current?.showModal(); }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={item.url}
@@ -94,14 +122,23 @@ export function ListingMediaManager({ media }: { media: ListingMediaItem[] }) {
                 Omslag
               </span>
             )}
-          </div>
+          </button>
           <p className="truncate text-xs text-stone-600" title={item.caption ?? ""}>
             {item.kind === "FLOORPLAN" ? "Planritning" : "Bild"}
             {item.caption ? ` · ${item.caption}` : ""}
           </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={ordering || index === 0} onClick={() => { void move(index, -1); }} className="btn-secondary" aria-label={`Flytta bild ${index + 1} bakåt i ordningen`}>← Flytta bakåt</button>
+            <button type="button" disabled={ordering || index === media.length - 1} onClick={() => { void move(index, 1); }} className="btn-secondary" aria-label={`Flytta bild ${index + 1} framåt i ordningen`}>Flytta framåt →</button>
+          </div>
           <MediaActions media={item} isCover={item.id === coverId} />
         </li>
       ))}
     </ul>
+    <dialog ref={dialog} aria-label="Förstorad bild" className="max-h-[95dvh] w-[95vw] max-w-5xl rounded-xl bg-white p-4 backdrop:bg-black/70" onClose={() => setPreview(null)}>
+      <form method="dialog" className="mb-3 flex justify-end"><button className="btn-secondary" autoFocus>Stäng bild</button></form>
+      {preview && <img src={preview.url} alt={preview.caption ?? (preview.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")} className="mx-auto max-h-[75dvh] max-w-full object-contain" />}
+    </dialog>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
   MAINTENANCE_STAGING_BUCKET,
@@ -9,6 +9,7 @@ import {
   MAX_MAINTENANCE_FILES,
 } from "@/lib/maintenance-upload";
 import { createMaintenanceAction, prepareMaintenanceUploadAction, type MaintenanceFormState } from "./actions";
+import { AttachmentForm } from "../[id]/AttachmentForm";
 
 const initialState: MaintenanceFormState = { status: "idle" };
 
@@ -51,7 +52,6 @@ export function MaintenanceForm({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadMessage, setUploadMessage] = useState("");
   const operation = useRef<string | null>(null);
-  const submissionLock = useRef(false);
   const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
     const files = selectedFiles;
     setUploadMessage("");
@@ -86,7 +86,11 @@ export function MaintenanceForm({
         const grants = await prepareMaintenanceUploadAction({
           operationId: operation.current,
           locationId: formData.get("locationId"),
-          files: files.map(({ name, type, size }) => ({ name, type, size })),
+          files: await Promise.all(files.map(async (file) => {
+            const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+            const sha256 = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, "0")).join("");
+            return { name: file.name, type: file.type, size: file.size, sha256 };
+          })),
         });
         const storage = createBrowserSupabaseClient().storage.from(MAINTENANCE_STAGING_BUCKET);
         for (const [index, file] of files.entries()) {
@@ -130,17 +134,14 @@ export function MaintenanceForm({
     }
   }, [state]);
 
-
-  useEffect(() => {
-    if (!pending) submissionLock.current = false;
-  }, [pending, state]);
-
   if (state.status === "saved" && state.requestId) {
     return (
       <div className="card space-y-3 p-6">
         <h2 className="text-lg font-semibold">Din felanmälan är mottagen</h2>
         <p role="status">{state.message}</p>
         <p className="text-sm text-stone-600">Du kan följa status och eventuella svar i Mina felanmälningar.</p>
+        {state.retryAttachmentSlots?.length ? <AttachmentForm requestId={state.requestId} initialOperationId={operation.current ?? undefined}
+          initialFiles={selectedFiles.map((file, slot) => ({ file, slot })).filter(item => state.retryAttachmentSlots?.includes(item.slot))} /> : null}
         <Link href={`/mina-sidor/felanmalan/${encodeURIComponent(state.requestId)}`} className="btn-primary">
           Öppna felanmälan
         </Link>
@@ -156,6 +157,7 @@ export function MaintenanceForm({
         </div>
       )}
 
+      <fieldset disabled={pending} className="space-y-5">
       <fieldset className="rounded-lg border border-stone-200 p-3">
         <legend className="label px-1">Är felet akut?</legend>
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
@@ -273,6 +275,7 @@ export function MaintenanceForm({
 
       </fieldset>
 
+      </fieldset>
       {pending && uploadMessage && <p role="status" className="text-sm font-medium">{uploadMessage}</p>}
       <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
         {pending ? "Skickar …" : "Skicka felanmälan"}

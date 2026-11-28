@@ -1,255 +1,68 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { RoleSelect } from "@/components/admin/RoleSelect";
+import { RolePermissionPicker } from "@/components/admin/RolePermissionPicker";
 import { createStaffUserAction, createRoleAction } from "../actions";
 import { updateStaffAccessAction } from "./staff-access-actions";
 import { listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { permissionLabel } from "@/lib/settings-navigation";
+import { workspaceRecordId } from "@/lib/work-order-workspace";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 export const metadata = { title: "Admin – Användare & roller" };
 
-export default async function AdminUsersPage() {
+export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getCurrentUser();
-  if (!user?.organizationId || !hasPermission(user.permissions, "users", "read")) {
-    redirect("/admin");
-  }
-
-  const { users, roles } = await listAdminUsersAndRoles(user.organizationId);
-
+  if (!user?.organizationId || !hasPermission(user.permissions, "users", "read")) redirect("/admin");
+  const params = await searchParams;
+  const page = parseAdminPage(params.sida);
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
+  const active = params.status === "active" || params.status === "inactive" ? params.status : "all";
+  const detailId = params.anvandare ? workspaceRecordId(params.anvandare) ? params.anvandare : notFound() : undefined;
   const canCreateUser = hasPermission(user.permissions, "users", "create");
   const canCreateRole = hasPermission(user.permissions, "roles", "create");
   const canAssignAdminRoles = user.roleSlugs.includes("superadmin");
   const canManageStaff = canAssignAdminRoles && hasPermission(user.permissions, "users", "update");
-  const assignableRoles = roles.filter(
-    (role) =>
-      role.slug !== "contractor" &&
-      (canAssignAdminRoles || !["superadmin", "org-admin"].includes(role.slug))
-  );
+  const creating = params.vy === "ny" && canCreateUser;
+  const creatingRole = params.vy === "ny-roll" && canCreateRole;
+  const showRoles = params.vy === "roller";
+  const { users, roles, total } = await listAdminUsersAndRoles(user.organizationId, { page: detailId ? 1 : page, search: detailId ? undefined : search, userId: detailId, active: detailId ? "all" : active });
+  if (detailId && !users.length) notFound();
+  const assignableRoles = roles.filter(role => role.slug !== "contractor" && (canAssignAdminRoles || !["superadmin", "org-admin"].includes(role.slug)));
+  const roleOptions = assignableRoles.map(role => ({ id: String(role.id), name: String(role.name), description: String(role.description ?? ""), permissions: role.permissions.map((entry: { permission: string }) => entry.permission) }));
+  const query = { status: active, ...(search ? { q: search } : {}) };
+  const listHref = `/admin/anvandare?${new URLSearchParams({ ...query, sida: String(page) })}`;
 
-  return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-stone-900">Användare & roller</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          Här visas både personalens behörighetsroller och personens roll i uthyrningsflödet.
-        </p>
-      </header>
+  return <div className="space-y-6">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">{creating ? "Ny personalanvändare" : creatingRole ? "Ny roll" : showRoles ? "Rollkatalog" : detailId ? "Användarens åtkomst" : "Användare & roller"}</h1><p className="mt-1 text-sm text-stone-600">Personalroller styr åtkomst. Personroller beskriver relationen till uthyrningen.</p></div><Link href="/admin/installningar" className="btn-secondary">Inställningar</Link></header>
+    <nav className="flex flex-wrap gap-2" aria-label="Användare och roller"><Link href={listHref} aria-current={!creating && !creatingRole && !showRoles && !detailId ? "page" : undefined} className={!creating && !creatingRole && !showRoles && !detailId ? "btn-primary" : "btn-secondary"}>Användare</Link><Link href="/admin/anvandare?vy=roller" aria-current={showRoles ? "page" : undefined} className={showRoles ? "btn-primary" : "btn-secondary"}>Rollkatalog</Link>{canCreateUser && <Link href="/admin/anvandare?vy=ny" aria-current={creating ? "page" : undefined} className={creating ? "btn-primary" : "btn-secondary"}>Ny personalanvändare</Link>}{canCreateRole && <Link href="/admin/anvandare?vy=ny-roll" aria-current={creatingRole ? "page" : undefined} className={creatingRole ? "btn-primary" : "btn-secondary"}>Ny roll</Link>}</nav>
 
-      <section aria-labelledby="anvandare" className="card overflow-x-auto">
-        <h2 id="anvandare" className="px-4 pt-4 font-semibold text-stone-900">Användare</h2>
-        <table className="mt-2 w-full min-w-[860px] text-sm">
-          <caption className="sr-only">Användare och deras exakta roller</caption>
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th scope="col" className="px-4 py-3">Namn</th>
-              <th scope="col" className="px-4 py-3">E-post</th>
-              <th scope="col" className="px-4 py-3">Personalroll</th>
-              <th scope="col" className="px-4 py-3">Personroll</th>
-              <th scope="col" className="px-4 py-3">Entreprenör</th>
-              <th scope="col" className="px-4 py-3">Senaste inloggning</th>
-              <th scope="col" className="px-4 py-3">Status</th>
-              {canManageStaff && <th scope="col" className="px-4 py-3">Åtkomst</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {users.length === 0 && (
-              <tr>
-                <td colSpan={canManageStaff ? 8 : 7} className="px-4 py-8 text-center text-stone-500">Inga användare hittades.</td>
-              </tr>
-            )}
-            {users.map((u) => {
-              const personRoles = getPersonRoleLabels(
-                (u.person?.roles ?? []).map((role: { role: string }) => role.role)
-              );
-              const staffRoles = u.userRoles.filter((assignment: { role?: { slug?: string } }) =>
-                assignment.role?.slug && assignment.role.slug !== "contractor");
-              const globalRoles = staffRoles.filter((assignment: { propertyId?: string | null }) =>
-                assignment.propertyId == null);
-              const canManageAccount = !u.supplier && !u.staffDeactivatedAt && staffRoles.length > 0;
-              return (
-                <tr key={u.id} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">
-                    {u.person ? `${u.person.firstName} ${u.person.lastName}` : "Ej kopplad till person"}
-                  </td>
-                  <td className="px-4 py-3">{u.email}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {u.userRoles.length === 0 ? (
-                        <span className="badge bg-stone-100 text-stone-600">Ingen personalroll</span>
-                      ) : (
-                        u.userRoles.map((ur) => (
-                          <span key={ur.id} className="badge bg-brand-50 text-brand-800">
-                            {ur.role?.name ?? "Borttagen roll"}
-                            {ur.propertyId && " (fastighet)"}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {personRoles.length === 0 ? (
-                        <span className="text-xs text-stone-400">Ingen registrerad</span>
-                      ) : (
-                        personRoles.map((role) => (
-                          <span key={role} className="badge bg-stone-100 text-stone-700">{role}</span>
-                        ))
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">{u.supplier?.name ?? "–"}</td>
-                  <td className="px-4 py-3">
-                    {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("sv-SE") : "Aldrig"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`badge ${u.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
-                      {u.isActive ? "Aktiv" : u.staffDeactivatedAt ? "Avstängd" : "Ej aktiv"}
-                    </span>
-                  </td>
-                  {canManageStaff && (
-                    <td className="px-4 py-3">
-                      {canManageAccount && (
-                        <details>
-                          <summary className="cursor-pointer font-medium text-brand-800">Hantera åtkomst</summary>
-                          <div className="mt-2 min-w-64 space-y-3">
-                            {globalRoles.length > 0 && (
-                              <ActionForm action={updateStaffAccessAction} submitLabel="Byt organisationsroll" className="space-y-2">
-                                <input type="hidden" name="userId" value={u.id} />
-                                <input type="hidden" name="operation" value="reassign" />
-                                <label htmlFor={`staff-role-${u.id}`} className="label">Ny organisationsroll</label>
-                                <select id={`staff-role-${u.id}`} name="roleId" required className="input"
-                                  defaultValue={globalRoles.length === 1 ? globalRoles[0].roleId : ""}>
-                                  <option value="" disabled>Välj roll</option>
-                                  {assignableRoles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-                                </select>
-                                <p className="text-xs text-stone-600">Den nya rollen ersätter befintliga organisationsroller. Fastighetsroller behålls.</p>
-                              </ActionForm>
-                            )}
-                            <ActionForm action={updateStaffAccessAction} submitLabel="Stäng av konto" submitClassName="btn-secondary" className="space-y-2">
-                              <input type="hidden" name="userId" value={u.id} />
-                              <input type="hidden" name="operation" value="deactivate" />
-                              <label className="flex items-start gap-2 text-xs text-stone-700">
-                                <input type="checkbox" name="confirm" value="yes" required className="mt-0.5" />
-                                Jag vill stänga av kontots åtkomst till FaddeBo.
-                              </label>
-                            </ActionForm>
-                          </div>
-                        </details>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
+    {!creating && !creatingRole && !showRoles && <>
+      {!detailId && <form method="GET" className="card flex flex-wrap items-end gap-3 p-4"><div className="min-w-0 flex-1"><label htmlFor="user-search" className="label">Sök e-postadress</label><input id="user-search" name="q" type="search" className="input" maxLength={120} defaultValue={search} /></div><div><label htmlFor="user-status" className="label">Kontostatus</label><select id="user-status" name="status" defaultValue={active} className="input"><option value="all">Alla konton</option><option value="active">Aktiva</option><option value="inactive">Inaktiva</option></select></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/anvandare" className="btn-secondary">Rensa</Link></form>}
+      {!detailId && <p className="text-sm text-stone-600">{total} konton i urvalet. Skyddade e-postuppgifter är inte sökbara.</p>}
+      {!users.length && <div className="card space-y-3 p-8 text-center"><p>{page > 1 ? "Inga konton finns på den här sidan." : search || active !== "all" ? "Inga konton matchar ditt urval." : "Inga användare hittades."}</p><Link href={page > 1 ? `/admin/anvandare?${new URLSearchParams(query)}` : "/admin/anvandare"} className="btn-secondary">{page > 1 ? "Till första sidan" : "Visa alla konton"}</Link></div>}
+      <ul className="space-y-4">{users.map(account => {
+        const name = account.person ? `${account.person.firstName} ${account.person.lastName}` : "Personkoppling saknas";
+        const personRoles = getPersonRoleLabels((account.person?.roles ?? []).map((role: { role: string }) => role.role));
+        const staffRoles = account.userRoles.filter((assignment: { role?: { slug?: string } }) => assignment.role?.slug && assignment.role.slug !== "contractor");
+        const globalRoles = staffRoles.filter((assignment: { propertyId?: string | null }) => assignment.propertyId == null);
+        const canManageAccount = !account.supplier && !account.staffDeactivatedAt && staffRoles.length > 0;
+        return <li key={account.id} className="card space-y-4 p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">{detailId ? name : <Link href={`/admin/anvandare?${new URLSearchParams({ ...query, sida: String(page), anvandare: account.id })}`} className="inline-flex min-h-11 items-center text-brand-800 underline">{name}</Link>}{account.id === user.id && <span className="ml-2 badge bg-brand-50 text-brand-800">Du</span>}</h2><p className="break-all text-sm text-stone-600">{account.email}</p></div><span className={`badge ${account.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>{account.isActive ? "Aktiv" : account.staffDeactivatedAt ? "Avstängd" : "Ej aktiv"}</span></div>
+          <dl className="grid gap-4 text-sm sm:grid-cols-2"><div><dt className="font-semibold">Personalroller</dt><dd><ul className="mt-1 space-y-2">{account.userRoles.length ? account.userRoles.map((assignment: { id: string; propertyId?: string; role?: { name: string; description?: string } }) => <li key={assignment.id}><span className="badge bg-brand-50 text-brand-800">{assignment.role?.name ?? "Borttagen roll"}</span><span className="ml-2 text-stone-600">{assignment.propertyId ? "Gäller en fastighet" : "Gäller organisationen"}</span>{detailId && assignment.role?.description && <p className="mt-1 text-stone-600">{assignment.role.description}</p>}{detailId && assignment.propertyId && hasPermission(user.permissions, "properties", "read") && <Link href={`/admin/fastigheter?fastighet=${encodeURIComponent(assignment.propertyId)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">Öppna tilldelad fastighet</Link>}</li>) : <li>Ingen personalroll</li>}</ul></dd></div><div><dt className="font-semibold">Personroller</dt><dd>{personRoles.length ? personRoles.join(" · ") : "Ingen registrerad"}</dd></div><div><dt className="font-semibold">Senaste inloggning</dt><dd>{account.lastLoginAt ? formatViewingDateTime(account.lastLoginAt) : "Ingen inloggning registrerad"}</dd></div>{account.supplier && <div><dt className="font-semibold">Entreprenör</dt><dd>{account.supplier.name}</dd></div>}</dl>
+          {detailId && canManageStaff && canManageAccount && <section className="space-y-4 border-t border-stone-200 pt-4"><h3 className="font-semibold">Hantera åtkomst</h3>{globalRoles.length > 0 && <ActionForm action={updateStaffAccessAction} submitLabel="Byt organisationsroll" className="space-y-3"><input type="hidden" name="userId" value={account.id} /><input type="hidden" name="operation" value="reassign" /><RoleSelect id={`staff-role-${account.id}`} roles={roleOptions} defaultValue={globalRoles.length === 1 ? globalRoles[0].roleId : ""} /><p className="text-sm text-stone-600">Den nya rollen ersätter organisationsrollerna. Eventuella fastighetsroller behålls.</p></ActionForm>}<details className="rounded-lg border border-red-200 p-4"><summary className="min-h-11 cursor-pointer py-2 font-semibold text-red-800">Stäng av personalkontot</summary><ActionForm action={updateStaffAccessAction} submitLabel="Stäng av konto" submitClassName="btn-secondary" className="mt-3 space-y-3"><input type="hidden" name="userId" value={account.id} /><input type="hidden" name="operation" value="deactivate" /><p className="text-sm text-stone-700">Kontot förlorar åtkomst till FaddeBo. Befintlig verksamhetsdata sparas.</p><label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5" />Jag bekräftar att kontots åtkomst ska stängas av.</label></ActionForm></details></section>}
+        </li>;
+      })}</ul>
+      {!detailId && <AdminPagination page={page} total={total} query={query} />}
+    </>}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {canCreateUser && (
-          <section aria-labelledby="ny-anvandare" className="card p-5">
-            <h2 id="ny-anvandare" className="font-semibold text-stone-900">Ny personalanvändare</h2>
-            <p className="mb-4 mt-1 text-sm text-stone-600">
-              Kontot skapas utan delat standardlösenord. Användaren får ett mejl och väljer sitt lösenord själv. Entreprenörskonton skapas under Entreprenörer.
-            </p>
-            {assignableRoles.length === 0 ? (
-              <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                Det finns ingen roll som du får tilldela. En superadmin behöver först skapa eller tillgängliggöra en roll.
-              </p>
-            ) : (
-              <ActionForm action={createStaffUserAction} submitLabel="Skapa och skicka aktiveringsmejl">
-                <div className="grid gap-3">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="firstName" className="label">Förnamn</label>
-                      <input id="firstName" name="firstName" required className="input" />
-                    </div>
-                    <div>
-                      <label htmlFor="lastName" className="label">Efternamn</label>
-                      <input id="lastName" name="lastName" required className="input" />
-                    </div>
-                  </div>
-                  <div>
-                    <label htmlFor="email" className="label">E-post</label>
-                    <input id="email" name="email" type="email" required className="input" />
-                  </div>
-                  <div>
-                    <label htmlFor="roleId" className="label">Personalroll</label>
-                    <select id="roleId" name="roleId" required className="input">
-                      {assignableRoles.map((r) => (
-                        <option key={r.id} value={r.id}>{r.name}</option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-xs text-stone-500">
-                      Rollen styr vilka delar av superadmin-/personalportalen användaren kan öppna och ändra.
-                    </p>
-                  </div>
-                </div>
-              </ActionForm>
-            )}
-          </section>
-        )}
+    {creating && <section className="card max-w-3xl space-y-4 p-5" aria-labelledby="new-user-heading"><h2 id="new-user-heading" className="font-semibold">Bjud in personal</h2><p className="text-sm text-stone-600">Användaren får ett aktiveringsmejl och väljer lösenord själv. Entreprenörskonton skapas under Entreprenörer.</p>{roleOptions.length ? <ActionForm action={createStaffUserAction} submitLabel="Skapa och skicka aktiveringsmejl"><div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor="firstName" className="label">Förnamn</label><input id="firstName" name="firstName" required maxLength={200} autoComplete="given-name" className="input" /></div><div><label htmlFor="lastName" className="label">Efternamn</label><input id="lastName" name="lastName" required maxLength={200} autoComplete="family-name" className="input" /></div></div><div><label htmlFor="email" className="label">E-post</label><input id="email" name="email" type="email" required maxLength={254} autoComplete="email" className="input" /></div><RoleSelect id="new-staff-role" roles={roleOptions} /></ActionForm> : <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Det finns ingen roll som du får tilldela. Kontakta en superadmin.</p>}</section>}
 
-        <section aria-labelledby="roller" className="card p-5">
-          <h2 id="roller" className="mb-2 font-semibold text-stone-900">Rollkatalog</h2>
-          <ul className="divide-y divide-stone-100">
-            {roles.map((r) => (
-              <li key={r.id} className="py-3">
-                <p className="text-sm font-medium text-stone-900">
-                  {r.name}{" "}
-                  <span className="text-xs font-normal text-stone-400">
-                    ({r._count.userRoles} användare{r.isSystem || !r.organizationId ? " · systemroll" : " · egen roll"})
-                  </span>
-                </p>
-                <p className="mt-0.5 text-sm text-stone-600">
-                  {r.description || "Ingen beskrivning angiven."}
-                </p>
-                <p className="mt-1 break-words font-mono text-xs text-stone-500">
-                  {r.permissions.map((p) => p.permission).join(", ") || "Inga behörigheter"}
-                </p>
-              </li>
-            ))}
-          </ul>
-          {canCreateRole && (
-            <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-semibold text-brand-700">Skapa egen roll</summary>
-              <div className="mt-3">
-                <ActionForm action={createRoleAction} submitLabel="Skapa roll">
-                  <div>
-                    <label htmlFor="roleName" className="label">Namn</label>
-                    <input id="roleName" name="name" required className="input" />
-                  </div>
-                  <div>
-                    <label htmlFor="roleDescription" className="label">Ansvar och användning</label>
-                    <textarea
-                      id="roleDescription"
-                      name="description"
-                      required
-                      minLength={5}
-                      rows={2}
-                      className="input"
-                      placeholder="T.ex. hanterar felanmälningar och arbetsorder för region öst."
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="rolePermissions" className="label">Behörigheter (kommaseparerade)</label>
-                    <input
-                      id="rolePermissions"
-                      name="permissions"
-                      required
-                      className="input font-mono text-xs"
-                      placeholder="units:read, maintenance:*, reports:read"
-                    />
-                    <p className="mt-1 text-xs text-stone-500">
-                      Endast kända resurser och åtgärder godkänns. Format: resurs:åtgärd eller resurs:*.
-                    </p>
-                  </div>
-                </ActionForm>
-              </div>
-            </details>
-          )}
-        </section>
-      </div>
-    </div>
-  );
+    {showRoles && <section aria-labelledby="roles-heading" className="space-y-4"><h2 id="roles-heading" className="text-lg font-semibold">{roles.length} roller</h2><ul className="grid gap-4 lg:grid-cols-2">{roles.map(role => <li key={role.id} className="card space-y-3 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{role.name}</h3><span className="badge bg-stone-100 text-stone-700">{role.isSystem || !role.organizationId ? "Systemroll" : "Egen roll"}</span></div><p className="text-sm text-stone-600">{role.description || "Ingen beskrivning angiven."}</p><details><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand-800">Visa behörigheter ({role.permissions.length})</summary><ul className="space-y-1 text-sm text-stone-700">{role.permissions.map((entry: { permission: string }) => <li key={entry.permission}>{permissionLabel(entry.permission)}</li>)}</ul></details></li>)}</ul></section>}
+
+    {creatingRole && <section className="card max-w-3xl space-y-4 p-5" aria-labelledby="new-role-heading"><h2 id="new-role-heading" className="font-semibold">Beskriv rollens ansvar</h2><ActionForm action={createRoleAction} submitLabel="Skapa roll"><div><label htmlFor="role-name" className="label">Rollnamn</label><input id="role-name" name="name" required maxLength={200} className="input" /></div><div><label htmlFor="role-description" className="label">Ansvarsbeskrivning</label><textarea id="role-description" name="description" required minLength={5} maxLength={2000} rows={3} className="input" /></div><RolePermissionPicker canGrantAll={canAssignAdminRoles} /></ActionForm></section>}
+  </div>;
 }

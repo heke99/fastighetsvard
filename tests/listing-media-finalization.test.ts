@@ -54,14 +54,14 @@ describe("finalizing listing uploads", () => {
 
   it("checks staged bytes independently of the advertised type", async () => {
     operations.download.mockResolvedValue({ data: new Blob(["notimage"], { type: "image/png" }), error: null });
-    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"] });
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"], uploadedIds: [], failedIds: ["ticket-a"] });
     expect(operations.upload).not.toHaveBeenCalled();
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
   });
 
   it("publishes checked media and persists its stable identifier", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
-    expect(await uploadListingMedia(input)).toEqual({ uploaded: 1, failed: [] });
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] });
     expect(operations.upload).toHaveBeenCalledWith(
       expect.stringMatching(/^org-a\/unit-a\/floorplan\/.+\.png$/),
       expect.any(Buffer),
@@ -76,7 +76,7 @@ describe("finalizing listing uploads", () => {
   it("preserves a permanent object when commit outcome is unverified", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
     operations.insert.mockResolvedValue({ error: { code: "23503" } });
-    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"] });
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"], uploadedIds: [], failedIds: ["ticket-a"] });
     expect(operations.deletePublic).not.toHaveBeenCalled();
     expect(operations.clearStage).not.toHaveBeenCalled();
   });
@@ -84,8 +84,27 @@ describe("finalizing listing uploads", () => {
     operations.download.mockResolvedValue({data:new Blob([png]),error:null});
     operations.insert.mockResolvedValue({error:{code:"fetch_error"}});
     operations.readMedia.mockResolvedValueOnce({data:null,error:null}).mockResolvedValueOnce({data:{id:"ticket-a",storageKey:"org-a/unit-a/floorplan/ticket-a.png"},error:null});
-    expect(await uploadListingMedia(input)).toEqual({uploaded:1,failed:[]});
+    expect(await uploadListingMedia(input)).toEqual({uploaded:1,failed:[],uploadedIds:["ticket-a"],failedIds:[]});
     expect(operations.deletePublic).not.toHaveBeenCalled();
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+  });
+  it("replays an existing stable media ID without uploading or appending again", async () => {
+    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a" }, error: null });
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] });
+    expect(operations.upload).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
+    expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+  });
+  it("continues after one transport failure and returns exact partial file IDs", async () => {
+    operations.download.mockRejectedValueOnce(new Error("connection interrupted"))
+      .mockResolvedValueOnce({ data: new Blob([png]), error: null });
+    const result = await uploadListingMedia({ ...input, media: [...input.media, { ...input.media[0], id: "ticket-b" }] });
+    expect(result).toEqual({ uploaded: 1, failed: ["plan.png"], uploadedIds: ["ticket-b"], failedIds: ["ticket-a"] });
+    expect(operations.insert).toHaveBeenCalledTimes(1);
+  });
+  it("does not discard a committed acknowledgement when only staging cleanup loses its response", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.clearStage.mockRejectedValueOnce(new Error("cleanup response lost"));
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] });
   });
 });

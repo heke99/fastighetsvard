@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
-import { getMyInvoice } from "@/lib/repositories/portal-records";
+import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Faktura" };
 
@@ -75,8 +75,9 @@ export default async function InvoiceDetailPage({
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Återstående</dt>
-            <dd className={`font-bold ${remaining > 0 ? "text-red-700" : "text-brand-700"}`}>
-              {formatInvoiceAmount(remaining, invoice.currency)}
+            <dd className={`flex min-w-0 flex-wrap items-center justify-end gap-2 font-bold ${remaining > 0 ? "text-red-700" : "text-brand-700"}`}>
+              <span>{formatInvoiceAmount(remaining, invoice.currency)}</span>
+              {UNPAID_INVOICE_STATUSES.includes(invoice.status) && Number.isFinite(remaining) && remaining > 0 && <CopyValue value={remaining.toLocaleString("sv-SE", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })} label={`Återstående belopp i ${invoice.currency}`} />}
             </dd>
           </div>
           {invoice.ocr && (
@@ -103,14 +104,16 @@ export default async function InvoiceDetailPage({
             Ladda ner PDF
           </a>
         )}
+        {!invoice.pdfUrl && <p className="mt-4 text-sm text-stone-600">Ingen PDF finns tillgänglig för denna faktura. Betalningsuppgifterna visas ovan.</p>}
       </section>
 
       {invoice.lines.length > 0 && (
         <section aria-labelledby="rader" className="card overflow-x-auto p-5">
           <h2 id="rader" className="font-semibold text-stone-900">Fakturarader</h2>
-          <table className="mt-3 w-full min-w-[480px] text-sm">
-            <thead>
-              <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+          <table role="table" className="admin-responsive-table mt-3 w-full min-w-[480px] text-sm">
+            <caption className="sr-only">Fakturarader för {invoice.invoiceNumber}</caption>
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
                 <th scope="col" className="py-2 pr-4">Beskrivning</th>
                 <th scope="col" className="py-2 pr-4 text-right">Antal</th>
                 <th scope="col" className="py-2 pr-4 text-right">À-pris</th>
@@ -118,14 +121,14 @@ export default async function InvoiceDetailPage({
                 <th scope="col" className="py-2 text-right">Belopp</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody role="rowgroup" className="divide-y divide-stone-100">
               {invoice.lines.map((line) => (
-                <tr key={line.id}>
-                  <td className="py-2.5 pr-4">{line.description}</td>
-                  <td className="py-2.5 pr-4 text-right">{Number(line.quantity)}</td>
-                  <td className="py-2.5 pr-4 text-right">{formatInvoiceAmount(line.unitPrice, invoice.currency)}</td>
-                  <td className="py-2.5 pr-4 text-right">{Number(line.vatRate)} %</td>
-                  <td className="py-2.5 text-right font-medium">{formatInvoiceAmount(line.amount, invoice.currency)}</td>
+                <tr role="row" key={line.id}>
+                  <td role="cell" data-label="Beskrivning" className="py-2.5 pr-4">{line.description}</td>
+                  <td role="cell" data-label="Antal" className="py-2.5 pr-4 text-right">{Number(line.quantity)}</td>
+                  <td role="cell" data-label="À-pris" className="py-2.5 pr-4 text-right">{formatInvoiceAmount(line.unitPrice, invoice.currency)}</td>
+                  <td role="cell" data-label="Moms" className="py-2.5 pr-4 text-right">{Number(line.vatRate)} %</td>
+                  <td role="cell" data-label="Belopp" className="py-2.5 text-right font-medium">{formatInvoiceAmount(line.amount, invoice.currency)}</td>
                 </tr>
               ))}
             </tbody>

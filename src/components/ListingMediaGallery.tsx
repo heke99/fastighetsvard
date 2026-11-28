@@ -1,0 +1,70 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { ListingPhoto } from "@/components/ListingPhoto";
+
+type GalleryImage = { id: string; url: string; caption?: string | null };
+
+export function ListingMediaGallery({ images, title, mode = "grid", startIndex = 0 }: {
+  images: GalleryImage[];
+  title: string;
+  mode?: "cover" | "grid";
+  startIndex?: number;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
+  const headingId = useId();
+  const current = selected === null ? null : images[selected];
+
+  useEffect(() => {
+    if (selected === null) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [selected]);
+
+  function open(index: number) {
+    setImageFailed(false);
+    setSelected(index);
+    dialog.current?.showModal();
+  }
+  function move(direction: number) {
+    setImageFailed(false);
+    setSelected(index => index === null ? null : (index + direction + images.length) % images.length);
+  }
+
+  if (!images.length) return null;
+  const visibleImages = mode === "cover" ? images.slice(0, 1) : images.slice(startIndex);
+  return <>
+    <div className={mode === "cover" ? "h-full w-full" : "grid gap-4 sm:grid-cols-2"}>
+      {visibleImages.map((photo, offset) => {
+        const index = mode === "cover" ? 0 : startIndex + offset;
+        const label = photo.caption || `${title}, bild ${index + 1}`;
+        return <button key={photo.id} type="button" onClick={() => open(index)} aria-label={`Förstora ${label}`} className={`group relative block w-full overflow-hidden bg-stone-100 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${mode === "cover" ? "h-full" : "aspect-[4/3] rounded-lg border border-stone-200"}`}>
+          <ListingPhoto src={photo.url} alt={label} sizes={mode === "cover" ? "(min-width: 1152px) 1104px, 100vw" : "(min-width: 1152px) 350px, (min-width: 640px) 48vw, 100vw"} className={mode === "cover" ? "object-cover" : "object-contain"} priority={mode === "cover"} />
+          <span className="absolute bottom-3 left-3 rounded-lg bg-stone-900/85 px-3 py-2 text-sm font-semibold text-white group-hover:bg-stone-900" aria-hidden="true">{mode === "cover" && images.length > 1 ? `Visa ${images.length} bilder` : "Förstora bild"}</span>
+        </button>;
+      })}
+    </div>
+    <dialog ref={dialog} aria-labelledby={headingId} onClose={() => setSelected(null)} onKeyDown={event => {
+      if (images.length < 2) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1); }
+    }} className="max-h-[95dvh] w-full max-w-6xl rounded-xl bg-white p-4 text-stone-900 shadow-xl backdrop:bg-stone-950/80 sm:p-6">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0"><h2 id={headingId} className="break-words font-semibold">{title}</h2><p role="status" className="mt-1 text-sm text-stone-600">{selected !== null ? `Bild ${selected + 1} av ${images.length}` : ""}{current?.caption ? ` · ${current.caption}` : ""}</p></div>
+        <button type="button" autoFocus onClick={() => dialog.current?.close()} className="btn-secondary shrink-0">Stäng</button>
+      </div>
+      {current && <>
+        {imageFailed ? <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">Bilden kunde inte visas. Prova att öppna originalbilden.</p> : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={current.id} src={current.url} alt={current.caption || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
+        )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          {images.length > 1 && <div className="flex gap-2"><button type="button" onClick={() => move(-1)} className="btn-secondary" aria-label="Visa föregående bild">← Föregående</button><button type="button" onClick={() => move(1)} className="btn-secondary" aria-label="Visa nästa bild">Nästa →</button></div>}
+          <a href={current.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Öppna originalbild (ny flik)</a>
+        </div>
+      </>}
+    </dialog>
+  </>;
+}

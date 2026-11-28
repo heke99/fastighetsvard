@@ -40,7 +40,8 @@ describe("UX stages A–F", () => {
     const page = source("src/app/admin/felanmalan/page.tsx");
     expect(page).toContain('hasPermission(user.permissions, "maintenance", "read")');
     expect(page).toContain("maintenanceTransitions[r.status]");
-    expect(source("src/lib/repositories/admin-records.ts")).toContain('query.eq("id", requestId)');
+    expect(source("src/lib/repositories/admin-records.ts")).toContain('client.rpc("current_staff_maintenance_queue"');
+    expect(source("src/lib/repositories/admin-records.ts")).toContain('...(requestId ? { requestId } : {})');
   });
   it("retains tenant report form controls and canonical upload and submit actions", () => {
     const page = source("src/app/(portal)/mina-sidor/felanmalan/ny/MaintenanceForm.tsx");

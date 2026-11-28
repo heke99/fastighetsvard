@@ -27,6 +27,7 @@ export function ActionForm({
   initialOperationId?: string;
 }) {
   const formRef=useRef<HTMLFormElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
   const lastValues=useRef<{element:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;value:string;checked?:boolean;selected?:boolean[]}[]>([]);
   const [state, formAction, pending] = useActionState(async (prev:AdminFormState,formData:FormData)=>{
     lastValues.current=Array.from(formRef.current?.elements??[]).flatMap<(typeof lastValues.current)[number]>(el=>{
@@ -36,7 +37,8 @@ export function ActionForm({
       if(el instanceof HTMLSelectElement) return [{element:el,value:el.value,selected:Array.from(el.options).map(o=>o.selected)}];
       return [];
     });
-    return action(prev,formData);
+    try { return await action(prev, formData); }
+    catch { return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen sparats innan du försöker igen. Formuläret finns kvar." } as AdminFormState; }
   }, initialState);
   useLayoutEffect(()=>{
     if(state.status==="error") for(const entry of lastValues.current){
@@ -45,14 +47,15 @@ export function ActionForm({
       if(entry.element instanceof HTMLInputElement && entry.checked!==undefined)entry.element.checked=entry.checked;
       if(entry.element instanceof HTMLSelectElement && entry.selected) Array.from(entry.element.options).forEach((o,i)=>o.selected=!!entry.selected?.[i]);
     }
+    if (state.status === "error") feedbackRef.current?.focus();
     lastValues.current=[];
   },[state]);
   const [operationId] = useState(initialOperationId);
 
   return (
-    <form ref={formRef} action={formAction} className={className ?? "space-y-4"} noValidate>
+    <form ref={formRef} action={formAction} className={className ?? "space-y-4"} aria-busy={pending}>
       {state.status === "error" && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
+        <div ref={feedbackRef} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
         </div>
       )}

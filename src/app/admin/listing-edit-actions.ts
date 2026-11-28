@@ -73,7 +73,7 @@ async function updateRecord(input: {
   id: string;
   values: Record<string, string | number | boolean | null>;
 }): Promise<AdminFormState> {
-  const { data, error } = await createAdminClient().rpc("edit_listing_record", {
+  const { data, error } = await createAdminClient().rpc("edit_listing_record_versioned", {
     p_organization_id: input.organizationId,
     p_user_id: input.userId,
     p_record_type: input.type,
@@ -83,12 +83,13 @@ async function updateRecord(input: {
   if (error) {
     const message = error.message === "published_listing_amount_required"
       ? "En publicerad annons behöver objektets hyra eller försäljningspris."
-      : error.code === "40001" ? "Posten har ändrats av någon annan. Dina ändringar sparades inte. Kopiera det du vill behålla och ladda om sidan." : "Posten kunde inte uppdateras.";
+      : error.code === "PT409" || error.code === "40001" ? "Posten har ändrats av någon annan. Dina ändringar sparades inte. Kopiera det du vill behålla och ladda om sidan." : "Posten kunde inte uppdateras.";
     return { status: "error", message };
   }
-  if (data !== true) return { status: "error", message: "Posten hittades inte." };
+  if (!data || typeof data.updatedAt !== "string") return { status: "error", message: "Posten hittades inte." };
   revalidatePath(adminPaths[input.type]);
-  return { status: "success", message: "Ändringarna sparades." };
+  revalidatePath(`${adminPaths[input.type]}/${encodeURIComponent(input.id)}`);
+  return { status: "success", message: "Ändringarna sparades.", data: { updatedAt: data.updatedAt } };
 }
 
 export async function updatePropertyAction(_state: AdminFormState, formData: FormData): Promise<AdminFormState> {
@@ -115,6 +116,12 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
 
       const token = randomUUID();
       const key = propertyPhotoStorageKey(id, token);
+      // Register cleanup before uploading. The versioned command adopts the
+      // photo and removes this queue entry in the same database transaction.
+      const { error: queueError } = await admin.from("ListingMediaDeletion").insert({
+        storageKey: key, notBefore: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+      if (queueError) return { status: "error", message: "Fastighetsfotot kunde inte förberedas. Försök igen." };
       const { error } = await admin.storage.from(PROPERTY_PHOTO_BUCKET).upload(key, bytes, { contentType, upsert: false });
       if (error) return { status: "error", message: "Fastighetsfotot kunde inte laddas upp." };
       values.photoUrl = propertyPhotoPath(id, token);

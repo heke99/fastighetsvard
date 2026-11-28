@@ -99,7 +99,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
   }, [userMenuOpen]);
 
   const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
   const accountNav = user
     ? user.dashboardHref === "/admin"
       ? [{ href: "/admin", label: "Administration" }]
@@ -126,7 +126,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 <Link
                   href={item.href}
                   aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`rounded-md px-3 py-2 text-sm font-medium transition hover:bg-stone-100 hover:text-brand-800 ${
+                  className={`inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium transition hover:bg-stone-100 hover:text-brand-800 ${
                     isActive(item.href)
                       ? "bg-brand-50 text-brand-800"
                       : "text-stone-600"
@@ -184,7 +184,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                       setUserMenuOpen(false);
                       if (pathname === item.href) userMenuButtonRef.current?.focus();
                     }}
-                    className="block px-4 py-2 text-sm text-stone-700 hover:bg-stone-50"
+                    className="flex min-h-11 items-center px-4 py-2 text-sm text-stone-700 hover:bg-stone-50"
                   >
                     {item.label}
                   </Link>
@@ -192,7 +192,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 <form action="/api/auth/logout" method="POST" className="border-t border-stone-100">
                   <button
                     type="submit"
-                    className="block w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50"
+                    className="block min-h-11 w-full px-4 py-2 text-left text-sm text-red-700 hover:bg-red-50"
                   >
                     Logga ut
                   </button>
@@ -264,8 +264,9 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  onClick={closeMobileMenu}
                   aria-current={isActive(item.href) ? "page" : undefined}
-                  className={`block rounded-md px-3 py-2.5 text-sm font-medium ${
+                  className={`block min-h-11 rounded-md px-3 py-2.5 text-sm font-medium ${
                     isActive(item.href)
                       ? "bg-brand-50 text-brand-800"
                       : "text-stone-700 hover:bg-stone-50"
@@ -283,7 +284,8 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                   <li key={item.href}>
                     <Link
                       href={item.href}
-                      className="block rounded-md px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                      onClick={closeMobileMenu}
+                      className="block min-h-11 rounded-md px-3 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50"
                     >
                       {item.label}
                     </Link>
@@ -293,7 +295,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                   <form action="/api/auth/logout" method="POST">
                     <button
                       type="submit"
-                      className="block w-full rounded-md px-3 py-2.5 text-left text-sm font-medium text-red-700 hover:bg-red-50"
+                      className="block min-h-11 w-full rounded-md px-3 py-2.5 text-left text-sm font-medium text-red-700 hover:bg-red-50"
                     >
                       Logga ut
                     </button>
@@ -302,10 +304,10 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
               </ul>
             ) : (
               <div className="flex flex-col gap-2">
-                <Link href="/logga-in" className="btn-secondary w-full">
+                <Link href="/logga-in" onClick={closeMobileMenu} className="btn-secondary w-full">
                   Logga in
                 </Link>
-                <Link href="/skapa-konto" className="btn-primary w-full">
+                <Link href="/skapa-konto" onClick={closeMobileMenu} className="btn-primary w-full">
                   Skapa konto
                 </Link>
               </div>
