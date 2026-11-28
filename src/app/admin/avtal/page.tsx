@@ -83,8 +83,8 @@ export default async function AdminContractsPage({
                       <div className="flex flex-wrap gap-1.5">
                         {(contractTransitions[c.status] ?? [])
                           .filter((next) => (
-                            next === "ACTIVE" ? canApprove && Boolean(c.landlordCountersignedAt)
-                            : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED"].includes(next)
+                            next === "ACTIVE" ? c.status === "SIGNED" && canApprove && Boolean(c.landlordCountersignedAt)
+                            : !["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "TERMINATED", "ENDED", "RESCINDED"].includes(next)
                           ))
                           .map((next) => (
                             <form key={next} action={changeContractStatusAction}>
