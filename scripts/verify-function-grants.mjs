@@ -69,6 +69,7 @@ const postLockAuthenticatedRpcNames = new Set([
   "accept_application_coapplicant_invite",
   "verify_contract_source_signing_challenge",
   "set_favorite",
+  "cancel_requested_contract_termination",
 ]);
 
 /**
