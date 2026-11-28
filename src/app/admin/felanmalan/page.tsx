@@ -33,13 +33,15 @@ const statusActionLabels: Record<string, string> = {
   REOPENED: "Återöppna",
 };
 
-export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[]; q?: string | string[]; prio?: string | string[]; kategori?: string | string[]; sort?: string | string[] }> }) {
+export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; arende?: string | string[]; q?: string | string[]; prio?: string | string[]; kategori?: string | string[]; sort?: string | string[]; fastighet?: string | string[]; objekt?: string | string[]; person?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }
 
-  const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort } = await searchParams;
+  const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person } = await searchParams;
+  const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
+  const propertyId = uuid(fastighet), unitId = uuid(objekt), personId = uuid(person);
   const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 120) : "";
   const priorities: Record<string,string> = { LOW: "Låg", NORMAL: "Normal", HIGH: "Hög", URGENT: "Akut" };
   const priority = typeof prio === "string" && Object.hasOwn(priorities, prio) ? prio : "";
@@ -56,7 +58,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
     detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE,
     detailId ? 1 : ADMIN_PAGE_SIZE,
     detailId,
-    detailId ? {} : { search: q, priority, category, oldest },
+    detailId ? {} : { search: q, priority, category, oldest, propertyId, unitId, personId },
   );
 
   const notesByRequest = await listNotesForEntities({
@@ -82,7 +84,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
-  const filters: Record<string,string> = { status, ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}) };
+  const filters: Record<string,string> = { status, ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}), ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}) };
   const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page) })}`;
   const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), arende: id })}`;
 
@@ -97,7 +99,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
         ))}
       </nav>
       <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
-        <input type="hidden" name="status" value={status} />
+        <input type="hidden" name="status" value={status} />{propertyId && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärenderubrik</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
         <div><label htmlFor="prio" className="label">Prioritet</label><select id="prio" name="prio" defaultValue={priority} className="input"><option value="">Alla</option>{Object.entries(priorities).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{categories.map(value => <option key={value}>{value}</option>)}</select></div>
