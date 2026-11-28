@@ -267,8 +267,9 @@ export async function listAdminListings(
   const admin = createAdminClient();
   let listingsQuery = admin
     .from("Listing")
-    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId)", { count: "exact" })
+    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId),applicationCount:Application!Application_listingId_fkey(count),favoriteCount:Favorite!Favorite_listingId_fkey(count)", { count: "exact" })
     .eq("organizationId", organizationId);
+  listingsQuery = listingsQuery.eq("applicationCount.organizationId", organizationId).eq("favoriteCount.organizationId", organizationId);
   if (search) listingsQuery = listingsQuery.ilike("title", `%${escapeAdminSearch(search)}%`);
   if (propertyIds !== null) listingsQuery = listingsQuery.in("scopeUnit.propertyId", propertyIds);
   let unitOptionsQuery = admin.from("Unit")
@@ -288,25 +289,16 @@ export async function listAdminListings(
   if (error) fail("Annonslista", error);
   if (unitOptionError) fail("Annonsobjekt", unitOptionError);
   const listings = (data ?? []) as unknown as Row[];
-  const listingIds = listings.map((row) => String(row.id));
   const unitIds = [...new Set(listings.map((row) => row.unitId).filter(Boolean))];
-  const [unitsResult, applicationsResult, favoritesResult, mediaResult] = await Promise.all([
+  const [unitsResult, mediaResult] = await Promise.all([
     unitIds.length
       ? admin.from("Unit").select("id,propertyId,unitNumber,address,city").eq("organizationId", organizationId).in("id", unitIds)
-      : Promise.resolve({ data: [], error: null }),
-    listingIds.length
-      ? admin.from("Application").select("id,listingId").eq("organizationId", organizationId).in("listingId", listingIds).limit(5000)
-      : Promise.resolve({ data: [], error: null }),
-    listingIds.length
-      ? admin.from("Favorite").select("id,listingId").eq("organizationId", organizationId).in("listingId", listingIds).limit(5000)
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder").in("unitId", unitIds).order("sortOrder", { ascending: true }).order("createdAt", { ascending: true }).order("id", { ascending: true }).limit(5000)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitsResult.error) fail("Annonsens objekt", unitsResult.error);
-  if (applicationsResult.error) fail("Annonsansökningar", applicationsResult.error);
-  if (favoritesResult.error) fail("Annonsfavoriter", favoritesResult.error);
   if (mediaResult.error) fail("Annonsmedia", mediaResult.error);
   const mediaByUnit = groupBy((mediaResult.data ?? []) as unknown as Row[], "unitId");
   const unitMap = new Map<string, Row>(
@@ -315,15 +307,13 @@ export async function listAdminListings(
       { ...row, media: mediaByUnit.get(String(row.id)) ?? [] },
     ] as const)
   );
-  const applications = groupBy((applicationsResult.data ?? []) as unknown as Row[], "listingId");
-  const favorites = groupBy((favoritesResult.data ?? []) as unknown as Row[], "listingId");
   return {
     listings: listings.map((listing) => ({
       ...listing,
       unit: unitMap.get(String(listing.unitId)) ?? null,
       _count: {
-        applications: applications.get(String(listing.id))?.length ?? 0,
-        favorites: favorites.get(String(listing.id))?.length ?? 0,
+        applications: Number(listing.applicationCount?.[0]?.count ?? 0),
+        favorites: Number(listing.favoriteCount?.[0]?.count ?? 0),
       },
     })) as Row[],
     units: (unitOptions ?? []) as unknown as Row[],
