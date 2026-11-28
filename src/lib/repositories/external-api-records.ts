@@ -52,28 +52,18 @@ export async function listApiContracts(input: PageInput & {
   personId?: string | null;
 }) {
   const admin = createAdminClient();
-  let contractIds: string[] | null = null;
-  if (input.personId) {
-    const { data, error } = await admin
-      .from("ContractParty")
-      .select("contractId")
-      .eq("personId", input.personId)
-      .limit(1000);
-    if (error) databaseError("Avtalsparter", error);
-    contractIds = [...new Set((data ?? []).map((row) => row.contractId))];
-    if (contractIds.length === 0) return { items: [], total: 0 };
-  }
+  const columns = "id,organizationId,unitId,contractNumber,type,status,startDate,endDate,noticePeriodMonths,rent,deposit,invoiceReference,isImported,createdAt,updatedAt";
 
   let query = admin
     .from("Contract")
     .select(
-      "id,organizationId,unitId,contractNumber,type,status,startDate,endDate,noticePeriodMonths,rent,deposit,invoiceReference,isImported,createdAt,updatedAt",
+      input.personId ? columns + ",matchingParty:ContractParty!ContractParty_contractId_fkey!inner(personId)" : columns,
       { count: "exact" }
     )
     .eq("organizationId", input.organizationId);
   if (input.status) query = query.eq("status", input.status);
   if (input.unitId) query = query.eq("unitId", input.unitId);
-  if (contractIds) query = query.in("id", contractIds);
+  if (input.personId) query = query.eq("matchingParty.personId", input.personId);
   const { data, error, count } = await query
     .order("createdAt", { ascending: false })
     .order("id", { ascending: true })
