@@ -30,22 +30,25 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; status?: string | string[]; kategori?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida, vy, hantera } = await searchParams;
+  const { q: search, sida, vy, hantera, status: rawStatus, kategori } = await searchParams;
+  const categories: Record<string, string> = { RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" };
+  const status = typeof rawStatus === "string" && Object.hasOwn(statusLabels, rawStatus) ? rawStatus : "";
+  const category = typeof kategori === "string" && Object.hasOwn(categories, kategori) ? kategori : "";
   const detailId = typeof hantera === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hantera) ? hantera : undefined;
   if (hantera && !detailId) redirect("/admin/annonser");
-  const q = typeof search === "string" ? search.trim() : undefined;
+  const q = typeof search === "string" ? search.trim().slice(0, 120) : undefined;
   const page = parseAdminPage(sida);
   const createScope = propertyScopeForPermission(user, "listings", "create");
   const canCreate = createScope === null || createScope.length > 0;
   const creating = !detailId && vy === "ny" && canCreate;
   const { listings, units, total } = await listAdminListings(
-    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId,
+    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId, detailId || creating ? {} : { status, category },
   );
 
   const notesByListing = await listNotesForEntities({
@@ -58,7 +61,8 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
   const deleteScope = propertyScopeForPermission(user, "listings", "delete");
   const canWriteNotes = hasPermission(user.permissions, "listings", "update");
-  const listParams = { ...(q ? { q } : {}), sida: String(page) };
+  const filters: Record<string,string> = { ...(q ? { q } : {}), ...(status ? { status } : {}), ...(category ? { kategori: category } : {}) };
+  const listParams = { ...filters, sida: String(page) };
   const listHref = `/admin/annonser?${new URLSearchParams(listParams)}`;
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
   const selected = detailId ? listings[0] : undefined;
@@ -182,11 +186,13 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       </header>
 
       {!creating && !detailId && <>
-      <form method="GET" className="flex max-w-md gap-2">
-        <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
-        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" />
-        <button type="submit" className="btn-secondary">Sök</button>
+      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
+        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök annons</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" /></div>
+        <div><label htmlFor="status" className="label">Status</label><select id="status" name="status" defaultValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <button type="submit" className="btn-primary">Filtrera</button><Link href="/admin/annonser" className="btn-secondary">Rensa</Link>
       </form>
+      <p className="text-sm text-stone-600">{total} annonser i urvalet.</p>
 
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[820px] text-sm">
@@ -240,7 +246,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={q ? { q } : undefined} />
+      <AdminPagination page={page} total={total} query={filters} />
 
       </>}
       {detailId && (selected?.unit ? (
