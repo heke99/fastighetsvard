@@ -107,8 +107,9 @@ prenumerationens secret, avvisa gamla tidsstämplar.
 - Mottagare stängs av automatiskt efter 20 misslyckade leveranser i rad
   (kan återaktiveras manuellt).
 - Idempotens hos mottagaren: deduplicera på `X-OET-Event-Id`.
-- Kön processas av `POST /api/internal/webhooks/process`
-  (cron med `Authorization: Bearer $CRON_SECRET`, eller manuellt från admin).
+- Kön körs schemalagt via `GET /api/internal/webhooks/process`. Den interna rutten kräver
+  `Authorization: Bearer $CRON_SECRET` både för GET och POST. Admin kan köa om en
+  enskild leverans inom den egna organisationen.
 
 ### Avslut och leveranshistorik
 
