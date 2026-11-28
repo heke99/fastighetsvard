@@ -1,0 +1,3 @@
+# Stage D – initial portal history remediation
+
+Base: main 7d04d0245e5deb8673c9ed503804c24216511a39 (Stage C released). FAD-148: separate exact-count, stable 50-row pages for invoice and maintenance histories, person-scoped authenticated queries, handling out-of-range pages, mobile invoice cards and meaningful touch target. FAD-161: previous nav already exposes history after tenancy ends; these changes prevent older rows from becoming inaccessible. Three targeted regression cases added. No new migration or production writes. Full CI and authenticated desktop/mobile acceptance pending. Remaining: other capped relation/list paths, full finding register, account and mail end-to-end acceptance, broader real concurrency/load, Supabase advisories. FAD-01 remains paused.

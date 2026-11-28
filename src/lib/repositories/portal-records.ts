@@ -74,6 +74,26 @@ export async function listMyInvoices(personId: string, limit = 50, options?: { u
   return (data ?? []) as unknown as Record<string, any>[];
 }
 
+/** Full history is navigable independently of current tenancy and dashboard previews. */
+export async function listMyInvoiceHistoryPage(personId: string, page: number) {
+  const supabase = await createServerSupabaseClient();
+  const offset = (page - 1) * 50;
+  const { data, error, count } = await supabase.from("Invoice")
+    .select(INVOICE_COLUMNS, { count: "exact" })
+    .eq("personId", personId)
+    .order("invoiceDate", { ascending: false })
+    .order("id", { ascending: true })
+    .range(offset, offset + 49);
+  if (error && error.code !== "PGRST103") fail("Fakturahistorik", error);
+  let total = count;
+  if (error?.code === "PGRST103" && total == null) {
+    const fallback = await supabase.from("Invoice").select("id", { count: "exact", head: true }).eq("personId", personId);
+    if (fallback.error) fail("Fakturahistorikens antal", fallback.error);
+    total = fallback.count;
+  }
+  return { items: (data ?? []) as unknown as Record<string, any>[], total: total ?? 0 };
+}
+
 export async function listMyDocuments(): Promise<Record<string, any>[]> {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("current_person_document_catalog");
@@ -90,7 +110,30 @@ export async function listMyMaintenanceRequests(personId: string): Promise<Recor
     .order("createdAt", { ascending: false })
     .limit(100);
   if (error) fail("Felanmälningar", error);
-  const rows=(data??[]) as Record<string,any>[];
+  return attachMaintenanceLocations((data ?? []) as Record<string, any>[]);
+}
+
+export async function listMyMaintenanceHistoryPage(personId: string, page: number) {
+  const supabase = await createServerSupabaseClient();
+  const offset = (page - 1) * 50;
+  const { data, error, count } = await supabase.from("MaintenanceRequest")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,category,status,isEmergency,createdAt", { count: "exact" })
+    .eq("personId", personId)
+    .order("createdAt", { ascending: false })
+    .order("id", { ascending: true })
+    .range(offset, offset + 49);
+  if (error && error.code !== "PGRST103") fail("Felanmälanshistorik", error);
+  let total = count;
+  if (error?.code === "PGRST103" && total == null) {
+    const fallback = await supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true }).eq("personId", personId);
+    if (fallback.error) fail("Felanmälanshistorikens antal", fallback.error);
+    total = fallback.count;
+  }
+  return { items: await attachMaintenanceLocations((data ?? []) as Record<string, any>[]), total: total ?? 0 };
+}
+
+async function attachMaintenanceLocations(rows: Record<string, any>[]): Promise<Record<string, any>[]> {
+  if (!rows.length) return [];
   const admin=createAdminClient();
   const unitIds=[...new Set(rows.map(row=>row.unitId).filter(Boolean))];
   const propertyIds=[...new Set(rows.map(row=>row.propertyId).filter(Boolean))];

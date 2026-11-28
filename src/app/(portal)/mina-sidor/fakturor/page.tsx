@@ -3,15 +3,17 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
-import { listMyInvoices, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { listMyInvoiceHistoryPage, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina fakturor" };
 
-export default async function MyInvoicesPage() {
+export default async function MyInvoicesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const invoices = await listMyInvoices(user.personId, 50);
+  const page = parseAdminPage((await searchParams).sida);
+  const { items: invoices, total } = await listMyInvoiceHistoryPage(user.personId, page);
 
   const unpaid = invoices.filter((i) =>
     UNPAID_INVOICE_STATUSES.includes(i.status)
@@ -46,44 +48,44 @@ export default async function MyInvoicesPage() {
 
       {invoices.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">
-          Inga fakturor att visa ännu.
+          {total ? "Inga fakturor på denna sida." : "Inga fakturor att visa ännu."}
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table role="table" className="admin-responsive-table w-full min-w-[640px] text-sm">
             <caption className="sr-only">Dina fakturor</caption>
-            <thead>
-              <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-                <th scope="col" className="px-4 py-3">Fakturanr</th>
-                <th scope="col" className="px-4 py-3">Förfallodatum</th>
-                <th scope="col" className="px-4 py-3">Period</th>
-                <th scope="col" className="px-4 py-3 text-right">Belopp</th>
-                <th scope="col" className="px-4 py-3 text-right">Återstår</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                <th scope="col" className="px-4 py-3"><span className="sr-only">Åtgärder</span></th>
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+                <th role="columnheader" scope="col" className="px-4 py-3">Fakturanr</th>
+                <th role="columnheader" scope="col" className="px-4 py-3">Förfallodatum</th>
+                <th role="columnheader" scope="col" className="px-4 py-3">Period</th>
+                <th role="columnheader" scope="col" className="px-4 py-3 text-right">Belopp</th>
+                <th role="columnheader" scope="col" className="px-4 py-3 text-right">Återstår</th>
+                <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+                <th role="columnheader" scope="col" className="px-4 py-3"><span className="sr-only">Åtgärder</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody role="rowgroup" className="divide-y divide-stone-100">
               {invoices.map((inv) => (
-                <tr key={inv.id} className="hover:bg-stone-50">
-                  <td className="px-4 py-3 font-medium text-stone-900">
+                <tr role="row" key={inv.id} className="hover:bg-stone-50">
+                  <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
                     {inv.invoiceNumber}
                     {inv.isCreditNote && <span className="badge ml-2 bg-stone-100 text-stone-600">Kredit</span>}
                   </td>
-                  <td className="px-4 py-3">{new Date(inv.dueDate).toLocaleDateString("sv-SE")}</td>
-                  <td className="px-4 py-3 text-stone-500">
+                  <td role="cell" data-label="Förfallodatum" className="px-4 py-3">{new Date(inv.dueDate).toLocaleDateString("sv-SE")}</td>
+                  <td role="cell" data-label="Period" className="px-4 py-3 text-stone-500">
                     {inv.periodStart && inv.periodEnd
                       ? `${new Date(inv.periodStart).toLocaleDateString("sv-SE")} – ${new Date(inv.periodEnd).toLocaleDateString("sv-SE")}`
                       : "–"}
                   </td>
-                  <td className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount, inv.currency)}</td>
-                  <td className="px-4 py-3 text-right font-medium">
+                  <td role="cell" data-label="Belopp" className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount, inv.currency)}</td>
+                  <td role="cell" data-label="Återstår" className="px-4 py-3 text-right font-medium">
                     {formatInvoiceAmount(invoiceBalance(inv.totalAmount, inv.paidAmount), inv.currency)}
                   </td>
-                  <td className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/mina-sidor/fakturor/${inv.id}`} className="font-medium text-brand-700 hover:underline">
-                      Visa
+                  <td role="cell" data-label="Status" className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
+                  <td role="cell" className="px-4 py-3 text-right">
+                    <Link href={`/mina-sidor/fakturor/${inv.id}`} className="btn-secondary min-h-11">
+                      Visa faktura
                     </Link>
                   </td>
                 </tr>
@@ -92,6 +94,7 @@ export default async function MyInvoicesPage() {
           </table>
         </div>
       )}
+      <AdminPagination page={page} total={total} />
     </div>
   );
 }
