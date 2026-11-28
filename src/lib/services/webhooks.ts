@@ -1,5 +1,6 @@
 import { signWebhookPayload, generateToken } from "@/lib/crypto";
 import { audit } from "@/lib/audit";
+import { sendPublicWebhook } from "@/lib/webhook-destination";
 import {
   claimWebhookDeliveries,
   dispatchWebhookEventRecords,
@@ -73,18 +74,12 @@ export async function attemptDelivery(deliveryId: string): Promise<boolean> {
   let errorMessage: string | null = null;
 
   try {
-    const res = await fetch(delivery.subscription.url, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        "X-OET-Signature": header,
-        "X-OET-Event": delivery.eventType,
-        "X-OET-Event-Id": delivery.eventId,
-        "X-OET-Delivery-Id": delivery.id,
-      },
-      body,
-      signal: AbortSignal.timeout(10_000),
+    const res = await sendPublicWebhook(delivery.subscription.url, body, {
+      "Content-Type": "application/json",
+      "X-OET-Signature": header,
+      "X-OET-Event": delivery.eventType,
+      "X-OET-Event-Id": delivery.eventId,
+      "X-OET-Delivery-Id": delivery.id,
     });
     statusCode = res.status;
     success = res.ok;
