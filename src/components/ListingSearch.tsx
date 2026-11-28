@@ -7,7 +7,7 @@ import {
   listPublishedCities,
 } from "@/lib/repositories/public-catalog";
 import type { ListingCategory } from "@/lib/database-types";
-import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { describeSavedSearchFilter, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
 import { hasMySavedSearch } from "@/lib/repositories/portal-records";
 import { SaveSearchButton } from "./SaveSearchButton";
 
@@ -211,12 +211,6 @@ export async function ListingSearchPage({
                       <input id="rooms" name="rooms" type="number" min="1" step="0.5" defaultValue={params.roomsMin ?? ""} className="input" />
                     </div>
                   )}
-                  {hasHousingFilters && (
-                    <div>
-                      <label htmlFor="floorMin" className="label">Lägsta våning</label>
-                      <input id="floorMin" name="floorMin" type="number" defaultValue={params.floorMin ?? ""} className="input" />
-                    </div>
-                  )}
                   {!isParking && <div>
                     <label htmlFor="areaMin" className="label">{isMixedCatalog ? "Minsta yta (m²)" : isCommercial ? "Minsta lokalarea (m²)" : "Minsta boyta (m²)"}</label>
                     <input id="areaMin" name="areaMin" type="number" min="0" defaultValue={params.livingAreaMin ?? ""} className="input" />
@@ -272,7 +266,7 @@ export async function ListingSearchPage({
           {hasFilters && <div className="mb-4"><h2 className="sr-only">Valda sökfilter</h2><ul aria-label="Valda sökfilter" className="flex flex-wrap gap-2">{activeFilters.map(([key, value]) => {
             const remaining = { ...criteria };
             delete remaining[key];
-            const label = describeSavedSearch({ basePath, [key]: value });
+            const label = describeSavedSearchFilter(key, value);
             return <li key={key} className="max-w-full"><a href={savedSearchHref(remaining)} aria-label={`Ta bort filter: ${label}`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900 hover:bg-brand-100"><span className="break-words [overflow-wrap:anywhere]">{label}</span><span aria-hidden="true" className="shrink-0">×</span></a></li>;
           })}</ul></div>}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -314,7 +308,7 @@ export async function ListingSearchPage({
           {result.total > 0 && result.page > result.totalPages ? (
             <div className="card space-y-3 p-6">
               <p role="status">Den här resultatsidan finns inte längre.</p>
-              <Link href={searchHref} className="btn-secondary">Visa första resultatsidan</Link>
+              <Link href={searchHref} className="btn-secondary">Till första resultatsidan</Link>
             </div>
           ) : result.items.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 p-6 text-center sm:p-12">

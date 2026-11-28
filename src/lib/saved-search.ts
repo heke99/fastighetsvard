@@ -44,11 +44,15 @@ const sortLabels: Record<string, string> = {
   move_in: "Tidigaste tillträde först",
 };
 
+export function describeSavedSearchFilter(key: string, value: string) {
+  return flags.has(key) ? labels[key] : `${labels[key]}: ${value}`;
+}
+
 export function describeSavedSearch(criteria: Record<string, unknown>) {
   const { basePath, sort, ...filters } = normalizeSavedSearch(criteria);
   const parts = [categoryLabels[basePath]];
   for (const [key, value] of Object.entries(filters)) {
-    parts.push(flags.has(key) ? labels[key] : `${labels[key]}: ${value}`);
+    parts.push(describeSavedSearchFilter(key, value));
   }
   if (sort) parts.push(sortLabels[sort]);
   return parts.join(" · ");
