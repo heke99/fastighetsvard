@@ -267,6 +267,7 @@ export async function listAdminListings(
   propertyIds: string[] | null,
   createPropertyIds: string[] | null,
   listingId?: string,
+  filters: { status?: string; category?: string } = {},
 ) {
   if (propertyIds?.length === 0) return { listings: [], units: [], total: 0 };
   const admin = createAdminClient();
@@ -277,6 +278,8 @@ export async function listAdminListings(
   listingsQuery = listingsQuery.eq("applicationCount.organizationId", organizationId).eq("favoriteCount.organizationId", organizationId);
   if (search) listingsQuery = listingsQuery.ilike("title", `%${escapeAdminSearch(search)}%`);
   if (listingId) listingsQuery = listingsQuery.eq("id", listingId);
+  if (filters.status) listingsQuery = listingsQuery.eq("status", filters.status);
+  if (filters.category) listingsQuery = listingsQuery.eq("category", filters.category);
   if (propertyIds !== null) listingsQuery = listingsQuery.in("scopeUnit.propertyId", propertyIds);
   let unitOptionsQuery = admin.from("Unit")
     .select("id,unitNumber,address,city,type,status,rent,price")
@@ -564,6 +567,7 @@ export async function listAdminMaintenance(
   offset: number,
   limit: number,
   requestId?: string,
+  filters: { search?: string; priority?: string; category?: string; oldest?: boolean } = {},
 ) {
   const admin = createAdminClient();
   let query = admin
@@ -572,13 +576,16 @@ export async function listAdminMaintenance(
     .eq("organizationId", organizationId);
 
   if (requestId) query = query.eq("id", requestId);
+  if (filters.search) query = query.ilike("title", `%${escapeAdminSearch(filters.search)}%`);
+  if (filters.priority) query = query.eq("priority", filters.priority);
+  if (filters.category) query = query.eq("category", filters.category);
   if (status === "open") query = query.not("status", "in", "(CLOSED,REJECTED)");
   if (status === "closed") query = query.in("status", ["CLOSED", "REJECTED"]);
 
   const [{ data, error, count }, suppliers] = await Promise.all([
     query
       .order("isEmergency", { ascending: false })
-      .order("createdAt", { ascending: false })
+      .order("createdAt", { ascending: filters.oldest === true })
       .order("id", { ascending: true })
       .range(offset, offset + limit - 1),
     listAdminSuppliers(organizationId, true),
