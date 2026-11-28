@@ -54,12 +54,16 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
       }}
     >
       {isTenant && (
-        <div aria-label="Snabbnavigation" className="mb-2 grid grid-cols-3 gap-2 lg:hidden">
+        <div aria-label="Snabbnavigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-stone-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg lg:hidden">
           {[
-            { href: "/mina-sidor", label: "Hem" },
+            { href: "/mina-sidor", label: "Hem", exact: true },
             { href: "/mina-sidor/felanmalan", label: "Ärenden" },
             { href: "/mina-sidor/meddelanden", label: "Inkorg" },
-          ].map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} className="btn-secondary px-2">{item.label}</Link>)}
+            { href: "/mina-sidor/profil", label: "Profil" },
+          ].map(item => {
+            const active = pathname === item.href || (!item.exact && pathname.startsWith(item.href + "/"));
+            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 items-center justify-center rounded-md px-1 text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}</Link>;
+          })}
         </div>
       )}
       <button
