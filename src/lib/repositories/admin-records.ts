@@ -97,7 +97,7 @@ export async function listAdminProperties(organizationId: string) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("Property")
-    .select("id,name,designation,address,postalCode,city,municipality,yearBuilt,status,publiclyListed,photoUrl,createdAt")
+    .select("id,name,designation,address,postalCode,city,municipality,yearBuilt,status,publiclyListed,photoUrl,createdAt,updatedAt")
     .eq("organizationId", organizationId)
     .order("city", { ascending: true })
     .order("name", { ascending: true })
@@ -267,7 +267,7 @@ export async function listAdminListings(
   const admin = createAdminClient();
   let listingsQuery = admin
     .from("Listing")
-    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId)", { count: "exact" })
+    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId)", { count: "exact" })
     .eq("organizationId", organizationId);
   if (search) listingsQuery = listingsQuery.ilike("title", `%${escapeAdminSearch(search)}%`);
   if (propertyIds !== null) listingsQuery = listingsQuery.in("scopeUnit.propertyId", propertyIds);

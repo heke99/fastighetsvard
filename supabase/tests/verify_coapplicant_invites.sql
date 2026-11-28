@@ -61,7 +61,8 @@ BEGIN
   IF (SELECT count(*) FROM public."ApplicationMember" WHERE "applicationId" = app
        AND "personId" = guest_person AND role = 'CO_APPLICANT') <> 1 OR
      public.current_person_application_detail(app)->>'isMainApplicant' IS DISTINCT FROM 'false' OR
-     public.current_person_application_detail(app)->>'canWithdraw' IS DISTINCT FROM 'false' THEN
+     public.current_person_application_detail(app)->>'canWithdraw' IS DISTINCT FROM 'false' OR
+     public.current_person_application_detail(app)->>'coApplicantCount' IS DISTINCT FROM '1' THEN
     RAISE EXCEPTION 'coapplicant_has_wrong_permissions';
   END IF;
   BEGIN

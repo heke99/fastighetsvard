@@ -112,7 +112,7 @@ export default async function AdminUnitsPage({
                   <td className="px-4 py-3">
                     <div className="space-y-3">
                       {canUpdate && (
-                        <AdminEditDetails id={u.id} action={updateUnitAction}>
+                        <AdminEditDetails key={u.updatedAt} id={u.id} updatedAt={u.updatedAt} action={updateUnitAction}>
                           <EditTextField id={`address-${u.id}`} name="address" label="Adress" value={u.address} required />
                           <EditTextField id={`city-${u.id}`} name="city" label="Ort" value={u.city} required />
                           <EditTextField id={`rent-${u.id}`} name="rent" label="Hyra (kr/mån)" value={u.rent} step="0.01" />

@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { listingDeadline } from "@/lib/listing-deadline";
 import type { AdminFormState } from "./actions";
 import { requireOperationalPermission, requirePermission } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
@@ -33,18 +34,29 @@ const constructionYear = z.string().trim().refine((value) =>
   !value || (/^\d{4}$/.test(value) && Number(value) >= 1000 && Number(value) <= new Date().getFullYear() + 1),
 "Ange ett giltigt fyrsiffrigt byggnadsår.").transform((value) => value ? Number(value) : null);
 
+const expectedUpdatedAt=z.string().min(10).max(40).refine(v=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/.test(v)&&Number.isFinite(Date.parse(v.endsWith("Z")?v:v+"Z")),"Ladda om sidan innan du sparar.");
 const propertyInput = z.object({
+  expectedUpdatedAt,
   id: required, name: required, address: required, city: required, photoUrl,
   designation: z.string().trim().max(300).transform((value) => value || null),
   yearBuilt: constructionYear,
   publiclyListed: z.literal("1").optional().transform((value) => value === "1"),
 });
 const unitInput = z.object({
+  expectedUpdatedAt,
   id: required, address: required, city: required,
   rent: amount(9_999_999_999.99), price: amount(999_999_999_999.99),
 });
+const optionalDate=z.string().trim().refine(v=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v),"Ange ett giltigt datum.");
 const listingInput = z.object({
+  expectedUpdatedAt,
   id: required, title: required,
+  rent: amount(9_999_999_999.99), price: amount(999_999_999_999.99),
+  applicationDeadline:optionalDate.transform(v=>v?listingDeadline(v):null),
+  moveInDate:optionalDate.transform(v=>v?v+"T00:00:00Z":null),
+  contactName:z.string().trim().max(200).transform(v=>v||null),
+  contactEmail:z.string().trim().max(200).refine(v=>!v||z.string().email().safeParse(v).success,"Ogiltig e-post.").transform(v=>v||null),
+  contactPhone:z.string().trim().max(40).transform(v=>v||null),
   description: z.string().trim().min(1, "Fyll i annonsens beskrivning.").max(10000),
 });
 
@@ -71,7 +83,7 @@ async function updateRecord(input: {
   if (error) {
     const message = error.message === "published_listing_amount_required"
       ? "En publicerad annons behöver objektets hyra eller försäljningspris."
-      : "Posten kunde inte uppdateras.";
+      : error.code === "40001" ? "Posten har ändrats av någon annan. Dina ändringar sparades inte. Kopiera det du vill behålla och ladda om sidan." : "Posten kunde inte uppdateras.";
     return { status: "error", message };
   }
   if (data !== true) return { status: "error", message: "Posten hittades inte." };
@@ -92,10 +104,11 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
         return { status: "error", message: "Välj ett fastighetsfoto på högst 4 MB." };
       }
       const admin = createAdminClient();
-      const { data: property, error: lookupError } = await admin.from("Property").select("id")
+      const { data: property, error: lookupError } = await admin.from("Property").select("id,updatedAt")
         .eq("organizationId", organizationId).eq("id", id).maybeSingle();
       if (lookupError || !property) return { status: "error", message: "Fastigheten hittades inte." };
 
+      if (String(property.updatedAt).replace(/Z$/,"")!==values.expectedUpdatedAt.replace(/Z$/,"")) return {status:"error",message:"Fastigheten har ändrats. Ladda om innan du väljer ett nytt foto."};
       const bytes = new Uint8Array(await upload.arrayBuffer());
       const contentType = detectImageMimeType(bytes);
       if (!contentType) return { status: "error", message: "Välj en bild i JPEG-, PNG-, WebP- eller AVIF-format." };

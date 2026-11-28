@@ -1,3 +1,4 @@
+import { formatListingDeadline } from "@/lib/listing-deadline";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updateListingAction } from "../listing-edit-actions";
 import Link from "next/link";
@@ -112,12 +113,19 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 <td className="px-4 py-3">
                   {canUpdate && (
                     <div className="space-y-2">
-                      <AdminEditDetails id={l.id} action={updateListingAction}>
+                      <AdminEditDetails key={l.updatedAt} id={l.id} updatedAt={l.updatedAt} action={updateListingAction}>
                         <EditTextField id={`title-${l.id}`} name="title" label="Rubrik" value={l.title} required />
                         <div>
                           <label htmlFor={`description-${l.id}`} className="label">Beskrivning</label>
                           <textarea id={`description-${l.id}`} name="description" className="input" rows={4} defaultValue={l.description} required />
                         </div>
+                        {l.category==="SALE" ? <EditTextField id={`price-${l.id}`} name="price" label="Pris (tomt = objektets pris)" value={l.price} step="0.01" /> : <EditTextField id={`rent-${l.id}`} name="rent" label="Hyra (tomt = objektets hyra)" value={l.rent} step="0.01" />}
+                        <input type="hidden" name={l.category==="SALE"?"rent":"price"} value={l.category==="SALE"?(l.rent??""):(l.price??"")} />
+                        <label className="block"><span className="label">Tillträde</span><input name="moveInDate" type="date" className="input" defaultValue={l.moveInDate?.slice(0,10)??""}/></label>
+                        <label className="block"><span className="label">Sista ansökningsdag</span><input name="applicationDeadline" type="date" className="input" defaultValue={l.applicationDeadline?formatListingDeadline(l.applicationDeadline):""}/></label>
+                        <EditTextField id={`contact-name-${l.id}`} name="contactName" label="Kontaktperson" value={l.contactName}/>
+                        <EditTextField id={`contact-email-${l.id}`} name="contactEmail" label="Kontaktmejl" value={l.contactEmail}/>
+                        <EditTextField id={`contact-phone-${l.id}`} name="contactPhone" label="Kontakttelefon" value={l.contactPhone}/>
                       </AdminEditDetails>
                       {l.status === "DRAFT" && (
                         <p className="text-xs text-stone-600">Publicering görs manuellt.</p>
