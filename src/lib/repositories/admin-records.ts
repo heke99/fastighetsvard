@@ -94,13 +94,14 @@ export async function listAdminAuditEvents(organizationId: string, entityType?: 
   return events.map((event) => ({ ...event, user: users.get(event.userId) ?? null })) as Row[];
 }
 
-export async function listAdminProperties(organizationId: string) {
+export async function listAdminProperties(organizationId: string, search?: string) {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  let query = admin
     .from("Property")
     .select("id,name,designation,address,postalCode,city,municipality,yearBuilt,status,publiclyListed,photoUrl,createdAt,updatedAt")
-    .eq("organizationId", organizationId)
-    .order("city", { ascending: true })
+    .eq("organizationId", organizationId);
+  if (search) query = query.ilike("name", `%${escapeAdminSearch(search)}%`);
+  const { data, error } = await query.order("city", { ascending: true })
     .order("name", { ascending: true })
     .limit(500);
   if (error) fail("Fastigheter", error);
@@ -649,13 +650,16 @@ export async function listAdminMaintenance(
   };
 }
 
-export async function listAdminUnits(organizationId: string, status?: string, page = 1) {
+export async function listAdminUnits(organizationId: string, status?: string, page = 1, filters: { propertyId?: string; unitNumber?: string; address?: string } = {}) {
   const admin = createAdminClient();
   let query = admin
     .from("Unit")
     .select("id,propertyId,unitNumber,apartmentNumber,type,status,address,postalCode,city,rent,price,availableFrom,createdAt,updatedAt", {count:"exact"})
     .eq("organizationId", organizationId);
   if (status) query = query.eq("status", status);
+  if (filters.propertyId) query = query.eq("propertyId", filters.propertyId);
+  if (filters.unitNumber) query = query.ilike("unitNumber", `%${escapeAdminSearch(filters.unitNumber)}%`);
+  if (filters.address) query = query.ilike("address", `%${escapeAdminSearch(filters.address)}%`);
   const [{ data, error, count }, { data: propertyData, error: propertyError }] = await Promise.all([
     query
       .order("unitNumber", { ascending: true })
