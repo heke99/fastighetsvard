@@ -1,0 +1,32 @@
+name: Remediation preparation (branch only)
+on:
+  push:
+    branches: ["remediation/fad-252-stage-a"]
+    paths: [".github/workflows/remediation-prep.yml"]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Generate patched Next lockfile using registry metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@10.9.2 --ignore-scripts
+          npm install --package-lock-only --ignore-scripts --save-exact next@15.5.29
+          node -e 'const fs=require("node:fs"); for(const name of ["package.json","package-lock.json"]) {const b=fs.readFileSync(name).toString("base64"); console.log("FAD_FILE_BEGIN "+name+" "+b.length); for(let i=0;i<b.length;i+=2048) console.log("FAD_CHUNK "+b.slice(i,i+2048)); console.log("FAD_FILE_END "+name)}'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.109.1
+      - name: Allocate forward migration using Supabase CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase migration new remediation_integrity_guards
+          find supabase/migrations -maxdepth 1 -name '*_remediation_integrity_guards.sql' -printf 'FAD_MIGRATION %f\n'
