@@ -1302,11 +1302,3 @@ export async function createRoleAction(
     return errState(e);
   }
 }
-
-export async function processWebhookQueueAction(): Promise<void> {
-  const user = await requirePermission("webhooks", "update");
-  if (!user.roleSlugs.includes("superadmin")) throw new AuthError("Endast ägaren får köra den globala kön manuellt.", "forbidden");
-  const { processPendingDeliveries } = await import("@/lib/services/webhooks");
-  await processPendingDeliveries();
-  revalidatePath("/admin/webhooks");
-}
