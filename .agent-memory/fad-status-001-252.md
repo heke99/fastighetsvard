@@ -8,15 +8,15 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 | Status | Antal |
 |---|---:|
-| V – Riktat verifierat | 49 |
+| V – Riktat verifierat | 51 |
 | K – Kodrättat, acceptans kvar | 88 |
 | D – Delvis rättat / mer underlag krävs | 56 |
 | O – Tidigare rättning, omverifiering kvar | 28 |
-| U – Ingen dokumenterad rättning | 30 |
+| U – Ingen dokumenterad rättning | 28 |
 | P – Pausat | 1 |
 | **Totalt** | **252** |
 
-**86 kod-/utredningspunkter:** D + U. **116 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **49 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 202 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
+**84 kod-/utredningspunkter:** D + U. **116 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **51 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 200 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
 
 ### Bevis och fortsatt arbetssätt
 
@@ -232,7 +232,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-201 | — | U – Ingen dokumenterad rättning | API authentication DB work; originalacceptans saknas. |
 | FAD-202 | — | K – Kodrättat, acceptans kvar | Email identity lookup; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-203 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
-| FAD-204 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-204 | — | V – Riktat verifierat | Riktat repositoryprov verifierar samma innehåll, konflikt för typ och belopp samt åtskilda organisations-ID:n. |
 | FAD-205 | — | D – Delvis/underlag krävs | Stage A partial credit/reference correction. PR5. |
 | FAD-206 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-207 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
@@ -272,7 +272,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-241 | — | V – Riktat verifierat | integration-review-protection.test.ts: failed review does not remap identity. PR7. |
 | FAD-242 | — | K – Kodrättat, acceptans kvar | Invoice/contract validation; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-243 | — | K – Kodrättat, acceptans kvar | Invoice/credit identity; originalacceptans saknas. PR5. Acceptansprov krävs. |
-| FAD-244 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-244 | — | V – Riktat verifierat | Alla dokumenterade eventtyper provade. Workerprov verifierar permanent avvisning och återförsök vid temporärt fel. |
 | FAD-245 | — | K – Kodrättat, acceptans kvar | Sync type; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-246 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-247 | — | U – Ingen dokumenterad rättning | Signing PDF validation; originalacceptans saknas. |
@@ -284,7 +284,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 ## ID-listor för arbetskö
 
-**V – Riktat verifierat (49):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-153, FAD-167, FAD-190, FAD-194, FAD-195, FAD-209, FAD-210, FAD-211, FAD-222, FAD-233, FAD-239, FAD-240, FAD-241, FAD-251, FAD-252.
+**V – Riktat verifierat (51):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-153, FAD-167, FAD-190, FAD-194, FAD-195, FAD-204, FAD-209, FAD-210, FAD-211, FAD-222, FAD-233, FAD-239, FAD-240, FAD-241, FAD-244, FAD-251, FAD-252.
 
 **K – Kodrättat, acceptans kvar (88):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-149, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-191, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-202, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-232, FAD-235, FAD-237, FAD-242, FAD-243, FAD-245.
 
@@ -292,6 +292,6 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 **O – Tidigare rättning, omverifiering kvar (28):** FAD-002, FAD-005, FAD-017, FAD-030, FAD-031, FAD-035, FAD-040, FAD-044, FAD-045, FAD-046, FAD-049, FAD-057, FAD-060, FAD-071, FAD-072, FAD-073, FAD-074, FAD-081, FAD-086, FAD-090, FAD-091, FAD-092, FAD-094, FAD-096, FAD-099, FAD-101, FAD-108, FAD-131.
 
-**U – Ingen dokumenterad rättning (30):** FAD-150, FAD-151, FAD-154, FAD-157, FAD-162, FAD-163, FAD-171, FAD-172, FAD-173, FAD-177, FAD-189, FAD-196, FAD-201, FAD-203, FAD-204, FAD-206, FAD-207, FAD-208, FAD-219, FAD-221, FAD-226, FAD-230, FAD-234, FAD-236, FAD-238, FAD-244, FAD-246, FAD-247, FAD-249, FAD-250.
+**U – Ingen dokumenterad rättning (28):** FAD-150, FAD-151, FAD-154, FAD-157, FAD-162, FAD-163, FAD-171, FAD-172, FAD-173, FAD-177, FAD-189, FAD-196, FAD-201, FAD-203, FAD-206, FAD-207, FAD-208, FAD-219, FAD-221, FAD-226, FAD-230, FAD-234, FAD-236, FAD-238, FAD-246, FAD-247, FAD-249, FAD-250.
 
 **P – Pausat (1):** FAD-001.
