@@ -1,12 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
-import { ActionForm } from "@/components/admin/ActionForm";
+import { propertyScopeForPermission } from "@/lib/permissions";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { ApplicationStatusBadge, applicationStatusOptions } from "@/components/StatusBadges";
-import { changeApplicationStatusAction, sendOfferAction } from "../actions";
-import { applicationTransitions } from "@/lib/state-machines";
 import { formatSek } from "@/components/ListingCard";
 import { listAdminApplications } from "@/lib/repositories/admin-records";
 
@@ -34,9 +31,7 @@ export default async function AdminApplicationsPage({
     propertyIds: readScope,
   });
 
-  const updateScope = propertyScopeForPermission(user, "applications", "update");
-  const now = Date.now();
-  const offerScope = propertyScopeForPermission(user, "offers", "create");
+  const backParams = new URLSearchParams({ ...(status ? { status } : {}), ...(listingId ? { annons: listingId } : {}), sida: String(page) });
 
   return (
     <div className="space-y-6">
@@ -67,28 +62,13 @@ export default async function AdminApplicationsPage({
       ) : (
         <ul className="space-y-4">
           {applications.map((app) => {
-            const propertyId = app.listing?.unit?.propertyId;
-            const canUpdate = propertyScopeIncludes(updateScope, propertyId);
-            const canOffer = propertyScopeIncludes(offerScope, propertyId);
             const main = app.members.find((m) => m.role === "MAIN_APPLICANT");
-            const nextStatuses = (applicationTransitions[app.status] ?? []).filter(
-              (s) => ![
-                "SUBMITTED", "OFFER_SENT", "ACCEPTED", "DECLINED",
-                "CONTRACT_SENT", "CONTRACT_SIGNED", "WITHDRAWN", "VIEWING_BOOKED",
-              ].includes(s)
-            );
-            const sentOffer = app.offers.find((offer) => offer.status === "SENT");
-            const canRenewOffer = sentOffer && (!sentOffer.offeredStartDate || new Date(sentOffer.expiresAt).getTime() <= now);
-            const canSendOffer = canOffer && (
-              (app.status === "OFFER_SENT" && canRenewOffer) ||
-              (["QUALIFIED", "UNDER_REVIEW", "VIEWING_BOOKED", "VIEWING_OFFERED"].includes(app.status) && !sentOffer)
-            );
             return (
               <li key={app.id} className="card p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-semibold text-stone-900">
-                      <Link href={`/admin/ansokningar/${app.id}`} className="text-brand-700 underline">
+                      <Link href={`/admin/ansokningar/${app.id}?${backParams}`} className="text-brand-700 underline">
                         {app.listing?.title ?? "Öppna ansökan"}
                       </Link>{" "}
                       <span className="font-normal text-stone-500">
@@ -113,32 +93,7 @@ export default async function AdminApplicationsPage({
                   <ApplicationStatusBadge status={app.status} />
                 </div>
 
-                {((canUpdate && nextStatuses.length > 0) || canSendOffer) && (
-                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-stone-100 pt-3">
-                    {canUpdate && nextStatuses.map((next) => (
-                      <form key={next} action={changeApplicationStatusAction} className={next === "NEEDS_SUPPLEMENT" ? "w-full space-y-2" : undefined}>
-                        <input type="hidden" name="applicationId" value={app.id} />
-                        <input type="hidden" name="expectedStatus" value={app.status} />
-                        <input type="hidden" name="toStatus" value={next} />
-                        {next === "NEEDS_SUPPLEMENT" && (
-                          <label className="block max-w-lg text-sm">
-                            Vilka uppgifter behöver den sökande komplettera?
-                            <textarea name="supplementRequest" required maxLength={4000} rows={3} className="input mt-1" />
-                          </label>
-                        )}
-                        <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                          {next === "NEEDS_SUPPLEMENT" ? "Begär komplettering" : applicationStatusOptions.find((option) => option.value === next)?.label ?? next}
-                        </button>
-                      </form>
-                    ))}
-                    {canSendOffer && (
-                      <ActionForm action={sendOfferAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"}
-                                  submitClassName="rounded bg-brand-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-800">
-                        <input type="hidden" name="applicationId" value={app.id} />
-                      </ActionForm>
-                      )}
-                  </div>
-                )}
+                <div className="mt-3 flex flex-wrap gap-2"><Link href={`/admin/ansokningar/${app.id}?${backParams}`} className="btn-primary">Hantera ansökan</Link>{app.offers.some(offer => offer.status === "SENT") && <span className="self-center text-sm text-stone-600">Erbjudande skickat</span>}</div>
               </li>
             );
           })}
