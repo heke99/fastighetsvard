@@ -176,7 +176,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-145 | P1 | V – Riktat verifierat | CI 46156456491: database reset and 30 SQL suites passed. PR5. |
 | FAD-146 | P1 | D – Delvis/underlag krävs | PR #11 och #14 isolerar CI-köer och Supabase-portar. Grenskydd och obligatoriska checkar kräver GitHub-administration. |
 | FAD-147 | P2 | D – Delvis/underlag krävs | PR #15 verifierade sökande, ägare, rollseparation och utloggning i CI. Fulla hyresgäst-, signerings-, e-post- och lastprov återstår. |
-| FAD-148 | P2 | D – Delvis/underlag krävs | PR #8–11 kompletterade historik och administrativa relationer. Ansökningsmedlemmar, avtalsparter och personuppslag följer nu ID-paginering med riktat prov. Övriga listor återstår. |
+| FAD-148 | P2 | D – Delvis/underlag krävs | PR #8–11 kompletterade historik och administrativa relationer. Ansökningsmedlemmar, avtalsparter, objektens aktiva avtal och hyresgäster samt personlistans personalkonton och roller har riktade pagineringsprov. Övriga listor återstår. |
 | FAD-149 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-150 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
 | FAD-151 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
@@ -213,7 +213,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-182 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-183 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-184 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-185 | P2 | D – Delvis/underlag krävs | PR #9 och #11 samt riktade prov för personroller, rolltilldelningar, rollbehörigheter, ansökningsmedlemmar och avtalsparter. Andra relationer återstår. |
+| FAD-185 | P2 | D – Delvis/underlag krävs | PR #9 och #11 samt riktade prov för personroller, rolltilldelningar, rollbehörigheter, ansökningsmedlemmar, avtalsparter, objektens hyresgäster och personlistans personalroller. Andra relationer återstår. |
 | FAD-186 | P2 | D – Delvis/underlag krävs | Internal report fields and parsing exist; complete workflow acceptance pending. main-kodkontroll. |
 | FAD-187 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-188 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |

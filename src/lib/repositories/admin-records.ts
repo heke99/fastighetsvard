@@ -28,16 +28,18 @@ async function readAdminRelatedPeople(
   admin: ReturnType<typeof createAdminClient>,
   organizationId: string,
   personIds: string[],
-  includePhone = false,
+  contact: "none" | "email" | "phone" = "email",
 ) {
   const data: Row[] = [];
   for (let index = 0; index < personIds.length; index += 100) {
     const ids = personIds.slice(index, index + 100);
     const pageResult = await readAllRelationRows((afterId) => {
       const people = admin.from("Person");
-      const query = includePhone
-        ? people.select("id,firstName,lastName,email,phone,protectedIdentity")
-        : people.select("id,firstName,lastName,email,protectedIdentity");
+      const query = contact === "none"
+        ? people.select("id,firstName,lastName,protectedIdentity")
+        : contact === "phone"
+          ? people.select("id,firstName,lastName,email,phone,protectedIdentity")
+          : people.select("id,firstName,lastName,email,protectedIdentity");
       const page = query.eq("organizationId", organizationId).in("id", ids).order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     });
@@ -404,7 +406,7 @@ export async function listAdminApplications(
       ? admin.from("Unit").select("id,propertyId,address,unitNumber").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? readAdminRelatedPeople(admin, organizationId, personIds, true)
+      ? readAdminRelatedPeople(admin, organizationId, personIds, "phone")
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitResult.error) fail("Ansökningarnas objekt", unitResult.error);
@@ -702,31 +704,29 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
   const units = (data ?? []) as unknown as Row[];
   const unitIds = units.map((row) => String(row.id));
   const { data: contractData, error: contractError } = unitIds.length
-    ? await admin
-        .from("Contract")
-        .select("id,unitId,contractNumber")
-        .eq("organizationId", organizationId)
-        .eq("status", "ACTIVE")
-        .in("unitId", unitIds)
-        .limit(500)
+    ? await readAllRelationRows((afterId) => {
+        const page = admin.from("Contract").select("id,unitId,contractNumber")
+          .eq("organizationId", organizationId).eq("status", "ACTIVE").in("unitId", unitIds)
+          .order("id").limit(RELATION_PAGE_SIZE);
+        return afterId === null ? page : page.gt("id", afterId);
+      })
     : { data: [], error: null };
   if (contractError) fail("Objektens aktiva avtal", contractError);
   const contracts = (contractData ?? []) as unknown as Row[];
   const contractIds = contracts.map((row) => String(row.id));
-  const { data: partyData, error: partyError } = contractIds.length
-    ? await admin
-        .from("ContractParty")
-        .select("id,contractId,personId,role")
-        .in("contractId", contractIds)
-        .in("role", ["TENANT", "CO_TENANT"])
-        .limit(1000)
-    : { data: [], error: null };
-  if (partyError) fail("Objektens avtalsparter", partyError);
-  const parties = (partyData ?? []) as unknown as Row[];
+  const parties: Row[] = [];
+  for (let index = 0; index < contractIds.length; index += 100) {
+    const ids = contractIds.slice(index, index + 100);
+    const { data: partyData, error: partyError } = await readAllRelationRows((afterId) => {
+      const page = admin.from("ContractParty").select("id,contractId,personId,role")
+        .in("contractId", ids).in("role", ["TENANT", "CO_TENANT"]).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    });
+    if (partyError) fail("Objektens avtalsparter", partyError);
+    parties.push(...((partyData ?? []) as unknown as Row[]));
+  }
   const personIds = [...new Set(parties.map((row) => row.personId).filter(Boolean))];
-  const { data: personData, error: personError } = personIds.length
-    ? await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
-    : { data: [], error: null };
+  const { data: personData, error: personError } = await readAdminRelatedPeople(admin, organizationId, personIds, "none");
   if (personError) fail("Objektens hyresgäster", personError);
   const persons = new Map<string, Row>(
     ((personData ?? []) as unknown as Row[]).map((row) => [String(row.id), publicRelatedPerson(row)] as const)
@@ -905,7 +905,11 @@ export async function listAdminPersons(
         .order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     }),
-    admin.from("User").select("id,personId,lastLoginAt,isActive").eq("organizationId", organizationId).in("personId", personIds).limit(500),
+    readAllRelationRows((afterId) => {
+      const page = admin.from("User").select("id,personId,lastLoginAt,isActive")
+        .eq("organizationId", organizationId).in("personId", personIds).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
     readAllRelationRows((afterId) => {
       const page = admin.from("Invitation").select("id,personId,expiresAt,acceptedAt,revokedAt,lockedAt,createdAt").eq("organizationId", organizationId).in("personId", personIds)
         .order("id").limit(RELATION_PAGE_SIZE);
@@ -962,18 +966,28 @@ export async function listAdminPersons(
   const userRows = (userResult.data ?? []) as unknown as Row[];
   const userIds = userRows.map((row) => String(row.id));
   const { data: userRoleData, error: userRoleError } = userIds.length
-    ? await admin.from("UserRole").select("id,userId,roleId").in("userId", userIds).limit(2000)
+    ? await readAllRelationRows((afterId) => {
+        const page = admin.from("UserRole").select("id,userId,roleId")
+          .in("userId", userIds).order("id").limit(RELATION_PAGE_SIZE);
+        return afterId === null ? page : page.gt("id", afterId);
+      })
     : { data: [], error: null };
   if (userRoleError) fail("Personernas personalroller", userRoleError);
   const userRoleRows = (userRoleData ?? []) as unknown as Row[];
   const staffRoleIds = [...new Set(userRoleRows.map((row) => row.roleId).filter(Boolean))];
-  const { data: staffRoleData, error: staffRoleError } = staffRoleIds.length
-    ? await admin.from("Role").select("id,organizationId,name,slug").in("id", staffRoleIds).limit(500)
-    : { data: [], error: null };
-  if (staffRoleError) fail("Personernas rollnamn", staffRoleError);
-  const scopedStaffRoles = ((staffRoleData ?? []) as unknown as Row[]).filter(
-    (row) => row.organizationId === null || String(row.organizationId) === organizationId
-  );
+  const scopedStaffRoles: Row[] = [];
+  for (let index = 0; index < staffRoleIds.length; index += 100) {
+    const ids = staffRoleIds.slice(index, index + 100);
+    const { data: staffRoleData, error: staffRoleError } = await readAllRelationRows((afterId) => {
+      const page = admin.from("Role").select("id,organizationId,name,slug")
+        .in("id", ids).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    });
+    if (staffRoleError) fail("Personernas rollnamn", staffRoleError);
+    scopedStaffRoles.push(...((staffRoleData ?? []) as unknown as Row[]).filter(
+      (row) => row.organizationId === null || String(row.organizationId) === organizationId,
+    ));
+  }
   const staffRoleMap = new Map<string, Row>(
     scopedStaffRoles.map((row) => [String(row.id), row] as const)
   );

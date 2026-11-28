@@ -1,8 +1,10 @@
 ## 2026-11-28 — FAD after the O release
 
 FAD-148/185: application members, contract parties and organization-scoped
-person hydration use ID keyset pagination. A repository regression with
-a one-row cap verifies complete membership and protected identity masking.
+person hydration use ID keyset pagination. The unit list also pages active
+contracts, tenant parties and person records. The person list pages staff
+accounts and role assignments. Repository regressions with a one-row cap
+verify complete relations, protected identities and role-name scope.
 Other bounded relations remain in the FAD register.
 
 FAD-247: publishSigningSource validates the PDF header and terminal EOF on
