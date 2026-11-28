@@ -85,6 +85,13 @@ BEGIN
   v_second_offer := public.send_rental_offer(v_other_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
   UPDATE public."Listing" SET rent = 9500 WHERE id = v_listing;
   UPDATE public."Unit" SET deposit = 2500 WHERE id = v_unit;
+  BEGIN
+    UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = v_unit;
+    PERFORM public.accept_rental_offer(v_offer, v_person);
+    RAISE EXCEPTION 'blocked_unit_offer_accepted';
+  EXCEPTION WHEN exclusion_violation THEN
+    IF SQLERRM <> 'unit_not_available' THEN RAISE; END IF;
+  END;
   v_contract := public.accept_rental_offer(v_offer, v_person)->>'contractId';
   IF NOT EXISTS (
     SELECT 1 FROM public."Contract" WHERE id = v_contract AND rent = 5500 AND deposit = 1000

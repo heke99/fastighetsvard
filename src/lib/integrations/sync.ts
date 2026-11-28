@@ -338,7 +338,7 @@ export async function upsertExternalInvoice(
     const original = await getIntegrationInvoice(organizationId, creditsInvoiceId);
     if (!original || original.isCreditNote || original.personId !== personId ||
         original.id === current?.id ||
-        String(original.currency).trim().toUpperCase() !== String(inv.currency ?? "SEK").trim().toUpperCase()) {
+        String(original.currency).trim().toUpperCase() !== String(inv.currency ?? current?.currency ?? "SEK").trim().toUpperCase()) {
       return review("Kreditfakturans ursprung, kund eller valuta stämmer inte.");
     }
   }
@@ -358,11 +358,18 @@ export async function upsertExternalInvoice(
     sourceUpdatedAt: inv.sourceUpdatedAt ? new Date(inv.sourceUpdatedAt) : null,
   });
   if (result.status === "review") {
-    const reason = result.reason === "currency_mismatch"
-      ? "Fakturans valuta skiljer sig från en bokförd betalning."
-      : result.reason === "changed_invoice_number"
-        ? "Den externa fakturan har fått ett annat fakturanummer."
-        : `Fakturanummer ${inv.invoiceNumber} finns redan internt.`;
+    const reasons: Record<string,string> = {
+      currency_mismatch: "Fakturans valuta skiljer sig från en bokförd betalning.",
+      changed_invoice_number: "Den externa fakturan har fått ett annat fakturanummer.",
+      duplicate_invoice_number: `Fakturanummer ${inv.invoiceNumber} finns redan internt.`,
+      status_conflict: "Fakturans status strider mot den bokförda statusen. Ingen ändring har gjorts.",
+      customer_mismatch: "Fakturans kund tillhör inte organisationen.",
+      contract_party_mismatch: "Fakturans kund är inte avtalspart.",
+      unit_mismatch: "Fakturans objekt tillhör inte organisationen.",
+      credit_origin_mismatch: "Kreditfakturans ursprung, kund eller valuta stämmer inte.",
+      invoice_identity_mismatch: "Fakturans identitetskoppling stämmer inte med tidigare uppgifter.",
+    };
+    const reason = reasons[result.reason ?? ""] ?? "Fakturan kräver manuell granskning.";
     await queueForReview(
       organizationId,
       opts.syncJobId ?? null,

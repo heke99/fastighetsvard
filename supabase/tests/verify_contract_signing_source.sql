@@ -16,6 +16,8 @@ DECLARE
   challenge jsonb;
   assets jsonb := jsonb_build_array(jsonb_build_object(
     'name', 'avtal.pdf', 'sha256', repeat('a', 64),
+    'key', org || '/' || contract_id || '/' || gen_random_uuid()::text || '.pdf'),
+    jsonb_build_object('name', 'bilaga.pdf', 'sha256', repeat('c',64),
     'key', org || '/' || contract_id || '/' || gen_random_uuid()::text || '.pdf'));
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
@@ -137,6 +139,16 @@ BEGIN
   final_key := org || '/' || contract_id || '/' || (replacement->>'versionId') || '.pdf';
   INSERT INTO storage.objects (id, bucket_id, name, metadata)
   VALUES (gen_random_uuid(), 'signed-contracts', final_key, '{"size":500}');
+  INSERT INTO storage.objects (id, bucket_id, name, metadata)
+  VALUES (gen_random_uuid(), 'contract-drafts', assets->0->>'key', '{"size":500}');
+  BEGIN
+    PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
+    RAISE EXCEPTION 'missing_attachment_accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'contract_signing_source_missing' THEN RAISE; END IF;
+  END;
+  INSERT INTO storage.objects (id, bucket_id, name, metadata)
+  VALUES (gen_random_uuid(), 'contract-drafts', assets->1->>'key', '{"size":500}');
   PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
   IF NOT EXISTS (SELECT 1 FROM public."EvidenceReport" WHERE "contractId" = contract_id
        AND "documentHash" = replacement->>'documentHash' AND "finalPdfHash" = repeat('a', 64))

@@ -61,6 +61,21 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'unit_has_binding_contract' THEN RAISE; END IF;
   END;
+  INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,address,city)
+  VALUES (org_id||'-third',org_id,org_id||'-property','Third','APARTMENT','Testgatan 3','Teststad');
+  INSERT INTO public."ExternalReference" ("organizationId","externalSystem","entityType","externalId","personId")
+  VALUES (org_id,'test','customer','existing-customer',org_id||'-a');
+  BEGIN
+    PERFORM public.register_existing_tenant(
+      org_id,org_id||'-third','Test','B','test-b@example.invalid',NULL,'196001010002',
+      NULL,NULL,NULL,'CONFLICT',CURRENT_DATE,NULL,5000,NULL,3,NULL,'test','existing-customer',NULL,NULL);
+    RAISE EXCEPTION 'existing_customer_reassigned';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'external_customer_reference_conflict' THEN RAISE; END IF;
+  END;
+  IF EXISTS (SELECT 1 FROM public."Contract" WHERE "organizationId"=org_id AND "contractNumber"='CONFLICT')
+     OR NOT EXISTS (SELECT 1 FROM public."ExternalReference" WHERE "organizationId"=org_id AND "externalId"='existing-customer' AND "personId"=org_id||'-a')
+  THEN RAISE EXCEPTION 'conflicting_import_changed_data'; END IF;
 END
 $test$;
 
