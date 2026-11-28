@@ -1,11 +1,11 @@
 import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { formatInvoiceAmount } from "@/lib/invoice-money";
-import { listAdminInvoices } from "@/lib/repositories/admin-records";
+import { listAdminInvoices, canFilterAdminPerson } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Fakturor" };
 
@@ -20,7 +20,7 @@ export default async function AdminInvoicesPage({
   }
   const {status,sida,person}=await searchParams;
   const personId = typeof person === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(person) ? person : undefined;
-  if (person && !personId) redirect("/admin/fakturor");
+  if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const page=parseAdminPage(sida);
 
   const {items:invoices,total} = await listAdminInvoices(user.organizationId, status, page, personId);
