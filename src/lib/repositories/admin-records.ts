@@ -1,7 +1,7 @@
 import "server-only";
 import { audit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
-import { propertyScopeForPermission } from "@/lib/permissions";
+import { propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
@@ -1105,6 +1105,29 @@ export async function getAdminDashboardMetrics(organizationId: string) {
     message: error?.message,
   });
   return getAdminDashboardMetricsFallback(organizationId, now);
+}
+
+/** Property overview counts are separately permission-gated and must not reuse organization totals. */
+export async function getAdminDashboardPropertyOverview(organizationId: string, propertyId?: string) {
+  const user = await getCurrentUser();
+  if (!user || user.organizationId !== organizationId || propertyScopeForPermission(user, "properties", "read") !== null) return null;
+  const choices = await listUnitPropertyChoices(organizationId);
+  if (choices.error) fail("Fastighetsval", choices.error);
+  const properties = choices.data.map(p => ({ id: String(p.id), name: String(p.name) }));
+  const selected = properties.find(p => p.id === propertyId);
+  if (!selected) return { properties, selected: null, metrics: null };
+  const canUnits = propertyScopeForPermission(user, "units", "read") === null;
+  const canListings = propertyScopeIncludes(propertyScopeForPermission(user, "listings", "read"), selected.id);
+  const canMaintenance = propertyScopeForPermission(user, "maintenance", "read") === null;
+  const admin = createAdminClient();
+  const [units, rented, published, maintenance] = await Promise.all([
+    canUnits ? countAdminRows("Unit", organizationId, query => query.eq("propertyId", selected.id)) : null,
+    canUnits ? countAdminRows("Unit", organizationId, query => query.eq("propertyId", selected.id).eq("status", "RENTED")) : null,
+    canListings ? admin.from("Listing").select("id,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId)", { count: "exact", head: true }).eq("organizationId", organizationId).eq("scopeUnit.propertyId", selected.id).eq("status", "PUBLISHED") : null,
+    canMaintenance ? countAdminRows("MaintenanceRequest", organizationId, query => query.eq("propertyId", selected.id).not("status", "in", "(CLOSED,REJECTED)")) : null,
+  ]);
+  if (published?.error) fail("Fastighetens annonser", published.error);
+  return { properties, selected, metrics: { units, rented, published: published ? published.count ?? 0 : null, maintenance } };
 }
 
 export async function getAdminReportMetrics(organizationId: string) {
