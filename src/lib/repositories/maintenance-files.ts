@@ -36,17 +36,27 @@ function readClaim(token: string, scope: UploadScope): UploadClaim | null {
 
 export async function cleanupMaintenanceStaging() {
   const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
-  const { data: oldest, error: listError } = await staging.list("", {
-    limit: 100, sortBy: { column: "created_at", order: "asc" },
-  });
-  if (listError) throw new Error("Bilagestädning kunde inte läsa lagringen.");
+  const batchSize = 100;
+  const maxBatches = 5;
   const cutoff = Date.now() - 3 * 3_600_000;
-  const expired = (oldest ?? []).filter(file => file.id && Date.parse(file.created_at ?? "") < cutoff).map(file => file.name);
-  if (expired.length) {
-    const { error } = await staging.remove(expired);
+  let removed = 0;
+
+  for (let batch = 0; batch < maxBatches; batch += 1) {
+    const { data: oldest, error: listError } = await staging.list("", {
+      limit: batchSize, sortBy: { column: "created_at", order: "asc" },
+    });
+    if (listError) throw new Error("Bilagestädning kunde inte läsa lagringen.");
+    const expired = (oldest ?? [])
+      .filter(file => file.id && Date.parse(file.created_at ?? "") < cutoff)
+      .map(file => file.name);
+    if (expired.length === 0) break;
+
+    const { data: deleted, error } = await staging.remove(expired);
     if (error) throw new Error("Bilagestädning kunde inte ta bort filer.");
+    removed += deleted?.length ?? 0;
+    if (expired.length < batchSize || !deleted?.length) break;
   }
-  return { removed: expired.length };
+  return { removed };
 }
 
 export async function prepareMaintenanceUploads(scope: UploadScope, files: MaintenanceUploadFile[]) {
