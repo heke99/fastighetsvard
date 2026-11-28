@@ -1,3 +1,14 @@
+## 2026-11-28 – Stage C released, Stage D next
+
+This entry supersedes older progress headings.
+
+- PR #7 squash-merged as 142f384dc0ad702c1430eafd818ae2c106441625; Vercel production deployment EjTeBs7VD2LUrV5SuTs7e42SKQUV READY. Seven page/redirect smoke checks passed on the exact production deployment; anonymous CSV export denied with HTTP 403.
+- Production Supabase 108 migrations. Migration 20261128144049_stage_c_protected_identity applied; exact SQL compared with GitHub and migration history normalized to canonical version. Schema, RLS/audit, strict RPC grants and the three protected report/API views verified. No DNS changes. Existing 20261128143547 ACL migration only gained transaction wrappers in repository; no old migration replay.
+- CI 46156456491 database (30 suites), security and E2E passed. CI 46156856798 passed lint, typecheck, database and security, 262 unit cases passed; one test failed because its ExternalReference mock lacked .order(). Corrected in 6d990ce47779e7c29c2664d9105acbe50fb9c25a (test-only). Two exact-source invoice pagination tests passed independently via a minimal local Node/TypeScript harness, not full Vitest. Final branch CI 46157571998 was cancelled; release used combined evidence, not a fully green final run. Check main CI separately.
+- Parallel staging test: two concurrent requests with identical idempotency key yielded one processing claim and one operation_already_processing rejection; synthetic fixture cleanup verified. This is not comprehensive load/concurrency coverage.
+- Stage C six touched FAD IDs: 143, 148, 156, 160, 185, 241 (some partial or regression-only). Remaining: full authenticated recovery/role/browser/email and outbound TLS acceptance; protected identities in all other data flows; remaining capped history and relation lists; real concurrency and load tests across other domain operations; individual reconciliation of all 252 findings. Existing Supabase advisor groups remain for further review; FAD-01 still paused. 
+- Stage D priority: paginated historical portal invoices and maintenance records (FAD-148 and remaining FAD-161 acceptance), then other open list/identity/integrity findings. Do not restart or count test cases as distinct findings.
+
 ## 2026-11-28 – Stage B merged and database rollout complete
 
 This entry supersedes all older progress headings below.
