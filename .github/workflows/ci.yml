@@ -112,7 +112,7 @@ jobs:
           echo "SUPABASE_SECRET_KEY=${SERVICE_ROLE_KEY}" >> "$GITHUB_ENV"
       - run: npm run build
       - name: Start application
-        run: npm run start -- --port "$FADDEBO_CI_APP_PORT" > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log" 2>&1 & echo $! > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.pid"
+        run: npm run start -- --hostname 127.0.0.1 --port "$FADDEBO_CI_APP_PORT" > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log" 2>&1 & echo $! > "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.pid"
       - name: Wait for application
         shell: bash
         run: |
