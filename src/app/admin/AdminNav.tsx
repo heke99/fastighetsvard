@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasPermission, type Action, type Resource } from "@/lib/permissions";
 
 interface NavItem {
@@ -63,6 +63,8 @@ const groups: { title: string; items: NavItem[] }[] = [
 export function AdminNav({ permissions }: { permissions: string[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { setOpen(false); }, [pathname]);
   const visibleGroups = groups
     .map((group) => ({
       ...group,
@@ -73,7 +75,7 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
     .filter((group) => group.items.length > 0);
 
   const nav = (
-    <nav aria-label="Adminmeny" className="w-60 shrink-0 space-y-5 p-4">
+    <nav aria-label="Adminmeny" className="w-full space-y-5 p-4 lg:w-60">
       {visibleGroups.map((group) => (
         <div key={group.title}>
           <h2 className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-600">
@@ -89,7 +91,7 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setOpen(false)}
-                    className={`block rounded-md px-2 py-1.5 text-sm font-medium transition ${
+                    className={`flex min-h-11 items-center rounded-md px-2 py-2 text-sm font-medium transition ${
                       active ? "bg-brand-50 text-brand-800" : "text-stone-600 hover:bg-stone-100"
                     }`}
                   >
@@ -105,28 +107,21 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
   );
 
   return (
-    <>
-      <div className="hidden border-r border-stone-200 bg-white lg:block">{nav}</div>
-      <div className="fixed bottom-4 left-4 z-40 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          className="btn-primary shadow-lg"
-        >
+    <div className="w-full shrink-0 border-b border-stone-200 bg-white lg:w-60 lg:border-b-0 lg:border-r"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          menuButton.current?.focus();
+        }
+      }}>
+      <div className="p-3 lg:hidden">
+        <button ref={menuButton} type="button" aria-expanded={open} aria-controls="admin-navigation"
+          className="btn-secondary w-full min-h-11 justify-between" onClick={() => setOpen(value => !value)}>
           {open ? "Stäng meny" : "Adminmeny"}
+          <span aria-hidden="true">{open ? "−" : "+"}</span>
         </button>
       </div>
-      {open && (
-        <div className="fixed inset-0 z-30 bg-stone-900/40 lg:hidden" onClick={() => setOpen(false)}>
-          <div
-            className="h-full w-72 overflow-y-auto bg-white shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            {nav}
-          </div>
-        </div>
-      )}
-    </>
+      <div id="admin-navigation" className={open ? "block" : "hidden lg:block"}>{nav}</div>
+    </div>
   );
 }

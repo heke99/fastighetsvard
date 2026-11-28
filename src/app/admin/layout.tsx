@@ -51,7 +51,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
         </div>
       </header>
-      <div className="flex flex-1">
+      <div className="flex flex-1 flex-col lg:flex-row">
         <AdminNav permissions={navigationPermissions} />
         <main id="huvudinnehall" className="min-w-0 flex-1 bg-stone-50 p-4 sm:p-6">
           {children}

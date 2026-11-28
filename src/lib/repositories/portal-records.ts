@@ -129,7 +129,8 @@ export async function getMyContract(contractId: string) {
 export async function listMyRentalUnits(): Promise<Array<{
   id: string;
   propertyId: string;
-  address: string;
+  unitNumber: string;
+    address: string;
   city: string;
   [key: string]: any;
 }>> {
@@ -146,6 +147,7 @@ export async function listMyRentalUnits(): Promise<Array<{
   ).values()] as Array<{
     id: string;
     propertyId: string;
+    unitNumber: string;
     address: string;
     city: string;
     [key: string]: any;

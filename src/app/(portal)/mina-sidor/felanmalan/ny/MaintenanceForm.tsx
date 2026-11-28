@@ -30,7 +30,7 @@ export function MaintenanceForm({
   persistenceKey,
   preselectedUnitId,
 }: {
-  units: { id: string; address: string; city: string }[];
+  units: { id: string; unitNumber: string; address: string; city: string }[];
   properties: { id: string; name: string }[];
   persistenceKey: string;
   preselectedUnitId?: string;
@@ -142,7 +142,7 @@ export function MaintenanceForm({
           <option value="">Välj objekt eller gemensamt utrymme …</option>
           <optgroup label="Mina objekt">
             {units.map((unit) => (
-              <option key={unit.id} value={`unit:${unit.id}`}>{unit.address}, {unit.city}</option>
+              <option key={unit.id} value={`unit:${unit.id}`}>{unit.unitNumber} · {unit.address}, {unit.city}</option>
             ))}
           </optgroup>
           <optgroup label="Gemensamma utrymmen">
