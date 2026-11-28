@@ -435,7 +435,7 @@ export async function getAdminApplicationDetail(applicationId: string) {
   if (error) fail("Ansökningsdetaljer", error);
   if (!application) return null;
 
-  const [listing, person, supplements, membership] = await Promise.all([
+  const [listing, person, supplements, membership, offers] = await Promise.all([
     admin.from("Listing").select("title")
       .eq("organizationId", user.organizationId).eq("id", application.listingId).maybeSingle(),
     application.mainApplicantPersonId
@@ -447,18 +447,20 @@ export async function getAdminApplicationDetail(applicationId: string) {
       .or("toStatus.eq.NEEDS_SUPPLEMENT,and(fromStatus.eq.NEEDS_SUPPLEMENT,toStatus.eq.UNDER_REVIEW,changedByUserId.is.null)")
       .not("comment", "is", null).order("createdAt", { ascending: true }).order("id"),
     admin.from("ApplicationMember").select("id,personId,role").eq("applicationId",application.id).order("id"),
+    admin.from("Offer").select("id,status,expiresAt,offeredStartDate,respondedAt").eq("organizationId", user.organizationId).eq("applicationId", application.id).order("createdAt", { ascending: false }).order("id"),
   ]);
   if (listing.error) fail("Ansökningens annons", listing.error);
   if (person.error) fail("Ansökningens huvudsökande", person.error);
   if (supplements.error) fail("Ansökningskompletteringar", supplements.error);
   if(membership.error) fail("Ansökningsmedlemmar",membership.error);
+  if (offers.error) fail("Ansökningens erbjudanden", offers.error);
   const members=(membership.data??[]) as unknown as Row[];
   const memberIds=[...new Set(members.map(m=>String(m.personId)))];
   const result=memberIds.length?await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId",user.organizationId).in("id",memberIds):{data:[],error:null};
   if(result.error) fail("Ansökningsmedlemmarnas personer",result.error);
   const people=new Map<string,Row>(((result.data??[]) as unknown as Row[]).map(p=>[String(p.id),publicRelatedPerson(p)] as const));
   const main=person.data?publicRelatedPerson(person.data as unknown as Row):null;
-  return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplements.data ?? [] };
+  return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplements.data ?? [], offers: offers.data ?? [] };
 }
 
 export async function listAdminContracts(organizationId: string, status?: string, page = 1, personId?: string) {
@@ -791,6 +793,21 @@ export async function listAdminTerminations(organizationId: string, page = 1) {
 
 function escapeAdminSearch(search: string) {
   return search.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+/** Person-specific navigation must respect the same protected-person boundary as the person card. */
+export async function canFilterAdminPerson(organizationId: string, personId: string) {
+  const user = await getCurrentUser();
+  if (!user || user.organizationId !== organizationId || propertyScopeForPermission(user, "persons", "read") !== null) return false;
+  const { data, error } = await createAdminClient().from("Person")
+    .select("id,protectedIdentity").eq("organizationId", organizationId).eq("id", personId).maybeSingle();
+  if (error) fail("Personfilter", error);
+  if (!data) return false;
+  if (data.protectedIdentity) {
+    if (!user.roleSlugs.includes("superadmin")) return false;
+    await audit({ organizationId, userId: user.id, action: "protected_person_view", entityType: "person", entityId: personId });
+  }
+  return true;
 }
 
 export async function getAdminPersonDetail(personId: string, applicationPage = 1) {
@@ -1256,16 +1273,28 @@ export async function listAdminUsersAndRoles(organizationId: string) {
       ? admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
       : Promise.resolve({ data: [], error: null }),
     personIds.length
-      ? admin.from("PersonRole").select("id,personId,role").in("personId", personIds).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("PersonRole").select("id,personId,role").in("personId", personIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     supplierIds.length
       ? admin.from("Supplier").select("id,name").eq("organizationId", organizationId).in("id", supplierIds)
       : Promise.resolve({ data: [], error: null }),
     userIds.length
-      ? admin.from("UserRole").select("id,userId,roleId,propertyId").in("userId", userIds).limit(2000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("UserRole").select("id,userId,roleId,propertyId").in("userId", userIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
     roleIds.length
-      ? admin.from("RolePermission").select("id,roleId,permission").in("roleId", roleIds).limit(5000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("RolePermission").select("id,roleId,permission").in("roleId", roleIds)
+            .order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (personResult.error) fail("Adminanvändarnas personer", personResult.error);
