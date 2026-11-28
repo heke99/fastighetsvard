@@ -30,93 +30,44 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida, vy } = await searchParams;
+  const { q: search, sida, vy, hantera } = await searchParams;
+  const detailId = typeof hantera === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hantera) ? hantera : undefined;
+  if (hantera && !detailId) redirect("/admin/annonser");
   const q = typeof search === "string" ? search.trim() : undefined;
   const page = parseAdminPage(sida);
   const createScope = propertyScopeForPermission(user, "listings", "create");
+  const canCreate = createScope === null || createScope.length > 0;
+  const creating = !detailId && vy === "ny" && canCreate;
   const { listings, units, total } = await listAdminListings(
-    user.organizationId, q, (page - 1) * ADMIN_PAGE_SIZE, ADMIN_PAGE_SIZE, readScope, createScope,
+    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId,
   );
 
   const notesByListing = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "LISTING",
-    entityIds: listings.map((listing) => listing.id),
+    entityIds: detailId ? listings.map((listing) => listing.id) : [],
   });
 
   const updateScope = propertyScopeForPermission(user, "listings", "update");
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
   const deleteScope = propertyScopeForPermission(user, "listings", "delete");
-  const canCreate = createScope === null || createScope.length > 0;
-  const creating = vy === "ny" && canCreate;
   const canWriteNotes = hasPermission(user.permissions, "listings", "update");
+  const listParams = { ...(q ? { q } : {}), sida: String(page) };
+  const listHref = `/admin/annonser?${new URLSearchParams(listParams)}`;
+  const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
+  const selected = detailId ? listings[0] : undefined;
 
-  return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-stone-900">{creating ? "Skapa annons" : "Annonser"}</h1>
-        {creating ? <Link href="/admin/annonser" className="btn-secondary">Till annonser</Link> : canCreate && <Link href="/admin/annonser?vy=ny#ny-annons" className="btn-primary">Ny annons</Link>}
-      </header>
-
-      {!creating && <>
-      <form method="GET" className="flex max-w-md gap-2">
-        <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
-        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" />
-        <button type="submit" className="btn-secondary">Sök</button>
-      </form>
-
-      <div className="card overflow-x-auto">
-        <table role="table" className="admin-responsive-table w-full min-w-[820px] text-sm">
-          <caption className="sr-only">Annonser</caption>
-          <thead role="rowgroup">
-            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
-              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Kategori</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Ansökn.</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Favoriter</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Media</th>
-              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup" className="divide-y divide-stone-100">
-            {listings.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
-            )}
-            {listings.map((l) => {
-              const propertyId = l.unit?.propertyId;
-              const canUpdate = propertyScopeIncludes(updateScope, propertyId);
-              const canDelete = propertyScopeIncludes(deleteScope, propertyId);
-              const canReadApplications = propertyScopeIncludes(applicationsScope, propertyId);
-              return (
-              <tr role="row" key={l.id} className="hover:bg-stone-50">
-                <td role="cell" data-label="Rubrik" className="px-4 py-3 font-medium text-stone-900">
-                  <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
-                </td>
-                <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
-                <td role="cell" data-label="Kategori" className="px-4 py-3">{({ RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" } as Record<string,string>)[l.category] ?? l.category}</td>
-                <td role="cell" data-label="Status" className="px-4 py-3">
-                  <span className={`badge ${l.status === "PUBLISHED" ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-700"}`}>
-                    {statusLabels[l.status]}
-                  </span>
-                </td>
-                <td role="cell" data-label="Ansökn." className="px-4 py-3 text-right">
-                  {canReadApplications ? (
-                    <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
-                      {l._count.applications}
-                    </Link>
-                  ) : l._count.applications}
-                </td>
-                <td role="cell" data-label="Favoriter" className="px-4 py-3 text-right">{l._count.favorites}</td>
-                <td role="cell" data-label="Media" className="px-4 py-3 text-right">{l.unit.media.length}</td>
-                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
+  function renderListingActions(l: (typeof listings)[number]) {
+    const propertyId = l.unit?.propertyId;
+    const canUpdate = propertyScopeIncludes(updateScope, propertyId);
+    const canDelete = propertyScopeIncludes(deleteScope, propertyId);
+    return <div className="space-y-5">
                   {canUpdate && (
                     <div className="space-y-2">
                       <AdminEditDetails key={l.updatedAt} id={l.id} updatedAt={l.updatedAt} action={updateListingAction}>
@@ -220,6 +171,68 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                       />
                     </div>
                   )}
+    </div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-stone-900">{detailId ? "Hantera annons" : creating ? "Skapa annons" : "Annonser"}</h1>
+        {detailId || creating ? <Link href={listHref} className="btn-secondary">Till annonser</Link> : canCreate && <Link href="/admin/annonser?vy=ny#ny-annons" className="btn-primary">Ny annons</Link>}
+      </header>
+
+      {!creating && !detailId && <>
+      <form method="GET" className="flex max-w-md gap-2">
+        <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
+        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" />
+        <button type="submit" className="btn-secondary">Sök</button>
+      </form>
+
+      <div className="card overflow-x-auto">
+        <table role="table" className="admin-responsive-table w-full min-w-[820px] text-sm">
+          <caption className="sr-only">Annonser</caption>
+          <thead role="rowgroup">
+            <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+              <th role="columnheader" scope="col" className="px-4 py-3">Rubrik</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Objekt</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Kategori</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Ansökn.</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Favoriter</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Media</th>
+              <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup" className="divide-y divide-stone-100">
+            {listings.length === 0 && (
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
+            )}
+            {listings.map((l) => {
+              const propertyId = l.unit?.propertyId;
+              const canReadApplications = propertyScopeIncludes(applicationsScope, propertyId);
+              return (
+              <tr role="row" key={l.id} className="hover:bg-stone-50">
+                <td role="cell" data-label="Rubrik" className="px-4 py-3 font-medium text-stone-900">
+                  <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
+                </td>
+                <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit?.unitNumber ?? "–"} · {l.unit?.address ?? "Objekt saknas"}</td>
+                <td role="cell" data-label="Kategori" className="px-4 py-3">{({ RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" } as Record<string,string>)[l.category] ?? l.category}</td>
+                <td role="cell" data-label="Status" className="px-4 py-3">
+                  <span className={`badge ${l.status === "PUBLISHED" ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-700"}`}>
+                    {statusLabels[l.status]}
+                  </span>
+                </td>
+                <td role="cell" data-label="Ansökn." className="px-4 py-3 text-right">
+                  {canReadApplications ? (
+                    <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
+                      {l._count.applications}
+                    </Link>
+                  ) : l._count.applications}
+                </td>
+                <td role="cell" data-label="Favoriter" className="px-4 py-3 text-right">{l._count.favorites}</td>
+                <td role="cell" data-label="Media" className="px-4 py-3 text-right">{l.unit?.media?.length ?? 0}</td>
+                <td role="cell" data-label="Åtgärder" className="px-4 py-3">
+                  <Link href={detailHref(l.id)} className="btn-secondary">Hantera annons</Link>
                 </td>
               </tr>
               );
@@ -230,6 +243,18 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       <AdminPagination page={page} total={total} query={q ? { q } : undefined} />
 
       </>}
+      {detailId && (selected?.unit ? (
+        <article className="card space-y-5 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 className="text-xl font-semibold break-words">{selected.title}</h2><p className="text-sm text-stone-600">{selected.unit.address} · {selected.unit.unitNumber}</p><p className="mt-2 text-sm font-semibold">{statusLabels[selected.status] ?? selected.status}</p></div>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/admin/annonser/${selected.id}/forhandsvisning`} className="btn-secondary">Förhandsgranska</Link>
+              {propertyScopeIncludes(applicationsScope, selected.unit.propertyId) && <Link href={`/admin/ansokningar?annons=${encodeURIComponent(selected.id)}`} className="btn-secondary">Ansökningar ({selected._count.applications})</Link>}
+            </div>
+          </div>
+          {renderListingActions(selected)}
+        </article>
+      ) : <div className="card p-6">Annonsen eller dess objekt kunde inte hittas.</div>)}
       {creating && (
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
