@@ -53,6 +53,15 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
         menuButton.current?.focus();
       }}
     >
+      {isTenant && (
+        <div aria-label="Snabbnavigation" className="mb-2 grid grid-cols-3 gap-2 lg:hidden">
+          {[
+            { href: "/mina-sidor", label: "Hem" },
+            { href: "/mina-sidor/felanmalan", label: "Ärenden" },
+            { href: "/mina-sidor/meddelanden", label: "Inkorg" },
+          ].map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} className="btn-secondary px-2">{item.label}</Link>)}
+        </div>
+      )}
       <button
         ref={menuButton}
         type="button"
