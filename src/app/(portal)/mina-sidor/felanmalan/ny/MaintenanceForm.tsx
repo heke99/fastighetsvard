@@ -41,10 +41,19 @@ export function MaintenanceForm({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [emergency, setEmergency] = useState(false);
+  const [room, setRoom] = useState("");
+  const [discoveredAt, setDiscoveredAt] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
+  const [masterKeyAllowed, setMasterKeyAllowed] = useState(false);
+  const [petsInHome, setPetsInHome] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadMessage, setUploadMessage] = useState("");
   const operation = useRef<string | null>(null);
   const submissionLock = useRef(false);
   const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
-    const files = Array.from(fileInput.current?.files ?? []);
+    const files = selectedFiles;
+    setUploadMessage("");
     if (files.length > MAX_MAINTENANCE_FILES || files.some((file) => !maintenanceUploadFile.safeParse({
       name: file.name, type: file.type, size: file.size,
     }).success)) {
@@ -71,6 +80,7 @@ export function MaintenanceForm({
     formData.set("operationId", operation.current);
     let failed = 0;
     if (files.length > 0) {
+      setUploadMessage("Förbereder bilagor …");
       try {
         const grants = await prepareMaintenanceUploadAction({
           operationId: operation.current,
@@ -79,6 +89,7 @@ export function MaintenanceForm({
         });
         const storage = createBrowserSupabaseClient().storage.from(MAINTENANCE_STAGING_BUCKET);
         for (const [index, file] of files.entries()) {
+          setUploadMessage(`Laddar upp bilaga ${index + 1} av ${files.length} …`);
           const grant = grants?.[index];
           if (!grant) {
             failed += 1;
@@ -95,6 +106,7 @@ export function MaintenanceForm({
       }
     }
     formData.set("failedUploads", String(failed));
+    setUploadMessage("Registrerar felanmälan …");
 
     try {
       const result = await createMaintenanceAction(previous, formData);
@@ -136,7 +148,7 @@ export function MaintenanceForm({
   }
 
   return (
-    <form ref={formRef} action={formAction} className="card space-y-5 p-6">
+    <form ref={formRef} action={formAction} aria-busy={pending} className="card space-y-5 p-4 sm:p-6">
       {state.status === "error" && (
         <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
@@ -183,7 +195,7 @@ export function MaintenanceForm({
         </div>
         <div>
           <label htmlFor="room" className="label">Rum eller område</label>
-          <input id="room" name="room" className="input" placeholder="T.ex. kök, badrum" />
+          <input id="room" name="room" value={room} onChange={event => setRoom(event.target.value)} className="input" placeholder="T.ex. kök, badrum" />
         </div>
       </div>
 
@@ -214,6 +226,8 @@ export function MaintenanceForm({
         <input
           id="attachments"
           ref={fileInput}
+          disabled={pending}
+          onChange={event => setSelectedFiles(Array.from(event.target.files ?? []))}
           aria-invalid={Boolean(state.fieldErrors?.attachments)}
           aria-describedby={state.fieldErrors?.attachments ? "attachments-help attachments-error" : "attachments-help"}
           type="file"
@@ -221,38 +235,41 @@ export function MaintenanceForm({
           accept="image/jpeg,image/png,image/webp,application/pdf"
           className="input"
         />
-        <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil.</p>
+        <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil. Ett nytt filval ersätter tidigare val.</p>
+        {selectedFiles.length > 0 && <ul className="mt-2 space-y-2">{selectedFiles.map((file, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-2 text-sm"><span className="min-w-0 break-all">{file.name}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name}`} onClick={() => { setSelectedFiles(previous => previous.filter((_, i) => i !== index)); if (fileInput.current) fileInput.current.value = ""; }}>Ta bort</button></li>)}</ul>}
         {state.fieldErrors?.attachments && <p id="attachments-error" className="form-error">{state.fieldErrors.attachments}</p>}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="discoveredAt" className="label">När upptäcktes felet?</label>
-          <input id="discoveredAt" name="discoveredAt" type="date" className="input" />
+          <input id="discoveredAt" name="discoveredAt" type="date" value={discoveredAt} onChange={event => setDiscoveredAt(event.target.value)} aria-invalid={Boolean(state.fieldErrors?.discoveredAt)} aria-describedby={state.fieldErrors?.discoveredAt ? "discoveredAt-error" : undefined} className="input" />
+          {state.fieldErrors?.discoveredAt && <p id="discoveredAt-error" className="form-error">{state.fieldErrors.discoveredAt}</p>}
         </div>
         <div>
           <label htmlFor="contactPhone" className="label">Telefonnummer</label>
-          <input id="contactPhone" name="contactPhone" type="tel" autoComplete="tel" className="input" />
+          <input id="contactPhone" name="contactPhone" type="tel" autoComplete="tel" value={contactPhone} onChange={event => setContactPhone(event.target.value)} className="input" />
         </div>
         <div>
           <label htmlFor="preferredTime" className="label">Önskad tid för besök</label>
-          <input id="preferredTime" name="preferredTime" className="input" placeholder="T.ex. vardagar efter kl 15" />
+          <input id="preferredTime" name="preferredTime" value={preferredTime} onChange={event => setPreferredTime(event.target.value)} className="input" placeholder="T.ex. vardagar efter kl 15" />
         </div>
       </div>
 
       <fieldset className="space-y-2">
         <legend className="label">Tillträde</legend>
         <label className="flex items-start gap-2 text-sm text-stone-700">
-          <input type="checkbox" name="masterKeyAllowed" value="1" className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
+          <input type="checkbox" name="masterKeyAllowed" value="1" checked={masterKeyAllowed} onChange={event => setMasterKeyAllowed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Ni får använda huvudnyckel om jag inte är hemma.</span>
         </label>
         <label className="flex items-start gap-2 text-sm text-stone-700">
-          <input type="checkbox" name="petsInHome" value="1" className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
+          <input type="checkbox" name="petsInHome" value="1" checked={petsInHome} onChange={event => setPetsInHome(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Det finns husdjur i bostaden.</span>
         </label>
 
       </fieldset>
 
+      {pending && uploadMessage && <p role="status" className="text-sm font-medium">{uploadMessage}</p>}
       <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
         {pending ? "Skickar …" : "Skicka felanmälan"}
       </button>
