@@ -18,6 +18,8 @@ export function AdminPagination({ page, total, query, parameter = "sida" }: { pa
     return `?${params}`;
   }
 
+  const pages = [...new Set([1, page - 1, page, page + 1, last])].filter(n => n >= 1 && n <= last).sort((a,b) => a-b);
+
   return (
     <nav aria-label="Sidindelning" className="flex flex-wrap items-center justify-between gap-3 text-sm">
       <p className="text-stone-600">{page <= last ? `Sida ${page} av ${last}` : "Sidan finns inte"} · {total} totalt</p>
@@ -27,6 +29,7 @@ export function AdminPagination({ page, total, query, parameter = "sida" }: { pa
             {page > last ? "Sista sidan" : "Föregående"}
           </Link>
         )}
+        {pages.map(n => <Link key={n} href={href(n)} aria-label={`Sida ${n}`} aria-current={n === page ? "page" : undefined} className={n === page ? "btn-primary min-w-11 px-2" : "btn-secondary min-w-11 px-2"}>{n}</Link>)}
         {page < last && (
           <Link href={href(page + 1)} className="btn-secondary">Nästa</Link>
         )}
