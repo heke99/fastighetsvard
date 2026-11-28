@@ -8,13 +8,13 @@ export function parseAdminPage(value?: string | string[]) {
   return Number.isSafeInteger(page) && page > 0 && page * ADMIN_PAGE_SIZE <= 2_147_483_647 ? page : 1;
 }
 
-export function AdminPagination({ page, total, query }: { page: number; total: number; query?: Record<string, string> }) {
+export function AdminPagination({ page, total, query, parameter = "sida" }: { page: number; total: number; query?: Record<string, string>; parameter?: string }) {
   if (total === 0) return null;
   const last = Math.ceil(total / ADMIN_PAGE_SIZE);
 
   function href(target: number) {
     const params = new URLSearchParams(query);
-    params.set("sida", String(target));
+    params.set(parameter, String(target));
     return `?${params}`;
   }
 
