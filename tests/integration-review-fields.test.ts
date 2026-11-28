@@ -1,0 +1,21 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { ReviewMatchFields } from "@/app/admin/integrationer/ReviewMatchFields";
+
+const persons = [{ id: "p1", firstName: "Test", lastName: "Person" }];
+
+it("shows the payment invoice reference and omits person matching", () => {
+  const html = renderToStaticMarkup(createElement(ReviewMatchFields, {
+    reviewId: "payment", entityType: "payment", invoiceId: "invoice-42", persons,
+  }));
+  expect(html).toContain("invoice-42");
+  expect(html).toContain("fakturan är importerad");
+  expect(html).not.toContain("personId");
+});
+
+it.each(["invoice", "customer"])("requires person matching for %s", (entityType) => {
+  const html = renderToStaticMarkup(createElement(ReviewMatchFields, { reviewId: "review", entityType, persons }));
+  expect(html).toMatch(/<select[^>]*name="personId"[^>]*required/);
+  expect(html).toContain('value="p1"');
+});

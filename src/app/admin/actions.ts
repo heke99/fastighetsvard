@@ -1110,7 +1110,7 @@ export async function resolveReviewItemAction(
       note: String(formData.get("note") ?? "") || undefined,
     });
     revalidatePath("/admin/integrationer");
-    return { status: "success", message: reject ? "Posten avvisades." : "Posten matchades och kördes om." };
+    return { status: "success", message: reject ? "Posten avvisades." : "Posten kördes om." };
   } catch (e) {
     return errState(e);
   }

@@ -9,6 +9,7 @@ import {
   resolveReviewItemAction,
 } from "../actions";
 import { listAdminIntegrations } from "@/lib/repositories/admin-records";
+import { ReviewMatchFields } from "./ReviewMatchFields";
 
 export const metadata = { title: "Admin – Integrationer" };
 
@@ -109,8 +110,8 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
           )}
         </h2>
         <p className="mt-1 text-sm text-stone-500">
-          Poster från synk/webhooks som inte kunde matchas säkert. Koppla rätt person
-          och kör om, eller avvisa.
+          Poster från synk och webhooks som behöver granskas. Kontrollera orsaken,
+          rätta underlaget och kör om, eller avvisa posten.
         </p>
         {canUpdate && <form method="get" className="my-3 flex flex-wrap items-end gap-2">
           <input type="hidden" name="connections" value={pages.connections}/><input type="hidden" name="jobs" value={pages.jobs}/><input type="hidden" name="reviews" value={pages.reviews}/>
@@ -135,17 +136,12 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
                     <ActionForm action={resolveReviewItemAction} submitLabel={["payment","contract"].includes(item.entityType)?"Kör om":"Matcha och kör om"} className="flex flex-wrap items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />
-                      <div className="min-w-56 flex-1">
-                        <label htmlFor={`person-${item.id}`} className="label">Koppla till person</label>
-                        <select id={`person-${item.id}`} name="personId" required={["customer","invoice"].includes(item.entityType)} disabled={!["customer","invoice"].includes(item.entityType)} className="input">
-                          <option value="">Välj person …</option>
-                          {persons.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.lastName}, {p.firstName} {p.email ? `(${p.email})` : ""}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <ReviewMatchFields
+                        reviewId={item.id}
+                        entityType={item.entityType}
+                        invoiceId={typeof item.payload?.externalInvoiceId === "string" ? item.payload.externalInvoiceId : undefined}
+                        persons={persons}
+                      />
                     </ActionForm>
                     <ActionForm action={resolveReviewItemAction} submitLabel="Avvisa posten" className="flex items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />

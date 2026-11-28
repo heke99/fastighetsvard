@@ -1,0 +1,3 @@
+# FAD-207 – payment review
+
+Payment review contains the source invoice reference and instructions to verify invoice, currency and mapping before retry. Customer and invoice reviews keep required person matching. Payment and contract retries no longer display a disabled selector, and success feedback describes the retry. Rendering tests cover the payment and person-matching forms. A full authenticated workflow with real payment conflicts and provider data still needs acceptance.
