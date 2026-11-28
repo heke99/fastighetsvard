@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ResetPasswordForm } from "./ResetPasswordForm";
+import { resolveRecoveryAccount } from "@/lib/recovery-account";
 
 type GateState = "checking" | "ready" | "expired";
 
@@ -24,31 +25,13 @@ export function RecoverySessionGate({ expectedAuthUserId, invalidLink }: { expec
 
     async function establishSession() {
       try {
-        const accessToken = hash.get("access_token");
-        const refreshToken = hash.get("refresh_token");
-
-        let linkedAccount = expectedAuthUserId;
-        if (invalidLink || hash.has("error") || hash.has("error_code") || Boolean(accessToken) !== Boolean(refreshToken)) throw new Error("Ogiltig återställningslänk.");
-        if (accessToken && refreshToken) {
-          if (!["recovery", "invite"].includes(hash.get("type") ?? "")) throw new Error("Ogiltig återställningslänk.");
-          // Verify the link's token itself, not a pre-existing browser session.
-          const linked = await supabase.auth.getUser(accessToken);
-          if (linked.error || !linked.data.user) throw new Error("Ogiltig återställningslänk.");
-          linkedAccount = linked.data.user.id;
-          const established = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-          if (established.error || established.data.user?.id !== linkedAccount) throw new Error("Kontot i länken kunde inte verifieras.");
-        }
-
-        const { data, error } = await supabase.auth.getUser();
-        if (error || !data.user || !linkedAccount || data.user.id !== linkedAccount) {
-          if (!cancelled) setState("expired");
-          return;
-        }
+        const account = await resolveRecoveryAccount(supabase.auth, hash, expectedAuthUserId, invalidLink);
         if (!cancelled) {
-          if (accessToken) window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-          setUserId(data.user.id); setState("ready");
+          if (!account) { setState("expired"); return; }
+          if (hash.has("access_token")) window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+          setUserId(account); setState("ready");
         }
-      } catch (error) {
+      } catch {
         console.error("FaddeBo recovery session bridge failed");
         if (!cancelled) setState("expired");
       }
