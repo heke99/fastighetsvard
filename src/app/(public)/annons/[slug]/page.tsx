@@ -141,6 +141,10 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
         <FavoriteButton listingId={listing.id} listingHref={`/annons/${listing.slug}`} initialFavorite={isFavorite} />
       </div>
 
+      <div className="mt-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
+        <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
+        <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? (isSale ? "Anmäl intresse" : "Ansök om objektet") : "Logga in för att ansöka"}</Link>
+      </div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
         <div>
           <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">{listing.title}</h1>

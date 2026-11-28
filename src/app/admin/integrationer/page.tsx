@@ -125,7 +125,7 @@ export default async function AdminIntegrationsPage() {
                       <input type="hidden" name="reviewItemId" value={item.id} />
                       <div className="min-w-56 flex-1">
                         <label htmlFor={`person-${item.id}`} className="label">Koppla till person</label>
-                        <select id={`person-${item.id}`} name="personId" required className="input">
+                        <select id={`person-${item.id}`} name="personId" required={item.entityType !== "payment"} disabled={item.entityType === "payment"} className="input">
                           <option value="">Välj person …</option>
                           {persons.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -175,7 +175,7 @@ export default async function AdminIntegrationsPage() {
             {syncJobs.map((job) => (
               <tr key={job.id}>
                 <td className="py-2 pr-4">{job.startedAt ? new Date(job.startedAt).toLocaleString("sv-SE") : "–"}</td>
-                <td className="py-2 pr-4">{job.connection.name}</td>
+                <td className="py-2 pr-4">{job.connection?.name ?? "Tidigare anslutning"}</td>
                 <td className="py-2 pr-4">{job.jobType}</td>
                 <td className="py-2 pr-4">
                   <span className={`badge ${job.status === "COMPLETED" ? "bg-brand-100 text-brand-800" : job.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-accent-500/20 text-accent-600"}`}>

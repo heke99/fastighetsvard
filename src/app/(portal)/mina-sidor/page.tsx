@@ -28,12 +28,12 @@ export default async function PortalOverviewPage() {
             roles: ["TENANT", "CO_TENANT"],
           }).then((rows) => rows.filter((contract) => contract.isCurrentTenancy))
         : Promise.resolve([]),
-      isTenant ? listMyInvoices(personId, 5, { unpaidOnly: true }) : Promise.resolve([]),
+      listMyInvoices(personId, 5, { unpaidOnly: true }),
       listMyApplications({ limit: 50 }),
       listMyContracts({
         statuses: ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"],
       }),
-      getMyPortalCounts(personId, isTenant),
+      getMyPortalCounts(personId),
       listMyUpcomingViewings(3),
     ]);
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
@@ -95,7 +95,7 @@ export default async function PortalOverviewPage() {
               <div>
                 <p className="font-semibold text-stone-900">Erbjudande: {offer.listing.title}</p>
                 <p className="text-sm text-stone-500">
-                  Svara senast {new Date(offer.expiresAt).toLocaleDateString("sv-SE")}
+                  Svara senast {formatViewingDateTime(offer.expiresAt)}
                 </p>
               </div>
               <Link href="/mina-sidor/ansokningar" className="btn-accent shrink-0">Svara på erbjudandet</Link>
@@ -115,7 +115,7 @@ export default async function PortalOverviewPage() {
 
       {/* Nyckeltal */}
       <section aria-label="Sammanfattning" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {isTenant ? (
+        {isTenant || unpaidInvoiceCount > 0 || activeRequestCount > 0 ? (
           <>
             <Link href="/mina-sidor/boende" className="card p-4 transition hover:shadow-md">
               <p className="text-sm text-stone-500">Nuvarande boende</p>
@@ -166,7 +166,7 @@ export default async function PortalOverviewPage() {
 
       <div className={`grid gap-6 ${isTenant ? "lg:grid-cols-2" : ""}`}>
         {/* Nästa faktura */}
-        {isTenant && <section aria-labelledby="fakturor" className="card p-5">
+        {(isTenant || unpaidInvoiceCount > 0) && <section aria-labelledby="fakturor" className="card p-5">
           <div className="flex items-center justify-between">
             <h2 id="fakturor" className="font-semibold text-stone-900">Fakturor</h2>
             <Link href="/mina-sidor/fakturor" className="text-sm font-medium text-brand-700 hover:underline">Visa alla</Link>

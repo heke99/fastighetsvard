@@ -402,7 +402,7 @@ export async function listMyUpcomingViewings(limit = 3) {
   return (data ?? []) as Record<string, any>[];
 }
 
-export async function getMyPortalCounts(personId: string, isTenant: boolean) {
+export async function getMyPortalCounts(personId: string) {
   const supabase = await createServerSupabaseClient();
   const [messages, favorites, searches, notifications, unpaidInvoices, activeRequests, activeApplications] = await Promise.all([
     supabase
@@ -425,14 +425,10 @@ export async function getMyPortalCounts(personId: string, isTenant: boolean) {
       .is("readAt", null)
       .order("createdAt", { ascending: false })
       .limit(5),
-    isTenant
-      ? supabase.from("Invoice").select("id", { count: "exact", head: true })
-          .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES)
-      : Promise.resolve({ count: 0, error: null }),
-    isTenant
-      ? supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
-          .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)")
-      : Promise.resolve({ count: 0, error: null }),
+    supabase.from("Invoice").select("id", { count: "exact", head: true })
+      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES),
+    supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
+      .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)"),
     supabase.rpc("current_person_active_application_count"),
   ]);
   if (unpaidInvoices.error) fail("Obetalda fakturor", unpaidInvoices.error);

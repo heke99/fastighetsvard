@@ -27,7 +27,7 @@ export function DeleteSavedSearchButton({ id }: { id: string }) {
   }
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <button
         type="button"
         onClick={remove}
@@ -36,7 +36,7 @@ export function DeleteSavedSearchButton({ id }: { id: string }) {
       >
         {pending ? "Tar bort …" : "Ta bort"}
       </button>
-      {error && <p role="alert" className="form-error">Bevakningen kunde inte tas bort. Försök igen.</p>}
+      {error && <p role="alert" className="form-error max-w-[220px] break-words">Bevakningen kunde inte tas bort. Försök igen.</p>}
     </div>
   );
 }

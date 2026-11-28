@@ -27,9 +27,9 @@ const portalNav = [
   { href: "/mina-sidor/ansokningar", label: "Mina ansökningar" },
   { href: "/mina-sidor/favoriter", label: "Mina favoriter" },
   { href: "/mina-sidor/bevakningar", label: "Sparade sökningar" },
-  { href: "/mina-sidor/avtal", label: "Mina avtal", tenantOnly: true },
-  { href: "/mina-sidor/fakturor", label: "Mina fakturor", tenantOnly: true },
-  { href: "/mina-sidor/felanmalan", label: "Mina felanmälningar", tenantOnly: true },
+  { href: "/mina-sidor/avtal", label: "Mina avtal" },
+  { href: "/mina-sidor/fakturor", label: "Mina fakturor" },
+  { href: "/mina-sidor/felanmalan", label: "Mina felanmälningar" },
   { href: "/mina-sidor/meddelanden", label: "Meddelanden" },
   { href: "/mina-sidor/profil", label: "Profil" },
 ];
@@ -59,6 +59,8 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
   useEffect(() => {
     if (!mobileOpen) return;
     closeButtonRef.current?.focus();
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -81,7 +83,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
       }
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = oldOverflow; };
   }, [closeMobileMenu, mobileOpen]);
 
   // Klick utanför stänger användarmenyn.
@@ -103,11 +105,11 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
       ? [{ href: "/admin", label: "Administration" }]
       : user.dashboardHref === "/entreprenor"
         ? [{ href: "/entreprenor", label: "Entreprenörsportal" }]
-        : portalNav.filter((item) => !item.tenantOnly || user.isTenant)
+        : portalNav
     : [];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-stone-200 bg-white">
       <a
         href="#huvudinnehall"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-brand-700 focus:px-3 focus:py-2 focus:text-white"
@@ -212,7 +214,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
         <button
           ref={mobileButtonRef}
           type="button"
-          className="btn-secondary xl:hidden"
+          className="btn-secondary min-h-11 shrink-0 xl:hidden"
           aria-expanded={mobileOpen}
           aria-controls="mobilmeny"
           onClick={() => setMobileOpen(true)}
@@ -231,7 +233,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
           aria-hidden="true"
         />
       )}
-      <div
+      {mobileOpen && <div
         id="mobilmeny"
         ref={mobileRef}
         role="dialog"
@@ -310,7 +312,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
             )}
           </div>
         </nav>
-      </div>
+      </div>}
     </header>
   );
 }

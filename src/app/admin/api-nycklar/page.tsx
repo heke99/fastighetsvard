@@ -46,7 +46,10 @@ export default async function AdminApiKeysPage() {
             {keys.length === 0 && (
               <tr><td colSpan={6} className="px-4 py-8 text-center text-stone-500">Inga API-nycklar.</td></tr>
             )}
-            {keys.map((k) => (
+            {keys.map((k) => {
+              const expired = k.expiresAt && new Date(k.expiresAt).getTime() <= Date.now();
+              const active = k.isActive && !k.revokedAt && !expired;
+              return (
               <tr key={k.id} className="hover:bg-stone-50">
                 <td className="px-4 py-3 font-medium text-stone-900">{k.name}</td>
                 <td className="px-4 py-3 font-mono text-xs">{k.keyPrefix}…</td>
@@ -55,8 +58,8 @@ export default async function AdminApiKeysPage() {
                   {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString("sv-SE") : "Aldrig"}
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`badge ${k.isActive && !k.revokedAt ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
-                    {k.isActive && !k.revokedAt ? "Aktiv" : "Revokerad"}
+                  <span className={`badge ${active ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
+                    {k.revokedAt || !k.isActive ? "Revokerad" : expired ? "Utgången" : "Aktiv"}
                   </span>
                 </td>
                 <td className="px-4 py-3">
@@ -70,7 +73,7 @@ export default async function AdminApiKeysPage() {
                   )}
                 </td>
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
       </div>

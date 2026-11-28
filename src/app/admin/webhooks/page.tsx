@@ -91,7 +91,7 @@ export default async function AdminWebhooksPage() {
             {deliveries.map((d) => (
               <tr key={d.id}>
                 <td className="py-2 pr-4 font-medium text-stone-900">{d.eventType}</td>
-                <td className="max-w-52 truncate py-2 pr-4">{d.subscription.url}</td>
+                <td className="max-w-52 truncate py-2 pr-4">{d.subscription?.url ?? "Tidigare prenumeration"}</td>
                 <td className="py-2 pr-4">
                   <span className={`badge ${
                     d.status === "DELIVERED" ? "bg-brand-100 text-brand-800"

@@ -43,7 +43,7 @@ export default async function SavedSearchesPage() {
                   <p className="font-semibold text-stone-900">{s.name}</p>
                   <p className="truncate text-sm text-stone-500">{filterText || "Alla publicerade objekt"}</p>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Link href={savedSearchHref(criteria)} className="btn-secondary">Visa träffar</Link>
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
