@@ -32,7 +32,7 @@ export default async function ContractDetailPage({
     contract.isCurrentTenancy &&
     myParty &&
     ["TENANT", "CO_TENANT"].includes(myParty.role) &&
-    contract.terminations.length === 0;
+    contract.terminations.every(t=>["CANCELLED","COMPLETED"].includes(t.status));
   const earliestEnd = calculateEarliestEndDate(contract.noticePeriodMonths);
 
   return (
@@ -184,7 +184,7 @@ export default async function ContractDetailPage({
               </div>
               <div className="flex justify-between border-b border-stone-100 py-1.5">
                 <dt className="text-stone-500">
-                  {t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
+                  {t.status==="CANCELLED"?"Återtaget slutdatum":t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
                 </dt>
                 <dd className="font-medium">
                   {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}

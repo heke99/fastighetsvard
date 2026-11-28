@@ -630,4 +630,20 @@ BEGIN
 END
 $function$;
 
+-- Only an explicit, current pending request can be cancelled via the staff workflow.
+CREATE OR REPLACE FUNCTION public.cancel_requested_contract_termination(p_termination_id text,p_expected_version integer,p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE t public."Termination"%ROWTYPE;
+BEGIN
+  IF NOT public.app_has_permission('contracts:update') THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  SELECT * INTO t FROM public."Termination" WHERE id=p_termination_id AND "organizationId"=public.current_app_organization_id() FOR UPDATE;
+  IF NOT FOUND OR t.status<>'REQUESTED' OR t.version IS DISTINCT FROM p_expected_version OR nullif(btrim(p_reason),'') IS NULL OR length(p_reason)>500 THEN
+    RAISE EXCEPTION 'termination_cannot_cancel';
+  END IF;
+  RETURN public.cancel_contract_termination(p_termination_id,btrim(p_reason));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.cancel_requested_contract_termination(text,integer,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.cancel_requested_contract_termination(text,integer,text) TO authenticated;
+
 COMMIT;

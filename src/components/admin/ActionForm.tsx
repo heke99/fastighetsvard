@@ -29,7 +29,8 @@ export function ActionForm({
   const formRef=useRef<HTMLFormElement>(null);
   const lastValues=useRef<{element:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;value:string;checked?:boolean;selected?:boolean[]}[]>([]);
   const [state, formAction, pending] = useActionState(async (prev:AdminFormState,formData:FormData)=>{
-    lastValues.current=Array.from(formRef.current?.elements??[]).flatMap(el=>{
+    lastValues.current=Array.from(formRef.current?.elements??[]).flatMap<(typeof lastValues.current)[number]>(el=>{
+      if ("name" in el && /password|secret|credential|token|api.?key|signature/i.test(String(el.name))) return [];
       if(el instanceof HTMLInputElement && !["hidden","file","password","submit","button","reset"].includes(el.type)) return [{element:el,value:el.value,checked:el.checked}];
       if(el instanceof HTMLTextAreaElement) return [{element:el,value:el.value}];
       if(el instanceof HTMLSelectElement) return [{element:el,value:el.value,selected:Array.from(el.options).map(o=>o.selected)}];
@@ -68,7 +69,7 @@ export function ActionForm({
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
         : null}
-      <button type="submit" disabled={pending} className={submitClassName}>
+      <button type="submit" disabled={pending} className={`min-h-11 ${submitClassName}`}>
         {pending ? "Arbetar …" : submitLabel}
       </button>
     </form>

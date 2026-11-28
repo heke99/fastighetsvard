@@ -1,6 +1,6 @@
 import { processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
 import { NextRequest, NextResponse } from "next/server";
-import { processPendingDeliveries } from "@/lib/services/webhooks";
+import { processPendingDeliveries,processWebhookCronBatches } from "@/lib/services/webhooks";
 import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
 import { getCurrentUser } from "@/lib/auth";
 import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
@@ -20,7 +20,7 @@ function forbidden() {
   );
 }
 
-async function processWebhookQueue() {
+async function processWebhookQueue(cron=false) {
   const outbound = async () => {
     let outbox: Awaited<ReturnType<typeof dispatchOutboxWebhooks>> | null = null;
     try {
@@ -28,7 +28,7 @@ async function processWebhookQueue() {
     } catch (error) {
       console.error("FaddeBo webhook outbox could not be dispatched", error);
     }
-    return { ...await processPendingDeliveries(), outbox };
+    return { ...await (cron?processWebhookCronBatches():processPendingDeliveries()), outbox };
   };
 
   const [result, accounting, maintenanceMail] = await Promise.all([
@@ -48,7 +48,7 @@ async function processWebhookQueue() {
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
   const [response, listingCleanup, maintenanceCleanup] = await Promise.all([
-    processWebhookQueue(),
+    processWebhookQueue(true),
     retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
     cleanupMaintenanceStaging().catch((error) => { console.error("FaddeBo maintenance staging cleanup failed", error); return null; }),
   ]);

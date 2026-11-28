@@ -53,3 +53,22 @@ export async function runMoveWorkflowAction(
       : intent === "move_out" ? "Avflyttningen slutfördes." : "Uppsägningen bekräftades.",
   };
 }
+
+/** Explicit cancellation of a pending request, with a version guard in the database. */
+export async function cancelRequestedTerminationAction(_previous:AdminFormState,form:FormData):Promise<AdminFormState>{
+  try {
+    await requireStaff();
+    await requirePermission("contracts","update");
+    const parsed=z.object({id:z.string().min(1).max(100),version:z.coerce.number().int().min(0),reason:z.string().trim().min(1).max(500),confirm:z.literal("1")}).safeParse(Object.fromEntries(form));
+    if(!parsed.success)return {status:"error",message:"Ange en anledning och bekräfta att begäran ska återtas."};
+    const {id,version,reason}=parsed.data;
+    const client=await createServerSupabaseClient();
+    const {error}=await client.rpc("cancel_requested_contract_termination",{p_termination_id:id,p_expected_version:version,p_reason:reason});
+    if(error)return {status:"error",message:"Begäran har ändrats eller kan inte återtas säkert. Kontrollera ärendet."};
+    revalidatePath("/admin/uppsagningar");
+    revalidatePath("/admin/avtal");
+    revalidatePath("/admin/objekt");
+    revalidatePath("/mina-sidor","layout");
+    return {status:"success",message:"Uppsägningsbegäran återtogs."};
+  }catch{return {status:"error",message:"Åtgärden kunde inte genomföras."};}
+}

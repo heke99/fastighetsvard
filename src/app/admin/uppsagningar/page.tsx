@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
-import { runMoveWorkflowAction } from "../move-workflow-actions";
+import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
 import { listAdminTerminations } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Uppsägningar" };
@@ -73,6 +73,14 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                       <input type="hidden" name="version" value={t.version} />
                       <input type="hidden" name="intent" value="confirm_termination" />
                     </ActionForm>
+                  )}
+                  {canUpdate && t.status === "REQUESTED" && (
+                    <details className="mt-3"><summary className="cursor-pointer py-2">Återta begäran</summary>
+                      <ActionForm action={cancelRequestedTerminationAction} submitLabel="Återta uppsägningsbegäran" submitClassName="btn-secondary">
+                        <input type="hidden" name="id" value={t.id}/><input type="hidden" name="version" value={t.version}/>
+                        <label className="label">Anledning<textarea name="reason" className="input" maxLength={500} required/></label>
+                        <label className="flex gap-2 items-start"><input type="checkbox" name="confirm" value="1" required/>Bekräfta återtagande</label>
+                      </ActionForm></details>
                   )}
                   {canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)
                     && ["PENDING", "IN_PROGRESS"].includes(t.moveOut?.status) && (
