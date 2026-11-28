@@ -21,7 +21,7 @@ beforeEach(() => {
 
 it("serves only the photo selected by a published property", async () => {
   const id = "property-1";
-  const token = "f1e95ff3-8a09-441a-a5ea-228a97b07be8";
+  const token = "00000000-0000-4000-8000-000000000000";
   const params = Promise.resolve({ id, token });
   const request = new Request("https://example.test");
   getPublicProperty.mockResolvedValueOnce(null).mockResolvedValueOnce({ photoUrl: propertyPhotoPath(id, token) });
@@ -36,7 +36,7 @@ it("serves only the photo selected by a published property", async () => {
 });
 
 const privateId = "private-property";
-const privateToken = "f1e95ff3-8a09-441a-a5ea-228a97b07be8";
+const privateToken = "00000000-0000-4000-8000-000000000000";
 function privatePhoto() {
   return GET(new Request("https://example.test"), { params: Promise.resolve({ id: privateId, token: privateToken }) });
 }
