@@ -71,7 +71,7 @@ export async function processMaintenanceMailQueue() {
       status = job.attemptCount >= 6 ? "DEAD_LETTER" : "FAILED";
       lastError = "email_delivery_failed";
     }
-    const { error: finishError } = await admin.from("OutboxEvent").update({
+    const { data: finished, error: finishError } = await admin.from("OutboxEvent").update({
       status,
       lastError,
       ...(status==="COMPLETED" ? {payload:{firstAttemptAt:job.payload?.firstAttemptAt??null}} : {}),
@@ -81,8 +81,8 @@ export async function processMaintenanceMailQueue() {
       completedAt: status === "COMPLETED" ? new Date().toISOString() : null,
       deadLetterAt: status === "DEAD_LETTER" ? new Date().toISOString() : null,
       nextAttemptAt: new Date(now + Math.min(60, 2 ** job.attemptCount) * 60_000).toISOString(),
-    }).eq("id", job.id).eq("status", "PROCESSING").eq("claimedBy", workerId);
-    if (finishError) throw new Error("Aviseringsjobbet kunde inte kvitteras.");
+    }).eq("id", job.id).eq("organizationId", job.organizationId).eq("status", "PROCESSING").eq("claimedBy", workerId).select("id").maybeSingle();
+    if (finishError || !finished) throw new Error("Aviseringsjobbet kunde inte kvitteras.");
     return status;
   }));
   return {
