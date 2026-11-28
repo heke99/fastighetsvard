@@ -40,11 +40,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </div>
           </div>
           <div className="flex items-center gap-3 text-sm">
-            <Link href="/" className="font-medium text-stone-600 hover:text-brand-700">
+            <Link href="/" className="inline-flex min-h-11 items-center font-medium text-stone-600 hover:text-brand-700">
               Till webbplatsen
             </Link>
             <form action="/api/auth/logout" method="POST">
-              <button type="submit" className="font-medium text-red-700 hover:underline">
+              <button type="submit" className="min-h-11 font-medium text-red-700 hover:underline">
                 Logga ut
               </button>
             </form>
