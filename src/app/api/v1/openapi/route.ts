@@ -83,7 +83,7 @@ const spec = {
         name: "Idempotency-Key",
         in: "header",
         schema: { type: "string" },
-        description: "Samma nyckel och body återger slutfört svar. Misslyckade batchrader kan behandlas igen med samma nyckel.",
+        description: "Samma nyckel och body återger slutfört svar. En uttryckligen återförsöksbar batch kan behandlas igen med samma nyckel. Vid idempotency_outcome_uncertain (409) eller idempotency_completion_uncertain (503) måste tidigare utfall kontrolleras; använd inte en ny nyckel.",
       },
     },
   },
@@ -221,7 +221,7 @@ const spec = {
             },
           },
         }),
-        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "503": { description: "Batchen misslyckades; återförsök med samma nyckel" }, "422": errorResponse },
+        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" }, "422": errorResponse },
       },
     },
     "/payments": {
@@ -243,7 +243,7 @@ const spec = {
           method: textField,
           reference: textField,
         }),
-        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "503": { description: "Batchen misslyckades; återförsök med samma nyckel" } },
+        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" } },
       },
     },
     "/contracts": {
