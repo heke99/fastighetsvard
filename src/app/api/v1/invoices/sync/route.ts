@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { invoiceSyncSchema } from "@/lib/api/accounting-sync-input";
 import { withApiAuth, parseJsonBody, withIdempotency } from "@/lib/api/helpers";
 import { upsertExternalInvoice } from "@/lib/integrations/sync";
 import { audit } from "@/lib/audit";
@@ -10,48 +10,10 @@ import { summarizeSyncBatch } from "@/lib/api/sync-batch";
  * samma externa faktura (system + externt id) skapar aldrig dubbletter.
  */
 
-const lineSchema = z.object({
-  description: z.string().min(1),
-  quantity: z.number(),
-  unit_price: z.number(),
-  vat_rate: z.number(),
-  amount: z.number(),
-});
-
-const invoiceSchema = z.object({
-  external_system: z.string().min(1),
-  external_id: z.string().min(1),
-  invoice_number: z.string().min(1),
-  external_customer_id: z.string().min(1),
-  external_contract_id: z.string().optional(),
-  invoice_date: z.string(),
-  due_date: z.string(),
-  period_start: z.string().optional(),
-  period_end: z.string().optional(),
-  total_amount: z.number(),
-  vat_amount: z.number().optional(),
-  paid_amount: z.number().optional(),
-  currency: z.string().optional(),
-  status: z.enum([
-    "draft", "sent", "partially_paid", "paid", "overdue",
-    "reminded", "collection", "credited", "cancelled",
-  ]),
-  ocr: z.string().optional(),
-  bankgiro: z.string().optional(),
-  reference: z.string().optional(),
-  is_credit_note: z.boolean().default(false),
-  credits_external_invoice_id: z.string().optional(),
-  source_version: z.string().optional(),
-  source_updated_at: z.string().optional(),
-  lines: z.array(lineSchema).optional(),
-});
-
-const syncSchema = z.object({ invoices: z.array(invoiceSchema).min(1).max(500) });
-
 export const POST = withApiAuth("invoices:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
-    const input = parseJsonBody(bodyText, syncSchema);
+    const input = parseJsonBody(bodyText, invoiceSyncSchema);
     const results: { external_id: string; result: string }[] = [];
 
     for (const inv of input.invoices) {
