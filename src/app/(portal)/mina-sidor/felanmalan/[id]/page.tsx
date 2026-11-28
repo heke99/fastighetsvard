@@ -74,8 +74,8 @@ export default async function MaintenanceDetailPage({
             {request.attachments.map((attachment) => (
               <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3">
                 <span className="font-medium text-stone-800">{attachment.fileName}</span>
-                {attachment.signedUrl ? (
-                  <a href={attachment.signedUrl} target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">
+                {attachment.id ? (
+                  <a href={`/mina-sidor/dokument/${encodeURIComponent(attachment.id)}/fil`} target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">
                     Öppna bilaga
                   </a>
                 ) : (

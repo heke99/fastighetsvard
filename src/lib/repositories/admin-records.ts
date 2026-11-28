@@ -4,7 +4,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import type { ApplicationStatus } from "@/lib/database-types";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { signMaintenanceDocuments } from "@/lib/repositories/maintenance-files";
 
 type Row = Record<string, any>;
 
@@ -160,7 +159,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     requestIds.length
       ? admin
           .from("MaintenanceRequest")
-          .select("id,unitId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome")
+          .select("id,unitId,propertyId,organizationId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome")
           .in("id", requestIds)
       : Promise.resolve({ data: [], error: null }),
     supplierIds.length
@@ -179,6 +178,10 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     ? await admin.from("Unit").select("id,address,city").in("id", unitIds)
     : { data: [], error: null };
   if (unitError) fail("Arbetsorderns objekt", unitError);
+  const propertyIds = [...new Set(requests.filter(row=>!row.unitId).map(row=>row.propertyId).filter(Boolean))];
+  const {data: propertyData,error:propertyError}=propertyIds.length ? await admin.from("Property").select("id,address,city,organizationId").in("id",propertyIds) : {data:[],error:null};
+  if(propertyError) fail("Arbetsorderns fastighet",propertyError);
+  const propertyMap=new Map((propertyData??[]).map(row=>[row.id,row]));
   const requestMap = new Map<string, Row>(
     requests.map((row) => [String(row.id), row] as const)
   );
@@ -194,7 +197,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     return {
       ...workOrder,
       supplier: supplierMap.get(workOrder.supplierId) ?? null,
-      request: request ? { ...request, unit: unitMap.get(request.unitId) ?? null } : null,
+      request: request && request.organizationId===workOrder.organizationId ? { ...request, unit: unitMap.get(request.unitId) ?? null, property: propertyMap.get(request.propertyId)?.organizationId===workOrder.organizationId ? propertyMap.get(request.propertyId) : null } : null,
       documents: documents.get(String(workOrder.id)) ?? [],
     };
   }) as Row[];
@@ -605,9 +608,7 @@ export async function listAdminMaintenance(
     ((personResult.data ?? []) as unknown as Row[]).map((row) => [String(row.id), row] as const)
   );
   const workOrders = groupBy((workOrderResult.data ?? []) as unknown as Row[], "requestId");
-  const signedDocuments = await signMaintenanceDocuments(
-    (documentResult.data ?? []) as unknown as Row[]
-  );
+  const signedDocuments = (documentResult.data ?? []) as unknown as Row[];
   const documents = groupBy(signedDocuments, "maintenanceRequestId");
   return {
     requests: requests.map((request) => ({

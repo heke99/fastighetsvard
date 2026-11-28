@@ -1,9 +1,8 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { sha256 } from "@/lib/crypto";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { signMaintenanceDocuments } from "@/lib/repositories/maintenance-files";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 function fail(operation: string, error: PostgrestError): never {
   throw new Error(`${operation} misslyckades (${error.code}).`);
@@ -86,22 +85,23 @@ export async function listMyMaintenanceRequests(personId: string): Promise<Recor
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("MaintenanceRequest")
-    .select("id,unitId,requestNumber,title,category,status,isEmergency,createdAt")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,category,status,isEmergency,createdAt")
     .eq("personId", personId)
     .order("createdAt", { ascending: false })
     .limit(100);
   if (error) fail("Felanmälningar", error);
-  const rows = (data ?? []) as Record<string, any>[];
-  const unitIds = [...new Set(rows.map((row) => row.unitId).filter(Boolean))];
-  if (unitIds.length === 0) return rows.map((row) => ({ ...row, unit: null }));
-
-  const { data: units, error: unitError } = await supabase
-    .from("Unit")
-    .select("id,address")
-    .in("id", unitIds);
-  if (unitError) fail("Felanmälansobjekt", unitError);
-  const byId = new Map((units ?? []).map((unit) => [unit.id, unit]));
-  return rows.map((row) => ({ ...row, unit: byId.get(row.unitId) ?? null }));
+  const rows=(data??[]) as Record<string,any>[];
+  const admin=createAdminClient();
+  const unitIds=[...new Set(rows.map(row=>row.unitId).filter(Boolean))];
+  const propertyIds=[...new Set(rows.map(row=>row.propertyId).filter(Boolean))];
+  const [units,properties]=await Promise.all([
+    unitIds.length ? admin.from("Unit").select("id,organizationId,address,city").in("id",unitIds) : Promise.resolve({data:[],error:null}),
+    propertyIds.length ? admin.from("Property").select("id,organizationId,address,city").in("id",propertyIds) : Promise.resolve({data:[],error:null}),
+  ]);
+  if(units.error) fail("Felanmälansobjekt",units.error); if(properties.error) fail("Felanmälansfastighet",properties.error);
+  const unitMap=new Map((units.data??[]).map(row=>[row.id,row]));
+  const propertyMap=new Map((properties.data??[]).map(row=>[row.id,row]));
+  return rows.map(row=>({...row,unit:unitMap.get(row.unitId)?.organizationId===row.organizationId?unitMap.get(row.unitId):null,property:propertyMap.get(row.propertyId)?.organizationId===row.organizationId?propertyMap.get(row.propertyId):null}));
 }
 
 export async function listMyContracts(options?: {
@@ -238,7 +238,7 @@ export async function getMyMaintenanceRequest(
   const supabase = await createServerSupabaseClient();
   const { data: request, error } = await supabase
     .from("MaintenanceRequest")
-    .select("id,unitId,requestNumber,title,description,category,room,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,description,category,room,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
     .eq("id", requestId)
     .eq("personId", personId)
     .maybeSingle();
@@ -264,14 +264,12 @@ export async function getMyMaintenanceRequest(
       .eq("personId", personId)
       .is("archivedAt", null)
       .order("createdAt", { ascending: true }),
-    request.unitId ? getMyRentalUnit(String(request.unitId)) : Promise.resolve(null),
+    request.unitId ? createAdminClient().from("Unit").select("id,address,city").eq("id",request.unitId).eq("organizationId",request.organizationId).maybeSingle().then(result=>{if(result.error) fail("Historiskt objekt",result.error);return result.data;}) : Promise.resolve(null),
   ]);
   if (commentsResult.error) fail("Felanmälanskommentarer", commentsResult.error);
   if (historyResult.error) fail("Felanmälanshistorik", historyResult.error);
   if (documentResult.error) fail("Felanmälansbilagor", documentResult.error);
-  const attachments = await signMaintenanceDocuments(
-    (documentResult.data ?? []) as unknown as Record<string, any>[]
-  );
+  const attachments = (documentResult.data ?? []) as unknown as Record<string, any>[];
   return {
     ...(request as unknown as Record<string, any>),
     unit,

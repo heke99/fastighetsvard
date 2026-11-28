@@ -39,7 +39,7 @@ export default async function MyMaintenancePage() {
                     {r.isEmergency && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
                   </p>
                   <p className="text-sm text-stone-500">
-                    {r.unit?.address ?? "Allmänt utrymme"} · {r.category} ·{" "}
+                    {r.unit?.address ?? (r.unitId ? "Tidigare objekt" : r.property?.address ? `${r.property.address} · allmänt utrymme` : "Allmänt utrymme")} · {r.category} ·{" "}
                     {new Date(r.createdAt).toLocaleDateString("sv-SE")}
                   </p>
                 </div>
