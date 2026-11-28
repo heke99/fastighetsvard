@@ -997,6 +997,16 @@ BEGIN
     RAISE EXCEPTION 'active_application_exists' USING ERRCODE = '23505';
   END IF;
 
+  IF auth.role() IS DISTINCT FROM 'service_role' THEN
+    IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
+      OR nullif(btrim(p_payload->>'employment'), '') IS NULL
+      OR jsonb_typeof(p_payload->'monthlyIncome') IS DISTINCT FROM 'number'
+      OR (p_payload->>'monthlyIncome')::numeric < 0
+      OR (p_payload->>'monthlyIncome')::numeric > 100000000
+      OR p_payload->>'consentVersion' IS DISTINCT FROM 'privacy-notice-ack-v1'
+      OR coalesce(p_payload->>'consentTextHash','') !~ '^[0-9a-f]{64}$'
+    THEN RAISE EXCEPTION 'application_payload_invalid' USING ERRCODE = '22023'; END IF;
+  END IF;
   IF auth.role() IS DISTINCT FROM 'service_role'
      AND COALESCE(p_payload->'coApplicants', '[]'::jsonb) <> '[]'::jsonb THEN
     RAISE EXCEPTION 'co_applicants_not_supported' USING ERRCODE = '22023';
@@ -1181,5 +1191,292 @@ $function$;
 -- Fail rather than silently disable existing ambiguous connections.
 CREATE UNIQUE INDEX "IntegrationConnection_one_active_provider_per_org"
   ON public."IntegrationConnection" ("organizationId", provider) WHERE "isActive";
+
+
+CREATE OR REPLACE FUNCTION public.change_work_order_status(
+  p_organization_id text,
+  p_work_order_id text,
+  p_expected_status public."WorkOrderStatus",
+  p_to_status public."WorkOrderStatus",
+  p_actor_user_id text,
+  p_supplier_id text,
+  p_time_reported numeric,
+  p_materials_used text,
+  p_cost numeric,
+  p_notes text,
+  p_scheduled_at timestamp without time zone,
+  p_offered_supplier_id text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+  v_order public."WorkOrder"%ROWTYPE;
+  v_allowed boolean := false;
+  v_effective_supplier_id text;
+  v_request_id text;
+  v_request_status public."MaintenanceStatus";
+  v_original_request_status public."MaintenanceStatus";
+  v_comment text;
+  v_all_done boolean;
+BEGIN
+  SELECT "requestId" INTO v_request_id FROM public."WorkOrder"
+  WHERE "id" = p_work_order_id AND "organizationId" = p_organization_id
+    AND (p_supplier_id IS NULL OR "supplierId" = p_supplier_id);
+
+  IF v_request_id IS NOT NULL THEN
+    -- Serialize sibling orders and use the same lock order as order creation.
+    SELECT "status" INTO v_request_status FROM public."MaintenanceRequest"
+    WHERE "id" = v_request_id AND "organizationId" = p_organization_id
+    FOR UPDATE;
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public."WorkOrder"
+  WHERE "id" = p_work_order_id
+    AND "organizationId" = p_organization_id
+    AND (p_supplier_id IS NULL OR "supplierId" = p_supplier_id)
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'work_order_not_found'; END IF;
+  IF p_expected_status IS NOT NULL AND v_order."status" <> p_expected_status THEN
+    RAISE EXCEPTION 'optimistic_lock_conflict';
+  END IF;
+  IF p_supplier_id IS NOT NULL AND p_to_status IN ('APPROVED','INVOICED','CANCELLED') THEN
+    RAISE EXCEPTION 'supplier_status_forbidden';
+  END IF;
+
+  v_allowed := CASE v_order."status"
+    WHEN 'CREATED' THEN p_to_status = ANY(ARRAY['OFFERED','BOOKED','IN_PROGRESS','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'OFFERED' THEN p_to_status = ANY(ARRAY['ACCEPTED','REJECTED','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'ACCEPTED' THEN p_to_status = ANY(ARRAY['BOOKED','IN_PROGRESS','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'REJECTED' THEN p_to_status = ANY(ARRAY['OFFERED','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'BOOKED' THEN p_to_status = ANY(ARRAY['BOOKED','IN_PROGRESS','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'IN_PROGRESS' THEN p_to_status = ANY(ARRAY['DONE','CANCELLED']::public."WorkOrderStatus"[])
+    WHEN 'DONE' THEN p_to_status = ANY(ARRAY['APPROVED','IN_PROGRESS']::public."WorkOrderStatus"[])
+    WHEN 'APPROVED' THEN p_to_status = 'INVOICED'
+    ELSE false
+  END;
+  IF NOT v_allowed THEN RAISE EXCEPTION 'invalid_work_order_transition'; END IF;
+
+  IF p_to_status = 'BOOKED' AND COALESCE(p_scheduled_at, v_order."scheduledAt") IS NULL THEN
+    RAISE EXCEPTION 'work_order_schedule_required';
+  END IF;
+
+  IF p_to_status = 'BOOKED' AND (
+    (v_order.status = 'BOOKED' AND p_scheduled_at IS NULL)
+    OR COALESCE(p_scheduled_at, v_order."scheduledAt") < (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+  ) THEN RAISE EXCEPTION 'work_order_schedule_in_past' USING ERRCODE = '22023'; END IF;
+  IF p_time_reported IS NOT NULL AND (p_time_reported::text IN ('NaN','Infinity','-Infinity') OR p_time_reported < 0 OR p_time_reported > 100000000)
+    OR p_cost IS NOT NULL AND (p_cost::text IN ('NaN','Infinity','-Infinity') OR p_cost < 0 OR p_cost > 100000000)
+    OR p_to_status = 'DONE' AND p_time_reported IS NULL
+  THEN RAISE EXCEPTION 'work_order_report_invalid' USING ERRCODE = '22023'; END IF;
+  IF p_to_status <> 'DONE' AND (p_time_reported IS NOT NULL OR p_cost IS NOT NULL OR p_materials_used IS NOT NULL OR p_notes IS NOT NULL)
+  THEN RAISE EXCEPTION 'work_order_report_invalid' USING ERRCODE = '22023'; END IF;
+
+  v_effective_supplier_id := v_order."supplierId";
+  IF p_to_status = 'OFFERED' THEN
+    IF p_supplier_id IS NOT NULL THEN RAISE EXCEPTION 'supplier_status_forbidden'; END IF;
+    v_effective_supplier_id := COALESCE(p_offered_supplier_id, v_order."supplierId");
+    IF v_effective_supplier_id IS NULL THEN RAISE EXCEPTION 'work_order_supplier_required'; END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public."Supplier"
+      WHERE "id" = v_effective_supplier_id AND "organizationId" = p_organization_id AND "isActive"
+    ) THEN RAISE EXCEPTION 'supplier_not_found'; END IF;
+  END IF;
+
+  UPDATE public."WorkOrder"
+  SET "status" = p_to_status,
+      "supplierId" = v_effective_supplier_id,
+      "completedAt" = CASE WHEN p_to_status = 'DONE' THEN CURRENT_TIMESTAMP WHEN p_to_status = 'IN_PROGRESS' THEN NULL ELSE "completedAt" END,
+      "timeReported" = COALESCE(p_time_reported, "timeReported"),
+      "materialsUsed" = COALESCE(p_materials_used, "materialsUsed"),
+      "cost" = COALESCE(p_cost, "cost"),
+      "notes" = COALESCE(p_notes, "notes"),
+      "scheduledAt" = COALESCE(p_scheduled_at, "scheduledAt"),
+      "approvedByUserId" = CASE WHEN p_to_status = 'APPROVED' THEN p_actor_user_id ELSE "approvedByUserId" END,
+      "approvedAt" = CASE WHEN p_to_status = 'APPROVED' THEN CURRENT_TIMESTAMP ELSE "approvedAt" END
+  WHERE "id" = p_work_order_id;
+
+  PERFORM public.write_audit_event(
+    p_organization_id, 'status_change', 'work_order', p_work_order_id,
+    jsonb_build_object('status', v_order."status", 'supplierId', v_order."supplierId"),
+    jsonb_build_object('status', p_to_status, 'supplierId', v_effective_supplier_id),
+    'user', p_actor_user_id
+  );
+  v_original_request_status := v_request_status;
+  v_comment := 'Status uppdaterad via arbetsorder #' || v_order."orderNumber";
+  IF v_request_status IS NOT NULL AND p_to_status IN ('BOOKED', 'IN_PROGRESS', 'DONE') THEN
+    IF v_request_status = 'RECEIVED' THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'CONFIRMED', v_comment, p_actor_user_id
+      );
+      v_request_status := 'CONFIRMED';
+    ELSIF v_request_status = 'DONE' AND v_order."status" = 'DONE' AND p_to_status = 'IN_PROGRESS' THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'REOPENED', v_comment, p_actor_user_id
+      );
+      v_request_status := 'REOPENED';
+    END IF;
+    IF v_request_status IN ('CONFIRMED', 'ASSESSING', 'NEEDS_INFO', 'REOPENED') THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'ASSIGNED', v_comment, p_actor_user_id
+      );
+      v_request_status := 'ASSIGNED';
+    END IF;
+    IF p_to_status = 'BOOKED' AND v_request_status = 'ASSIGNED' THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'BOOKED', v_comment, p_actor_user_id
+      );
+      v_request_status := 'BOOKED';
+    ELSIF p_to_status IN ('IN_PROGRESS', 'DONE') AND v_request_status IN ('ASSIGNED', 'BOOKED') THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'IN_PROGRESS', v_comment, p_actor_user_id
+      );
+      v_request_status := 'IN_PROGRESS';
+    END IF;
+  END IF;
+
+  IF p_to_status IN ('DONE', 'CANCELLED') AND v_request_status IN (
+    'IN_PROGRESS', 'WAITING_TENANT', 'WAITING_CONTRACTOR', 'WAITING_MATERIAL'
+  ) THEN
+    SELECT EXISTS (
+      SELECT 1 FROM public."WorkOrder"
+      WHERE "requestId" = v_request_id AND "organizationId" = p_organization_id
+        AND "status" IN ('DONE', 'APPROVED', 'INVOICED')
+    ) AND NOT EXISTS (
+      SELECT 1 FROM public."WorkOrder"
+      WHERE "requestId" = v_request_id AND "organizationId" = p_organization_id
+        AND "status" NOT IN ('DONE', 'APPROVED', 'INVOICED', 'CANCELLED')
+    ) INTO v_all_done;
+    IF v_all_done THEN
+      PERFORM public.change_maintenance_status(
+        p_organization_id, v_request_id, v_request_status, 'DONE', v_comment, p_actor_user_id
+      );
+      v_request_status := 'DONE';
+    END IF;
+  END IF;
+
+  IF p_to_status = 'CANCELLED' AND v_request_status = 'BOOKED' AND NOT EXISTS (
+    SELECT 1 FROM public."WorkOrder"
+    WHERE "requestId" = v_request_id AND "organizationId" = p_organization_id
+      AND "status" = 'BOOKED'
+  ) THEN
+    PERFORM public.change_maintenance_status(
+      p_organization_id, v_request_id, v_request_status, 'ASSIGNED', v_comment, p_actor_user_id
+    );
+    v_request_status := 'ASSIGNED';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', p_work_order_id, 'status', p_to_status, 'maintenanceRequestId', v_request_id,
+    'maintenanceStatus', CASE WHEN v_request_status IS DISTINCT FROM v_original_request_status
+                             THEN v_request_status END
+  );
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.change_maintenance_status(
+  p_organization_id text,
+  p_request_id text,
+  p_expected_status public."MaintenanceStatus",
+  p_to_status public."MaintenanceStatus",
+  p_comment text,
+  p_actor_user_id text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+  v_request public."MaintenanceRequest"%ROWTYPE;
+  v_allowed boolean := false;
+BEGIN
+  SELECT * INTO v_request
+  FROM public."MaintenanceRequest"
+  WHERE "id" = p_request_id AND "organizationId" = p_organization_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'maintenance_request_not_found'; END IF;
+  IF p_expected_status IS NOT NULL AND v_request."status" <> p_expected_status THEN
+    RAISE EXCEPTION 'optimistic_lock_conflict';
+  END IF;
+
+  v_allowed := CASE v_request."status"
+    WHEN 'RECEIVED' THEN p_to_status = ANY(ARRAY['CONFIRMED','REJECTED']::public."MaintenanceStatus"[])
+    WHEN 'CONFIRMED' THEN p_to_status = ANY(ARRAY['ASSESSING','ASSIGNED','REJECTED']::public."MaintenanceStatus"[])
+    WHEN 'ASSESSING' THEN p_to_status = ANY(ARRAY['NEEDS_INFO','ASSIGNED','REJECTED']::public."MaintenanceStatus"[])
+    WHEN 'NEEDS_INFO' THEN p_to_status = ANY(ARRAY['ASSESSING','ASSIGNED','REJECTED']::public."MaintenanceStatus"[])
+    WHEN 'ASSIGNED' THEN p_to_status = ANY(ARRAY['BOOKED','IN_PROGRESS','ASSESSING']::public."MaintenanceStatus"[])
+    WHEN 'BOOKED' THEN p_to_status = ANY(ARRAY['IN_PROGRESS','ASSIGNED']::public."MaintenanceStatus"[])
+    WHEN 'IN_PROGRESS' THEN p_to_status = ANY(ARRAY['WAITING_TENANT','WAITING_CONTRACTOR','WAITING_MATERIAL','DONE']::public."MaintenanceStatus"[])
+    WHEN 'WAITING_TENANT' THEN p_to_status = ANY(ARRAY['IN_PROGRESS','DONE']::public."MaintenanceStatus"[])
+    WHEN 'WAITING_CONTRACTOR' THEN p_to_status = ANY(ARRAY['IN_PROGRESS','DONE']::public."MaintenanceStatus"[])
+    WHEN 'WAITING_MATERIAL' THEN p_to_status = ANY(ARRAY['IN_PROGRESS','DONE']::public."MaintenanceStatus"[])
+    WHEN 'DONE' THEN p_to_status = ANY(ARRAY['QUALITY_CHECK','CLOSED','REOPENED']::public."MaintenanceStatus"[])
+    WHEN 'QUALITY_CHECK' THEN p_to_status = ANY(ARRAY['CLOSED','REOPENED']::public."MaintenanceStatus"[])
+    WHEN 'CLOSED' THEN p_to_status = 'REOPENED'
+    WHEN 'REJECTED' THEN p_to_status = 'REOPENED'
+    WHEN 'REOPENED' THEN p_to_status = ANY(ARRAY['ASSESSING','ASSIGNED','IN_PROGRESS']::public."MaintenanceStatus"[])
+    ELSE false
+  END;
+  IF NOT v_allowed THEN RAISE EXCEPTION 'invalid_maintenance_transition'; END IF;
+
+  UPDATE public."MaintenanceRequest"
+  SET "status" = p_to_status,
+      "closedAt" = CASE WHEN p_to_status = 'CLOSED' THEN CURRENT_TIMESTAMP WHEN p_to_status = 'REOPENED' THEN NULL ELSE "closedAt" END
+  WHERE "id" = p_request_id;
+
+  INSERT INTO public."MaintenanceStatusEvent" (
+    "requestId", "fromStatus", "toStatus", "comment", "changedByUserId"
+  ) VALUES (
+    p_request_id, v_request."status", p_to_status, p_comment, p_actor_user_id
+  );
+
+  IF v_request."personId" IS NOT NULL AND p_to_status IN ('DONE', 'CLOSED') THEN
+    INSERT INTO public."Notification" (
+      "organizationId", "personId", "eventType", "title", "body"
+    ) VALUES (
+      p_organization_id, v_request."personId", 'maintenance_done',
+      'Felanmälan #' || v_request."requestNumber" ||
+        CASE WHEN p_to_status = 'DONE' THEN ' åtgärdad' ELSE ' stängd' END,
+      'Ärendet "' || v_request."title" || '" har uppdaterats.'
+    );
+  END IF;
+
+  PERFORM public.write_audit_event(
+    p_organization_id, 'status_change', 'maintenance_request', p_request_id,
+    jsonb_build_object('status', v_request."status"),
+    jsonb_build_object('status', p_to_status),
+    'user', p_actor_user_id
+  );
+  RETURN jsonb_build_object('id', p_request_id, 'status', p_to_status);
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_contract_signing_source(p_contract_id text)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT jsonb_build_object('versionId', v."id", 'versionNumber', v."versionNumber",
+    'documentHash', v."documentHash", 'assets', v."sourceAssets",
+    'canSign', c."status" IN ('SENT_FOR_SIGNING','PARTIALLY_SIGNED') AND s."status" = 'OPEN'
+      AND s."expiresAt" > CURRENT_TIMESTAMP AND cp."requiredSignature" AND cp."signedAt" IS NULL)
+  FROM public."Contract" c
+  JOIN public."ContractParty" cp ON cp."contractId" = c."id"
+  JOIN public."SigningSession" s ON s."contractId" = c."id" AND s."organizationId" = c."organizationId"
+  JOIN public."ContractVersion" v ON v."id" = s."contractVersionId" AND v."contractId" = c."id"
+  WHERE c."id" = p_contract_id AND c."organizationId" = public.current_app_organization_id()
+    AND cp."personId" = public.current_app_person_id() AND cp."role" <> 'LANDLORD'
+    AND v."sourceAssets" IS NOT NULL AND (s."status" IN ('OPEN','COMPLETED') OR EXISTS (
+       SELECT 1 FROM public."ContractSignature" cs
+       WHERE cs."signingSessionId" = s.id AND cs."contractVersionId" = v.id AND cs."personId" = cp."personId"
+         AND cs."documentHash" = v."documentHash"
+     ))
+    AND NOT EXISTS (SELECT 1 FROM public."ContractVersion" n
+                    WHERE n."contractId" = c."id" AND n."versionNumber" > v."versionNumber")
+  ORDER BY s."createdAt" DESC, s."id" LIMIT 1
+$function$;
 
 COMMIT;

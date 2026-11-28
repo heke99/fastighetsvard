@@ -49,14 +49,23 @@ BEGIN
     IF SQLERRM <> 'work_order_schedule_required' THEN RAISE; END IF;
   END;
   PERFORM public.change_work_order_status(
-    org_id, order_id, 'ACCEPTED', 'BOOKED', NULL, supplier_id, NULL, NULL, NULL, NULL, LOCALTIMESTAMP, NULL
+    org_id, order_id, 'ACCEPTED', 'BOOKED', NULL, supplier_id, NULL, NULL, NULL, NULL, LOCALTIMESTAMP + interval '1 day', NULL
   );
   IF (SELECT "status" FROM public."MaintenanceRequest" WHERE id = request_id) <> 'BOOKED' THEN
     RAISE EXCEPTION 'maintenance_should_be_booked';
   END IF;
+  BEGIN
+    PERFORM public.change_work_order_status(org_id,order_id,'BOOKED','BOOKED',NULL,supplier_id,NULL,NULL,NULL,NULL,LOCALTIMESTAMP - interval '1 day',NULL);
+    RAISE EXCEPTION 'past_booking_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM public.change_work_order_status(org_id,order_id,'BOOKED','BOOKED',NULL,supplier_id,NULL,NULL,NULL,NULL,LOCALTIMESTAMP + interval '2 days',NULL);
   PERFORM public.change_work_order_status(
     org_id, order_id, 'BOOKED', 'IN_PROGRESS', NULL, supplier_id, NULL, NULL, NULL, NULL, NULL, NULL
   );
+  BEGIN
+    PERFORM public.change_work_order_status(org_id,order_id,'IN_PROGRESS','DONE',NULL,supplier_id,-1,NULL,-10,NULL,NULL,NULL);
+    RAISE EXCEPTION 'invalid_work_report_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   PERFORM public.change_work_order_status(
     org_id, order_id, 'IN_PROGRESS', 'DONE', NULL, supplier_id, 1, NULL, NULL, NULL, NULL, NULL
   );

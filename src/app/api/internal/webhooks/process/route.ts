@@ -4,6 +4,7 @@ import { processPendingDeliveries } from "@/lib/services/webhooks";
 import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
 import { getCurrentUser } from "@/lib/auth";
 import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
+import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files";
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
 import { hasPermission } from "@/lib/permissions";
 
@@ -46,11 +47,14 @@ async function processWebhookQueue() {
 
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
-  const [response] = await Promise.all([
+  const [response, listingCleanup, maintenanceCleanup] = await Promise.all([
     processWebhookQueue(),
-    retryListingMediaDeletions().catch((error) => console.error("FaddeBo listing-media cleanup failed", error)),
+    retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
+    cleanupMaintenanceStaging().catch((error) => { console.error("FaddeBo maintenance staging cleanup failed", error); return null; }),
   ]);
-  return response;
+  const payload = await response.json();
+  const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null;
+  return NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup } }, {status: response.ok && cleanupOk ? 200 : 503});
 }
 
 export async function POST(req: NextRequest) {
