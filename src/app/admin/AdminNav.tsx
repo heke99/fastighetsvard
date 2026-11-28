@@ -14,7 +14,7 @@ interface NavItem {
 const groups: { title: string; items: NavItem[] }[] = [
   {
     title: "Översikt",
-    items: [{ href: "/admin", label: "Dashboard" }],
+    items: [{ href: "/admin", label: "Översikt" }],
   },
   {
     title: "Fastigheter",
@@ -37,7 +37,6 @@ const groups: { title: string; items: NavItem[] }[] = [
     title: "Ekonomi",
     items: [
       { href: "/admin/fakturor", label: "Fakturor", permission: { resource: "invoices", action: "read" } },
-      { href: "/admin/integrationer", label: "Integrationer & synk", permission: { resource: "integrations", action: "read" } },
     ],
   },
   {
@@ -49,8 +48,9 @@ const groups: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
-    title: "System",
+    title: "Systeminställningar",
     items: [
+      { href: "/admin/integrationer", label: "Integrationer & synk", permission: { resource: "integrations", action: "read" } },
       { href: "/admin/webhooks", label: "Webhooks", permission: { resource: "webhooks", action: "read" } },
       { href: "/admin/api-nycklar", label: "API-nycklar", permission: { resource: "apikeys", action: "read" } },
       { href: "/admin/anvandare", label: "Användare & roller", permission: { resource: "users", action: "read" } },
@@ -84,7 +84,7 @@ export function AdminNav({ permissions }: { permissions: string[] }) {
           <ul className="space-y-0.5">
             {group.items.map((item) => {
               const active =
-                item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
+                item.href === "/admin" ? pathname === "/admin" : (pathname === item.href || pathname.startsWith(item.href + "/"));
               return (
                 <li key={item.href}>
                   <Link
