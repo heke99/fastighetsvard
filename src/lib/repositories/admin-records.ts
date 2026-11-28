@@ -810,7 +810,7 @@ export async function listAdminPersons(
   const [roleResult, userResult, invitationResult, referenceResult, partyResult] = await Promise.all([
     admin.from("PersonRole").select("id,personId,role").in("personId", personIds).limit(2000),
     admin.from("User").select("id,personId,lastLoginAt,isActive").eq("organizationId", organizationId).in("personId", personIds).limit(500),
-    admin.from("Invitation").select("id,personId,expiresAt,acceptedAt,createdAt").eq("organizationId", organizationId).in("personId", personIds).order("createdAt", { ascending: false }).limit(2000),
+    admin.from("Invitation").select("id,personId,expiresAt,acceptedAt,revokedAt,lockedAt,createdAt").eq("organizationId", organizationId).in("personId", personIds).order("createdAt", { ascending: false }).limit(2000),
     admin.from("ExternalReference").select("id,personId,externalSystem,externalId").eq("organizationId", organizationId).eq("entityType", "customer").in("personId", personIds).limit(2000),
     admin.from("ContractParty").select("id,personId,contractId,role").in("personId", personIds).in("role", ["TENANT", "CO_TENANT"]).limit(2000),
   ]);
@@ -1049,57 +1049,32 @@ export async function getAdminInvoiceCurrencyMetrics(organizationId: string) {
   }));
 }
 
-export async function listAdminWebhooks(organizationId: string) {
+export async function listAdminWebhooks(organizationId: string, pages={subscriptions:1,deliveries:1,inbound:1}) {
   const admin = createAdminClient();
+  const range = (page:number) => [(page-1)*50,page*50-1] as const;
   const [subscriptionResult, deliveryResult, inboundResult] = await Promise.all([
-    admin
-      .from("WebhookSubscription")
-      .select("id,url,events,isActive,disabledAt,disabledReason,retiredAt,createdAt")
-      .eq("organizationId", organizationId)
-      .order("createdAt", { ascending: false })
-      .limit(500),
-    admin
-      .from("WebhookDelivery")
-      .select("id,subscriptionId,eventType,status,attempts,lastAttemptAt,lastStatusCode,lastError,deliveredAt,createdAt")
-      .eq("organizationId", organizationId)
-      .order("createdAt", { ascending: false })
-      .limit(30),
-    admin
-      .from("InboundWebhookEvent")
-      .select("id,provider,eventId,eventType,signatureValid,processedAt,processingError,createdAt")
-      .eq("organizationId", organizationId)
-      .order("createdAt", { ascending: false })
-      .limit(20),
+    admin.from("WebhookSubscription")
+      .select("id,url,events,isActive,disabledAt,disabledReason,retiredAt,createdAt,deliveryCount:WebhookDelivery!WebhookDelivery_subscriptionId_fkey(count)",{count:"exact"})
+      .eq("organizationId",organizationId).eq("deliveryCount.organizationId",organizationId)
+      .order("createdAt",{ascending:false}).order("id").range(...range(pages.subscriptions)),
+    admin.from("WebhookDelivery")
+      .select("id,subscriptionId,eventType,status,attempts,lastAttemptAt,lastStatusCode,lastError,deliveredAt,createdAt,subscription:WebhookSubscription!WebhookDelivery_subscriptionId_fkey(id,url,isActive,organizationId)",{count:"exact"})
+      .eq("organizationId",organizationId).eq("subscription.organizationId",organizationId)
+      .order("createdAt",{ascending:false}).order("id").range(...range(pages.deliveries)),
+    admin.from("InboundWebhookEvent")
+      .select("id,provider,eventId,eventType,signatureValid,processedAt,processingError,createdAt",{count:"exact"})
+      .eq("organizationId",organizationId)
+      .order("createdAt",{ascending:false}).order("id").range(...range(pages.inbound)),
   ]);
-  if (subscriptionResult.error) fail("Webhook-prenumerationer", subscriptionResult.error);
-  if (deliveryResult.error) fail("Webhook-leveranser", deliveryResult.error);
-  if (inboundResult.error) fail("Inkommande webhooks", inboundResult.error);
-  const subscriptions = (subscriptionResult.data ?? []) as unknown as Row[];
-  const counts = await Promise.all(
-    subscriptions.map(async (subscription) => {
-      const { count, error } = await admin
-        .from("WebhookDelivery")
-        .select("id", { count: "exact", head: true })
-        .eq("organizationId", organizationId)
-        .eq("subscriptionId", subscription.id);
-      if (error) fail("Antal webhook-leveranser", error);
-      return [String(subscription.id), count ?? 0] as const;
-    })
-  );
-  const countMap = new Map(counts);
-  const subscriptionMap = new Map<string, Row>(
-    subscriptions.map((row) => [String(row.id), row] as const)
-  );
+  if(subscriptionResult.error) fail("Webhook-prenumerationer",subscriptionResult.error);
+  if(deliveryResult.error) fail("Webhook-leveranser",deliveryResult.error);
+  if(inboundResult.error) fail("Inkommande webhooks",inboundResult.error);
+  const subscriptions=((subscriptionResult.data??[]) as unknown as Row[]).map(({deliveryCount,...row})=>({...row,_count:{deliveries:Number(deliveryCount?.[0]?.count??0)}}));
   return {
-    subscriptions: subscriptions.map((row) => ({
-      ...row,
-      _count: { deliveries: countMap.get(String(row.id)) ?? 0 },
-    })) as Row[],
-    deliveries: ((deliveryResult.data ?? []) as unknown as Row[]).map((row) => ({
-      ...row,
-      subscription: subscriptionMap.get(String(row.subscriptionId)) ?? null,
-    })) as Row[],
-    inboundEvents: (inboundResult.data ?? []) as unknown as Row[],
+    subscriptions:subscriptions as Row[],
+    deliveries:((deliveryResult.data??[]) as unknown as Row[]).map(row=>({...row,subscription:row.subscription?.organizationId===organizationId?row.subscription:null})),
+    inboundEvents:(inboundResult.data??[]) as unknown as Row[],
+    totals:{subscriptions:subscriptionResult.count??0,deliveries:deliveryResult.count??0,inbound:inboundResult.count??0}
   };
 }
 

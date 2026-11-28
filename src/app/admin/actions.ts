@@ -35,6 +35,7 @@ import {
 } from "@/lib/repositories/listing-media-staging";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
 import { audit } from "@/lib/audit";
+import { getAdminPersonDetail } from "@/lib/repositories/admin-records";
 import {
   registerExistingTenant,
   createInvitation,
@@ -723,11 +724,27 @@ export async function registerExistingTenantAction(
   }
 }
 
+export async function sendInvitationFormAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("persons", "update");
+    const personId = z.string().min(1).max(128).parse(formData.get("personId"));
+    const detail = await getAdminPersonDetail(personId);
+    if (!detail?.person?.email) return { status: "error", message: "Personen kan inte bjudas in eller saknar e-postadress." };
+    try {
+      await createInvitation(user.organizationId!, personId, user.id);
+    } catch {
+      // A timeout may occur after token issuance or after email acceptance.
+      // Never claim delivery and always allow a deliberate retry.
+      revalidatePath("/admin/hyresgaster");
+      return { status: "error", message: "Utskicket kunde inte bekräftas. Kontrollera adressen och skicka vid behov en ny inbjudan." };
+    }
+    revalidatePath("/admin/hyresgaster");
+    return { status: "success", message: "Inbjudan skickades till e-postleverantören." };
+  } catch(error) { return errState(error); }
+}
 export async function sendInvitationAction(formData: FormData): Promise<void> {
-  const user = await requirePermission("persons", "update");
-  const personId = String(formData.get("personId"));
-  await createInvitation(user.organizationId!, personId, user.id);
-  revalidatePath("/admin/hyresgaster");
+  const result=await sendInvitationFormAction({status:"idle"},formData);
+  if(result.status!=="success") throw new Error(result.message ?? "Inbjudan kunde inte skickas.");
 }
 
 export async function previewImportAction(

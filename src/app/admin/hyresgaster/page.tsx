@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { NotesPanel } from "@/components/admin/NotesPanel";
-import { sendInvitationAction } from "../actions";
+import { sendInvitationFormAction } from "../actions";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { invitationPresentation } from "@/lib/invitation-status";
 import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { listAdminPersons } from "@/lib/repositories/admin-records";
 import { listNotesForEntities } from "@/lib/repositories/notes";
@@ -84,7 +86,7 @@ export default async function AdminTenantsPage({
                 Inga personer hittades. Justera sökningen eller lägg till en hyresgäst.
               </td></tr>
             )}
-            {persons.map((p) => (
+            {persons.map((p) => { const invitation=invitationPresentation(p.invitations[0]); return (
               <tr key={p.id} className="align-top hover:bg-stone-50">
                 <td className="px-4 py-3 font-medium text-stone-900">
                   <Link href={`/admin/hyresgaster/${p.id}`} className="text-brand-700 underline">{p.firstName} {p.lastName}</Link>
@@ -120,19 +122,16 @@ export default async function AdminTenantsPage({
                     <span className={`badge ${p.user.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
                       {p.user.isActive ? "Aktivt konto" : "Avstängt konto"}
                     </span>
-                  ) : p.invitations[0] && !p.invitations[0].acceptedAt && p.invitations[0].expiresAt > new Date() ? (
-                    <span className="badge bg-accent-500/20 text-accent-600">Inbjuden</span>
-                  ) : p.email && canInvite ? (
-                    <form action={sendInvitationAction}>
-                      <input type="hidden" name="personId" value={p.id} />
-                      <button type="submit" className="rounded border border-stone-300 px-2 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100">
-                        Bjud in
-                      </button>
-                    </form>
-                  ) : p.email ? (
-                    <span className="text-xs text-stone-400">Ingen inbjudningsbehörighet</span>
                   ) : (
-                    <span className="text-xs text-stone-400">Saknar e-post</span>
+                    <div className="space-y-2">
+                      {invitation.label && <p className="text-sm text-stone-600">{invitation.label}</p>}
+                      {p.email && canInvite ? (
+                        <ActionForm action={sendInvitationFormAction} submitLabel={invitation.hasHistory ? "Skicka ny inbjudan" : "Bjud in"} submitClassName="btn-secondary min-h-11" className="space-y-2">
+                          <input type="hidden" name="personId" value={p.id} />
+                          {invitation.active && <p className="text-xs text-stone-600">En ny länk ersätter tidigare länk.</p>}
+                        </ActionForm>
+                      ) : <p className="text-sm text-stone-600">{p.email ? "Ingen inbjudningsbehörighet" : "Saknar e-post"}</p>}
+                    </div>
                   )}
                 </td>
                 <td className="px-4 py-3">
@@ -151,7 +150,7 @@ export default async function AdminTenantsPage({
                   </details>
                 </td>
               </tr>
-            ))}
+            ); })}
           </tbody>
         </table>
       </div>

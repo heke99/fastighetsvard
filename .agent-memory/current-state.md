@@ -1,3 +1,11 @@
+## 2026-11-28 – Stage A released to main; Stage B work
+
+- PR #5 merged as e6786c03d9ec6b96389374805820cb3ec26eebc2; tree matches tested 7b67b2ae002e0fd1e04698942d5cd50890ae6d0e.
+- CI run 46148709692: verify, database, security, e2e all success. 191 unit tests, 28 SQL suites, public smoke. Concurrency verification is static, not load testing.
+- Production migration 20261128122923_remediation_integrity_guards applied; 105 migration versions match repo. New reply RPC service-only and unique active integration index verified. Deployment production dpl_2o3hQoYmBQ79Ey3MhFUiU8WijUfa was BUILDING when this checkpoint was written; verify live alias before closure.
+- Stage B: FAD-232 invitation state/retry, FAD-149 embedded delivery count, FAD-185 webhook pagination partial. No Stage B production changes. Individual acceptance and remaining full register are still required.
+- Next high priority: FAD-138 dedicated contract transitions, FAD-143 protected person projection and exports, FAD-227 optimistic concurrency, and full pagination.
+
 ## 2026-11-28 – remediation stage A (work in progress)
 
 See [stage A implementation record](remediation-2026-11-28-stage-a.md). Work is on `remediation/fad-252-stage-a`, based on main `8b63f0276a4ecbc6a02a582aff9412ce8b7b7b44`. No production database changes or main merge. Release requires green CI on the final commit and verified migration/rollout plan.
