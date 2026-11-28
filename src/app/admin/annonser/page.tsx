@@ -29,13 +29,13 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida } = await searchParams;
+  const { q: search, sida, vy } = await searchParams;
   const q = typeof search === "string" ? search.trim() : undefined;
   const page = parseAdminPage(sida);
   const createScope = propertyScopeForPermission(user, "listings", "create");
@@ -53,15 +53,17 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
   const deleteScope = propertyScopeForPermission(user, "listings", "delete");
   const canCreate = createScope === null || createScope.length > 0;
+  const creating = vy === "ny" && canCreate;
   const canWriteNotes = hasPermission(user.permissions, "listings", "update");
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-stone-900">Annonser</h1>
-        {canCreate && <a href="#ny-annons" className="btn-primary">Ny annons</a>}
+        <h1 className="text-2xl font-bold text-stone-900">{creating ? "Skapa annons" : "Annonser"}</h1>
+        {creating ? <Link href="/admin/annonser" className="btn-secondary">Till annonser</Link> : canCreate && <Link href="/admin/annonser?vy=ny#ny-annons" className="btn-primary">Ny annons</Link>}
       </header>
 
+      {!creating && <>
       <form method="GET" className="flex max-w-md gap-2">
         <label htmlFor="q" className="sr-only">Sök annonsrubrik</label>
         <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" />
@@ -98,7 +100,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                   <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
                 </td>
                 <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit.unitNumber} · {l.unit.address}</td>
-                <td role="cell" data-label="Kategori" className="px-4 py-3">{l.category}</td>
+                <td role="cell" data-label="Kategori" className="px-4 py-3">{({ RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" } as Record<string,string>)[l.category] ?? l.category}</td>
                 <td role="cell" data-label="Status" className="px-4 py-3">
                   <span className={`badge ${l.status === "PUBLISHED" ? "bg-brand-100 text-brand-800" : "bg-stone-100 text-stone-700"}`}>
                     {statusLabels[l.status]}
@@ -226,9 +228,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       </div>
       <AdminPagination page={page} total={total} query={q ? { q } : undefined} />
 
-      {canCreate && (
+      </>}
+      {creating && (
         <section aria-labelledby="ny-annons" className="card p-5">
-          <h2 id="ny-annons" tabIndex={-1} className="mb-4 scroll-mt-32 font-semibold text-stone-900">Ny annons</h2>
+          <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
+          <p className="mb-4 text-sm text-stone-600">Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering.</p>
           {units.length === 0 ? (
             <p className="text-sm text-stone-500">Inga publicerbara objekt. Skapa ett objekt först.</p>
           ) : (
