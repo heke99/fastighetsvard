@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
@@ -88,7 +89,7 @@ async function expectPage(path, heading, cookies) {
 await expectRedirect("/admin", "/logga-in?next=/admin");
 await expectRedirect("/mina-sidor", "/logga-in?next=/mina-sidor");
 
-const { cookies: applicant } = await createAccount("Sokande");
+const { cookies: applicant, email: applicantEmail } = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
 
@@ -257,3 +258,77 @@ for (const [bucket, path] of [[staging, freshObject], [finalFiles, expiredObject
   assert.ok(!error && data?.size === fixturePdf.size, "Current staging and final files stay readable");
 }
 console.log("Maintenance staging cleanup E2E passed: expired bytes removed while fresh and final files remain");
+
+const { data: attachmentOwner, error: attachmentOwnerError } = await admin.from("Person")
+  .select("id,organizationId").eq("email", applicantEmail).single();
+assert.ok(!attachmentOwnerError && attachmentOwner, "Load the disposable attachment owner");
+
+const runFixtureSql = (sql) => execFileSync("docker", [
+  "exec", `supabase_db_${projectId}`, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1", "-c", sql,
+], { encoding: "utf8", timeout: 10000 }).trim();
+const quoteSql = (value) => "'" + String(value).replaceAll("'", "''") + "'";
+const maintenanceId = randomUUID();
+assert.equal(runFixtureSql(`INSERT INTO public."MaintenanceRequest"
+  (id, "organizationId", "personId", "requestNumber", category, title, description)
+  VALUES (${quoteSql(maintenanceId)}, ${quoteSql(attachmentOwner.organizationId)},
+    ${quoteSql(attachmentOwner.id)}, 2100000000, 'OTHER', 'CI attachment', 'CI attachment')
+  RETURNING id`), maintenanceId);
+
+const documentId = randomUUID();
+const attachmentPath = `${attachmentOwner.organizationId}/${attachmentOwner.id}/${maintenanceId}/fixture.pdf`;
+const { error: attachmentError } = await finalFiles.upload(attachmentPath, fixturePdf);
+assert.equal(attachmentError, null);
+const { error: documentError } = await admin.from("Document").insert({
+  id: documentId,
+  organizationId: attachmentOwner.organizationId,
+  personId: attachmentOwner.id,
+  maintenanceRequestId: maintenanceId,
+  storageBucket: "maintenance-files",
+  storageKey: attachmentPath,
+  type: "OTHER",
+  title: "CI attachment",
+  fileName: "fixture.pdf",
+  mimeType: fixturePdf.type,
+  sizeBytes: fixturePdf.size,
+  sha256: createHash("sha256").update(Buffer.from(await fixturePdf.arrayBuffer())).digest("hex"),
+});
+assert.equal(documentError, null);
+
+const fileRoute = `/mina-sidor/dokument/${documentId}/fil`;
+const { cookies: otherApplicant } = await createAccount("AnotherApplicant");
+const denied = await request(fileRoute, otherApplicant);
+assert.equal(denied.status, 404);
+assert.equal(denied.headers.get("location"), null);
+await denied.body?.cancel();
+
+async function getAttachmentLocation() {
+  const redirect = await request(fileRoute, applicant);
+  assert.equal(redirect.status, 303);
+  assert.match(redirect.headers.get("cache-control") ?? "", /no-store/i);
+  const url = new URL(redirect.headers.get("location"));
+  assert.equal(url.origin, supabase);
+  return url.href;
+}
+
+const beforeExpiry = await getAttachmentLocation();
+const firstDownload = await fetch(beforeExpiry, { signal: AbortSignal.timeout(10000) });
+assert.equal(firstDownload.status, 200);
+assert.equal(await firstDownload.text(), await fixturePdf.text());
+
+await delay(62000);
+const expiredDownload = await fetch(beforeExpiry, { signal: AbortSignal.timeout(10000) });
+assert.ok(!expiredDownload.ok, "The original signed link expires in Storage");
+await expiredDownload.body?.cancel();
+const renewedLocation = await getAttachmentLocation();
+assert.notEqual(renewedLocation, beforeExpiry);
+const renewedDownload = await fetch(renewedLocation, { signal: AbortSignal.timeout(10000) });
+assert.equal(renewedDownload.status, 200);
+assert.equal(await renewedDownload.text(), await fixturePdf.text());
+
+assert.equal(runFixtureSql(`UPDATE public."Document" SET "archivedAt" = now()
+  WHERE id = ${quoteSql(documentId)} RETURNING id`), documentId);
+const archived = await request(fileRoute, applicant);
+assert.equal(archived.status, 404);
+assert.equal(archived.headers.get("location"), null);
+await archived.body?.cancel();
+console.log("Private attachment E2E passed: download, expiry, renewal, ownership and archived access");
