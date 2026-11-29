@@ -403,14 +403,18 @@ runFixtureSql(`
 const { data: signingActor, error: signingActorError } = await admin.from("User")
   .select("id").eq("organizationId", signingOrg).eq("personId", billingPerson.id).single();
 assert.ok(!signingActorError && signingActor, "Load signing fixture publisher");
+const signingAssetKey = `${signingOrg}/${signingContractId}/${randomUUID()}.pdf`;
+const signingAssetHash = createHash("sha256").update(Buffer.from(await fixturePdf.arrayBuffer())).digest("hex");
+const { error: signingUploadError } = await admin.storage.from("contract-drafts").upload(signingAssetKey, fixturePdf);
+assert.equal(signingUploadError, null, "Store the synthetic signing document");
 const { data: signingSource, error: signingSourceError } = await admin.rpc("publish_contract_signing_source", {
   p_organization_id: signingOrg,
   p_contract_id: signingContractId,
   p_actor_user_id: signingActor.id,
   p_assets: [{
     name: "fixture.pdf",
-    sha256: createHash("sha256").update(Buffer.from(await fixturePdf.arrayBuffer())).digest("hex"),
-    key: `${signingOrg}/${signingContractId}/${randomUUID()}.pdf`,
+    sha256: signingAssetHash,
+    key: signingAssetKey,
   }],
 });
 assert.ok(!signingSourceError && signingSource?.documentHash, `Publish signing fixture: ${signingSourceError?.code}`);
@@ -452,6 +456,28 @@ assert.ok(storedSignatureId, "The signing operation has a durable signature");
 assert.equal(firstRetry.data.signatureId, storedSignatureId);
 assert.equal(secondRetry.data.signatureId, storedSignatureId);
 console.log("Signing replay E2E passed: concurrent authenticated retries recover one persisted signature");
+
+// Represent a historical cancellation with the signature evidence left intact.
+assert.equal(runFixtureSql(`
+  BEGIN;
+  UPDATE public."SigningSession" SET status = 'CANCELLED'
+    WHERE "contractVersionId" = ${quoteSql(signingSource.versionId)} RETURNING status;
+  UPDATE public."Contract" SET status = 'RESCINDED' WHERE id = ${quoteSql(signingContractId)} RETURNING status;
+  COMMIT;
+`), "CANCELLED\nRESCINDED");
+const historicalSource = await applicantClient.rpc("current_contract_signing_source", { p_contract_id: signingContractId });
+assert.equal(historicalSource.error, null);
+assert.equal(historicalSource.data?.versionId, signingSource.versionId);
+assert.equal(historicalSource.data.canSign, false);
+const signedAssetRoute = `/mina-sidor/avtal/${signingContractId}/signeringsunderlag/${signingSource.versionId}/0`;
+const historicalDownload = await request(signedAssetRoute, applicant);
+assert.equal(historicalDownload.status, 200, "The signer can download their preserved signing source");
+assert.match(historicalDownload.headers.get("cache-control") ?? "", /private, no-store/i);
+assert.equal(createHash("sha256").update(Buffer.from(await historicalDownload.arrayBuffer())).digest("hex"), signingAssetHash);
+const otherDownload = await request(signedAssetRoute, otherApplicant);
+assert.equal(otherDownload.status, 404, "The signing source stays private to the contract party");
+await otherDownload.body?.cancel();
+console.log("Signing history E2E passed: preserved private PDF after cancellation, with signing disabled");
 
 const importSystem = `ci-${randomUUID()}`;
 const primaryCustomer = randomUUID();
