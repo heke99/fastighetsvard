@@ -154,10 +154,10 @@ const creditInvoice = await invoiceFixture(originalInvoice.id);
 const key = randomUUID();
 const { error: apiKeyError } = await admin.from("ApiKey").insert({
   organizationId: billingPerson.organizationId,
-  name: "CI invoice read",
+  name: "CI invoice acceptance",
   keyPrefix: key.slice(0, 8),
   keyHash: createHash("sha256").update(key).digest("hex"),
-  scopes: ["invoices:read"],
+  scopes: ["invoices:read", "invoices:write"],
 });
 assert.equal(apiKeyError, null, "Create the disposable invoice read key");
 
@@ -452,3 +452,78 @@ assert.ok(storedSignatureId, "The signing operation has a durable signature");
 assert.equal(firstRetry.data.signatureId, storedSignatureId);
 assert.equal(secondRetry.data.signatureId, storedSignatureId);
 console.log("Signing replay E2E passed: concurrent authenticated retries recover one persisted signature");
+
+const importSystem = `ci-${randomUUID()}`;
+const primaryCustomer = randomUUID();
+const differentCustomer = randomUUID();
+const { error: customerRefError } = await admin.from("ExternalReference").insert([
+  { organizationId: signingOrg, externalSystem: importSystem, entityType: "customer", externalId: primaryCustomer, personId: attachmentOwner.id },
+  { organizationId: signingOrg, externalSystem: importSystem, entityType: "customer", externalId: differentCustomer, personId: billingPerson.id },
+]);
+assert.equal(customerRefError, null);
+
+assert.equal(runFixtureSql(`UPDATE public."Contract" SET "invoiceReference" = "contractNumber"
+  WHERE id = ${quoteSql(signingContractId)} RETURNING id`), signingContractId);
+
+function importInvoiceFields(overrides = {}) {
+  const externalId = randomUUID();
+  return {
+    external_system: importSystem,
+    external_id: externalId,
+    invoice_number: externalId,
+    external_customer_id: primaryCustomer,
+    invoice_date: "2026-01-01",
+    due_date: "2026-02-01",
+    total_amount: 100,
+    currency: "SEK",
+    status: "sent",
+    ...overrides,
+  };
+}
+
+async function pushInvoices(invoices, expectedStatus, expectedResults) {
+  const response = await fetch(app + "/api/v1/invoices/sync", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ invoices }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const payload = await response.json();
+  assert.equal(response.status, expectedStatus, JSON.stringify(payload));
+  assert.deepEqual(payload.data.results.map(row => row.result), expectedResults);
+}
+
+const sourceImport = importInvoiceFields({ reference: signingContractId });
+await pushInvoices([sourceImport], 200, ["created"]);
+const linkedInvoice = (await readInvoiceApi(`/api/v1/invoices?person_id=${attachmentOwner.id}`))
+  .find(invoice => invoice.invoice_number === sourceImport.invoice_number);
+assert.equal(linkedInvoice?.contract_id, signingContractId);
+assert.equal(runFixtureSql(`SELECT "unitId" FROM public."Invoice"
+  WHERE id = ${quoteSql(linkedInvoice.id)}`), signingUnitId);
+
+const otherContractId = randomUUID();
+runFixtureSql(`
+  BEGIN;
+  INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", rent)
+  VALUES (${quoteSql(otherContractId)}, ${quoteSql(signingOrg)}, ${quoteSql(signingUnitId)},
+    ${quoteSql(otherContractId)}, CURRENT_DATE, 5000);
+  UPDATE public."Contract" SET "invoiceReference" = ${quoteSql(otherContractId)}
+  WHERE id = ${quoteSql(signingContractId)};
+  COMMIT;
+`);
+const ambiguousImport = importInvoiceFields({ reference: otherContractId });
+const otherPartyImport = importInvoiceFields({ reference: signingContractId, external_customer_id: differentCustomer });
+const creditFields = { is_credit_note: true, credits_external_invoice_id: sourceImport.external_id, total_amount: -100 };
+const creditImport = importInvoiceFields(creditFields);
+const wrongCustomerCredit = importInvoiceFields({ ...creditFields, external_customer_id: differentCustomer });
+const wrongCurrencyCredit = importInvoiceFields({ ...creditFields, currency: "EUR" });
+const missingOriginCredit = importInvoiceFields({ ...creditFields, credits_external_invoice_id: randomUUID() });
+const rejectedInvoices = [ambiguousImport, otherPartyImport, wrongCustomerCredit, wrongCurrencyCredit, missingOriginCredit];
+await pushInvoices([...rejectedInvoices, creditImport], 207, ["review", "review", "review", "review", "review", "created"]);
+
+const visibleImportRows = await readInvoiceApi(`/api/v1/invoices?person_id=${attachmentOwner.id}`);
+const linkedCredit = visibleImportRows.find(invoice => invoice.invoice_number === creditImport.invoice_number);
+assert.equal(linkedCredit?.credits_invoice_id, linkedInvoice.id);
+assert.equal(runFixtureSql(`SELECT count(*) FROM public."Invoice"
+  WHERE "invoiceNumber" IN (${rejectedInvoices.map(invoice => quoteSql(invoice.invoice_number)).join(", ")})`), "0");
+console.log("Invoice import E2E passed: exact contract and unit, credit origin, and ambiguous or mismatched rows in review");
