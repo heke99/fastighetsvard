@@ -100,6 +100,37 @@ await expectRedirect("/mina-sidor", "/admin", owner);
 
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
 
+const recoveryTarget = await createAccount("RecoveryTarget");
+const recoveryVisitor = await createAccount("RecoveryVisitor");
+const targetIdentity = await recoveryTarget.client.auth.getUser();
+const visitorIdentity = await recoveryVisitor.client.auth.getUser();
+assert.ok(targetIdentity.data.user?.id && visitorIdentity.data.user?.id);
+assert.notEqual(targetIdentity.data.user.id, visitorIdentity.data.user.id);
+
+const { data: recoveryLink, error: recoveryLinkError } = await admin.auth.admin.generateLink({
+  type: "recovery",
+  email: recoveryTarget.email,
+});
+assert.ok(!recoveryLinkError && recoveryLink.properties.hashed_token, "Generate a local Auth recovery link");
+const recoveryPath = "/auth/confirm?" + new URLSearchParams({
+  type: "recovery",
+  token_hash: recoveryLink.properties.hashed_token,
+});
+const recoveryResponse = await request(recoveryPath, recoveryVisitor.cookies);
+assert.equal(recoveryResponse.status, 307);
+assert.equal(new URL(recoveryResponse.headers.get("location"), app).pathname, "/aterstall-losenord");
+assert.equal(recoveryVisitor.cookies.get("faddebo-recovery-account"), targetIdentity.data.user.id);
+await recoveryResponse.body?.cancel();
+const verifiedRecovery = await recoveryVisitor.client.auth.getUser();
+assert.equal(verifiedRecovery.data.user?.id, targetIdentity.data.user.id);
+
+const reusedRecovery = await request(recoveryPath, new Map());
+assert.equal(reusedRecovery.status, 307);
+assert.equal(new URL(reusedRecovery.headers.get("location"), app).searchParams.get("authfel"), "utgangen_lank");
+assert.ok(!reusedRecovery.headers.getSetCookie().some(cookie => cookie.startsWith("faddebo-recovery-account=")));
+await reusedRecovery.body?.cancel();
+console.log("Auth recovery E2E passed: verified target replaces prior session and link reuse is denied");
+
 const quotaSubject = randomUUID();
 
 async function signingQuotaAttempt(subject) {
