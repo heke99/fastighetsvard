@@ -89,14 +89,13 @@ Systemet skapar en inaktiv rollkopplad profil och använder Supabase Auth Admin 
 I Supabase Dashboard under **Authentication → URL Configuration**:
 
 ```text
-Site URL: https://faddebo.se
-Redirect URLs:
-https://faddebo.se/auth/confirm
-https://faddebo.se/auth/callback
-https://faddebo.se/aterstall-losenord
+Site URL: https://www.faddebo.se
 ```
 
-Lägg även till eventuell Vercel Preview-URL separat för testmiljön. Wildcards bör endast användas för kontrollerade previewdomäner.
+Den sparade listan med åtta returadresser finns i
+[SMTP- och Auth-guiden](SUPABASE_SMTP_AND_AUTH.md#url-configuration).
+Bevara befintliga giltiga adresser. Kontrollerade Vercel Preview-adresser läggs
+till separat i testmiljön.
 
 Under **Authentication → Providers → Email**:
 
@@ -115,7 +114,11 @@ FaddeBos Auth-mallar går till `/auth/confirm`, som verifierar TokenHash server-
 
 ## 5. SMTP och applikationsmejl
 
-Konfigurera Custom SMTP under Supabase Authentication med avsändaren `FaddeBo <info@faddebo.se>`. SPF, DKIM och DMARC ska följa SMTP-leverantörens instruktioner. Lägg sedan in följande i Vercel utan omgivande citattecken:
+Custom SMTP under Supabase Authentication använder den befintliga
+Strato-anslutningen `smtp.strato.com:465` med avsändaren
+`FaddeBo <info@faddebo.se>`. Kontot och dess sparade lösenord har bevarats.
+SPF, DKIM och DMARC ska följa respektive mejlleverantörs instruktioner.
+Följande gäller Vercel-miljön:
 
 ```dotenv
 SUPABASE_SECRET_KEY=sb_secret_...
@@ -124,10 +127,14 @@ SUPPORT_EMAIL="info@faddebo.se"
 PRIVACY_EMAIL="info@faddebo.se"
 LEASING_EMAIL="info@faddebo.se"
 FAULT_REPORT_EMAIL="felanmalan@faddebo.se"
-APP_URL=https://faddebo.se
+APP_URL=https://www.faddebo.se
 ```
 
-Supabase Auth SMTP används för registreringsbekräftelser, personalinbjudningar, omsändning och lösenordsåterställning. `RESEND_API_KEY` är endast valfri för andra applikationsmejl. Kopiera HTML-filerna i `supabase/templates/` till motsvarande hosted Email Templates i Supabase Dashboard.
+Supabase Auth SMTP används för registreringsbekräftelser, personalinbjudningar,
+omsändning och lösenordsåterställning. `RESEND_API_KEY` behövs för plattformens
+Resend-utskick och används inte av Auths Strato-SMTP. Alla 13 mallar i
+`supabase/templates/` är sparade och återlästa i Hosted Supabase; framtida
+malländringar uppdateras separat där. Faktisk inkorgsleverans återstår att prova.
 
 ## 6. Kontrollflöden före publicering
 

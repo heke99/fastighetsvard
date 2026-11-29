@@ -12,14 +12,17 @@
 
 Använd befintliga inkorgar eller vidarebefordran hos domänens mejlleverantör.
 Resend verifierar rätten att skicka från domänen men skapar inte dessa inkorgar.
-Supabases SMTP-användarnamn är **resend**; det är inte avsändaradressen.
+Supabase Auth använder den befintliga Strato-anslutningen på `smtp.strato.com`,
+port `465`. Det sparade SMTP-kontot och lösenordet har bevarats. Avsändaradressen
+är en separat inställning: `info@faddebo.se`, med avsändarnamnet `FaddeBo`.
 
 ## Vilken tjänst skickar vad?
 
 Supabase Auth skapar engångstoken och skickar kontobekräftelse, personalinbjudan,
 återställning, magic link, adressbyte och återautentisering via sin egen Custom
-SMTP-konfiguration. Sju säkerhetsaviseringar finns som separata val i Supabase.
-De är förberedda men deras aktivering måste kontrolleras i det driftade projektet.
+SMTP-konfiguration hos Strato. Alla 13 mallars HTML och ämnesrader sparades och
+jämfördes efter omladdning i Hosted Supabase den 2026-11-29. De sju separata
+säkerhetsaviseringarna aktiverades och lästes tillbaka samma dag.
 
 FaddeBo renderar övriga mejl på servern i `src/lib/email-templates.ts` och skickar
 HTML och ren text via Resends API. Den kanoniska mallen följer den granskade
@@ -31,8 +34,8 @@ Resend Dashboard-mallar krävs för dessa utskick.
 
 | Grupp | Mallar | Koppling |
 |---|---|---|
-| Supabase Auth | Kontobekräftelse, inbjudan, lösenordsåterställning, inloggningslänk, adressbyte, säkerhetskod | 6 lokala mallar; måste synkas till Hosted Supabase |
-| Supabase säkerhet | Ändrat lösenord, mejl, telefon; tillagd/borttagen inloggningsmetod; tillagd/borttagen verifieringsfaktor | 7 mallar; separata aktiveringsflaggor |
+| Supabase Auth | Kontobekräftelse, inbjudan, lösenordsåterställning, inloggningslänk, adressbyte, säkerhetskod | 6 mallar sparade och återlästa i Hosted Supabase 2026-11-29 |
+| Supabase säkerhet | Ändrat lösenord, mejl, telefon; tillagd/borttagen inloggningsmetod; tillagd/borttagen verifieringsfaktor | 7 mallar sparade och återlästa; alla sju aviseringsflaggor aktiva |
 | Befintlig hyresgäst | Inbjudan till Mina sidor | Befintligt inbjudningsflöde och dess 14-dagars giltighet |
 | Signering | Engångskod för avtal | Befintligt signeringsflöde; 10 minuter, samma dokumentbundna kontroll |
 | Felanmälan | Mottagningskvitto, internt larm, status | Befintlig kö respektive befintligt statusflöde |
@@ -63,26 +66,33 @@ Repository: `heke99/fastighetsvard`. Vercel-projekt: `fastighetsvard`, team `div
 
 | SMTP-fält | Värde |
 |---|---|
-| Host | `smtp.resend.com` |
+| Leverantör | Befintlig Strato-anslutning |
+| Host | `smtp.strato.com` |
 | Port | `465` |
-| Username | `resend` |
-| Password | Resend API-nyckel sparad som hemlighet |
+| Username | Befintligt Strato-konto; bevaras |
+| Password | Befintlig sparad Strato-hemlighet; bevaras |
 | Sender email | `info@faddebo.se` |
 | Sender name | `FaddeBo` |
 
-Site URL ska vara FaddeBos ordinarie HTTPS-origin, exempelvis `https://www.faddebo.se`.
-Matcha aktiva `APP_URL` och bevara befintliga giltiga redirect-adresser. Auth-mallarna
+Avsändarnamn och avsändaradress är sparade och återlästa. Site URL är
+`https://www.faddebo.se`. Åtta sparade redirect-poster täcker de granskade
+kontoflödena; exakt lista och glob-syntax finns i
+[SUPABASE_SMTP_AND_AUTH.md](SUPABASE_SMTP_AND_AUTH.md#url-configuration).
+Behåll befintliga giltiga redirect-adresser vid framtida ändringar. Auth-mallarna
 använder `{{ .SiteURL }}/auth/confirm` och serververifierade `TokenHash`-länkar.
 Supabase sparar sessionen i SSR-cookies innan användaren skickas vidare. Signup
-bevarar den ansökningssida som användaren kom från. Behåll säkert byte av mejladress
-och bekräftelsekravet för nya konton.
+bevarar den ansökningssida som användaren kom från. Bekräftelsekravet för nya konton
+och säkert byte av mejladress var aktiva och har bevarats.
 
-Kontrollera också om en **Send Email Hook** är aktiv. En sådan ersätter SMTP-vägen;
-den ska inte lämnas okontrollerad när mallar konfigureras. Click tracking ska vara
-avstängd för engångslänkar. Domänens open/click tracking var båda avstängda vid
-kontrollen 2026-11-29.
+Ingen Auth Hook var konfigurerad vid återläsningen. Om en Send Email Hook läggs
+till framöver ersätter den SMTP-vägen och behöver granskas tillsammans med mallarna.
+Resend-domänens open/click tracking var båda avstängda vid kontrollen 2026-11-29;
+den inställningen tillhör plattformens separata Resend-anslutning.
 
-### Lägg in Auth-mallarna
+### Uppdatera Auth-mallarna framöver
+
+Installationen av samtliga 13 mallar är klar. Följande steg används vid kommande
+malländringar; en Vercel-deployment uppdaterar inte Hosted Supabase automatiskt.
 
 Via Dashboard: välj respektive mall under Authentication → Email och klistra in
 HTML-filen och ämnet från `supabase/templates/manifest.json`.
@@ -107,10 +117,14 @@ node scripts/export-auth-email-config.mjs --output /tmp/faddebo-auth-templates.j
 
 `PORTAL_EMAIL_ENABLED` har standardvärdet `false`. Nya händelser köas men
 leveransförsök påbörjas inte innan avsändardomänen fungerar. När Resend-domänen är
-verifierad och den avsedda SMTP-/API-anslutningen har kontrollerats, sätt värdet
+verifierad och plattformens Resend-API-anslutning har kontrollerats, sätt värdet
 till `true` i produktion och driftsätt inställningen. Den befintliga schemalagda
 arbetaren hanterar högst 10 portalmejl per körning. Den blandar inte dessa jobb
 med webhookleveranser. Testa leverans endast till en uttryckligen vald testmottagare.
+
+Vid produktionskontrollen 2026-11-29 saknades flaggan, så den nya portalutskickskön
+var effektivt avstängd. Flaggan styr just den nya kön; befintliga inbjudnings-,
+signerings- och felanmälningsutskick har sina egna etablerade anropsvägar.
 
 ## Observerad återstående extern konfiguration
 
@@ -128,11 +142,11 @@ Resends aktuella domänvy är källan för exakt DNS-värde. Lägg inte till des
 MX-poster på rotdomänen; `send` är avsändarens returdomän och ska inte ersätta
 befintliga inkommande mejlservrar. DNS har inte ändrats av mallimplementationen.
 
-Hosted Auth-konfigurationen kräver en separat Supabase Dashboard-inloggning eller
-en lämplig Management API-anslutning. Databasanslutningen ensam kan inte uppdatera
-SMTP eller Auth-mallar. Den slutliga leveransjournalen finns i
-`.agent-memory/email-rollout-20261129.md` och ska ange vad som faktiskt sparats,
-driftsatts och provats, utan att likställa kodtest med mottaget mejl.
+Hosted Auth-konfigurationen är sparad och återläst via Supabase Dashboard.
+Ingen verklig testleverans till en inkorg har genomförts för vare sig Strato eller
+Resend i denna leverans. Driftbevis och verifieringsgränser finns i
+[PR #33](https://github.com/heke99/fastighetsvard/pull/33) och
+`.agent-memory/email-rollout-20261129.md`.
 
 ## Förhandsvisning och verifiering
 
@@ -149,11 +163,11 @@ för rendering och transport av Auth-mallarna.
 
 Kör relevanta enhets-/SQL-tester, `node scripts/build-auth-email-templates.mjs --check`,
 `node --test scripts/tests/auth-email-sync.node.mjs`, typkontroll, lint och build.
-Verifiera riktig e-postleverans separat efter DNS och Auth-konfiguration.
+Verifiera faktisk inkorgsleverans separat för Supabase/Strato och plattformens
+Resend-utskick. Resend-utskicken kräver att den kvarvarande domänverifieringen blir klar.
 
 ## Primärkällor
 
 - [Supabase Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates)
 - [Supabase Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 - [Supabase Management API för Auth-konfiguration](https://supabase.com/docs/reference/api/v1-update-auth-service-config)
-- [Resend med Supabase SMTP](https://resend.com/docs/send-with-supabase-smtp)

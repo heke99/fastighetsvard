@@ -1,17 +1,22 @@
 ## 2026-11-29 — FaddeBo email templates and connections
 
-Active email work starts from released main `fc1d4796c8503110950da7d99d4cb1a6a93219ec`.
-There are 13 Supabase templates and 22 application templates, a shared Swedish
-renderer, a template-only hosted Auth sync command, and forward-only portal
-mail jobs. Existing invitation, signing and maintenance send paths use the
-new renderer. The new worker defaults off (`PORTAL_EMAIL_ENABLED=false`).
+PR33 is merged as `809ff6ec7ed997d3ba327039519eb29967eefdaf` and is included in
+the observed production revision `c9349bfda93d81cfb45a4e32d444a2df73c6bbe8`.
+Its final four CI jobs passed with 910 unit tests, 7 Node tests and 48 SQL suites.
+The production inventory contains 128 matching canonical migrations; the portal
+mail migration is already applied. Preserve the concurrent FAD work.
 
-Read `email-rollout-20261129.md` for executed checks and the exact release
-resume point. Supabase Dashboard requires sign-in for Auth settings; the
-database connector cannot change them. Resend reports `faddebo.se` as `failed`.
-No DNS change, real-recipient test or claim of completed hosted Auth setup is
-part of the source checkpoint. These pending items do not invalidate the
-separately completed UI/UX delivery below.
+Hosted Auth is configured and read back: 13 exact HTML bodies and subject lines,
+7 enabled security notifications, sender `FaddeBo <info@faddebo.se>`, Site URL
+`https://www.faddebo.se` and 8 redirect entries. Existing Strato SMTP at
+`smtp.strato.com:465` and its credentials are preserved. Email confirmation and
+secure email change remain enabled; no Auth Hook is configured.
+
+Read `email-rollout-20261129.md` and the PR33 journal for the evidence and exact
+continuation. Resend still reports all four sender DNS records as `failed`.
+The portal flag is absent in production and therefore defaults off. No real
+inbox delivery has been tested through either provider; the 35-template gallery
+uses synthetic data. These are the remaining email evidence boundaries.
 
 ## 2026-11-29 — FAD-250 parallel signing quota
 
