@@ -157,6 +157,7 @@ export async function changeWorkOrderStatus(
     cost?: number;
     notes?: string;
     scheduledAt?: Date;
+    expectedScheduledAt?: string;
   } = {}
 ) {
   const order = await changeWorkOrderStatusCommand({
@@ -172,6 +173,7 @@ export async function changeWorkOrderStatus(
     cost: opts.cost,
     notes: opts.notes,
     scheduledAt: opts.scheduledAt,
+    expectedScheduledAt: opts.expectedScheduledAt,
   });
   const requestId = order.maintenanceRequestId;
   if (requestId && order.maintenanceStatus) {

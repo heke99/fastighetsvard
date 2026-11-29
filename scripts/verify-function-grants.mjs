@@ -128,6 +128,7 @@ const serviceOnlyRpcNames = new Set([
   "bootstrap_faddebo_owner",
   "change_maintenance_status",
   "change_work_order_status",
+  "rebook_work_order",
   "claim_idempotent_operation",
   "claim_invitation",
   "claim_outbox_jobs",

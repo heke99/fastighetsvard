@@ -152,7 +152,18 @@ export function changeWorkOrderStatusCommand(input: {
   cost?: number;
   notes?: string;
   scheduledAt?: Date;
+  expectedScheduledAt?: string;
 }) {
+  if (input.expectedStatus === "BOOKED" && input.toStatus === "BOOKED") {
+    return command<Record<string, any>>("rebook_work_order", {
+      p_organization_id: input.organizationId,
+      p_work_order_id: input.workOrderId,
+      p_actor_user_id: input.actorUserId ?? null,
+      p_supplier_id: input.supplierId ?? null,
+      p_expected_scheduled_at: input.expectedScheduledAt || null,
+      p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
+    });
+  }
   return command<Record<string, any>>("change_work_order_status", {
     p_organization_id: input.organizationId,
     p_work_order_id: input.workOrderId,

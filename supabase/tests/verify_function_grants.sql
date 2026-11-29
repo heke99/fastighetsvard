@@ -75,7 +75,8 @@ BEGIN
         'fail_idempotent_operation',
         'create_portal_maintenance_request',
         'assign_maintenance_work_order',
-        'change_work_order_status'
+        'change_work_order_status',
+        'rebook_work_order'
       )
   LOOP
     IF has_function_privilege('anon', v_function.oid, 'EXECUTE')

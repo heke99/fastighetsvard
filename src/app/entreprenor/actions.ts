@@ -39,6 +39,7 @@ export async function contractorWorkOrderAction(
     // supplierId skickas med: backend begränsar till entreprenörens egna order.
     await changeWorkOrderStatus(user.organizationId, workOrderId, toStatus, {
       actorUserId: user.id,
+      expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
       expectedStatus,
       supplierId: user.supplierId,
       ...report,
