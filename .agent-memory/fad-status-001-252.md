@@ -171,7 +171,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-140 | P1 | V – Riktat verifierat | verify_external_financial_snapshots.sql: rejected state transition leaves snapshot intact. PR5. |
 | FAD-141 | P1 | V – Riktat verifierat | PR #12 reproducerade 200 → 250 → sen 200 i testmiljön före rättningen; SQL-regression och produktionsmigration verifierade. |
 | FAD-142 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-143 | P1 | D – Delvis/underlag krävs | Masked report and API projections; other free-text and integration paths remain. PR6, PR7. |
+| FAD-143 | P1 | D – Delvis/underlag krävs | PR #6 och #7 maskerar rapport- och API-vyer. Inkommande kundwebhook filtrerar skyddad identitet i uppdateringsfrågan och skickar inga kontaktfält till granskning när den kopplade kunden är otillgänglig. Äldre granskningsposter och andra fritextflöden behöver egen kontroll. |
 | FAD-144 | P1 | V – Riktat verifierat | PR #13 och #15. Produktionsauditen för release f1e6bca innehöll noll fynd. |
 | FAD-145 | P1 | V – Riktat verifierat | CI 46156456491: database reset and 30 SQL suites passed. PR5. |
 | FAD-146 | P1 | D – Delvis/underlag krävs | PR #11 och #14 isolerar CI-köer och Supabase-portar. Grenskydd och obligatoriska checkar kräver GitHub-administration. |

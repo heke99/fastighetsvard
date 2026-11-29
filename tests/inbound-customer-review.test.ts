@@ -39,6 +39,24 @@ it.each([null, { id: "person" }])("requires a database acknowledgement before ma
   expect(query.update).toHaveBeenCalledWith(input.data);
   expect(query.eq).toHaveBeenCalledWith("organizationId", "org");
   expect(query.eq).toHaveBeenCalledWith("id", "person");
+  expect(query.eq).toHaveBeenCalledWith("protectedIdentity", false);
   expect(mocks.upsertExternalReferenceRecord).toHaveBeenCalledTimes(data ? 1 : 0);
   expect(mocks.queueSyncReviewRecord).toHaveBeenCalledTimes(data ? 0 : 1);
+  if (!data) expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({ payload: {} }));
+});
+
+it("checks linked customer eligibility even for an event without contact changes", async () => {
+  mocks.findExternalReferenceRecord.mockResolvedValue({ personId: "person" });
+  const query = {
+    update: vi.fn(),
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+  };
+  mocks.from.mockReturnValue(query);
+
+  await expect(applyInboundCustomerEvent({ ...input, data: {} })).resolves.toBe("review");
+  expect(query.update).not.toHaveBeenCalled();
+  expect(query.eq).toHaveBeenCalledWith("protectedIdentity", false);
+  expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
 });
