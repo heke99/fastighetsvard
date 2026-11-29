@@ -7,7 +7,7 @@ export default function AccessibilityPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">Tillgänglighetsredogörelse</h1>
+      <h1 className="break-words text-2xl font-bold text-stone-900 sm:text-3xl">Tillgänglighetsredogörelse</h1>
       <div className="mt-6 space-y-4 text-sm leading-relaxed text-stone-700">
         <p>
           {branding.brandName} strävar efter att denna webbplats ska kunna användas av

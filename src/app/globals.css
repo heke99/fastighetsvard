@@ -31,7 +31,7 @@ textarea:focus-visible,
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent-500 px-4 py-2.5 text-sm font-semibold text-stone-900 shadow-sm transition hover:bg-accent-600;
   }
   .input {
-    @apply block w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 placeholder-stone-600 shadow-sm focus:border-brand-600;
+    @apply block min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 placeholder-stone-600 shadow-sm focus:border-brand-600;
   }
   .label {
     @apply mb-1 block text-sm font-medium text-stone-700;
@@ -49,6 +49,8 @@ textarea:focus-visible,
 
 html { scroll-padding-top: 8rem; }
 summary:focus-visible { outline: 2px solid #047857; outline-offset: 4px; border-radius: .25rem; }
+summary { min-height: 44px; padding-block: .75rem; cursor: pointer; }
+button, input, select, textarea { scroll-margin-top: 8rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
@@ -68,4 +70,12 @@ summary:focus-visible { outline: 2px solid #047857; outline-offset: 4px; border-
 @media (max-width: 767px) {
   .input { font-size: 16px; min-height: 44px; }
   summary { min-height: 44px; padding-block: .75rem; }
+}
+
+/* Breadcrumb and back navigation keep a usable target even with short labels. */
+nav[aria-label^="Brödsmulor"] a {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
 }

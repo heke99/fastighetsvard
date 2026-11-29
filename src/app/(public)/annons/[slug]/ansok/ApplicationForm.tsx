@@ -1,7 +1,11 @@
 "use client";
 
-import { useActionState, useState, type ChangeEvent } from "react";
+import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import { applicationPrivacyLinkLabel, applicationPrivacyPrefix } from "@/lib/application-privacy";
+import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
 import { submitApplicationAction, type ApplicationFormState } from "./actions";
 
 const initialState: ApplicationFormState = { status: "idle" };
@@ -11,23 +15,39 @@ export function ApplicationForm({
   slug,
   hasActiveContract,
   idempotencyKey,
+  initialAnswers = {},
+  priorSubmittedAt,
+  listingCategory = "RENTAL",
 }: {
   listingId: string;
   slug: string;
   hasActiveContract: boolean;
   idempotencyKey: string;
+  initialAnswers?: Record<string,string>;
+  priorSubmittedAt?: string;
+  listingCategory?: string;
 }) {
-  const [state, formAction, pending] = useActionState(submitApplicationAction, initialState);
+  const [dirty, setDirty] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+  const [state, formAction, pending] = useActionState(async (previous: ApplicationFormState, form: FormData): Promise<ApplicationFormState> => {
+    try { return await submitApplicationAction(previous, form); }
+    catch (error) {
+      if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) { setDirty(false); throw error; }
+      return { status: "error", message: "Svaret kunde inte bekräftas. Dina svar finns kvar. Försök igen med samma ansökan; en redan sparad ansökan skapas inte igen." };
+    }
+  }, initialState);
+  useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
 
   // React resets uncontrolled fields after a server action, including when
   // the action returns a validation error. Keep answers in this form instance.
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(initialAnswers);
   const [internalTransfer, setInternalTransfer] = useState(hasActiveContract);
   const [consent, setConsent] = useState(false);
 
   function answerField(name: string) {
     return {
       name,
+      "aria-invalid": state.fieldErrors?.[name] ? true as const : undefined,
       value: answers[name] ?? "",
       onChange(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
         const value = event.currentTarget.value;
@@ -37,29 +57,32 @@ export function ApplicationForm({
   }
 
   return (
-    <form action={formAction} className="card mt-6 space-y-6 p-6" noValidate>
+    <><UnsavedChangesGuard dirty={dirty} busy={pending}/>
+    <form ref={preserveControlledForm} action={formAction} onChange={() => setDirty(true)} aria-busy={pending} className="card mt-6 space-y-6 p-6" noValidate>
       <input type="hidden" name="listingId" value={listingId} />
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
 
+      {priorSubmittedAt && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Uppgifter är förifyllda från din senaste egna ansökan ({formatStockholmDateTimeInput(priorSubmittedAt)?.slice(0, 10)}). Granska och uppdatera dem innan du skickar.</p>}
       {state.status === "error" && (
-        <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-800">
+        <div ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-800">
           {state.message}
         </div>
       )}
 
-      <fieldset className="space-y-4">
+      <SessionRecoveryNotice message={state.message}/>
+      <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Önskemål</legend>
         <p className="text-sm text-stone-700">Efter att du skickat in ansökan kan du bjuda in en medsökande från Mina ansökningar.</p>
         <div>
           <label htmlFor="desiredMoveInDate" className="label">Önskat inflyttningsdatum</label>
-          <input id="desiredMoveInDate" {...answerField("desiredMoveInDate")} type="date" className="input max-w-xs" />
+          <input id="desiredMoveInDate" {...answerField("desiredMoveInDate")} type="date" aria-describedby={state.fieldErrors?.desiredMoveInDate ? "desiredMoveInDate-error" : undefined} className="input max-w-xs" />
           {state.fieldErrors?.desiredMoveInDate && (
-            <p className="form-error">{state.fieldErrors.desiredMoveInDate}</p>
+            <p id="desiredMoveInDate-error" className="form-error">{state.fieldErrors.desiredMoveInDate}</p>
           )}
         </div>
         {hasActiveContract && (
-          <label className="flex items-start gap-2 text-sm text-stone-700">
+          <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
             <input type="checkbox" name="isInternalTransfer" value="1" checked={internalTransfer} onChange={(event) => setInternalTransfer(event.currentTarget.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
             <span>
               Detta är en intern omflyttning – jag vill att mitt nuvarande avtal
@@ -69,7 +92,7 @@ export function ApplicationForm({
         )}
       </fieldset>
 
-      <fieldset className="space-y-4">
+      <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Nuvarande boende</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -84,14 +107,14 @@ export function ApplicationForm({
               <option value="annat">Annat</option>
             </select>
           </div>
-          <div>
+          {answers.currentHousing === "hyresratt" && <div>
             <label htmlFor="currentLandlord" className="label">Nuvarande hyresvärd</label>
             <input id="currentLandlord" {...answerField("currentLandlord")} className="input" autoComplete="organization" />
-          </div>
+          </div>}
         </div>
       </fieldset>
 
-      <fieldset className="space-y-4">
+      <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Sysselsättning och inkomst</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -109,7 +132,7 @@ export function ApplicationForm({
               <p id="employment-error" className="form-error">{state.fieldErrors.employment}</p>
             )}
           </div>
-          <div>
+          {answers.employment === "anstalld" && <><div>
             <label htmlFor="employer" className="label">Arbetsgivare</label>
             <input id="employer" {...answerField("employer")} className="input" autoComplete="organization" />
           </div>
@@ -122,7 +145,7 @@ export function ApplicationForm({
               <option value="provanstallning">Provanställning</option>
               <option value="timanstallning">Timanställning</option>
             </select>
-          </div>
+          </div></>}
           <div>
             <label htmlFor="monthlyIncome" className="label">Månadsinkomst före skatt (kr) <span aria-hidden="true" className="text-red-600">*</span></label>
             <input id="monthlyIncome" {...answerField("monthlyIncome")} type="number" min="0" required className="input" aria-describedby={state.fieldErrors?.monthlyIncome ? "income-error" : undefined} />
@@ -137,13 +160,13 @@ export function ApplicationForm({
         </div>
       </fieldset>
 
-      <fieldset className="space-y-4">
+      <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Hushåll och övrigt</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
+          {listingCategory === "RENTAL" && <div>
             <label htmlFor="pets" className="label">Husdjur</label>
             <input id="pets" {...answerField("pets")} className="input" placeholder="T.ex. 1 katt" />
-          </div>
+          </div>}
           <div>
             <label htmlFor="vehicles" className="label">Fordon</label>
             <input id="vehicles" {...answerField("vehicles")} className="input" placeholder="T.ex. 1 personbil" />
@@ -163,9 +186,9 @@ export function ApplicationForm({
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset disabled={pending}>
         <legend className="sr-only">Integritetsinformation</legend>
-        <label className="flex items-start gap-2 text-sm text-stone-700">
+        <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
           <input type="checkbox" name="consent" value="1" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} required className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} />
           <span>
             {applicationPrivacyPrefix}<a href="/integritetspolicy" className="text-brand-700 underline" target="_blank" rel="noreferrer">{applicationPrivacyLinkLabel}</a>.
@@ -181,6 +204,6 @@ export function ApplicationForm({
       <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto">
         {pending ? "Skickar ansökan …" : "Skicka ansökan"}
       </button>
-    </form>
+    </form></>
   );
 }

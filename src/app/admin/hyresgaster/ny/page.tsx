@@ -4,7 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { registerExistingTenantAction } from "../../actions";
-import { listUnitsWithoutActiveContracts } from "@/lib/repositories/admin-records";
+import { contractUnitChoices } from "@/lib/repositories/contract-unit-choices";
+import { ExistingTenantUnitFields } from "@/components/admin/ExistingTenantUnitFields";
 
 export const metadata = { title: "Admin – Lägg till befintlig hyresgäst" };
 
@@ -15,7 +16,7 @@ export default async function NewExistingTenantPage() {
   }
 
   // Objekt utan aktivt avtal kan kopplas till befintlig hyresgäst.
-  const units = await listUnitsWithoutActiveContracts(user.organizationId);
+  const units = await contractUnitChoices();
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -31,7 +32,7 @@ export default async function NewExistingTenantPage() {
         </p>
       </header>
 
-      {units.length === 0 ? (
+      {units.total === 0 ? (
         <div className="card p-8 text-center text-stone-500">
           Alla objekt har redan aktiva avtal. Skapa först ett objekt under{" "}
           <Link href="/admin/objekt" className="font-medium text-brand-700 underline">Objekt</Link>.
@@ -69,14 +70,7 @@ export default async function NewExistingTenantPage() {
             <fieldset className="space-y-4">
               <legend className="text-base font-semibold text-stone-900">Avtal</legend>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label htmlFor="unitId" className="label">Objekt</label>
-                  <select id="unitId" name="unitId" required className="input">
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>{u.unitNumber} · {u.address}, {u.city}</option>
-                    ))}
-                  </select>
-                </div>
+                <ExistingTenantUnitFields initial={units} />
                 <div>
                   <label htmlFor="contractNumber" className="label">Avtalsnummer (lämna tomt för automatiskt)</label>
                   <input id="contractNumber" name="contractNumber" className="input" />
@@ -88,18 +82,6 @@ export default async function NewExistingTenantPage() {
                 <div>
                   <label htmlFor="contractEndDate" className="label">Slutdatum (tomt = tillsvidare)</label>
                   <input id="contractEndDate" name="contractEndDate" type="date" className="input" />
-                </div>
-                <div>
-                  <label htmlFor="rent" className="label">Hyra (kr/mån)</label>
-                  <input id="rent" name="rent" type="number" required className="input" />
-                </div>
-                <div>
-                  <label htmlFor="deposit" className="label">Deposition (kr)</label>
-                  <input id="deposit" name="deposit" type="number" className="input" />
-                </div>
-                <div>
-                  <label htmlFor="noticePeriodMonths" className="label">Uppsägningstid (månader)</label>
-                  <input id="noticePeriodMonths" name="noticePeriodMonths" type="number" defaultValue={3} className="input" />
                 </div>
               </div>
             </fieldset>
@@ -133,7 +115,7 @@ export default async function NewExistingTenantPage() {
               </div>
             </fieldset>
 
-            <label className="flex items-start gap-2 text-sm text-stone-700">
+            <label className="flex min-h-11 items-center gap-2 text-sm text-stone-700">
               <input type="checkbox" name="sendInvitation" value="1" defaultChecked className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
               <span>Skicka inbjudan till Mina sidor (kräver e-postadress).</span>
             </label>

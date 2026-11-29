@@ -48,6 +48,9 @@ async function visit(page,path){
  const response=await page.goto(path,{waitUntil:'domcontentloaded',timeout:45000});
  assert.ok(response&&response.status()===200,`${path}: HTTP ${response?.status()}`);
  await page.locator('main').getByRole('heading',{level:1}).first().waitFor();
+ // Read-only hydration readiness: visible SSR controls must have their actual
+ // React host bindings before automation edits a controlled value.
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('main input:not([type="hidden"]),main select,main textarea,main button')).filter(node=>{const r=node.getBoundingClientRect(),s=getComputedStyle(node);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';}).every(node=>Object.keys(node).some(key=>key.startsWith('__reactProps$'))));
  const body=await page.locator('body').innerText();
  assert.ok(!/Application error:|Internal Server Error|Ett fel uppstod vid hämtning|Sidan kunde inte hämtas|Sidan kunde inte hittas/.test(body),`${path}: error UI`);
  return body;
@@ -276,7 +279,13 @@ await scenario('admin-search-and-query-filters',async()=>{
  }
  await visit(page,`/admin/sok?q=${fixtures.prefix}`);
  assert.equal(await page.locator('main').getByRole('alert').count(),0,'Global search queries');
- assert.ok((await page.locator('main').innerText()).includes(`${fixtures.prefix} Björken`));
+ assert.ok(!(await page.locator('main').innerText()).includes(`${fixtures.prefix} Hemlig fastighet`));
+ const propertySection=page.getByRole('region',{name:/^Fastigheter \(/});
+ if(await propertySection.getByRole('link',{name:'Visa alla',exact:true}).count()){
+  await propertySection.getByRole('link',{name:'Visa alla',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('typ')==='properties'&&url.searchParams.get('q')===fixtures.prefix);
+ }
+ await page.getByRole('link',{name:new RegExp(`${fixtures.prefix} Björken`)}).waitFor();
  assert.ok(!(await page.locator('main').innerText()).includes(`${fixtures.prefix} Hemlig fastighet`));
  await visit(page,'/admin/annonser?vy=ny');
  await page.getByLabel('Hitta objekt',{exact:true}).fill(`${fixtures.prefix}-102`);
@@ -345,23 +354,24 @@ await scenario('listing-creation-partial-media-retry',async()=>{
 
 await scenario('listing-media-upload-order-caption',async()=>{
  const {page}=await session('owner');await visit(page,`/admin/annonser/${fixtures.draftListingId}`);
+ const caption=`Ljust vardagsrum med två fönster ${Date.now()}`;
  await openDetails(page,/^Lägg till media$/);
  const getMedia=async()=>(await db.query('SELECT * FROM public."UnitMedia" WHERE "unitId"=$1 ORDER BY "sortOrder","createdAt",id',[fixtures.listingUnitId])).rows;
  const before=await getMedia();
  await page.getByLabel('Bilder',{exact:true}).setInputFiles([{name:'kok.png',mimeType:'image/png',buffer:readFileSync(`${directory}/fixture.png`)},{name:'vardagsrum.png',mimeType:'image/png',buffer:readFileSync(`${directory}/fixture.png`)}]);
- assert.equal(await page.getByRole('img',{name:/Förhandsvisning:/}).count(),2);
+ await poll(()=>page.getByRole('img',{name:/Förhandsvisning:/}).count(),count=>count===2,'Both selected image previews rendered');
  await page.getByRole('button',{name:'Ladda upp',exact:true}).click();
  const uploaded=await poll(getMedia,items=>items.length===before.length+2,'Signed staging upload + canonical media adoption',30000);
  await openDetails(page,/^Hantera bilder/);
  await page.getByRole('button',{name:'Flytta bild 1 framåt i ordningen',exact:true}).click();
  await poll(getMedia,items=>items[0].id===uploaded[1].id,'Media reorder');
- await page.getByLabel('Alternativtext',{exact:true}).first().fill('Ljust vardagsrum med två fönster');
+ await page.getByLabel('Alternativtext',{exact:true}).first().fill(caption);
  await page.getByRole('button',{name:'Spara alternativtext',exact:true}).first().click();
- await poll(getMedia,items=>items[0].caption==='Ljust vardagsrum med två fönster','Media alternative text');
- await page.getByRole('button',{name:'Förstora Ljust vardagsrum med två fönster',exact:true}).click();
+ await poll(getMedia,items=>items[0].caption===caption,'Media alternative text');
+ await page.getByRole('button',{name:`Förstora ${caption}`,exact:true}).click();
  assert.ok(await page.getByRole('dialog',{name:'Förstorad bild'}).isVisible());await page.getByRole('button',{name:'Stäng bild',exact:true}).click();
- await page.reload({waitUntil:'networkidle'});await openDetails(page,/^Hantera bilder/);assert.equal(await page.getByLabel('Alternativtext',{exact:true}).first().inputValue(),'Ljust vardagsrum med två fönster');
- const imagePath=await page.getByRole('button',{name:'Förstora Ljust vardagsrum med två fönster',exact:true}).locator('img').getAttribute('src');assert.ok(imagePath);
+ await page.reload({waitUntil:'networkidle'});await openDetails(page,/^Hantera bilder/);assert.equal(await page.getByLabel('Alternativtext',{exact:true}).first().inputValue(),caption);
+ const imagePath=await page.getByRole('button',{name:`Förstora ${caption}`,exact:true}).locator('img').getAttribute('src');assert.ok(imagePath);
  const imageResponse=await page.context().request.get(imagePath);assert.equal(imageResponse.status(),200);assert.match(imageResponse.headers()['content-type'],/^image\//);
  await page.screenshot({path:`${evidence}/listing-media.png`,fullPage:true});
 });

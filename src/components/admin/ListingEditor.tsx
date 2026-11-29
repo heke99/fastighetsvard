@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateListingAction } from "@/app/admin/listing-edit-actions";
@@ -11,8 +13,8 @@ export interface ListingEditorValues {
   moveInDate: string; applicationDeadline: string; contactName: string; contactEmail: string; contactPhone: string;
 }
 
-export function ListingEditor({ id, updatedAt, status, category, values: initialValues, transitions }: {
-  id: string; updatedAt: string; status: string; category: string; values: ListingEditorValues;
+export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
+  id: string; slug: string; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
   transitions: { value: string; label: string }[];
 }) {
   const router = useRouter();
@@ -29,6 +31,8 @@ export function ListingEditor({ id, updatedAt, status, category, values: initial
   const [result, setResult] = useState<AdminFormState>({ status: "idle" });
   const [confirmed, setConfirmed] = useState(false);
   const dirty = JSON.stringify(values) !== saved;
+  const missing = [!values.title.trim() && "Rubrik", !values.description.trim() && "Beskrivning", !(Number(category === "SALE" ? values.price || unitAmount : values.rent || unitAmount) > 0) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
+  const fieldError = (name: keyof ListingEditorValues) => result.fieldErrors?.[name]?.join(" ");
 
   useEffect(() => {
     if (!savingRef.current && JSON.stringify(valuesRef.current) === savedRef.current) {
@@ -96,10 +100,11 @@ export function ListingEditor({ id, updatedAt, status, category, values: initial
 
   function field(name: keyof ListingEditorValues, label: string, type = "text", required = false) {
     return <label className="block" key={name}><span className="label">{label}{required ? " *" : ""}</span>
-      <input name={name} type={type} required={required} value={values[name]} className="input"
+      <input aria-invalid={fieldError(name) ? true : undefined} aria-describedby={fieldError(name) ? `listing-${id}-${name}-error` : undefined} name={name} type={type} required={required} value={values[name]} className="input"
         min={type === "number" ? "0.01" : undefined} step={type === "number" ? "0.01" : undefined}
         maxLength={name === "title" ? 300 : name === "contactPhone" ? 40 : 200}
         onChange={event => { const next = { ...valuesRef.current, [name]: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />
+      {fieldError(name) && <p id={`listing-${id}-${name}-error`} className="text-sm text-red-800">{fieldError(name)}</p>}
     </label>;
   }
 
@@ -110,7 +115,7 @@ export function ListingEditor({ id, updatedAt, status, category, values: initial
       <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">Annonsuppgifter</h3><p role="status" aria-live="polite" className="text-sm text-stone-600">{saving ? "Sparar …" : dirty ? "Osparade ändringar" : "Alla ändringar är sparade"}</p></div>
       <p className="text-sm text-stone-600">{status === "DRAFT" ? "Utkast sparas automatiskt när obligatoriska fält är ifyllda. Publicering görs manuellt." : "Spara dina ändringar när du är klar."} Fält markerade med * är obligatoriska.</p>
       {field("title", "Rubrik", "text", true)}
-      <label className="block"><span className="label">Beskrivning *</span><textarea name="description" required rows={7} maxLength={10000} className="input" value={values.description} onChange={event => { const next = { ...valuesRef.current, description: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} /></label>
+      <label className="block"><span className="label">Beskrivning *</span><textarea name="description" aria-invalid={fieldError("description") ? true : undefined} aria-describedby={fieldError("description") ? `listing-${id}-description-error` : undefined} required rows={7} maxLength={10000} className="input" value={values.description} onChange={event => { const next = { ...valuesRef.current, description: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />{fieldError("description") && <p id={`listing-${id}-description-error`} className="text-sm text-red-800">{fieldError("description")}</p>}</label>
       <div className="grid gap-4 sm:grid-cols-2">
         {category === "SALE" ? field("price", "Pris, kr (tomt = objektets pris)", "number") : field("rent", "Hyra, kr/mån (tomt = objektets hyra)", "number")}
         {field("moveInDate", "Tillträde", "date")}{field("applicationDeadline", "Sista ansökningsdag", "date")}
@@ -120,10 +125,13 @@ export function ListingEditor({ id, updatedAt, status, category, values: initial
       </fieldset>
     </form>
     {result.message && <p role={result.status === "error" ? "alert" : "status"} className={`rounded-lg p-3 text-sm ${result.status === "error" ? "bg-red-50 text-red-800" : "bg-brand-50 text-brand-800"}`}>{result.message}</p>}
+    <SessionRecoveryNotice message={result.message}/>
+    {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsen är publicerad. <Link href={`/annons/${encodeURIComponent(slug)}`} className="inline-flex min-h-11 items-center font-semibold underline">Öppna den publika annonsen</Link></p>}
     {transitions.length > 0 && <div className="space-y-3 border-t pt-4"><h3 className="font-semibold">Publicering och status</h3>
+      {transitions.some(item => item.value === "PUBLISHED") && <div className="rounded-lg border border-stone-200 p-3 text-sm"><h4 className="font-semibold">Kontroll före publicering</h4>{missing.length ? <p className="mt-1 text-red-800">Fyll i: {missing.join(", ")}.</p> : <p className="mt-1 text-brand-800">Rubrik, beskrivning och belopp finns.</p>}{mediaCount === 0 && <p className="mt-1 text-stone-600">Inga annonsbilder finns ännu. Lägg gärna till bilder före publicering.</p>}{!values.contactEmail && !values.contactPhone && <p className="mt-1 text-stone-600">Kontaktuppgifter saknas. Lägg gärna till e-post eller telefon.</p>}</div>}
       <p className="text-sm text-stone-600">Dina ändringar sparas före statusbytet. Kontrollera rubrik, belopp, bilder och kontaktuppgifter i förhandsvisningen.</p>
       {transitions.some(item => item.value === "PUBLISHED") && <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" disabled={changingStatus} className="mt-1 h-4 w-4" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Jag har granskat annonsen och vill publicera den.</label>}
-      <div className="flex flex-wrap gap-2">{transitions.map(item => <button type="button" key={item.value} className={item.value === "PUBLISHED" ? "btn-primary" : "btn-secondary"} disabled={saving || changingStatus || (item.value === "PUBLISHED" && !confirmed)} onClick={() => { void transition(item.value); }}>{changingStatus ? "Uppdaterar …" : item.label}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{transitions.map(item => <button type="button" key={item.value} className={item.value === "PUBLISHED" ? "btn-primary" : "btn-secondary"} disabled={saving || changingStatus || (item.value === "PUBLISHED" && (!confirmed || missing.length > 0))} onClick={() => { void transition(item.value); }}>{changingStatus ? "Uppdaterar …" : item.label}</button>)}</div>
     </div>}
   </section>;
 }

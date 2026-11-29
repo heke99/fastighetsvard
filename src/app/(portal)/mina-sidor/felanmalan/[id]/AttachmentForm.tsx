@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { MAINTENANCE_STAGING_BUCKET, MAX_MAINTENANCE_FILES, maintenanceUploadFile } from "@/lib/maintenance-upload";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { finalizeExistingMaintenanceUploadAction, prepareExistingMaintenanceUploadAction } from "./attachment-actions";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { MaintenanceFilePreview } from "@/components/MaintenanceFilePreview";
 
 type SelectedAttachment = { file: File; slot?: number };
 
@@ -75,14 +78,16 @@ export function AttachmentForm({ requestId, initialFiles = [], initialOperationI
   }
 
   return <form onSubmit={submit} aria-busy={pending} className="mt-4 space-y-3 border-t border-stone-200 pt-4">
+    <UnsavedChangesGuard dirty={files.length > 0} busy={pending} />
     <h3 className="font-semibold">{initialFiles.length ? "Slutför bilagorna" : "Lägg till bilagor"}</h3>
     <p id={`${id}-help`} className="text-sm text-stone-600">Ärendet kan ha högst fem bilagor. JPG, PNG, WebP eller PDF, högst 10 MB per fil. Ett nytt filval ersätter det aktuella urvalet.</p>
     <label htmlFor={id} className="label">Välj bilder eller dokument</label>
     <input id={id} ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" disabled={pending} className="input" aria-describedby={`${id}-help`}
       onChange={event => { select(Array.from(event.target.files ?? []).map(file => ({ file }))); event.target.value = ""; }} />
     <div className="sm:hidden"><label htmlFor={`${id}-camera`} className="label">Ta en bild</label><input id={`${id}-camera`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={pending || files.length >= MAX_MAINTENANCE_FILES} className="input" onChange={event => { const file = event.target.files?.[0]; if (file) select([...files, { file }]); event.target.value = ""; }} /></div>
-    {files.length > 0 && <ul className="space-y-2">{files.map(({ file }, index) => <li key={`${file.name}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3 text-sm"><span className="min-w-0 break-all">{file.name}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name} ur urvalet`} onClick={() => setFiles(files.filter((_, position) => position !== index))}>Ta bort</button></li>)}</ul>}
+    {files.length > 0 && <ul className="space-y-2">{files.map(({ file }, index) => <li key={`${file.name}-${index}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3 text-sm"><MaintenanceFilePreview file={file} /><span className="min-w-0 flex-1 break-all">{file.name}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name} ur urvalet`} onClick={() => setFiles(files.filter((_, position) => position !== index))}>Ta bort</button></li>)}</ul>}
     {result && <p role={result.status === "error" ? "alert" : "status"} className={result.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{result.message}</p>}
+    <SessionRecoveryNotice message={result?.message} />
     {pending && <p role="status" className="text-sm">{progress}</p>}
     <button type="submit" disabled={pending || !files.length} className="btn-secondary">{pending ? "Laddar upp …" : result?.status === "error" ? "Försök igen med kvarvarande filer" : "Spara bilagor"}</button>
   </form>;

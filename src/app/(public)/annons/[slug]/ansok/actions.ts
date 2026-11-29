@@ -38,7 +38,7 @@ export async function submitApplicationAction(
 ): Promise<ApplicationFormState> {
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) {
-    redirect("/logga-in");
+    return { status: "error", message: "Din session har gått ut. Logga in igen för att skicka ansökan. Uppgifterna finns kvar här." };
   }
 
   const raw = Object.fromEntries(formData.entries());

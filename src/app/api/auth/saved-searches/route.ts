@@ -5,12 +5,26 @@ import { normalizeSavedSearch } from "@/lib/saved-search";
 import {
   createMySavedSearch,
   deleteMySavedSearch,
+  updateMySavedSearch,
 } from "@/lib/repositories/portal-records";
 
 const schema = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
   criteria: z.record(z.string(), z.string()),
 });
+
+export async function PATCH(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user?.personId || !user.organizationId) return NextResponse.json({ error: { code: "unauthenticated", message: "Logga in igen för att ändra sökningen." } }, { status: 401 });
+  const parsed = schema.extend({ id: z.string().min(1).max(128), expectedUpdatedAt: z.string().min(10).max(50).refine(value => Number.isFinite(Date.parse(value))) }).safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: { code: "validation_error", message: "Kontrollera sökningens namn och filter." } }, { status: 422 });
+  const result = await updateMySavedSearch({
+    organizationId: user.organizationId, personId: user.personId, id: parsed.data.id,
+    name: parsed.data.name, criteria: normalizeSavedSearch(parsed.data.criteria), expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+  });
+  if (result.error) return NextResponse.json({ error: { code: "saved_search_update_failed", message: result.error } }, { status: result.status });
+  return NextResponse.json({ data: result.data }, { headers: { "Cache-Control": "private, no-store" } });
+}
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();

@@ -29,6 +29,7 @@ export default async function ContractorLayout({ children }: { children: React.R
             <Link href="/entreprenor" className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-stone-600 hover:text-brand-700">
               Mina arbetsorder
             </Link>
+            <Link href="/entreprenor/kalender" className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-stone-600 hover:text-brand-700">Kalender</Link>
             <form action="/api/auth/logout" method="POST">
               <button type="submit" className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-red-700 hover:underline">Logga ut</button>
             </form>

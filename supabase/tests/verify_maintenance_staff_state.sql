@@ -243,7 +243,10 @@ BEGIN
   IF (result->>'total')::integer<>0 THEN RAISE EXCEPTION 'foreign_property_filter_leaked_rows'; END IF;
   PERFORM pg_temp.expect_staff_state_error('SELECT public.current_staff_maintenance_queue(''[]'')','22023');
   PERFORM pg_temp.expect_staff_state_error('SELECT public.current_staff_maintenance_queue(''{}'',-1,50)','22023');
-  PERFORM pg_temp.expect_staff_state_error('SELECT public.current_staff_maintenance_queue(''{}'',0,51)','22023');
+  -- UI/UX page-size selection now permits 100 rows. Keep the upper boundary
+  -- assertion at cap+1; the dedicated paging suite proves the full 100+5 pages.
+  PERFORM public.current_staff_maintenance_queue('{}',0,100);
+  PERFORM pg_temp.expect_staff_state_error('SELECT public.current_staff_maintenance_queue(''{}'',0,101)','22023');
   FOR result IN SELECT public.current_staff_maintenance_queue(jsonb_build_object('category','El','status','all','due',f.kind))||jsonb_build_object('expected',f.amount)
     FROM (VALUES('overdue',1),('upcoming',2),('none',1),('set',5)) AS f(kind,amount) LOOP
     IF (result->>'total')::integer<>(result->>'expected')::integer THEN RAISE EXCEPTION 'service_due_filter_count_wrong'; END IF;

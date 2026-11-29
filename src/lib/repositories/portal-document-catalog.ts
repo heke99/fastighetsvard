@@ -17,7 +17,7 @@ export interface PortalDocument {
   signStatus: string | null;
   createdAt: string;
   hasFile: boolean;
-  contract: { contractNumber: string } | null;
+  contract: { id: string; contractNumber: string; address?: string | null; city?: string | null } | null;
 }
 
 export async function listMyDocumentPage(page: number, type?: string, search?: string) {

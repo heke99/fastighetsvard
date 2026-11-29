@@ -1,3 +1,4 @@
+import { QueryForm } from "@/components/QueryForm";
 import { adminWorkspace } from "@/lib/admin-workspace";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,7 +13,7 @@ import {
   type Resource,
 } from "@/lib/permissions";
 
-export const metadata = { title: "Admin – Dashboard" };
+export const metadata = { title: "Admin – Översikt" };
 
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ fastighet?: string | string[] }> }) {
   const user = await getCurrentUser();
@@ -50,8 +51,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     { label: "Akuta arbetsorder", value: urgentWorkOrders, href: "/admin/arbetsorder?prio=URGENT&status=active", alert: urgentWorkOrders > 0, permission: { resource: "workorders", action: "read" } },
     { label: "Inflyttningar (30 dgr)", value: upcomingMoveIns, href: "/admin/avtal?status=move_in_30_days", permission: { resource: "contracts", action: "read" } },
     { label: "Utflyttningar (30 dgr)", value: upcomingMoveOuts, href: "/admin/uppsagningar?period=30", permission: { resource: "terminations", action: "read" } },
-    { label: "Andel objekt med status Uthyrd", value: `${occupancyRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
-    { label: "Andel objekt med övrig status", value: `${otherStatusRate} %`, href: "/admin/rapporter", permission: { resource: "reports", action: "read" } },
+    { label: "Andel objekt med status Uthyrd", value: `${occupancyRate} %`, href: "/admin/objekt?status=RENTED", permission: { resource: "units", action: "read" } },
+    { label: "Andel objekt med övrig status", value: `${otherStatusRate} %`, href: "/admin/objekt?status=not_rented", permission: { resource: "units", action: "read" } },
     { label: "Inbetalt (externt ekonomisystem)", value: currencyTotals.map(total=>formatInvoiceAmount(total.paidAmount,total.currency)).join(" · ") || "–", href: "/admin/fakturor", permission: { resource: "invoices", action: "read" } },
     { label: "Misslyckade webhooks", value: failedWebhooks, href: "/admin/webhooks?leveransstatus=failed#leveranser", alert: failedWebhooks > 0, permission: { resource: "webhooks", action: "read" } },
     { label: "Misslyckade synkroniseringar", value: failedSyncJobs, href: "/admin/integrationer?jobbstatus=failed#synklogg", alert: failedSyncJobs > 0, permission: { resource: "integrations", action: "read" } },
@@ -80,7 +81,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-stone-900">Dashboard</h1>
+          <h1 className="text-2xl font-bold text-stone-900">Översikt</h1>
           <p className="mt-1 text-stone-500">
             Inloggad som {roleNames.join(", ") || "personal"}. {isOwner ? "Följ annonser, uthyrning och förvaltning." : isOperational ? "Följ aktuella arbetsuppgifter och ärenden." : "Läget just nu i FaddeBos bestånd."}
           </p>
@@ -100,8 +101,6 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         </div>
       </header>
 
-      {propertyOverview && propertyOverview.properties.length > 0 && <section className="card space-y-4 p-5" aria-labelledby="property-overview"><h2 id="property-overview" className="font-semibold">Fastighetsöversikt</h2><form method="GET" className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="fastighet" className="label">Välj fastighet</label><select id="fastighet" name="fastighet" className="input" defaultValue={propertyOverview.selected?.id ?? ""}><option value="">Välj fastighet …</option>{propertyOverview.properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><button type="submit" className="btn-primary">Visa</button></form>{propertyOverview.selected && propertyOverview.metrics && <><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold break-words">{propertyOverview.selected.name}</h3><Link className="btn-secondary" href={`/admin/fastigheter?fastighet=${encodeURIComponent(propertyOverview.selected.id)}`}>Öppna fastighet</Link></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Objekt",value:propertyOverview.metrics.units,href:"/admin/objekt"},{label:"Uthyrda",value:propertyOverview.metrics.rented,href:"/admin/objekt?status=RENTED"},{label:"Publicerade annonser",value:propertyOverview.metrics.published,href:"/admin/annonser?status=PUBLISHED"},{label:"Öppna felanmälningar",value:propertyOverview.metrics.maintenance,href:"/admin/felanmalan?status=open"}].filter(card => card.value !== null).map(card => <Link key={card.label} className="rounded-lg border p-3" href={`${card.href}${card.href.includes("?") ? "&" : "?"}fastighet=${encodeURIComponent(propertyOverview.selected!.id)}`}><p className="text-sm text-stone-600">{card.label}</p><p className="text-2xl font-bold">{card.value}</p></Link>)}</div></>}</section>}
-      <h2 className="text-lg font-semibold">Hela organisationen</h2>
       {priorityCards.length > 0 && (
         <section aria-labelledby="admin-atgard" className="space-y-3">
           <h2 id="admin-atgard" className="text-lg font-semibold">Behöver uppmärksamhet</h2>
@@ -115,6 +114,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
           </div>
         </section>
       )}
+      {propertyOverview && propertyOverview.properties.length > 0 && <section className="card space-y-4 p-5" aria-labelledby="property-overview"><h2 id="property-overview" className="font-semibold">Fastighetsöversikt</h2><QueryForm className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="fastighet" className="label">Välj fastighet</label><select id="fastighet" name="fastighet" className="input" defaultValue={propertyOverview.selected?.id ?? ""}><option value="">Välj fastighet …</option>{propertyOverview.properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div><button type="submit" className="btn-primary">Visa</button></QueryForm>{propertyOverview.selected && propertyOverview.metrics && <><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold break-words">{propertyOverview.selected.name}</h3><Link className="btn-secondary" href={`/admin/fastigheter?fastighet=${encodeURIComponent(propertyOverview.selected.id)}`}>Öppna fastighet</Link></div><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Objekt",value:propertyOverview.metrics.units,href:"/admin/objekt"},{label:"Uthyrda",value:propertyOverview.metrics.rented,href:"/admin/objekt?status=RENTED"},{label:"Publicerade annonser",value:propertyOverview.metrics.published,href:"/admin/annonser?status=PUBLISHED"},{label:"Öppna felanmälningar",value:propertyOverview.metrics.maintenance,href:"/admin/felanmalan?status=open"}].filter(card => card.value !== null).map(card => <Link key={card.label} className="rounded-lg border p-3" href={`${card.href}${card.href.includes("?") ? "&" : "?"}fastighet=${encodeURIComponent(propertyOverview.selected!.id)}`}><p className="text-sm text-stone-600">{card.label}</p><p className="text-2xl font-bold">{card.value}</p></Link>)}</div></>}</section>}
+      <h2 className="text-lg font-semibold">Hela organisationen</h2>
       {dashboardGroups.map(group => <section key={group.title} aria-label={group.title} className="space-y-3">
       <h2 className="text-lg font-semibold">{group.title}</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

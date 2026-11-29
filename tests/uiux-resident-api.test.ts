@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn(), bookings: vi.fn(), from: vi.fn(), rpc: vi.fn(), archive: vi.fn(), revalidate: vi.fn() }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
+vi.mock("@/lib/repositories/portal-records", () => ({ updateMySavedSearch: mocks.update, listMyViewingBookingDetails: mocks.bookings, createMySavedSearch: vi.fn(), deleteMySavedSearch: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }));
+vi.mock("@/lib/invoice-download", () => ({ createInvoiceArchive: mocks.archive, INVOICE_DOWNLOAD_LIMIT: 10 }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
+import { PATCH } from "@/app/api/auth/saved-searches/route";
+import { GET as calendar } from "@/app/api/auth/viewings/[id]/calendar/route";
+import { POST as download } from "@/app/api/auth/invoices/download/route";
+import { updateNotificationPreference } from "@/app/(portal)/mina-sidor/profil/notifications-actions";
+
+const actor = { id: "user", personId: "person", organizationId: "org" };
+const request = (url: string, body: unknown, method = "POST") => new NextRequest(`https://example.invalid${url}`, { method, body: JSON.stringify(body) });
+beforeEach(() => { vi.resetAllMocks(); mocks.user.mockResolvedValue(actor); });
+
+describe("saved search PATCH", () => {
+  const body = { id: "search-id", expectedUpdatedAt: "2026-01-01T12:00:00Z", name: " Nytt namn ", criteria: { city: " Vadstena ", basePath: "/lokaler", student: "1", page: "3" } };
+  it("derives ownership from the session and normalizes relevant filters", async () => {
+    mocks.update.mockResolvedValue({ data: { id: "next-id", updatedAt: "2026-11-28T12:00:00Z" } });
+    const response = await PATCH(request("/api/auth/saved-searches", { ...body, personId: "forged", organizationId: "other" }, "PATCH"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(mocks.update).toHaveBeenCalledWith({ id: "search-id", expectedUpdatedAt: body.expectedUpdatedAt, name: "Nytt namn", personId: "person", organizationId: "org", criteria: { basePath: "/lokaler", city: "Vadstena" } });
+  });
+  it("rejects whitespace-only names and expired sessions before mutation", async () => {
+    expect((await PATCH(request("/api/auth/saved-searches", { ...body, name: "   " }, "PATCH"))).status).toBe(422);
+    mocks.user.mockResolvedValue(null);
+    expect((await PATCH(request("/api/auth/saved-searches", body, "PATCH"))).status).toBe(401);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("returns a canonical conflict rather than a success receipt", async () => {
+    mocks.update.mockResolvedValue({ error: "Sökningen har ändrats.", status: 409 });
+    const response = await PATCH(request("/api/auth/saved-searches", body, "PATCH"));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { message: "Sökningen har ändrats." } });
+  });
+});
+
+describe("private viewing export", () => {
+  const get = (id: string) => calendar(new Request("https://example.invalid/calendar"), { params: Promise.resolve({ id }) });
+  it("requires a session and an exact authorized booking", async () => {
+    mocks.user.mockResolvedValue(null);
+    expect((await get("booking")).status).toBe(401);
+    expect(mocks.bookings).not.toHaveBeenCalled();
+    mocks.user.mockResolvedValue(actor); mocks.bookings.mockResolvedValue([]);
+    expect((await get("foreign-booking")).status).toBe(404);
+    expect(mocks.bookings).toHaveBeenCalledWith({ bookingId: "foreign-booking" });
+  });
+  it("downloads a tentative waitlist event without leaking an internal note", async () => {
+    mocks.bookings.mockResolvedValue([{ id: "booking", listingTitle: "Bostad", startsAt: "2099-01-01T10:00:00", endsAt: "2099-01-01T11:00:00", location: "Porten", address: "Testgatan 1", city: "Teststad", status: "WAITLISTED", notes: "INTERNAL_SECRET" }]);
+    const response = await get("booking"), body = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("content-type")).toContain("text/calendar");
+    expect(body).toContain("STATUS:TENTATIVE"); expect(body).toContain("Porten"); expect(body).not.toContain("INTERNAL_SECRET");
+  });
+});
+
+describe("owned invoice archive boundary", () => {
+  function rows(data: unknown[]) { const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data, error: null }) }; mocks.from.mockReturnValue(q); return q; }
+  it("rejects duplicate selections and anonymous requests before any read", async () => {
+    expect((await download(request("/api/auth/invoices/download", { ids: ["invoice", "invoice"] }))).status).toBe(422);
+    mocks.user.mockResolvedValue(null);
+    expect((await download(request("/api/auth/invoices/download", { ids: ["invoice"] }))).status).toBe(401);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("requires every selected invoice to be owned and downloadable before fetching PDFs", async () => {
+    const q = rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
+    expect((await download(request("/api/auth/invoices/download", { ids: ["own", "foreign"] }))).status).toBe(404);
+    expect(q.eq.mock.calls).toEqual([["organizationId", "org"], ["personId", "person"]]);
+    expect(mocks.archive).not.toHaveBeenCalled();
+    rows([{ id: "own", invoiceNumber: "1", pdfUrl: null }]);
+    expect((await download(request("/api/auth/invoices/download", { ids: ["own"] }))).status).toBe(404);
+    expect(mocks.archive).not.toHaveBeenCalled();
+  });
+  it("uses stored URLs only and returns a private attachment", async () => {
+    rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
+    mocks.archive.mockResolvedValue(Buffer.from("archive-bytes"));
+    const response = await download(request("/api/auth/invoices/download", { ids: ["own"], pdfUrl: "http://127.0.0.1/private" }));
+    expect(response.status).toBe(200);
+    expect(mocks.archive).toHaveBeenCalledWith([{ invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
+    expect(response.headers.get("content-disposition")).toContain('filename="fakturor.zip"');
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+  it("returns an actionable all-or-nothing error when a PDF or size guard fails", async () => {
+    rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
+    mocks.archive.mockRejectedValue(new Error("invoice_archive_too_large"));
+    const response = await download(request("/api/auth/invoices/download", { ids: ["own"] }));
+    expect(response.status).toBe(502);
+    expect((await response.json()).error.message).toContain("Välj färre fakturor");
+  });
+});
+
+describe("optional in-app preference", () => {
+  const form = (value: string) => { const result = new FormData(); result.set("optionalNotificationsEnabled", value); result.set("personId", "forged"); return result; };
+  it("accepts only an explicit boolean and uses actor-derived canonical RPC", async () => {
+    expect(await updateNotificationPreference({ status: "idle" }, form("yes"))).toMatchObject({ status: "error" });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    expect(await updateNotificationPreference({ status: "idle" }, form("false"))).toMatchObject({ status: "success" });
+    expect(mocks.rpc).toHaveBeenCalledWith("set_my_optional_notifications", { p_enabled: false });
+    expect(mocks.revalidate).toHaveBeenCalledWith("/mina-sidor/profil");
+  });
+});

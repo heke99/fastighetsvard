@@ -27,7 +27,7 @@ const items: PortalItem[] = [
   { href: "/mina-sidor/profil", label: "Min profil" },
 ];
 
-export function PortalNav({ isTenant }: { isTenant: boolean }) {
+export function PortalNav({ isTenant, unreadCount = 0 }: { isTenant: boolean; unreadCount?: number }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -53,19 +53,22 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
         menuButton.current?.focus();
       }}
     >
-      {isTenant && (
-        <div aria-label="Snabbnavigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-stone-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg lg:hidden">
-          {[
+        <nav aria-label="Snabbnavigation" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-stone-200 bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg lg:hidden">
+          {(isTenant ? [
             { href: "/mina-sidor", label: "Hem", exact: true },
             { href: "/mina-sidor/felanmalan", label: "Ärenden" },
             { href: "/mina-sidor/meddelanden", label: "Inkorg" },
             { href: "/mina-sidor/profil", label: "Profil" },
-          ].map(item => {
+          ] : [
+            { href: "/mina-sidor", label: "Hem", exact: true },
+            { href: "/lediga-bostader", label: "Bostäder" },
+            { href: "/mina-sidor/ansokningar", label: "Ansökningar" },
+            { href: "/mina-sidor/meddelanden", label: "Inkorg" },
+          ]).map(item => {
             const active = pathname === item.href || (!item.exact && pathname.startsWith(item.href + "/"));
-            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 items-center justify-center rounded-md px-1 text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}</Link>;
+            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-1 rounded-md px-1 text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}{item.href.endsWith("/meddelanden") && unreadCount > 0 && <span className="rounded-full bg-brand-700 px-1.5 py-0.5 text-white" aria-label={`${unreadCount} olästa`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}</Link>;
           })}
-        </div>
-      )}
+        </nav>
       <button
         ref={menuButton}
         type="button"
@@ -113,6 +116,7 @@ export function PortalNav({ isTenant }: { isTenant: boolean }) {
                 }`}
               >
                 {item.label}
+                {item.href.endsWith("/meddelanden") && unreadCount > 0 && <span className="ml-auto rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white" aria-label={`${unreadCount} olästa`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Link>
             </li>
           );

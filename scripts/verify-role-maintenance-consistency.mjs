@@ -22,6 +22,7 @@ const adminLayout = read("src/app/admin/layout.tsx");
 const adminDashboard = read("src/app/admin/page.tsx");
 const usersPage = read("src/app/admin/anvandare/page.tsx");
 const tenantsPage = read("src/app/admin/hyresgaster/page.tsx");
+const personPage = read("src/app/admin/hyresgaster/[id]/page.tsx");
 const adminActions = read("src/app/admin/actions.ts");
 const adminOperations = read("src/lib/repositories/admin-operations.ts");
 const roleRouting = read("src/lib/role-routing.ts");
@@ -55,7 +56,13 @@ check("Rollskapande verifierar aktiv aktör och roles:create i databasen", roleM
 check("Egna personalroller leds till administration", roleRouting.includes('role !== "contractor" && role !== "tenant"') && roleRoutingTests.includes("organization-specific custom roles"));
 check("Fullständig egen roll kräver superadmin", adminActions.includes('permissions.includes("*")') && roleMigration.includes("privileged_role_assignment_denied") && adminOperations.includes("privileged_role_assignment_denied"));
 check("Personalrollnamn filtreras till global eller aktuell organisation", adminRecords.includes('select("id,organizationId,name,slug")') && adminRecords.includes("row.organizationId === null || String(row.organizationId) === organizationId"));
-check("Hyresgästknappar är behörighetsstyrda", tenantsPage.includes("canImport") && tenantsPage.includes("canCreateTenant") && tenantsPage.includes("canInvite"));
+check("Hyresgästknappar och personkortets inbjudan är behörighetsstyrda",
+  tenantsPage.includes('hasPermission(user.permissions, "imports", "create")') &&
+  tenantsPage.includes('hasPermission(user.permissions, "contracts", "create")') &&
+  tenantsPage.includes("{canImport &&") && tenantsPage.includes("{canCreateTenant &&") &&
+  personPage.includes('hasPermission(user.permissions, "persons", "update")') &&
+  personPage.includes("!account && (canUpdate && person.email") &&
+  personPage.includes("action={sendInvitationFormAction}"));
 check("Avstängda portalkonton visas korrekt", tenantsPage.includes("Avstängt konto") && tenantsPage.includes("p.user.isActive"));
 check("Felanmälan finns i båda sidomenyerna", adminNav.includes('/admin/felanmalan') && portalNav.includes('/mina-sidor/felanmalan'));
 const createMaintenanceRequestAt = maintenanceAction.indexOf("await createMaintenanceRequest(");

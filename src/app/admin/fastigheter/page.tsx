@@ -1,4 +1,5 @@
-import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { QueryForm } from "@/components/QueryForm";
+import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
 import { updatePropertyAction } from "../listing-edit-actions";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { listNotesForEntities } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
-export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
@@ -24,8 +25,9 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const detailId = typeof params.fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(params.fastighet) ? params.fastighet : undefined;
   if (params.fastighet && !detailId) redirect("/admin/fastigheter");
-  const page = parseAdminPage(params.sida);
-  const { items: properties, total } = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId, detailId ? 1 : page);
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
+  const page = parseAdminPage(params.sida, pageSize);
+  const { items: properties, total } = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId, detailId ? 1 : page, pageSize);
   const notesByProperty = await listNotesForEntities({
     organizationId: user.organizationId,
     entityType: "PROPERTY",
@@ -38,7 +40,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const creating = !detailId && params.vy === "ny" && canCreate;
   const selected = detailId ? properties[0] : undefined;
   if (detailId && !selected) notFound();
-  const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page) })}`;
+  const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), sidstorlek: String(pageSize) })}`;
   const listingScope = propertyScopeForPermission(user, "listings", "read");
   const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
 
@@ -56,7 +58,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                           <input className="input" type="file" name="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" />
                         </label>
                         <EditTextField id={`photo-${p.id}`} name="photoUrl" label="Befintligt foto eller HTTPS-adress" value={p.photoUrl} />
-                        <label className="flex items-center gap-2 text-sm">
+                        <label className="flex min-h-11 items-center gap-2 text-sm">
                           <input type="checkbox" name="publiclyListed" value="1" defaultChecked={p.publiclyListed} />
                           Visa i den publika fastighetskatalogen
                         </label>
@@ -66,7 +68,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                       <summary className="cursor-pointer text-xs font-semibold text-brand-700">
                         Anteckningar ({notesByProperty.get(p.id)?.length ?? 0})
                       </summary>
-                      <div className="mt-2 min-w-[280px]">
+                      <div className="mt-2 min-w-0">
                         <NotesPanel
                           entityType="PROPERTY"
                           entityId={p.id}
@@ -91,7 +93,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
       <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Fastighetsöversikt" : creating ? "Ny fastighet" : "Fastigheter"}</h1>{creating || detailId ? <Link href={listHref} className="btn-secondary">Till fastigheter</Link> : canCreate && <Link href="/admin/fastigheter?vy=ny" className="btn-primary">Ny fastighet</Link>}</header>
 
       {!creating && !detailId && <>
-      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4"><div className="flex-1"><label htmlFor="q" className="label">Sök fastighetsnamn</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/fastigheter" className="btn-secondary">Rensa</Link></form>
+      <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} /><div className="flex-1"><label htmlFor="q" className="label">Sök fastighetsnamn</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/fastigheter" className="btn-secondary">Rensa</Link></QueryForm>
       <p className="text-sm text-stone-600">{total} fastigheter i urvalet.</p>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[640px] text-sm">
@@ -125,13 +127,13 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                   <p className="mt-1 text-xs text-stone-600">{p.publiclyListed ? "Publik katalog" : "Intern"}</p>
                 </td>
                 <td role="cell" data-label="Åtgärder" className="px-4 py-3">
-                  <Link href={`/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), fastighet: p.id })}`} className="btn-secondary">Öppna fastighet</Link>
+                  <Link href={`/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), sidstorlek: String(pageSize), fastighet: p.id })}`} className="btn-secondary">Öppna fastighet</Link>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div><AdminPagination page={page} total={total} query={q ? { q } : {}} /></>}
+      </div><AdminPagination page={page} pageSize={pageSize} total={total} query={q ? { q } : {}} /></>}
 
       {detailId && (selected ? <article className="card space-y-5 p-5">
         <div><h2 className="text-xl font-semibold break-words">{selected.name}</h2><p className="text-sm text-stone-600">{selected.address}, {selected.city}</p><p className="text-sm text-stone-600">Fastighetsbeteckning: {selected.designation ?? "–"}</p></div>
@@ -186,7 +188,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                 <input id="emergencyPhone" name="emergencyPhone" className="input" />
               </div>
             </div>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" name="publiclyListed" value="1" />
               Visa i den publika fastighetskatalogen
             </label>

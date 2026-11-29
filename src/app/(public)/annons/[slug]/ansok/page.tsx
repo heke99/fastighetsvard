@@ -7,6 +7,7 @@ import {
   getPublicListingBySlug,
   hasCurrentActiveApplication,
 } from "@/lib/repositories/public-catalog";
+import { getMyApplicationPrefill } from "@/lib/repositories/application-prefill";
 import { ApplicationForm } from "./ApplicationForm";
 
 export const metadata = { title: "Ansök om bostad" };
@@ -25,9 +26,10 @@ export default async function ApplyPage({
   const listing = await getPublicListingBySlug(slug);
   if (!listing) notFound();
 
-  const [activeContract, existingApplication] = await Promise.all([
+  const [activeContract, existingApplication, prefill] = await Promise.all([
     getCurrentActiveTenancy(),
     hasCurrentActiveApplication(String(listing.id)),
+    getMyApplicationPrefill(),
   ]);
 
   return (
@@ -67,6 +69,9 @@ export default async function ApplyPage({
           )}
           <ApplicationForm
             key={listing.id}
+            initialAnswers={prefill?.answers}
+            priorSubmittedAt={prefill?.submittedAt}
+            listingCategory={listing.category}
             listingId={listing.id}
             slug={listing.slug}
             hasActiveContract={Boolean(activeContract)}

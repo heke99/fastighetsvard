@@ -1,0 +1,9 @@
+import "server-only";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+export async function getMyApplicationPrefill(): Promise<{ submittedAt: string; answers: Record<string,string> } | null> {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("current_person_application_prefill");
+  if (error) throw new Error("Tidigare ansökningsuppgifter kunde inte hämtas. Försök igen.");
+  if (!data?.answers) return null;
+  return { submittedAt: data.submittedAt, answers: Object.fromEntries(Object.entries(data.answers).filter((entry): entry is [string,string] => typeof entry[1] === "string")) };
+}

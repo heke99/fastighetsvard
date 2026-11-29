@@ -76,6 +76,18 @@ const postLockAuthenticatedRpcNames = new Set([
   "verify_contract_source_signing_challenge",
   "set_favorite",
   "cancel_requested_contract_termination",
+  "set_my_optional_notifications",
+  "update_my_saved_search",
+  "current_person_application_catalog_page",
+  "current_person_viewing_booking_details",
+  "current_person_inbox_page",
+  "current_person_inbox_context",
+  "current_contractor_work_order_calendar",
+  "current_person_application_prefill",
+  "preview_current_staff_message",
+  "send_current_staff_message",
+  "current_staff_message_history",
+
 ]);
 
 /**
@@ -151,6 +163,9 @@ const serviceOnlyRpcNames = new Set([
   "provision_supplier",
   "provision_existing_supplier_portal",
   "portal_person_export",
+  "register_contractor_work_order_photo",
+  "sync_verified_auth_email_change",
+  "report_workspace",
   "queue_sync_review",
   "reconcile_verified_auth_user",
   "record_contract_signature",

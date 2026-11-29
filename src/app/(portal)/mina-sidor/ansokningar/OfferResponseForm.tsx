@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { respondToOfferAction, type OfferFormState } from "./actions";
 
 const initialState: OfferFormState = { status: "idle" };
 
 export function OfferResponseForm({ offerId, idempotencyKey }: { offerId: string; idempotencyKey: string }) {
-  const [state, formAction, pending] = useActionState(respondToOfferAction, initialState);
+  const [state, formAction, pending] = useActionState(async (previous: OfferFormState, form: FormData): Promise<OfferFormState> => {
+    try { return await respondToOfferAction(previous, form); }
+    catch { return { status: "error", message: "Ditt svar kunde inte bekräftas. Ditt val finns kvar. Försök igen eller kontrollera ansökans status." }; }
+  }, initialState);
   const [response, setResponse] = useState<"accept" | "decline" | null>(null);
 
   if (state.status === "success") return (
@@ -32,6 +36,7 @@ export function OfferResponseForm({ offerId, idempotencyKey }: { offerId: string
           <p className="font-semibold text-stone-900">{response === "accept" ? "Bekräfta att du vill acceptera" : "Bekräfta att du vill tacka nej"}</p>
           <p className="text-sm text-stone-600">{response === "accept" ? "Kontrollera hyran och tillträdesdatumet ovan. När du accepterar skapas ett avtal som du sedan behöver läsa och signera." : "Erbjudandet avslutas om du tackar nej. Ditt svar sparas i ansökningens historik."}</p>
           {state.status === "error" && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{state.message}</p>}
+          <SessionRecoveryNotice message={state.message} />
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className="btn-primary">{pending ? "Sparar ditt svar …" : response === "accept" ? "Bekräfta och acceptera" : "Bekräfta att tacka nej"}</button>
             <button type="button" disabled={pending} className="btn-secondary" onClick={() => setResponse(null)}>Avbryt</button>

@@ -96,7 +96,7 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
   try {
     const user = await requirePermission("properties", "update");
     const parsed = propertyInput.safeParse(Object.fromEntries(formData));
-    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    if (!parsed.success) return { status: "error", message: "Kontrollera de markerade fälten.", fieldErrors: Object.fromEntries(parsed.error.issues.map(issue => [issue.path.join("."), [issue.message]])) };
     const { id, ...values } = parsed.data;
     const organizationId = user.organizationId!;
     const upload = formData.get("photoFile");
@@ -142,7 +142,7 @@ export async function updateUnitAction(_state: AdminFormState, formData: FormDat
   try {
     const user = await requirePermission("units", "update");
     const parsed = unitInput.safeParse(Object.fromEntries(formData));
-    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    if (!parsed.success) return { status: "error", message: "Kontrollera de markerade fälten.", fieldErrors: Object.fromEntries(parsed.error.issues.map(issue => [issue.path.join("."), [issue.message]])) };
     const { id, ...values } = parsed.data;
     return await updateRecord({ type: "unit", organizationId: user.organizationId!, userId: user.id, id, values });
   } catch (error) {
@@ -154,7 +154,7 @@ export async function updateListingAction(_state: AdminFormState, formData: Form
   try {
     const user = await requireOperationalPermission("listings", "update");
     const parsed = listingInput.safeParse(Object.fromEntries(formData));
-    if (!parsed.success) return { status: "error", message: parsed.error.issues[0].message };
+    if (!parsed.success) return { status: "error", message: "Kontrollera de markerade fälten.", fieldErrors: Object.fromEntries(parsed.error.issues.map(issue => [issue.path.join("."), [issue.message]])) };
     const { id, ...values } = parsed.data;
     const organizationId = user.organizationId!;
     const scope = propertyScopeForPermission(user, "listings", "update");

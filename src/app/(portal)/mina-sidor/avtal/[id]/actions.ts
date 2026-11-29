@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getClientIp, getCurrentUser } from "@/lib/auth";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
+import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
 import {
   requestContractSigningCode,
   requestTermination,
@@ -17,6 +18,7 @@ export interface ContractFormState {
   challengeId?: string;
   maskedDestination?: string;
   expiresAt?: string;
+  retryAt?: string;
   requiresReload?: boolean;
 }
 
@@ -26,7 +28,7 @@ export async function signContractAction(
 ): Promise<ContractFormState> {
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) {
-    return { status: "error", message: "Inloggning krävs." };
+    return { ...prev, status: "error", message: "Inloggning krävs." };
   }
   const contractId = String(formData.get("contractId") ?? "");
   const operation = String(formData.get("operation") ?? "");
@@ -51,6 +53,7 @@ export async function signContractAction(
         challengeId: result.challengeId,
         maskedDestination: result.maskedDestination,
         expiresAt: utcTimestampForClient(result.expiresAt),
+        retryAt: result.retryAt,
       };
     }
 
@@ -74,6 +77,7 @@ export async function signContractAction(
       ...prev,
       status: "error",
       message: e instanceof Error ? e.message : "Signeringen misslyckades.",
+      ...(e instanceof SigningCodeRateLimitError ? { retryAt: e.retryAt } : {}),
     };
   }
 

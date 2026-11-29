@@ -13,6 +13,9 @@ BEGIN
     'public.add_shared_maintenance_reply_once(text,text,text,text,text,text,text)',
     'public.provision_existing_supplier_portal(text,text,text,uuid,text)',
     'public.portal_person_export(text,text)',
+    'public.register_contractor_work_order_photo(text,text,text,text,text,text,text,integer,text)',
+    'public.sync_verified_auth_email_change()',
+    'public.report_workspace(text,text,date,date,text,text,text,text,text,text,integer,integer,timestamptz)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',
     'public.claim_maintenance_mail(text,integer)',
     'public.claim_listing_media_deletions(integer,text)',
@@ -127,6 +130,18 @@ BEGIN
     'public.schedule_listing_viewing(text,public."ViewingKind",timestamp without time zone,timestamp without time zone,integer,text)',
     'public.current_person_document_catalog(text)',
     'public.current_person_document_catalog_page(text,integer,integer,text,text)',
+    'public.set_my_optional_notifications(boolean)',
+    'public.update_my_saved_search(text,text,text,jsonb,timestamp without time zone)',
+    'public.current_person_application_catalog_page(public."ApplicationStatus"[],integer,integer)',
+    'public.current_person_viewing_booking_details(text,integer)',
+    'public.current_person_inbox_page(text,integer,integer,boolean,text,text,text,boolean)',
+    'public.current_person_inbox_context(text,text)',
+    'public.current_contractor_work_order_calendar(date,date,integer,integer)',
+    'public.current_person_application_prefill()',
+    'public.preview_current_staff_message(text,boolean)',
+    'public.send_current_staff_message(text,text,text,boolean,text,text)',
+    'public.current_staff_message_history(integer,integer)',
+
     'public.current_staff_maintenance_queue(jsonb,integer,integer)',
     'public.acknowledge_current_staff_maintenance(text,text[],text)',
     'public.set_current_staff_maintenance_due_date(text,date,integer)',
@@ -196,7 +211,12 @@ DECLARE
   v_session_only oid[] := ARRAY[
     'public.current_staff_maintenance_queue(jsonb,integer,integer)'::regprocedure::oid,
     'public.acknowledge_current_staff_maintenance(text,text[],text)'::regprocedure::oid,
-    'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid
+    'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid,
+    'public.preview_current_staff_message(text,boolean)'::regprocedure::oid,
+    'public.send_current_staff_message(text,text,text,boolean,text,text)'::regprocedure::oid,
+    'public.current_staff_message_history(integer,integer)'::regprocedure::oid,
+    -- Internal helper has no external caller, including service_role.
+    'public.staff_message_recipients(text,boolean)'::regprocedure::oid
   ];
 BEGIN
   FOREACH v_function IN ARRAY v_session_only LOOP

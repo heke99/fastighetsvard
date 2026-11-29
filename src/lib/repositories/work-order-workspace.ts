@@ -1,11 +1,12 @@
 import "server-only";
+import { parsePageSize } from "@/lib/pagination";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { isContractorAccount } from "@/lib/role-routing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
-import { ACTIVE_WORK_ORDER_STATUSES, SCHEDULED_WORK_ORDER_STATUSES, workspaceRecordId, type WorkOrderFilters } from "@/lib/work-order-workspace";
+import { ACTIVE_WORK_ORDER_STATUSES, SCHEDULED_WORK_ORDER_STATUSES, NEW_WORK_ORDER_STATUSES, COMPLETED_WORK_ORDER_STATUSES, workspaceRecordId, type WorkOrderFilters } from "@/lib/work-order-workspace";
 
 type Row = Record<string, any>;
 const COLUMNS = "id,organizationId,requestId,supplierId,assigneeUserId,orderNumber,status,priority,title,description,accessInfo,scheduledAt,completedAt,timeReported,materialsUsed,cost,notes,invoiceReference,approvedAt,createdAt,updatedAt";
@@ -54,15 +55,18 @@ async function hydrate(rows: Row[], organizationId: string, contractor: boolean)
   return rows.map(row => ({ ...row, request: requestMap.get(row.requestId) ?? null, supplier: supplierMap.get(row.supplierId) ?? null, assignee: assignees.get(row.assigneeUserId) ?? null }));
 }
 
-export async function listWorkOrderWorkspace(filters: WorkOrderFilters, page: number, contractor = false) {
+export async function listWorkOrderWorkspace(filters: WorkOrderFilters, page: number, contractor = false, requestedPageSize = 50) {
+  const pageSize = parsePageSize(requestedPageSize);
   const user = await context(contractor);
-  const safePage = Number.isSafeInteger(page) && page > 0 && page * 50 <= 2_147_483_647 ? page : 1;
+  const safePage = Number.isSafeInteger(page) && page > 0 && page * pageSize <= 2_147_483_647 ? page : 1;
   let query = createAdminClient().from("WorkOrder").select(COLUMNS, { count: "exact" }).eq("organizationId", user.organizationId);
   // The supplier restriction comes exclusively from the authenticated account.
   if (contractor) query = query.eq("supplierId", user.supplierId!);
   else if (filters.supplierId === "internal") query = query.is("supplierId", null);
   else if (filters.supplierId) query = query.eq("supplierId", filters.supplierId);
   if (filters.status === "active") query = query.in("status", ACTIVE_WORK_ORDER_STATUSES);
+  else if (filters.status === "new") query = query.in("status", NEW_WORK_ORDER_STATUSES);
+  else if (filters.status === "completed") query = query.in("status", COMPLETED_WORK_ORDER_STATUSES);
   else if (filters.status !== "all") query = query.eq("status", filters.status);
   if (filters.query) {
     const number = Number(filters.query.replace(/^#/, ""));
@@ -78,7 +82,7 @@ export async function listWorkOrderWorkspace(filters: WorkOrderFilters, page: nu
   if (filters.sort === "priority") query = query.order("priority", { ascending: false });
   if (filters.sort === "scheduled") query = query.order("scheduledAt", { ascending: true, nullsFirst: false });
   const ordered = query.order("createdAt", { ascending: filters.sort === "oldest" }).order("id");
-  const { data, error, count } = await ordered.range((safePage - 1) * 50, safePage * 50 - 1);
+  const { data, error, count } = await ordered.range((safePage - 1) * pageSize, safePage * pageSize - 1);
   if (error && error.code !== "PGRST103") throw new Error("Arbetsorder kunde inte läsas.");
   let total = count ?? 0;
   if (error?.code === "PGRST103") {
@@ -113,7 +117,8 @@ export async function listWorkOrderSupplierChoices() {
   return (data ?? []).sort((a, b) => String(a.name).localeCompare(String(b.name), "sv"));
 }
 
-export async function listSupplierWorkspace(search: string, active: string, page: number, id?: string): Promise<{ items: Row[]; total: number }> {
+export async function listSupplierWorkspace(search: string, active: string, page: number, id?: string, requestedPageSize = 50): Promise<{ items: Row[]; total: number }> {
+  const pageSize = parsePageSize(requestedPageSize);
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "suppliers", "read")) throw new Error("Behörighet saknas.");
   const admin = createAdminClient();
@@ -123,7 +128,7 @@ export async function listSupplierWorkspace(search: string, active: string, page
   if (search) query = query.ilike("name", `%${escapeSearch(search)}%`);
   if (active === "active" || active === "inactive") query = query.eq("isActive", active === "active");
   const ordered = query.order("name").order("id");
-  const { data, count, error } = await ordered.range((page - 1) * 50, page * 50 - 1);
+  const { data, count, error } = await ordered.range((page - 1) * pageSize, page * pageSize - 1);
   if (error && error.code !== "PGRST103") throw new Error("Entreprenörerna kunde inte läsas.");
   let total = count ?? 0;
   if (error?.code === "PGRST103") {

@@ -1,3 +1,4 @@
+import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
@@ -50,13 +51,13 @@ function Section({
   if (listings.length === 0) return null;
   return (
     <section aria-labelledby={id} className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <div className="mb-5 flex items-center justify-between">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-xl font-bold text-stone-900 sm:text-2xl">
           {title}
         </h2>
         <div className="flex flex-wrap gap-3">
-          <Link href={moreHref} className="text-sm font-semibold text-brand-700 hover:underline">{moreLabel} →</Link>
-          {["featured","senaste"].includes(id) && <Link href="/lokaler" className="text-sm font-semibold text-brand-700 hover:underline">Alla lokaler →</Link>}
+          <Link href={moreHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">{moreLabel} →</Link>
+          {["featured","senaste"].includes(id) && <Link href="/lokaler" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">Alla lokaler →</Link>}
         </div>
       </div>
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -96,9 +97,8 @@ export default async function HomePage() {
               </p>
             </div>
           </div>
-          <form
+          <QueryForm
             action="/lediga-bostader"
-            method="GET"
             className="mt-8 flex max-w-2xl flex-col gap-3 rounded-2xl bg-white p-3 shadow-lg sm:flex-row"
             role="search"
             aria-label="Sök bostäder"
@@ -116,12 +116,12 @@ export default async function HomePage() {
             <button type="submit" className="btn-primary sm:px-8">
               Sök bostad
             </button>
-          </form>
+          </QueryForm>
           <div className="mt-6 flex flex-wrap gap-3 text-sm">
-            <Link href="/lediga-bostader" className="rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
+            <Link href="/lediga-bostader" className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
               Till uthyrning
             </Link>
-            <Link href="/lokaler" className="rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
+            <Link href="/lokaler" className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
               Lokaler
             </Link>
           </div>
@@ -276,7 +276,7 @@ export default async function HomePage() {
                 </dd>
               </div>
             </dl>
-            <Link href="/vanliga-fragor" className="mt-4 inline-block text-sm font-semibold text-brand-700 hover:underline">
+            <Link href="/vanliga-fragor" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">
               Fler vanliga frågor →
             </Link>
           </div>

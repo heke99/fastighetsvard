@@ -22,8 +22,8 @@ export default async function ImportPage() {
       </nav>
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Importera befintliga hyresgäster</h1>
-        <p className="mt-1 text-stone-500">
-          Klistra in CSV (komma- eller semikolonseparerad, Excel-export fungerar).
+        <p className="mt-1 text-stone-600">
+          Välj en CSV-fil eller klistra in innehåll, koppla kolumnerna och granska före import.
           Obligatoriska kolumner: <code className="rounded bg-stone-100 px-1">firstName</code>,{" "}
           <code className="rounded bg-stone-100 px-1">lastName</code>,{" "}
           <code className="rounded bg-stone-100 px-1">unitNumber</code>,{" "}
@@ -48,7 +48,7 @@ export default async function ImportPage() {
       {recentJobs.length > 0 && (
         <section aria-labelledby="importlogg" className="card p-5">
           <h2 id="importlogg" className="font-semibold text-stone-900">Importlogg</h2>
-          <table className="mt-3 w-full text-sm">
+          <table className="admin-responsive-table mt-3 w-full text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
                 <th scope="col" className="py-2 pr-4">Datum</th>
@@ -62,16 +62,16 @@ export default async function ImportPage() {
             <tbody className="divide-y divide-stone-100">
               {recentJobs.map((job) => (
                 <tr key={job.id}>
-                  <td className="py-2 pr-4">{new Date(job.createdAt).toLocaleString("sv-SE")}</td>
-                  <td className="py-2 pr-4">
+                  <td data-label="Datum" className="py-2 pr-4">{new Date(job.createdAt).toLocaleString("sv-SE")}</td>
+                  <td data-label="Status" className="py-2 pr-4">
                     <span className={`badge ${job.status === "COMPLETED" ? "bg-brand-100 text-brand-800" : job.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-accent-500/20 text-accent-600"}`}>
-                      {job.status}
+                      {({ COMPLETED: "Slutförd", FAILED: "Misslyckad", RUNNING: "Pågår", PENDING: "Väntar", PARTIAL: "Delvis slutförd" } as Record<string,string>)[job.status] ?? "Okänd status"}
                     </span>
                   </td>
-                  <td className="py-2 pr-4 text-right">{job.totalRows}</td>
-                  <td className="py-2 pr-4 text-right">{job.successRows}</td>
-                  <td className="py-2 pr-4 text-right">{job.skippedRows}</td>
-                  <td className="py-2 text-right">{job.errorRows}</td>
+                  <td data-label="Rader" className="py-2 pr-4 text-right">{job.totalRows}</td>
+                  <td data-label="Skapade" className="py-2 pr-4 text-right">{job.successRows}</td>
+                  <td data-label="Överhoppade" className="py-2 pr-4 text-right">{job.skippedRows}</td>
+                  <td data-label="Fel" className="py-2 text-right">{job.errorRows}</td>
                 </tr>
               ))}
             </tbody>

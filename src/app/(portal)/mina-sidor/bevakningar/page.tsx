@@ -1,17 +1,27 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { listMySavedSearches } from "@/lib/repositories/portal-records";
+import { getMySavedSearch, listMySavedSearchPage } from "@/lib/repositories/portal-records";
+import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
 import { DeleteSavedSearchButton } from "./DeleteSavedSearchButton";
+import { SavedSearchEditor } from "./SavedSearchEditor";
 
 export const metadata = { title: "Sparade sökningar" };
 
-export default async function SavedSearchesPage() {
+export default async function SavedSearchesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; redigera?: string; sparad?: string }> }) {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const searches = await listMySavedSearches(user.personId);
+  const params = await searchParams;
+  const page = parseAdminPage(params.sida);
+  if (params.redigera) {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(params.redigera)) notFound();
+    const search = await getMySavedSearch(user.personId, params.redigera);
+    if (!search) notFound();
+    return <div className="space-y-6"><Link className="btn-secondary" href={`/mina-sidor/bevakningar?sida=${page}`}>Till sparade sökningar</Link><h1 className="text-2xl font-bold">Ändra sparad sökning</h1><SavedSearchEditor search={{ ...search, criteria: normalizeSavedSearch(search.criteria) }} page={page} /></div>;
+  }
+  const { items: searches, total } = await listMySavedSearchPage(user.personId, page);
 
   return (
     <div className="space-y-6">
@@ -21,13 +31,15 @@ export default async function SavedSearchesPage() {
           Öppna dina sparade sökningar för att se aktuella objekt som matchar filtren.
         </p>
       </header>
+      {params.sparad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-brand-800">Din sökning har sparats.</p>}
       {searches.length === 0 ? (
         <div className="card p-10 text-center">
-          <p className="font-semibold text-stone-700">Du har inga sparade sökningar.</p>
+          <p className="font-semibold text-stone-700">{page > 1 ? "Inga sparade sökningar på den här sidan." : "Du har inga sparade sökningar."}</p>
           <p className="mt-1 text-sm text-stone-500">
             Använd &quot;Spara sökning&quot; när du har valt de filter du vill spara.
           </p>
           <Link href="/lediga-bostader" className="btn-primary mt-4">Sök bostad</Link>
+          {page > 1 && <Link href="/mina-sidor/bevakningar" className="btn-secondary mt-4">Till första sidan</Link>}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -39,9 +51,11 @@ export default async function SavedSearchesPage() {
                 <div className="min-w-0">
                   <p className="break-words font-semibold text-stone-900">{s.name}</p>
                   <p className="break-words text-sm text-stone-500">{filterText}</p>
+                  <p className="mt-2 text-xs text-stone-600">Sparad sökning · Automatiska e-postutskick är inte aktiverade.</p>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-start gap-2 sm:w-56 sm:shrink-0">
                   <Link href={savedSearchHref(criteria)} className="btn-secondary shrink-0">Visa träffar</Link>
+                  <Link href={`?sida=${page}&redigera=${encodeURIComponent(s.id)}`} className="btn-secondary">Ändra namn och filter</Link>
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
               </li>
@@ -49,6 +63,7 @@ export default async function SavedSearchesPage() {
           })}
         </ul>
       )}
+      <AdminPagination page={page} total={total} />
     </div>
   );
 }

@@ -1,10 +1,13 @@
+import { QueryForm } from "@/components/QueryForm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { getRoleDisplayNames, hasOperationalPermission } from "@/lib/permissions";
 import { defaultDashboardForRoles, isStaffAccount } from "@/lib/role-routing";
 import { Logo } from "@/components/Logo";
+import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
 import { AdminNav } from "./AdminNav";
+import { getAdminNavigationCounts } from "@/lib/repositories/admin-navigation";
 import { adminWorkspace, workspaceLabels } from "@/lib/admin-workspace";
 
 export const metadata = { title: "Administration" };
@@ -15,6 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) redirect("/logga-in?next=/admin");
   if (!isStaffAccount(user.roleSlugs)) redirect(defaultDashboardForRoles(user.roleSlugs));
 
+  const counts = await getAdminNavigationCounts();
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
   const navigationPermissions = [...user.permissions];
   if (hasOperationalPermission(user, "listings", "read")) navigationPermissions.push("listings:read");
@@ -32,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Logo />
             <div className="min-w-0 border-l border-stone-200 pl-3">
               <p className="truncate text-sm font-semibold text-stone-900">{personName}</p>
-              <div className="mt-1 flex flex-wrap gap-1" aria-label="Dina roller">
+              <div role="group" className="mt-1 flex flex-wrap gap-1" aria-label="Dina roller">
                 {roleNames.map((roleName) => (
                   <span key={roleName} className="badge bg-brand-50 text-brand-800">
                     {roleName}
@@ -41,11 +45,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               </div>
             </div>
           </div>
-          <form action="/admin/sok" method="GET" role="search" aria-label="Sök i administrationen" className="flex w-full items-center gap-2 sm:order-last sm:w-auto lg:order-none lg:max-w-sm lg:flex-1">
+          <QueryForm action="/admin/sok" role="search" aria-label="Sök i administrationen" className="flex w-full items-center gap-2 sm:order-last sm:w-auto lg:order-none lg:max-w-sm lg:flex-1">
             <label htmlFor="admin-global-search" className="sr-only">Sök namn, adress eller nummer</label>
             <input id="admin-global-search" name="q" type="search" minLength={2} maxLength={120} required placeholder="Sök namn, adress, nummer …" className="input min-w-0" />
             <button type="submit" className="btn-secondary">Sök</button>
-          </form>
+          </QueryForm>
           <div className="flex items-center gap-3 text-sm">
             <Link href="/" className="inline-flex min-h-11 items-center font-medium text-stone-600 hover:text-brand-700">
               Till webbplatsen
@@ -59,9 +63,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <div className="flex flex-1 flex-col lg:flex-row">
-        <AdminNav permissions={navigationPermissions} roleSlugs={user.roleSlugs} />
+        <AdminNav permissions={navigationPermissions} roleSlugs={user.roleSlugs} counts={counts} />
         <main id="huvudinnehall" className="min-w-0 flex-1 bg-stone-50 p-4 sm:p-6">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-stone-500">{workspaceLabels[adminWorkspace(user.roleSlugs)]}</p>
+          <AdminBreadcrumbs/>
           {children}
         </main>
       </div>

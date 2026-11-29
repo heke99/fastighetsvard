@@ -49,8 +49,11 @@ check(
 
 const adminSource = readFileSync(resolve(root, "src/lib/repositories/admin-records.ts"), "utf8");
 check(
-  "Admin-dashboard har query-fallback",
-  adminSource.includes("getAdminDashboardMetricsFallback") && adminSource.includes("sumPaidInvoiceAmount")
+  "Admin-dashboard använder rollbehöriga frågor och valutor blandas inte",
+  adminSource.includes("return getAdminDashboardMetricsFallback(organizationId)") &&
+    adminSource.includes('hasPermission(actor.permissions, resource, "read")') &&
+    adminSource.includes('from("admin_invoice_currency_metrics")') &&
+    !adminSource.includes("sumPaidInvoiceAmount")
 );
 
 const routingSource = readFileSync(resolve(root, "src/lib/role-routing.ts"), "utf8");

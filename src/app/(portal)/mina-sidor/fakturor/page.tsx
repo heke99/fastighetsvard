@@ -1,19 +1,26 @@
+import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { parsePortalInvoiceFilters } from "@/lib/portal-invoice-filters";
+import { InvoiceBulkDownload } from "./InvoiceBulkDownload";
+import styles from "./InvoiceTable.module.css";
 import { listMyInvoiceHistoryPage, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina fakturor" };
 
-export default async function MyInvoicesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[] }> }) {
+export default async function MyInvoicesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; status?: string; ar?: string; manad?: string }> }) {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in");
 
-  const page = parseAdminPage((await searchParams).sida);
-  const { items: invoices, total } = await listMyInvoiceHistoryPage(user.personId, page);
+  const params = await searchParams;
+  const page = parseAdminPage(params.sida);
+  const filters = parsePortalInvoiceFilters(params);
+  const query = { status: filters.status, ...(filters.year ? { ar: filters.year } : {}), ...(filters.month ? { manad: filters.month } : {}) };
+  const { items: invoices, total } = await listMyInvoiceHistoryPage(user.personId, page, filters);
 
   const unpaid = invoices.filter((i) =>
     UNPAID_INVOICE_STATUSES.includes(i.status)
@@ -38,6 +45,16 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
         </p>
       </header>
 
+      <nav className="flex flex-wrap gap-2" aria-label="Fakturastatus">{[["all", "Alla fakturor"], ["unpaid", "Obetalda"], ["paid", "Betalda"]].map(([value, label]) => <Link key={value} href={`?${new URLSearchParams({ ...query, status: value })}`} className={filters.status === value ? "btn-primary" : "btn-secondary"} aria-current={filters.status === value ? "page" : undefined}>{label}</Link>)}</nav>
+      <QueryForm className="card flex flex-wrap items-end gap-3 p-4">
+        <input type="hidden" name="status" value={filters.status} />
+        <div className="w-full min-w-0 sm:w-auto"><label htmlFor="invoice-year" className="label">Fakturaår</label><input id="invoice-year" name="ar" type="number" min="1900" max="9998" step="1" defaultValue={filters.year} placeholder="Alla år" className="input" /></div>
+        <div className="w-full min-w-0 sm:w-auto"><label htmlFor="invoice-month" className="label">Fakturamånad</label><select id="invoice-month" name="manad" defaultValue={filters.month} className="input" aria-describedby="invoice-date-help"><option value="">Hela året</option>{Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Intl.DateTimeFormat("sv-SE", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, index, 1)))}</option>)}</select></div>
+        <button type="submit" className="btn-secondary">Visa period</button>
+        {filters.year && <Link href={`?status=${filters.status}`} className="btn-secondary">Alla år</Link>}
+        <p id="invoice-date-help" className="w-full text-sm text-stone-600">Urvalet utgår från fakturadatum. Ange år när du väljer en viss månad.</p>
+      </QueryForm>
+
       {unpaid.length > 0 && (
         <div className="card border-l-4 border-l-accent-500 p-4 text-sm">
           <p className="font-semibold text-stone-900">
@@ -48,14 +65,15 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
 
       {invoices.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">
-          {total ? "Inga fakturor på denna sida." : "Inga fakturor att visa ännu."}
+          {total ? "Inga fakturor på denna sida." : filters.status !== "all" || filters.year ? "Inga fakturor matchar detta urval." : "Inga fakturor att visa ännu."}
         </div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table role="table" className="admin-responsive-table w-full min-w-[640px] text-sm">
+        <InvoiceBulkDownload><div className={`card overflow-x-auto ${styles.frame}`}>
+          <table role="table" className={`admin-responsive-table w-full min-w-[640px] text-sm ${styles.table}`}>
             <caption className="sr-only">Dina fakturor</caption>
             <thead role="rowgroup">
               <tr role="row" className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
+                <th role="columnheader" scope="col" className="px-4 py-3">Välj PDF</th>
                 <th role="columnheader" scope="col" className="px-4 py-3">Fakturanr</th>
                 <th role="columnheader" scope="col" className="px-4 py-3">Förfallodatum</th>
                 <th role="columnheader" scope="col" className="px-4 py-3">Period</th>
@@ -68,6 +86,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
             <tbody role="rowgroup" className="divide-y divide-stone-100">
               {invoices.map((inv) => (
                 <tr role="row" key={inv.id} className="hover:bg-stone-50">
+                  <td role="cell" data-label="Välj PDF" className="px-4 py-3">{inv.pdfUrl ? <label className="inline-flex min-h-11 w-11 items-center justify-center"><input type="checkbox" name="invoiceId" value={inv.id} className="h-5 w-5" aria-label={`Välj faktura ${inv.invoiceNumber}`} aria-describedby="bulk-invoice-help" /></label> : <span className="text-xs text-stone-600">PDF saknas</span>}</td>
                   <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
                     {inv.invoiceNumber}
                     {inv.isCreditNote && <span className="badge ml-2 bg-stone-100 text-stone-600">Kredit</span>}
@@ -92,9 +111,9 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
               ))}
             </tbody>
           </table>
-        </div>
+        </div></InvoiceBulkDownload>
       )}
-      <AdminPagination page={page} total={total} />
+      <AdminPagination page={page} total={total} query={query} />
     </div>
   );
 }

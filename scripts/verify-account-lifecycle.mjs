@@ -155,11 +155,13 @@ check(
   ])
 );
 check(
-  "Admin-dashboard har exakt fallback om metrics-RPC fallerar",
+  "Admin-dashboard hämtar exakta, rollbehöriga mått utan beroende av metrics-RPC",
   containsAll("src/lib/repositories/admin-records.ts", [
     "getAdminDashboardMetricsFallback",
-    "sumPaidInvoiceAmount",
-    "using canonical query fallback",
+    'hasPermission(actor.permissions, resource, "read")',
+    'actor.organizationId !== organizationId',
+    'return getAdminDashboardMetricsFallback(organizationId)',
+    'count: "exact", head: true',
   ])
 );
 

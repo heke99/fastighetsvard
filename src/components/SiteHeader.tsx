@@ -126,11 +126,11 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
       >
         Hoppa till huvudinnehåll
       </a>
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
         <Logo />
 
-        <nav aria-label="Huvudmeny" className="hidden xl:block">
-          <ul className="flex items-center gap-1">
+        <nav aria-label="Huvudmeny" className="hidden min-w-0 flex-1 xl:block">
+          <ul className="flex flex-wrap items-center justify-center gap-1">
             {publicNav.map((item) => (
               <li key={item.href}>
                 <Link
@@ -149,7 +149,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
           </ul>
         </nav>
 
-        <div className="hidden items-center gap-2 xl:flex">
+        <div className="hidden min-w-0 max-w-full flex-wrap items-center gap-2 xl:flex">
           {user ? (
             <div
               className="relative"
@@ -167,7 +167,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
               <button
                 ref={userMenuButtonRef}
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary max-w-full"
                 aria-expanded={userMenuOpen}
                 aria-controls="kontonavigation"
                 onClick={() => setUserMenuOpen((o) => !o)}
@@ -175,7 +175,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-800">
                   {user.name.charAt(0).toUpperCase()}
                 </span>
-                {user.name}
+                <span className="min-w-0 max-w-[12rem] [overflow-wrap:anywhere]">{user.name}</span>
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
                 </svg>

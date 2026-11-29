@@ -1,3 +1,5 @@
+import { QueryForm } from "@/components/QueryForm";
+import { getBranding } from "@/lib/branding";
 import { formatListingDeadline } from "@/lib/listing-deadline";
 import { ListingEditor } from "@/components/admin/ListingEditor";
 import Link from "next/link";
@@ -18,8 +20,10 @@ import {
 } from "../actions";
 import { listNotesForEntities } from "@/lib/repositories/notes";
 import { listingTransitions } from "@/lib/state-machines";
-import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { listAdminListings } from "@/lib/repositories/admin-records";
+import { listingPropertyChoices } from "@/lib/repositories/listing-property-choices";
+import { ReportPropertyPicker } from "../rapporter/ReportPropertyPicker";
 
 export const metadata = { title: "Admin – Annonser" };
 
@@ -28,13 +32,13 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida, vy, hantera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
+  const { q: search, sida, vy, hantera, kopiera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
   const uuid = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
   const unitId = uuid(objekt);
   const propertyId = uuid(fastighet);
@@ -46,12 +50,21 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const detailId = typeof hantera === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(hantera) ? hantera : undefined;
   if (hantera && !detailId) redirect("/admin/annonser");
   const q = typeof search === "string" ? search.trim().slice(0, 120) : undefined;
-  const page = parseAdminPage(sida);
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
+  const page = parseAdminPage(sida, pageSize);
   const createScope = propertyScopeForPermission(user, "listings", "create");
   const canCreate = createScope === null || createScope.length > 0;
   const creating = !detailId && vy === "ny" && canCreate;
+  const copyId = creating ? uuid(kopiera) : undefined;
+  if (creating && kopiera && !copyId) notFound();
+  const copySource = copyId ? (await listAdminListings(user.organizationId, undefined, 0, 1, readScope, [], copyId)).listings[0] : null;
+  if (copyId && (!copySource?.unit || !propertyScopeIncludes(createScope, copySource.unit.propertyId))) notFound();
+  const selectedUnitId = copySource?.unitId ?? unitId;
+  const branding = getBranding();
+  const selectedProperty = !creating && !detailId && propertyId ? (await listingPropertyChoices("", 1, propertyId))?.items[0] ?? null : null;
+  if (!creating && !detailId && propertyId && !selectedProperty) notFound();
   const { listings, units, total } = await listAdminListings(
-    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE, detailId ? 1 : ADMIN_PAGE_SIZE, readScope, creating ? createScope : [], detailId, detailId ? {} : creating ? { choiceUnitId: unitId, choiceSearch: unitId ? undefined : choiceSearch, choiceAddress } : { status, category, unitId, propertyId },
+    user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * pageSize, detailId ? 1 : pageSize, readScope, creating ? createScope : [], detailId, detailId ? {} : creating ? { choiceUnitId: selectedUnitId, choiceSearch: selectedUnitId ? undefined : choiceSearch, choiceAddress } : { status, category, unitId, propertyId },
   );
 
   const notesByListing = await listNotesForEntities({
@@ -64,8 +77,8 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
   const deleteScope = propertyScopeForPermission(user, "listings", "delete");
   const canWriteNotes = hasPermission(user.permissions, "listings", "update");
-  const filters: Record<string,string> = { ...(q ? { q } : {}), ...(status ? { status } : {}), ...(category ? { kategori: category } : {}), ...(unitId ? { objekt: unitId } : {}), ...(propertyId ? { fastighet: propertyId } : {}) };
-  const listParams = { ...filters, sida: String(page) };
+  const filters: Record<string,string> = { sidstorlek: String(pageSize), ...(q ? { q } : {}), ...(status ? { status } : {}), ...(category ? { kategori: category } : {}), ...(unitId ? { objekt: unitId } : {}), ...(propertyId ? { fastighet: propertyId } : {}) };
+  const listParams = { ...filters, sida: String(page), sidstorlek: String(pageSize) };
   const listHref = `/admin/annonser?${new URLSearchParams(listParams)}`;
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
   const selected = detailId ? listings[0] : undefined;
@@ -76,9 +89,10 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
     const canUpdate = propertyScopeIncludes(updateScope, propertyId);
     const canDelete = propertyScopeIncludes(deleteScope, propertyId);
     return <div className="space-y-5">
+                  {hasPermission(user!.permissions, "viewings", "read") && <Link href={`/admin/visningar?annons=${encodeURIComponent(l.id)}`} className="btn-secondary">Visningar och deltagare</Link>}
                   {canUpdate && (
                     <div className="space-y-2">
-                      <ListingEditor id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
+                      <ListingEditor slug={l.slug} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
                         values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
                           moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
                           contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}
@@ -86,7 +100,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                       {["DRAFT", "SCHEDULED", "PUBLISHED"].includes(l.status) && (
                         <details>
                           <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">Lägg till visning</summary>
-                          <ActionForm action={scheduleViewingAction} submitLabel="Spara visning" className="mt-2 min-w-60 space-y-2">
+                          <ActionForm action={scheduleViewingAction} submitLabel="Spara visning" className="mt-2 min-w-0 space-y-2">
                             <input type="hidden" name="listingId" value={l.id} />
                             <label className="block">
                               <span className="label">Visningstyp</span>
@@ -106,7 +120,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                       )}
                       <details>
                         <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">Lägg till media</summary>
-                        <div className="mt-2 min-w-[260px]">
+                        <div className="mt-2 min-w-0">
                           <ListingUploadForm action={uploadListingMediaAction} submitLabel="Ladda upp">
                             <input type="hidden" name="listingId" value={l.id} />
                             <input type="hidden" name="unitId" value={l.unitId} />
@@ -119,7 +133,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
                           Hantera bilder ({l.unit.media.length})
                         </summary>
-                        <div className="mt-2 min-w-[280px]">
+                        <div className="mt-2 min-w-0">
                           <ListingMediaManager unitId={l.unitId} media={l.unit.media} />
                         </div>
                       </details>
@@ -130,7 +144,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
                           Anteckningar ({notesByListing.get(l.id)?.length ?? 0})
                         </summary>
-                        <div className="mt-2 min-w-[280px]">
+                        <div className="mt-2 min-w-0">
                           <NotesPanel
                             entityType="LISTING"
                             entityId={l.id}
@@ -161,13 +175,15 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       </header>
 
       {!creating && !detailId && <>
-      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
-        {unitId && <input type="hidden" name="objekt" value={unitId} />}{propertyId && <input type="hidden" name="fastighet" value={propertyId} />}
+      <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
+        {unitId && <input type="hidden" name="objekt" value={unitId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök annons</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" /></div>
         <div><label htmlFor="status" className="label">Status</label><select id="status" name="status" defaultValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <div className="w-full min-w-0 sm:w-72"><ReportPropertyPicker initial={selectedProperty} endpoint="/admin/annonser/fastighetssok"/></div>
         <button type="submit" className="btn-primary">Filtrera</button><Link href="/admin/annonser" className="btn-secondary">Rensa</Link>
-      </form>
+      </QueryForm>
+      <nav aria-label="Annonsstatus" className="flex flex-wrap gap-2">{[["", "Alla annonser"], ["DRAFT", "Utkast"], ["PUBLISHED", "Publicerade"], ["COMPLETED", "Avslutade"]].map(([value,label]) => <Link key={value} href={`/admin/annonser?${new URLSearchParams({ ...filters, status: value, sida: "1" })}`} aria-current={status === value ? "page" : undefined} className={status === value ? "btn-primary" : "btn-secondary"}>{label}</Link>)}</nav>
       <p className="text-sm text-stone-600">{total} annonser i urvalet.</p>
 
       <div className="card overflow-x-auto">
@@ -195,7 +211,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
               return (
               <tr role="row" key={l.id} className="hover:bg-stone-50">
                 <td role="cell" data-label="Rubrik" className="px-4 py-3 font-medium text-stone-900">
-                  <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="hover:underline">{l.title}</Link>
+                  <Link href={`/admin/annonser/${l.id}/forhandsvisning`} className="inline-flex min-h-11 w-full items-center hover:underline">{l.title}</Link>
                 </td>
                 <td role="cell" data-label="Objekt" className="px-4 py-3">{l.unit?.unitNumber ?? "–"} · {l.unit?.address ?? "Objekt saknas"}</td>
                 <td role="cell" data-label="Kategori" className="px-4 py-3">{({ RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" } as Record<string,string>)[l.category] ?? l.category}</td>
@@ -206,7 +222,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 </td>
                 <td role="cell" data-label="Ansökn." className="px-4 py-3 text-right">
                   {canReadApplications ? (
-                    <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
+                    <Link href={`/admin/ansokningar?annons=${encodeURIComponent(l.id)}`} className="inline-flex h-11 w-11 items-center justify-center text-brand-700 underline" aria-label={`Visa ansökningar för ${l.title}`}>
                       {l._count.applications}
                     </Link>
                   ) : l._count.applications}
@@ -214,7 +230,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 <td role="cell" data-label="Favoriter" className="px-4 py-3 text-right">{l._count.favorites}</td>
                 <td role="cell" data-label="Media" className="px-4 py-3 text-right">{l.unit?.media?.length ?? 0}</td>
                 <td role="cell" data-label="Åtgärder" className="px-4 py-3">
-                  <Link href={detailHref(l.id)} className="btn-secondary">Hantera annons</Link>
+                  <div className="flex flex-wrap gap-2"><Link href={detailHref(l.id)} className="btn-secondary">Hantera annons</Link>{propertyScopeIncludes(createScope, propertyId) && <Link href={`/admin/annonser?vy=ny&kopiera=${encodeURIComponent(l.id)}`} className="btn-secondary">Duplicera som utkast</Link>}</div>
                 </td>
               </tr>
               );
@@ -222,7 +238,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={filters} />
+      <AdminPagination page={page} pageSize={pageSize} total={total} query={filters} />
 
       </>}
       {detailId && (selected?.unit ? (
@@ -230,6 +246,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><h2 className="text-xl font-semibold break-words">{selected.title}</h2><p className="text-sm text-stone-600">{selected.unit.address} · {selected.unit.unitNumber}</p><p className="mt-2 text-sm font-semibold">{statusLabels[selected.status] ?? selected.status}</p></div>
             <div className="flex flex-wrap gap-2">
+              {propertyScopeIncludes(createScope, selected.unit.propertyId) && <Link href={`/admin/annonser?vy=ny&kopiera=${encodeURIComponent(selected.id)}`} className="btn-secondary">Duplicera som utkast</Link>}
               <Link href={`/admin/annonser/${selected.id}/forhandsvisning`} className="btn-secondary">Förhandsgranska</Link>
               {propertyScopeIncludes(applicationsScope, selected.unit.propertyId) && <Link href={`/admin/ansokningar?annons=${encodeURIComponent(selected.id)}`} className="btn-secondary">Ansökningar ({selected._count.applications})</Link>}
             </div>
@@ -240,19 +257,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       {creating && (
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
-          <p className="mb-4 text-sm text-stone-600">Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering.</p>
+          <p className="mb-4 text-sm text-stone-600">{copySource ? `Kopia av ”${copySource.title}”. Granska uppgifterna och välj nya datum. Objektets befintliga bilder används. Ansökningar, visningar och publiceringsstatus följer inte med.` : "Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering."}</p>
           {(
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <NewListingChoices key={unitId ?? choiceSearch + String(choiceAddress)} initialUnitId={unitId} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price) }))} />
-                <div className="sm:col-span-2">
-                  <label htmlFor="title" className="label">Rubrik</label>
-                  <input id="title" name="title" minLength={3} maxLength={300} required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" />
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="description" className="label">Beskrivning</label>
-                  <textarea id="description" name="description" minLength={10} maxLength={10000} required rows={4} className="input" />
-                </div>
+                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialCategory={copySource?.category} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} initialPrice={copySource?.price == null ? undefined : String(copySource.price)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
                   <input id="moveInDate" name="moveInDate" type="date" className="input" />
@@ -263,12 +272,13 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 </div>
                 <div>
                   <label htmlFor="contactName" className="label">Kontaktperson</label>
-                  <input id="contactName" name="contactName" className="input" />
+                  <input id="contactName" name="contactName" defaultValue={copySource?.contactName ?? branding.brandName} maxLength={200} className="input" />
                 </div>
                 <div>
                   <label htmlFor="contactEmail" className="label">Kontakt-e-post</label>
-                  <input id="contactEmail" name="contactEmail" type="email" className="input" />
+                  <input id="contactEmail" name="contactEmail" type="email" defaultValue={copySource?.contactEmail ?? branding.leasingEmail} maxLength={320} className="input" />
                 </div>
+                <div><label htmlFor="contactPhone" className="label">Kontakttelefon (valfritt)</label><input id="contactPhone" name="contactPhone" type="tel" defaultValue={copySource?.contactPhone ?? branding.phone?.display ?? ""} maxLength={40} className="input" /></div>
                 <ListingFileInput kind="IMAGE" label="Bilder på objektet" />
                 <ListingFileInput kind="FLOORPLAN" label="Planritningar" />
                 <p className="sm:col-span-2 text-xs text-stone-500">

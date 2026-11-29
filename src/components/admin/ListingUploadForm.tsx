@@ -9,7 +9,9 @@ import { ActionForm } from "./ActionForm";
 
 type UploadGrant = { path: string; token: string; ticket: string; expiresAt: number; upsert: boolean; scope: string };
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
-const FilesContext = createContext<{ files: SelectedFile[]; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void } | null>(null);
+type UploadState = "waiting" | "uploading" | "uploaded" | "error";
+const uploadLabels: Record<UploadState, string> = { waiting: "Väntar på uppladdning", uploading: "Laddar upp …", uploaded: "Uppladdad · sparar kopplingen till objektet", error: "Uppladdningen misslyckades · filen finns kvar för nytt försök" };
+const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void } | null>(null);
 
 export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; label: string }) {
   const context = useContext(FilesContext);
@@ -29,6 +31,7 @@ export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; labe
     <ul className="grid grid-cols-2 gap-2">{previews.map(({ file, url }, index) => <li key={`${file.name}-${file.size}-${index}`} className="rounded-lg border bg-white p-2">
       <img src={url} alt={`Förhandsvisning: ${file.name}`} width={160} height={120} className="aspect-[4/3] w-full rounded object-cover" />
       <p className="mt-1 break-words text-xs">{file.name} · {(file.size / 1024 / 1024).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MB</p>
+      {context.states.has(file) && <div role="status" className="mt-2 space-y-1 text-xs"><p>{uploadLabels[context.states.get(file)!]}</p>{context.states.get(file) === "uploading" ? <progress className="w-full" aria-label={`Laddar upp ${file.name}`} /> : context.states.get(file) === "uploaded" ? <progress className="w-full" max={1} value={1} aria-label={`${file.name} uppladdad`} /> : null}</div>}
       <button type="button" disabled={context.busy} className="btn-secondary mt-1 w-full px-2" aria-label={`Ta bort ${file.name} från urvalet`} onClick={() => context.replace(kind, previews.filter((_, i) => i !== index).map(item => item.file))}>Ta bort</button>
     </li>)}</ul>
   </div>;
@@ -40,6 +43,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
   children: ReactNode;
 }) {
   const [files, setFiles] = useState<SelectedFile[]>([]);
+  const [uploadStates, setUploadStates] = useState(new Map<File, UploadState>());
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<{ completed: number; total: number; phase: string } | null>(null);
   const [created, setCreated] = useState<{ id: string; message: string } | null>(null);
@@ -86,6 +90,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
       }
       let selected = [...files];
       if (selected.length) {
+        setUploadStates(new Map(selected.map(item => [item.file, item.staged ? "uploaded" : "waiting"])));
         const scope = `${unitId}:${listingId ?? ""}`;
         setProgress({ completed: 0, total: selected.length, phase: "Förbereder bilder …" });
         const needingGrant = selected.flatMap((item, index) => !item.upload || item.upload.scope !== scope || !item.staged || item.upload.expiresAt <= Date.now() + 1000 ? [index] : []);
@@ -94,7 +99,10 @@ export function ListingUploadForm({ action, submitLabel, children }: {
             const { file, kind, upload } = selected[index];
             return { name: file.name, type: file.type, size: file.size, kind, resumeTicket: upload?.scope === scope ? upload.ticket : undefined };
           }) });
-          if (!prepared.uploads || prepared.uploads.length !== needingGrant.length) return { status: "error", message: prepared.error ?? "Bilderna kunde inte förberedas. Filurvalet finns kvar." };
+          if (!prepared.uploads || prepared.uploads.length !== needingGrant.length) {
+            setUploadStates(new Map(selected.map(item => [item.file, item.staged ? "uploaded" : "error"])));
+            return { status: "error", message: prepared.error ?? "Bilderna kunde inte förberedas. Filurvalet finns kvar." };
+          }
           needingGrant.forEach((index, position) => { selected[index] = { ...selected[index], upload: { ...prepared.uploads![position], scope }, staged: false }; });
           setFiles(selected);
         }
@@ -102,14 +110,21 @@ export function ListingUploadForm({ action, submitLabel, children }: {
         let completed = 0;
         const outcomes = await Promise.allSettled(selected.map(async (item) => {
           const { file, upload } = item;
-          if (!upload) throw new Error("upload_missing");
-          if (!item.staged) {
-            const result = await staging.uploadToSignedUrl(upload.path, upload.token, file, { contentType: file.type, upsert: upload.upsert });
-            if (result.error) throw new Error("upload_failed");
+          try {
+            if (!upload) throw new Error("upload_missing");
+            if (!item.staged) {
+              setUploadStates(previous => new Map(previous).set(file, "uploading"));
+              const result = await staging.uploadToSignedUrl(upload.path, upload.token, file, { contentType: file.type, upsert: upload.upsert });
+              if (result.error) throw new Error("upload_failed");
+            }
+            setUploadStates(previous => new Map(previous).set(file, "uploaded"));
+            completed += 1;
+            setProgress({ completed, total: selected.length, phase: "Laddar upp bilder …" });
+            return upload.ticket;
+          } catch (cause) {
+            setUploadStates(previous => new Map(previous).set(file, "error"));
+            throw cause;
           }
-          completed += 1;
-          setProgress({ completed, total: selected.length, phase: "Laddar upp bilder …" });
-          return upload.ticket;
         }));
         selected = selected.map((item, index) => ({ ...item, staged: outcomes[index].status === "fulfilled" }));
         setFiles(selected);
@@ -124,6 +139,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
       const remaining = selected.filter(item => !item.upload || !uploadedIds.includes(item.upload.path))
         .map(item => item.upload && failedIds.includes(item.upload.path) ? { ...item, staged: false } : item);
       setFiles(remaining);
+      setUploadStates(new Map(remaining.map(item => [item.file, item.staged ? "uploaded" : "error"])));
       if (creating && typeof response.data?.listingId === "string") {
         setCreated({ id: response.data.listingId, message: response.message ?? "Annonsen skapades." });
         setUncertainCreation(false);
@@ -136,6 +152,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
       if (response.status === "success" && remaining.length) return { ...response, status: "error", message: `${response.message ?? "Annonsen är sparad."} Försök igen med de kvarvarande filerna.` };
       return response;
     } catch {
+      setUploadStates(previous => new Map([...previous].map(([file, status]) => [file, status === "uploaded" ? status : "error"])));
       if (creating && !created && invokingAction) setUncertainCreation(true);
       return { status: "error", message: "Svaret uteblev. Dina uppgifter och valda filer finns kvar. Försök igen med samma försök; en redan skapad annons eller bild läggs inte till igen." };
     }
@@ -153,7 +170,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     setError("Du kan redigera uppgifterna och börja ett nytt försök. Dina valda filer finns kvar.");
   }
 
-  return <FilesContext.Provider value={{ files, busy: progress !== null, replace }}>
+  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null, replace }}>
     {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4"><p className="font-medium text-brand-900">{created.message}</p><Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link></div>}
     {(!created || files.length > 0) && <ActionForm action={submit} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
       {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är redan sparat. Slutför de kvarvarande filerna här.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>

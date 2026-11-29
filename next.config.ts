@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { createHash } from "node:crypto";
+import reactPingPatch from "./scripts/next-react-ping-manifest.json";
 import { listingImageRemotePattern } from "./src/lib/listing-image";
 import { cleanEnvValue } from "./src/lib/env-value";
 
@@ -32,10 +34,20 @@ const contentSecurityPolicy = [
 ].filter(Boolean).join("; ");
 
 const listingImagePattern = listingImageRemotePattern();
+// Webpack treats node_modules as immutable. Its restored cache otherwise can
+// emit the pre-patch renderer even after postinstall verifies the actual files.
+const reactPingCacheVersion = `|faddebo-react-ping-${createHash("sha256").update(JSON.stringify(reactPingPatch)).digest("hex")}`;
 const nextConfig: NextConfig = {
   experimental: { cpus: 2, serverActions: { bodySizeLimit: "5mb" } },
   images: { remotePatterns: listingImagePattern ? [listingImagePattern] : [] },
   poweredByHeader: false,
+  webpack(config) {
+    if (config.cache && typeof config.cache === "object" && config.cache.type === "filesystem") {
+      const previous = config.cache.version ?? "";
+      if (!previous.endsWith(reactPingCacheVersion)) config.cache.version = previous + reactPingCacheVersion;
+    }
+    return config;
+  },
   async redirects() {
     return [
       { source: "/aterstall-losenord/:token", destination: "/glomt-losenord?utgangen=1", permanent: false },

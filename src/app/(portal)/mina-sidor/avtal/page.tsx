@@ -50,7 +50,7 @@ export default async function MyContractsPage() {
                     {needsMySignature ? "Signera" : "Visa"}
                   </Link>
                   {!needsMySignature && signingSources.get(contract.id) && (
-                    <Link href={`/mina-sidor/avtal/${contract.id}#signera`} className="text-sm text-brand-700 underline">
+                    <Link href={`/mina-sidor/avtal/${contract.id}#signera`} className="inline-flex min-h-11 min-w-11 items-center text-sm text-brand-700 underline">
                       Signeringsunderlag
                     </Link>
                   )}

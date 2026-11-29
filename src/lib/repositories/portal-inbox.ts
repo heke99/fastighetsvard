@@ -14,40 +14,59 @@ export interface InboxItem {
   createdAt: string;
   senderPersonId?: string | null;
   senderName?: string | null;
+  relatedEntityType?: string | null;
+  relatedEntityId?: string | null;
+  isImportant?: boolean;
+}
+
+export const inboxContextLabels: Record<string, string> = { maintenance_request: "Felanmälan", contract: "Avtal", application: "Ansökan", property: "Boende", viewing: "Visning" };
+export interface InboxFilters { search?: string; entityType?: string; entityId?: string; importantOnly?: boolean }
+export function inboxFilters(params: { q?: string; arendetyp?: string; arende?: string; viktigt?: string }): InboxFilters {
+  return { search: typeof params.q === "string" ? params.q.trim().slice(0, 120) : "",
+    entityType: typeof params.arendetyp === "string" && Object.hasOwn(inboxContextLabels, params.arendetyp) && typeof params.arende === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(params.arende) ? params.arendetyp : undefined,
+    entityId: typeof params.arendetyp === "string" && Object.hasOwn(inboxContextLabels, params.arendetyp) && typeof params.arende === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(params.arende) ? params.arende : undefined,
+    importantOnly: params.viktigt === "1" };
 }
 
 function configuration(kind: InboxKind) {
   return kind === "notification"
-    ? { table: "Notification", owner: "personId", columns: "id,title,body,readAt,createdAt" }
-    : { table: "Message", owner: "recipientPersonId", columns: "id,title:subject,body,readAt,createdAt,senderPersonId" };
+    ? { table: "Notification", owner: "personId", columns: "id,title,body,readAt,createdAt,relatedEntityType,relatedEntityId,isImportant" }
+    : { table: "Message", owner: "recipientPersonId", columns: "id,title:subject,body,readAt,createdAt,senderPersonId,relatedEntityType,relatedEntityId,isImportant" };
 }
 
 /** Signed-in RLS context plus explicit organization and recipient predicates. */
-export async function listMyInboxPage(kind: InboxKind, page: number, unreadOnly: boolean) {
+export async function listMyInboxPage(kind: InboxKind, page: number, unreadOnly: boolean, filters: InboxFilters = {}, pageSize = INBOX_PAGE_SIZE) {
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) return { items: [] as InboxItem[], total: 0 };
-  const organizationId = user.organizationId;
-  const personId = user.personId;
   const client = await createServerSupabaseClient();
-  const config = configuration(kind);
   const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
-  function query(head = false) {
-    let result = client.from(config.table).select(config.columns, { count: "exact", head })
-      .eq("organizationId", organizationId).eq(config.owner, personId);
-    if (unreadOnly) result = result.is("readAt", null);
-    return result;
-  }
-  const { data, error, count } = await query()
-    .order("createdAt", { ascending: false }).order("id", { ascending: false })
-    .range((safePage - 1) * INBOX_PAGE_SIZE, safePage * INBOX_PAGE_SIZE - 1);
-  if (error && error.code !== "PGRST103") throw new Error(`Inkorgen kunde inte hämtas (${error.code}).`);
-  let total = count;
-  if (error?.code === "PGRST103" && total == null) {
-    const counted = await query(true);
-    if (counted.error) throw new Error(`Inkorgens antal kunde inte hämtas (${counted.error.code}).`);
-    total = counted.count;
-  }
-  return { items: (data ?? []) as unknown as InboxItem[], total: total ?? 0 };
+  const limit = Number.isInteger(pageSize) ? Math.min(50, Math.max(1, pageSize)) : INBOX_PAGE_SIZE;
+  const { data, error } = await client.rpc("current_person_inbox_page", {
+    p_kind: kind, p_offset: (safePage - 1) * limit, p_limit: limit, p_unread: unreadOnly,
+    p_search: filters.search?.trim().slice(0, 120) || null, p_entity_type: filters.entityType ?? null,
+    p_entity_id: filters.entityId ?? null, p_important_only: filters.importantOnly === true,
+  });
+  if (error) throw new Error(`Inkorgen kunde inte hämtas (${error.code}).`);
+  const result = data as { items?: InboxItem[]; total?: number } | null;
+  return { items: result?.items ?? [], total: result?.total ?? 0 };
+}
+
+export async function getMyInboxContext(item: InboxItem): Promise<{ label: string; href: string } | null> {
+  if (!item.relatedEntityType || !item.relatedEntityId) return null;
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("current_person_inbox_context", { p_entity_type: item.relatedEntityType, p_entity_id: item.relatedEntityId });
+  if (error) throw new Error(`Ärendelänken kunde inte hämtas (${error.code}).`);
+  return data as { label: string; href: string } | null;
+}
+
+export async function getMyInboxUnreadCount() {
+  const user = await getCurrentUser();
+  if (!user?.personId || !user.organizationId) return 0;
+  const client = await createServerSupabaseClient();
+  const results = await Promise.all([client.from("Message").select("id", { count: "exact", head: true }).eq("organizationId", user.organizationId).eq("recipientPersonId", user.personId).is("readAt", null),
+    client.from("Notification").select("id", { count: "exact", head: true }).eq("organizationId", user.organizationId).eq("personId", user.personId).is("readAt", null)]);
+  if (results.some(result => result.error)) throw new Error("Antalet olästa meddelanden kunde inte hämtas.");
+  return results.reduce((sum, result) => sum + (result.count ?? 0), 0);
 }
 
 export async function getMyInboxItem(kind: InboxKind, id: string): Promise<InboxItem | null> {

@@ -1,0 +1,82 @@
+{
+  "upstreamCommit": "c0d218f0f3e02ed581f74096e56baa947213135d",
+  "nextVersion": "15.5.29",
+  "channels": [
+    {
+      "reactPackage": "react",
+      "reactDomPackage": "react-dom",
+      "reactPeerVersion": "19.2.0-canary-0bdb9206-20250818",
+      "reactVersion": "19.2.0-canary-0bdb9206-20250818",
+      "schedulerVersion": "0.27.0-canary-0bdb9206-20250818"
+    },
+    {
+      "reactPackage": "react-experimental",
+      "reactDomPackage": "react-dom-experimental",
+      "reactPeerVersion": "0.0.0-experimental-0bdb9206-20250818",
+      "reactVersion": "19.2.0-experimental-0bdb9206-20250818",
+      "schedulerVersion": "0.0.0-experimental-0bdb9206-20250818"
+    }
+  ],
+  "files": [
+    {
+      "path": "dist/compiled/react-dom/cjs/react-dom-client.development.js",
+      "mode": "development",
+      "beforeSha256": "14c33685b88f2e39827dc6f0515f9d44411958758aef6573686468163465f6bb",
+      "afterSha256": "b38fc535eeef1f3e86da54606454e86c101c2923694b0d497626518db0cc63c2"
+    },
+    {
+      "path": "dist/compiled/react-dom/cjs/react-dom-client.production.js",
+      "mode": "production",
+      "beforeSha256": "9bcaacd92279559075407d2fb09b19893f03f9b93ad74eb0ef42b31b66f6053e",
+      "afterSha256": "0c1060e8755fbbedefcc3d60b911e73a4f29f1857067e2cab08ecd7b621771a3"
+    },
+    {
+      "path": "dist/compiled/react-dom/cjs/react-dom-profiling.development.js",
+      "mode": "development",
+      "beforeSha256": "d0b4798776943fddff40056c9bd001e6076111b30aae3a392436722bfab24e2e",
+      "afterSha256": "5a4f950dca6e9546449f1d03f7e3c079f6eae3012265d56d58fa723b217d7fba"
+    },
+    {
+      "path": "dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js",
+      "mode": "production",
+      "beforeSha256": "2a2f9a79c0d5906720e6833f1d0cc605379b004279ca1b1ef37142a5fe392178",
+      "afterSha256": "963bf7d37128d88915509e42f324caf5b12e7f3ebe734a7873c0cfb521f0a239"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-client.development.js",
+      "mode": "development",
+      "beforeSha256": "fdfab447bf93c4eeab2ba143f585371817f165a6af763b5d2c4a60eddc77e325",
+      "afterSha256": "c918c65844b520f60f53181f9393e3f520a64178f7f02de583b5c861fa78c453"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-client.production.js",
+      "mode": "production",
+      "beforeSha256": "61b94036cbc40ea30618c53b174185f783101b11de218985afecc67e5ff44823",
+      "afterSha256": "bd2e9a076d58166d6fa098f658e62148d57ec4244bb9736666756b9eb16d3e74"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-profiling.development.js",
+      "mode": "development",
+      "beforeSha256": "e9928213d13368996518c74bb653edfb7ce17c33229298e465b37e30ba42eaa6",
+      "afterSha256": "bdc1f007cf08a91aa4ca4d37c8158c5dd48dd1a9aa997227df70a3a2cd1eca67"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-profiling.profiling.js",
+      "mode": "production",
+      "beforeSha256": "d41593368fb53ed94cd86945f816f025af1647efed9926bfe91fac89e4866811",
+      "afterSha256": "75c3f76fea784d24603528c931f8353c51eafaff62bdd714f3d687dc1453cd16"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.development.js",
+      "mode": "development",
+      "beforeSha256": "39c3d82f00697ffe5deb566a913bfe6932ac90ea737bd9e99767d4abef540d69",
+      "afterSha256": "acba66013d47b7ba04677eeaca6b90b5579dbf304b3a3f36cf958e235ea4640f"
+    },
+    {
+      "path": "dist/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.production.js",
+      "mode": "production",
+      "beforeSha256": "cafcacbf2e1660839587d3cc6cfca0941a9aae7c525a89b0dd81f5811f918a0c",
+      "afterSha256": "7253148991dc23d11f06bb037aea3b11319e0b57fec59880236b09923cfbf7ff"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { readablePersonExport } from "@/lib/gdpr-readable-export";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { audit } from "@/lib/audit";
@@ -7,7 +8,7 @@ import { getMyGdprExport } from "@/lib/repositories/portal-records";
  * GET /api/auth/gdpr-export
  * Registerutdrag (dataportabilitet enligt GDPR art. 15/20) för inloggad person.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user?.personId || !user.organizationId) {
     return NextResponse.json(
@@ -26,11 +27,15 @@ export async function GET() {
     entityId: user.personId,
   });
 
-  return new NextResponse(JSON.stringify({ exportedAt: new Date().toISOString(), data: person }, null, 2), {
+  const html = new URL(request.url).searchParams.get("format") === "html";
+  const now = new Date();
+  return new NextResponse(html ? readablePersonExport(person,now) : JSON.stringify({ exportedAt: now.toISOString(), data: person }, null, 2), {
     headers: {
       "Cache-Control": "private, no-store",
-      "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="registerutdrag-${new Date().toISOString().slice(0, 10)}.json"`,
+      "Content-Type": html ? "text/html; charset=utf-8" : "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+      "Content-Disposition": `attachment; filename="registerutdrag-${new Date().toISOString().slice(0, 10)}.${html ? "html" : "json"}"`,
     },
   });
 }
