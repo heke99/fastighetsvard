@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Row = Record<string, any>;
@@ -15,15 +16,18 @@ export async function dispatchWebhookEventRecords(input: {
   payload: Record<string, unknown>;
 }) {
   const admin = createAdminClient();
-  const { data: subscriptions, error } = await admin
-    .from("WebhookSubscription")
-    .select("id")
-    .eq("organizationId", input.organizationId)
-    .eq("isActive", true)
-    .contains("events", [input.eventType])
-    .limit(1000);
+  const { data: subscriptions, error } = await readAllRelationRows((afterId) => {
+    const page = admin.from("WebhookSubscription")
+      .select("id")
+      .eq("organizationId", input.organizationId)
+      .eq("isActive", true)
+      .contains("events", [input.eventType])
+      .order("id").limit(RELATION_PAGE_SIZE);
+    return afterId === null ? page : page.gt("id", afterId);
+  });
   if (error) fail("Webhook-prenumerationer för event", error);
   if (!subscriptions?.length) return 0;
+  const nextAttemptAt = new Date().toISOString();
   const rows = subscriptions.map((subscription) => ({
     id: randomUUID(),
     organizationId: input.organizationId,
@@ -32,7 +36,7 @@ export async function dispatchWebhookEventRecords(input: {
     eventType: input.eventType,
     payload: input.payload,
     status: "PENDING",
-    nextAttemptAt: new Date().toISOString(),
+    nextAttemptAt,
   }));
   const { error: insertError } = await admin
     .from("WebhookDelivery")
