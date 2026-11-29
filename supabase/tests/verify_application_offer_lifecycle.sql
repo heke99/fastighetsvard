@@ -19,6 +19,8 @@ DECLARE
   v_replacement_contract text;
   v_move_in text;
   v_preserved_status public."ContractStatus";
+  v_workflow_status public."ContractStatus";
+  v_contract_version integer;
   v_checklist jsonb := '{"identityVerified":true,"inspectionCompleted":true,"keyReceiptCompleted":true,"tenantInformationAccepted":true}';
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
@@ -164,6 +166,36 @@ BEGIN
   END;
   IF NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_replacement_contract AND status = 'ACTIVE') THEN
     RAISE EXCEPTION 'active_contract_status_not_preserved';
+  END IF;
+  SELECT version INTO STRICT v_contract_version FROM public."Contract" WHERE id = v_replacement_contract;
+  FOREACH v_workflow_status IN ARRAY ARRAY[
+    'SENT_FOR_SIGNING', 'PARTIALLY_SIGNED', 'SIGNED', 'ACTIVE', 'TERMINATED', 'ENDED'
+  ]::public."ContractStatus"[]
+  LOOP
+    BEGIN
+      PERFORM public.change_contract_status(v_replacement_contract, 'ACTIVE', v_workflow_status, 'fixture');
+      RAISE EXCEPTION 'dedicated_contract_workflow_bypassed';
+    EXCEPTION WHEN object_not_in_prerequisite_state THEN
+      IF SQLERRM <> 'dedicated_contract_command_required' THEN RAISE; END IF;
+    END;
+  END LOOP;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."Contract" WHERE id = v_replacement_contract
+      AND status = 'ACTIVE' AND version = v_contract_version
+  ) THEN
+    RAISE EXCEPTION 'rejected_contract_workflow_mutated_record';
+  END IF;
+
+  SELECT version INTO STRICT v_contract_version FROM public."Contract" WHERE id = v_contract;
+  PERFORM public.change_contract_status(v_contract, 'RESCINDED', 'ARCHIVED', 'fixture');
+  IF NOT EXISTS (
+    SELECT 1 FROM public."Contract" WHERE id = v_contract
+      AND status = 'ARCHIVED' AND version = v_contract_version + 1
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public."ContractStatusEvent" WHERE "contractId" = v_contract
+      AND "fromStatus" = 'RESCINDED' AND "toStatus" = 'ARCHIVED'
+  ) THEN
+    RAISE EXCEPTION 'contract_archive_missing_state_or_history';
   END IF;
   INSERT INTO public."MoveInCase" ("organizationId", "contractId", "unitId")
   VALUES (v_org, v_replacement_contract, v_unit) RETURNING id INTO v_move_in;
