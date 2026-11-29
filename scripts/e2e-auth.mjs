@@ -20,6 +20,15 @@ const serviceKey = process.env.SUPABASE_SECRET_KEY;
 assert.ok(publishableKey && serviceKey, "Local Supabase credentials are required");
 const admin = createClient(supabase, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
+function createCookieAuthClient(cookies) {
+  return createServerClient(supabase, publishableKey, {
+    cookies: {
+      getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
+      setAll: changes => changes.forEach(({ name, value }) => cookies.set(name, value)),
+    },
+  });
+}
+
 async function createAccount(name, owner = false) {
   const email = `faddebo-${randomUUID()}@example.com`;
   const password = `Aa9!${randomUUID()}`;
@@ -42,12 +51,7 @@ async function createAccount(name, owner = false) {
   }
 
   const cookies = new Map();
-  const client = createServerClient(supabase, publishableKey, {
-    cookies: {
-      getAll: () => [...cookies].map(([name, value]) => ({ name, value })),
-      setAll: changes => changes.forEach(({ name, value }) => cookies.set(name, value)),
-    },
-  });
+  const client = createCookieAuthClient(cookies);
   const session = await client.auth.signInWithPassword({ email, password });
   assert.ok(!session.error && session.data.session, `Sign in ${name}: ${session.error?.code}`);
   assert.ok(cookies.size, `Write ${name} session cookies`);
@@ -99,6 +103,37 @@ await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; pers
 await expectRedirect("/mina-sidor", "/admin", owner);
 
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
+
+const recoveryTarget = await createAccount("RecoveryTarget");
+const recoveryVisitor = await createAccount("RecoveryVisitor");
+const targetIdentity = await recoveryTarget.client.auth.getUser();
+const visitorIdentity = await recoveryVisitor.client.auth.getUser();
+assert.ok(targetIdentity.data.user?.id && visitorIdentity.data.user?.id);
+assert.notEqual(targetIdentity.data.user.id, visitorIdentity.data.user.id);
+
+const { data: recoveryLink, error: recoveryLinkError } = await admin.auth.admin.generateLink({
+  type: "recovery",
+  email: recoveryTarget.email,
+});
+assert.ok(!recoveryLinkError && recoveryLink.properties.hashed_token, "Generate a local Auth recovery link");
+const recoveryPath = "/auth/confirm?" + new URLSearchParams({
+  type: "recovery",
+  token_hash: recoveryLink.properties.hashed_token,
+});
+const recoveryResponse = await request(recoveryPath, recoveryVisitor.cookies);
+assert.equal(recoveryResponse.status, 307);
+assert.equal(new URL(recoveryResponse.headers.get("location"), app).pathname, "/aterstall-losenord");
+assert.equal(recoveryVisitor.cookies.get("faddebo-recovery-account"), targetIdentity.data.user.id);
+await recoveryResponse.body?.cancel();
+const verifiedRecovery = await createCookieAuthClient(recoveryVisitor.cookies).auth.getUser();
+assert.equal(verifiedRecovery.data.user?.id, targetIdentity.data.user.id);
+
+const reusedRecovery = await request(recoveryPath, new Map());
+assert.equal(reusedRecovery.status, 307);
+assert.equal(new URL(reusedRecovery.headers.get("location"), app).searchParams.get("authfel"), "utgangen_lank");
+assert.ok(!reusedRecovery.headers.getSetCookie().some(cookie => cookie.startsWith("faddebo-recovery-account=")));
+await reusedRecovery.body?.cancel();
+console.log("Auth recovery E2E passed: verified target replaces prior session and link reuse is denied");
 
 const quotaSubject = randomUUID();
 
