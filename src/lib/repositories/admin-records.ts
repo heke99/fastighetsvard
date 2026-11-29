@@ -331,12 +331,20 @@ export async function listAdminListings(
       ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
-      ? admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder").in("unitId", unitIds).order("sortOrder", { ascending: true }).order("createdAt", { ascending: true }).order("id", { ascending: true }).limit(5000)
+      ? readAllRelationRows((afterId) => {
+          const page = admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder,createdAt")
+            .in("unitId", unitIds).order("id").limit(RELATION_PAGE_SIZE);
+          return afterId === null ? page : page.gt("id", afterId);
+        })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitsResult.error) fail("Annonsens objekt", unitsResult.error);
   if (mediaResult.error) fail("Annonsmedia", mediaResult.error);
-  const mediaByUnit = groupBy((mediaResult.data ?? []) as unknown as Row[], "unitId");
+  const orderedMedia = (mediaResult.data ?? [])
+    .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt));
+  const mediaByUnit = groupBy(orderedMedia.map(({ id, unitId, kind, url, caption, sortOrder }) => ({
+    id, unitId, kind, url, caption, sortOrder,
+  })), "unitId");
   const unitMap = new Map<string, Row>(
     ((unitsResult.data ?? []) as unknown as Row[]).map((row) => [
       String(row.id),

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listAdminApplications, listAdminContracts, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 vi.mock("server-only", () => ({}));
@@ -180,4 +180,24 @@ it("pages the person list's active tenancy relations with scoped contract and un
     expect(value.eq).toHaveBeenCalledWith("contract.status", "ACTIVE");
     expect(value.eq).toHaveBeenCalledWith("contract.unit.organizationId", "org");
   }
+});
+
+it("loads all listing media across the server cap and keeps display order", async () => {
+  const older = "2026-01-01T00:00:00";
+  const newer = "2026-02-01T00:00:00";
+  mockRows({
+    Listing: [{ id: "listing", unitId: "unit" }],
+    Unit: [{ id: "unit" }],
+    UnitMedia: [
+      { id: "01", unitId: "unit", sortOrder: 2, createdAt: older },
+      { id: "02", unitId: "unit", sortOrder: 1, createdAt: newer },
+      { id: "03", unitId: "unit", sortOrder: 1, createdAt: older },
+      { id: "04", unitId: "unit", sortOrder: 1, createdAt: older },
+    ],
+  });
+
+  const { listings } = await listAdminListings("org", undefined, 0, 50, null, null);
+
+  expect(listings[0].unit.media.map((row: { id: string }) => row.id)).toEqual(["03", "04", "02", "01"]);
+  expect(listings[0].unit.media[0]).not.toHaveProperty("createdAt");
 });
