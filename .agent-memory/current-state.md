@@ -6,7 +6,7 @@ The user authorized finishing all original UI/UX findings, merging and productio
 
 The **280 recovered original short titles** are tracked individually in `uiux-completion-matrix.json`. Detailed original criteria were unavailable; the row acceptance is explicitly derived from each title and canonical domain rules. This is separate from the already delivered operational O release and from the FAD001–252 register.
 
-Branch `completion/uiux-final-20261128` integrates original main `42d47e49c4fda4ad676d66bebb3aa9a31bd08b1f`, PR27 and PR28/main `4e4e9cae4e93f62bd9474452c2861cde63921d50`. Integration commit is `1df1bccec2150197fd55cb4beba37e0caa06980a`. Preserve concurrent main changes.
+Branch `completion/uiux-final-20261128` integrates original main `42d47e49c4fda4ad676d66bebb3aa9a31bd08b1f`, PR27, PR28 and PR29/main `a5077cd6eea18f7351e253f87a14e85415069e21`. The original accepted UI/UX tree was published with identical Git tree as `56cd37bce5f31ea37044189bcd10c9c67efb96e7` in [PR30](https://github.com/heke99/fastighetsvard/pull/30). PR29 adds scoped keyset pagination before direct webhook delivery insertion, plus two regression tests. It changes no UI or migration. Preserve concurrent main changes.
 
 ## Executed local acceptance
 
@@ -16,14 +16,18 @@ Branch `completion/uiux-final-20261128` integrates original main `42d47e49c4fda4
 - Final build277 (`yLF6IgLUin5vo6TEfqSBy`) and emitted-renderer guard PASS. Calendar281 and all five affected role/routes in282 PASS at seven widths/200% text. All142 contrast nodes and149 semantic-label incomplete nodes are resolved through measurements, shared-source fixes and visual/paint review. **All280 original UI/UX titles are locally accepted for this production delivery.**
 - The minimal reviewed upstream React ping recovery backport is pinned by ten full source hashes, cache identity,57 regression tests and an actual emitted-function behavior guard. See `next-react-ping-backport.md`.
 
+The PR29-integrated source also passes **811 tests in108 files**, lint, typecheck and production build `25c_RkDf11kh2K4WC-GY8`. All399 app,187 gate and127 schema inputs remained unchanged during execution. The emitted renderer is byte-equal to final277 and passes all three recovery checks. `uiux-release-integration.json` records the exact new source hashes and the explicit unchanged-UI evidence inheritance.
+
 Read `uiux-final-completion.md`, the canonical matrix and the four `uiux-final-{root,admin,resident,runtime}` evidence reports. Exact source/build provenance and coverage classes must remain explicit:280 titles do not imply280 individual end-to-end tests.
 
 ## Hosted release
 
-The pre-release baseline was PR28/main `4e4e9cae4e93f62bd9474452c2861cde63921d50` with118 migrations. This branch adds eight forward migrations to the exact126-version/name set. Actual current hosted release facts belong in the [canonical PR20 journal](https://github.com/heke99/fastighetsvard/pull/20) and the new delivery PR after actual CI/deployment verification.
+The pre-release baseline was PR28/main `4e4e9cae4e93f62bd9474452c2861cde63921d50` with118 migrations. Its READY deployment was `dpl_J7biZSWYkigZcf7gsjGTpZhZYxZN`; public home/listings returned200 and anonymous admin redirected to login. PR29's separate webhook change preserves the idempotent delivery insert and covers a one-row server cap and a later-page failure with zero writes.
+
+This branch adds eight forward migrations to the exact126-version/name set. Actual current hosted release facts belong in the [canonical PR20 journal](https://github.com/heke99/fastighetsvard/pull/20) and [PR30](https://github.com/heke99/fastighetsvard/pull/30) after actual CI/deployment verification.
 
 ## Exact resume point
 
-Local acceptance is complete. Confirm owner reports are reconciled into the280-row matrix; commit and scan the final Git range; push once; verify all four PR CI jobs; apply the eight exact reviewed migrations and read back hashes/ACL/RLS; merge with expected head; verify main CI and the exact READY deployment, three production aliases, public smoke and ordinary worker completion. Never exercise customer data or manually execute the production queue for acceptance.
+Local UI/UX acceptance and source publication are complete. PR29's backend-only delta is verified and its source hashes are recorded; publish that exact integrated tree to PR30. Verify all four PR CI jobs; apply the eight exact reviewed migrations and read back hashes/ACL/RLS; merge with expected head; verify main CI and the exact READY deployment, three production aliases, public smoke and ordinary worker completion. Never exercise customer data or manually execute the production queue for acceptance.
 
 PR27/28's separate FAD progress is retained in `fad-status-001-252.md`. Earlier active-state text is preserved in `archive/uiux-pre-final-2026-11-28-current-state.md`; it is historical, not a second task list.

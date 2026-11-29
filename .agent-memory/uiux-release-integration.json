@@ -1,0 +1,105 @@
+{
+  "status": "PASS",
+  "verifiedAt": "2026-11-29T00:27:05.500Z",
+  "mainIntegrated": "a5077cd6eea18f7351e253f87a14e85415069e21",
+  "publishedPreIntegrationHead": "56cd37bce5f31ea37044189bcd10c9c67efb96e7",
+  "headDuringVerification": "ddcde19be4d1083581259ee1f07cf728b1e9b63e",
+  "headMeaning": "PR29 was staged over this HEAD during execution. Exact app/gate/schema hashes identify the tested inputs; final Git tree and hosted SHA are recorded in PR30 and PR20.",
+  "node": "v22.16.0",
+  "npm": "11.19.1",
+  "unit": {
+    "success": true,
+    "numTotalTests": 811,
+    "numPassedTests": 811,
+    "numFailedTests": 0,
+    "numPendingTests": 0,
+    "files": 108,
+    "passedFiles": 108,
+    "jsonSha256": "fe1d83930941c96bc72f800a24e69bec34fdb0d2e39862439612cd84076753ea"
+  },
+  "gates": [
+    {
+      "name": "lint",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "d527cfbb0408f1b5633763a74f825add93242f730b2efd8726158576885c5767"
+    },
+    {
+      "name": "typecheck",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "029ea9505cbdca9f2a7483f830143a676eb6a610f9423af63baed712c318fa09"
+    },
+    {
+      "name": "unit",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "ae5ed1a691676549d58d8df5a78a944cb2fc66cbae415162c2a291f961286dcc"
+    },
+    {
+      "name": "build",
+      "status": "PASS",
+      "exitCode": 0,
+      "logSha256": "ee2e96c32f37e37dfad30c6f8f334f3928b85c58568cb0918a810f64bed2e5af"
+    }
+  ],
+  "source": {
+    "appHash": "afc5a336c74f0e6fd0e40e866bc022971f7213d8d2421134fe2963e7eaea674e",
+    "gatesHash": "43337d18db21ad070f36dc700d8713570f6194471093bca18522056753867344",
+    "schemaHash": "f63c90cc4cbb5a3260ace456b74ffa316a65763516aa23d7f322ca022592c70c"
+  },
+  "inputCounts": {
+    "app": 399,
+    "gates": 187,
+    "schema": 127
+  },
+  "inputsUnchangedDuringVerification": true,
+  "deltaFromFinal277": {
+    "app": [
+      {
+        "path": "src/lib/repositories/webhook-records.ts",
+        "beforeSha256": "0966b4642b14681d17624710ba2e0d9985855a05136d5a5ca2f00c1f400698a7",
+        "afterSha256": "b772ac1d1156a34aa6aca276f17b09c387bee8a7d1a8c4b10caa0da18835718e"
+      }
+    ],
+    "gates": [
+      {
+        "path": "tests/webhook-dispatch-records.test.ts",
+        "beforeSha256": null,
+        "afterSha256": "fa1249301bbac096ec90e9d5a79e2d198966cfe6738985b748c059770e9d22e8"
+      }
+    ],
+    "schema": [],
+    "dependencyUnchanged": true
+  },
+  "build": {
+    "status": "PASS",
+    "buildId": "25c_RkDf11kh2K4WC-GY8",
+    "manifestSha256": "fdbbb71dfe0d2037a4f6776c077433a72d4f576771f78dc43a4a81c6c4d0f7cb",
+    "emittedReactProof": {
+      "buildId": "25c_RkDf11kh2K4WC-GY8",
+      "verified": [
+        {
+          "file": "static/chunks/4bd1b696-79ddb897472baad5.js",
+          "function": "iM"
+        }
+      ],
+      "checks": [
+        "synchronous render-phase ping",
+        "asynchronous ping",
+        "urgent update"
+      ],
+      "chunks": [
+        {
+          "path": "static/chunks/4bd1b696-79ddb897472baad5.js",
+          "sha256": "7f6b41926892aa2bd04cffa85021201557c7a9acc7a741f6773638e3cac81108"
+        }
+      ]
+    }
+  },
+  "evidenceInheritance": "Final261/277 UI/browser/SQL/concurrency evidence remains explicitly inherited. Only the webhook repository and its new two-case unit file changed; all UI, schema and renderer dependencies are byte-equal. No new broad browser or SQL rerun is claimed.",
+  "hostedReleaseEvidence": [
+    "https://github.com/heke99/fastighetsvard/pull/30",
+    "https://github.com/heke99/fastighetsvard/pull/20"
+  ]
+}
