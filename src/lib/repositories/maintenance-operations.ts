@@ -154,6 +154,9 @@ export function changeWorkOrderStatusCommand(input: {
   scheduledAt?: Date;
   expectedScheduledAt?: string;
 }) {
+  if (input.toStatus === "BOOKED" && !input.expectedStatus) {
+    throw new Error(messages.optimistic_lock_conflict);
+  }
   if (input.expectedStatus === "BOOKED" && input.toStatus === "BOOKED") {
     return command<Record<string, any>>("rebook_work_order", {
       p_organization_id: input.organizationId,
