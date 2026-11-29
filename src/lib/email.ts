@@ -1,5 +1,6 @@
 import { getBranding } from "@/lib/branding";
 import { cleanEnvValue } from "@/lib/env-value";
+import { cleanEmailSubject, renderFaddeboEmail, type RenderedEmail } from "@/lib/email-templates";
 import { getMaintenanceStatusLabel, isMaintenanceStatus } from "@/lib/status-labels";
 
 export interface SendEmailInput {
@@ -8,6 +9,8 @@ export interface SendEmailInput {
   subject: string;
   html: string;
   text?: string;
+  /** Frozen with new outbox payloads; never added retroactively to old retries. */
+  replyTo?: string;
   idempotencyKey?: string;
 }
 
@@ -25,46 +28,15 @@ export interface MaintenanceEmailInput {
   location?: string;
 }
 
-function escapeHtml(value: unknown): string {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
-
-function cleanSubject(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
-}
-
-function emailShell(content: string): string {
-  const brand = getBranding();
-  return `
-    <div style="background:#f5f5f4;padding:32px 16px;font-family:Arial,sans-serif;color:#1c1917">
-      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:16px;overflow:hidden">
-        <div style="background:#153d20;padding:20px 24px;color:#ffffff">
-          <div style="font-family:Georgia,serif;font-size:24px;letter-spacing:6px">FADDEBO</div>
-        </div>
-        <div style="padding:28px 24px;line-height:1.6">${content}</div>
-        <div style="border-top:1px solid #e7e5e4;padding:16px 24px;font-size:12px;color:#78716c">
-          ${escapeHtml(brand.legalDisplayName)}<br />
-          Kontakt: <a href="mailto:${escapeHtml(brand.supportEmail)}" style="color:#205541">${escapeHtml(brand.supportEmail)}</a>
-        </div>
-      </div>
-    </div>`;
-}
-
-function actionButton(url: string, label: string): string {
-  return `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="display:inline-block;background:#205541;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px">${escapeHtml(label)}</a></p>`;
-}
-
 export function resolveEmailFrom(): string {
   const configuredFrom = cleanEnvValue(process.env.EMAIL_FROM);
-  return configuredFrom?.toLowerCase().includes("info@faddebo.se")
+  // Match the complete mailbox: a suffix or another address in the display
+  // name must not pass the canonical FaddeBo sender check.
+  return configuredFrom && /^FaddeBo\s*<info@faddebo\.se>$/i.test(configuredFrom)
     ? configuredFrom
     : "FaddeBo <info@faddebo.se>";
 }
+
 export async function sendEmail(input: SendEmailInput): Promise<void> {
   const apiKey = cleanEnvValue(process.env.RESEND_API_KEY);
   const from = input.from ?? resolveEmailFrom();
@@ -74,7 +46,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
       process.env.VERCEL_ENV !== "production" &&
       (process.env.NODE_ENV !== "production" || process.env.EMAIL_LOG_LINKS === "true")
     ) {
-      console.info(`[email-disabled] to=${input.to} subject=${cleanSubject(input.subject)}`);
+      console.info(`[email-disabled] to=${input.to} subject=${cleanEmailSubject(input.subject)}`);
       if (input.text) console.info(input.text);
       return;
     }
@@ -91,9 +63,10 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     body: JSON.stringify({
       from,
       to: [input.to],
-      subject: cleanSubject(input.subject),
+      subject: cleanEmailSubject(input.subject),
       html: input.html,
       text: input.text,
+      ...(input.replyTo ? { reply_to: input.replyTo } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
   });
@@ -104,120 +77,86 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   }
 }
 
-export async function sendInvitationEmail(to: string, url: string): Promise<void> {
-  const brand = getBranding();
-  await sendEmail({
-    to,
-    subject: `Aktivera ${brand.portalName} hos ${brand.brandName}`,
-    text: `Aktivera ditt konto: ${url}`,
-    html: emailShell(
-      `<p>Hej!</p><p>Du har blivit inbjuden till ${escapeHtml(brand.portalName)} hos ${escapeHtml(brand.brandName)}.</p>${actionButton(url, "Aktivera ditt konto")}<p>Länken gäller i 14 dagar.</p>`
-    ),
-  });
+function addressedEmail(to: string, rendered: RenderedEmail, idempotencyKey?: string): SendEmailInput {
+  return { from: resolveEmailFrom(), to, replyTo: getBranding().supportEmail, ...rendered, ...(idempotencyKey ? { idempotencyKey } : {}) };
 }
 
-export async function sendStaffAccountEmail(
-  to: string,
-  url: string,
-  roleName: string
-): Promise<void> {
-  const brand = getBranding();
-  await sendEmail({
-    to,
-    subject: `Ditt ${brand.brandName}-konto är skapat`,
-    text: `Ditt konto med rollen ${roleName} är skapat. Välj lösenord: ${url}`,
-    html: emailShell(
-      `<p>Hej!</p><p>Ett personalkonto med rollen <strong>${escapeHtml(roleName)}</strong> har skapats åt dig hos ${escapeHtml(brand.brandName)}.</p>${actionButton(url, "Välj lösenord")}<p>När lösenordet är sparat kan du logga in och öppna din behörighetsanpassade dashboard.</p><p>Begär en ny länk via Glömt lösenord om länken har gått ut.</p>`
-    ),
-  });
+export async function sendInvitationEmail(to: string, url: string): Promise<void> {
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("tenant-invitation", { actionUrl: url })));
+}
+
+export async function sendStaffAccountEmail(to: string, url: string, roleName: string): Promise<void> {
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("staff-account", { actionUrl: url, roleName })));
 }
 
 export async function sendPasswordResetEmail(to: string, url: string): Promise<void> {
-  const brand = getBranding();
-  await sendEmail({
-    to,
-    subject: `Återställ ditt lösenord hos ${brand.brandName}`,
-    text: `Återställ ditt lösenord: ${url}`,
-    html: emailShell(
-      `<p>Hej!</p><p>En återställning av lösenordet har begärts.</p>${actionButton(url, "Återställ lösenordet")}<p>Länken gäller i en timme. Ignorera mejlet om du inte gjorde begäran.</p>`
-    ),
-  });
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("password-reset", { actionUrl: url })));
 }
 
-export function renderMaintenanceReceiptEmail(
-  to: string,
-  input: MaintenanceEmailInput,
-  idempotencyKey?: string
-): SendEmailInput {
-  const brand = getBranding();
-  const url = `${brand.appUrl}/mina-sidor/felanmalan/${input.requestId}`;
-  return {
-    from:resolveEmailFrom(),
-    to,
-    idempotencyKey,
-    subject: `Felanmälan #${input.requestNumber} är mottagen`,
-    text: `Vi har tagit emot din felanmälan #${input.requestNumber}: ${input.title}. Följ ärendet på ${url}`,
-    html: emailShell(
-      `<p>Hej${input.reporterName ? ` ${escapeHtml(input.reporterName)}` : ""}!</p>
-       <p>Vi har tagit emot din felanmälan och den är nu synlig för ansvarig personal i FaddeBo.</p>
-       <p><strong>#${escapeHtml(input.requestNumber)} · ${escapeHtml(input.title)}</strong><br />
-       ${escapeHtml(input.location ?? "Allmänt utrymme")} · ${escapeHtml(input.category)}</p>
-       ${actionButton(url, "Följ felanmälan på Mina sidor")}
-       <p>Du får fortsatt statusinformation i portalen.</p>`
-    ),
-  };
+export function renderMaintenanceReceiptEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
+  return addressedEmail(to, renderFaddeboEmail("maintenance-received", {
+    ...input,
+    actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
+  }), idempotencyKey);
 }
 
-export async function sendMaintenanceReceiptEmail(to:string,input:MaintenanceEmailInput,idempotencyKey?:string):Promise<void> {
-  await sendEmail(renderMaintenanceReceiptEmail(to,input,idempotencyKey));
+export async function sendMaintenanceReceiptEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): Promise<void> {
+  await sendEmail(renderMaintenanceReceiptEmail(to, input, idempotencyKey));
 }
 
-export function renderMaintenanceInternalAlertEmail(
-  to: string,
-  input: MaintenanceEmailInput,
-  idempotencyKey?: string
-): SendEmailInput {
-  const brand = getBranding();
-  const url = `${brand.appUrl}/admin/felanmalan`;
-  const urgency = input.isEmergency ? "AKUT · " : "";
-  return {
-    from:resolveEmailFrom(),
-    to,
-    idempotencyKey,
-    subject: `${urgency}Ny felanmälan #${input.requestNumber}: ${input.title}`,
-    text: `Ny felanmälan #${input.requestNumber}\n${input.title}\n${input.description}\n${url}`,
-    html: emailShell(
-      `<p><strong>${input.isEmergency ? "Akut felanmälan" : "Ny felanmälan"}</strong> har skickats in och finns i personalportalen.</p>
-       <p><strong>#${escapeHtml(input.requestNumber)} · ${escapeHtml(input.title)}</strong><br />
-       ${escapeHtml(input.location ?? "Allmänt utrymme")} · ${escapeHtml(input.category)}</p>
-       <p>${escapeHtml(input.description).replaceAll("\n", "<br />")}</p>
-       <p style="font-size:13px;color:#57534e">Anmälare: ${escapeHtml(input.reporterName ?? "Okänd")}${input.reporterEmail ? ` · ${escapeHtml(input.reporterEmail)}` : ""}${input.reporterPhone ? ` · ${escapeHtml(input.reporterPhone)}` : ""}</p>
-       ${actionButton(url, "Öppna felanmälningar")}`
-    ),
-  };
+export function renderMaintenanceInternalAlertEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
+  return addressedEmail(to, renderFaddeboEmail("maintenance-internal", {
+    ...input,
+    actionUrl: `${getBranding().appUrl}/admin/felanmalan`,
+  }), idempotencyKey);
 }
 
-export async function sendMaintenanceInternalAlertEmail(to:string,input:MaintenanceEmailInput,idempotencyKey?:string):Promise<void> {
-  await sendEmail(renderMaintenanceInternalAlertEmail(to,input,idempotencyKey));
+export async function sendMaintenanceInternalAlertEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): Promise<void> {
+  await sendEmail(renderMaintenanceInternalAlertEmail(to, input, idempotencyKey));
 }
 
-export async function sendMaintenanceStatusEmail(
-  to: string,
-  input: MaintenanceEmailInput
-): Promise<void> {
-  const brand = getBranding();
-  const url = `${brand.appUrl}/mina-sidor/felanmalan/${input.requestId}`;
-  const status = isMaintenanceStatus(input.status)
+export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput): Promise<void> {
+  const statusLabel = isMaintenanceStatus(input.status)
     ? getMaintenanceStatusLabel(input.status, "tenant")
     : input.status ?? "Uppdaterad";
-  await sendEmail({
-    to,
-    subject: `Felanmälan #${input.requestNumber} har status ${status}`,
-    text: `Status för felanmälan #${input.requestNumber} är nu ${status}. ${url}`,
-    html: emailShell(
-      `<p>Hej${input.reporterName ? ` ${escapeHtml(input.reporterName)}` : ""}!</p>
-       <p>Status för <strong>#${escapeHtml(input.requestNumber)} · ${escapeHtml(input.title)}</strong> är nu <strong>${escapeHtml(status)}</strong>.</p>
-       ${actionButton(url, "Öppna ärendet på Mina sidor")}`
-    ),
-  });
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("maintenance-status", {
+    requestNumber: input.requestNumber,
+    statusLabel,
+    actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
+  })));
+}
+
+const portalNotificationTemplates = {
+  application_received: "application-received",
+  application_status: "application-status",
+  application_supplement_requested: "application-supplement",
+  offer_sent: "offer-sent",
+  contract_sent: "contract-ready",
+  contract_signed: "contract-signed",
+  maintenance_reply: "maintenance-reply",
+  viewing_waitlist_promoted: "viewing-waitlist-promoted",
+  message_received: "message-received",
+  notification_received: "notification-received",
+  viewing_booked: "viewing-booked",
+  viewing_waitlisted: "viewing-waitlisted",
+  viewing_cancelled: "viewing-cancelled",
+  viewing_updated: "viewing-updated",
+  invoice_available: "invoice-available",
+} as const;
+
+export type PortalNotificationEmailKind = keyof typeof portalNotificationTemplates;
+
+export function isPortalNotificationEmailKind(value: string): value is PortalNotificationEmailKind {
+  return Object.prototype.hasOwnProperty.call(portalNotificationTemplates, value);
+}
+
+/** No message or notification body is accepted: private details stay in the portal. */
+export function renderPortalNotificationEmail(
+  kind: PortalNotificationEmailKind,
+  to: string,
+  input: { url: string },
+  idempotencyKey?: string
+): SendEmailInput {
+  if (!isPortalNotificationEmailKind(kind)) throw new Error("Okänd aviseringsmall.");
+  return addressedEmail(to, renderFaddeboEmail(portalNotificationTemplates[kind], { actionUrl: input.url }), idempotencyKey);
 }

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   dispatchOutbox: vi.fn(),
   inboundAccounting: vi.fn(),
   maintenanceMail: vi.fn(),
+  portalMail: vi.fn(),
   retryListingMediaDeletions: vi.fn(),
   cleanupMaintenanceStaging: vi.fn(),
   getCurrentUser: vi.fn(),
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
 vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
 vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
+vi.mock("@/lib/services/portal-mail", () => ({ processPortalMailQueue: mocks.portalMail }));
 vi.mock("@/lib/services/inbound-accounting", () => ({ processInboundAccountingWebhooks: mocks.inboundAccounting }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
@@ -42,6 +44,7 @@ beforeEach(() => {
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
   mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 0 });
   mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
+  mocks.portalMail.mockResolvedValue({ enabled: false, sent: 0, skipped: 0, failed: 0 });
   mocks.inboundAccounting.mockResolvedValue({ processed: 0, discarded: 0, failed: 0 });
   mocks.dispatchOutbox.mockResolvedValue({ processed: 2, deliveries: 3, failed: 0 });
 });
@@ -72,6 +75,7 @@ describe("webhook queue routes", () => {
         outbox: { processed: 2, deliveries: 3, failed: 0 },
         accounting: { processed: 0, discarded: 0, failed: 0 },
         maintenanceMail: { sent: 0, failed: 0 },
+        portalMail: { enabled: false, sent: 0, skipped: 0, failed: 0 },
       },
       cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 } },
     });
@@ -97,6 +101,7 @@ describe("webhook queue routes", () => {
     expect(mocks.dispatchOutbox).not.toHaveBeenCalled();
     expect(mocks.inboundAccounting).not.toHaveBeenCalled();
     expect(mocks.maintenanceMail).not.toHaveBeenCalled();
+    expect(mocks.portalMail).not.toHaveBeenCalled();
 
     const scheduled = await POST(new NextRequest(url, {
       method: "POST", headers: { authorization: "Bearer test-cron-secret" },
@@ -128,6 +133,7 @@ describe("webhook queue routes", () => {
       outboxProcessed: 0, outboxDeliveries: 3, outboxFailed: 0,
       accountingProcessed: 2, accountingDiscarded: 1, accountingFailed: 0,
       maintenanceMailSent: 4, maintenanceMailFailed: 1,
+      portalMailEnabled: false, portalMailSent: 0, portalMailSkipped: 0, portalMailFailed: 0,
       listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, maintenanceStagingRemoved: 5,
     });
     expect(Number.isSafeInteger(entry.durationMs)).toBe(true);

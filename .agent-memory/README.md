@@ -5,7 +5,17 @@ point. It is navigation and decision history, not runtime source of truth.
 
 ## Active task
 
-The current task is the original280 UI/UX completion. Start with `uiux-release-current-state.md`, `uiux-final-completion.md`, `uiux-completion-matrix.json` and `uiux-final-root.md`, `uiux-final-admin.md`, `uiux-final-resident.md`, `uiux-final-runtime.md`. These new records supersede the prior operational O scope for the current task, while preserving its already verified release. Final hosted release evidence remains in the canonical PR20 journal plus the new release PR.
+The active task is the 2026-11-29 FaddeBo email template and connection delivery.
+Start with `email-rollout-20261129.md` and `docs/FADDEBO_EMAILS.md`. The user asks
+for the templates to be created and connected, including the correct Supabase
+sender. Hosted Auth configuration and real inbox delivery remain separate
+evidence boundaries; do not infer them from a successful code build.
+
+The preceding original280 UI/UX delivery is preserved in
+`uiux-release-current-state.md`, `uiux-final-completion.md`,
+`uiux-completion-matrix.json` and the four `uiux-final-*` owner reports.
+Its historical task list must not restart during the email task. Final hosted
+UI/UX evidence remains in its canonical PR20 journal and release PR.
 
 ## Required read order
 

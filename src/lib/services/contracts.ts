@@ -1,6 +1,7 @@
 import { randomInt } from "crypto";
 import { hmacSha256, sha256 } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
+import { renderFaddeboEmail } from "@/lib/email-templates";
 import { calculateEarliestEndDate } from "@/lib/termination-date";
 import { getBranding } from "@/lib/branding";
 import {
@@ -76,12 +77,10 @@ export async function requestContractSigningCode(input: {
     throw new Error("E-postadressen har ändrats. Logga in igen för att signera.");
   }
 
-  const brand = getBranding().brandName;
   await sendEmail({
     to: input.verifiedEmail,
-    subject: `Signeringskod för ditt avtal hos ${brand}`,
-    text: `Din signeringskod är ${code}. Koden gäller i 10 minuter och kan bara användas en gång.`,
-    html: `<p>Din signeringskod är <strong>${code}</strong>.</p><p>Koden gäller i 10 minuter och kan bara användas en gång.</p>`,
+    replyTo: getBranding().supportEmail,
+    ...renderFaddeboEmail("signing-code", { code }),
   });
 
   await confirmSigningChallengeDelivery(challenge.challengeId);

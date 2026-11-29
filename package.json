@@ -23,7 +23,7 @@
     "db:seed": "supabase db reset",
     "db:verify": "psql \"${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}\" -v ON_ERROR_STOP=1 -f supabase/tests/verify_schema.sql",
     "vercel-build": "npm run build",
-    "ci": "npm run lint && npm run verify:accounts && npm run verify:login-dashboard && npm run verify:consistency && npm run typecheck && npm run test:unit && npm run build",
+    "ci": "npm run lint && npm run verify:email-templates && npm run verify:accounts && npm run verify:login-dashboard && npm run verify:consistency && npm run typecheck && npm run test:unit && npm run build",
     "bootstrap:admin": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "bootstrap:owner": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "verify:auth": "node --env-file=.env.local scripts/verify-auth-config.mjs",
@@ -32,7 +32,11 @@
     "verify:consistency": "node scripts/verify-role-maintenance-consistency.mjs",
     "postinstall": "node scripts/patch-next-react-ping.mjs",
     "verify:react-ping": "node scripts/patch-next-react-ping.mjs --check",
-    "verify:react-ping-build": "node scripts/verify-next-react-ping-build.mjs"
+    "verify:react-ping-build": "node scripts/verify-next-react-ping-build.mjs",
+    "emails:preview": "vite-node --config vitest.config.ts scripts/export-email-templates.ts",
+    "verify:email-templates": "node scripts/build-auth-email-templates.mjs --check && node --test scripts/tests/auth-email-sync.node.mjs",
+    "emails:auth:check": "node scripts/sync-auth-email-config.mjs --check",
+    "emails:auth:apply": "node scripts/sync-auth-email-config.mjs --apply"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",

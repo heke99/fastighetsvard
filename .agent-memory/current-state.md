@@ -1,3 +1,18 @@
+## 2026-11-29 — FaddeBo email templates and connections
+
+Active email work starts from released main `fc1d4796c8503110950da7d99d4cb1a6a93219ec`.
+There are 13 Supabase templates and 22 application templates, a shared Swedish
+renderer, a template-only hosted Auth sync command, and forward-only portal
+mail jobs. Existing invitation, signing and maintenance send paths use the
+new renderer. The new worker defaults off (`PORTAL_EMAIL_ENABLED=false`).
+
+Read `email-rollout-20261129.md` for executed checks and the exact release
+resume point. Supabase Dashboard requires sign-in for Auth settings; the
+database connector cannot change them. Resend reports `faddebo.se` as `failed`.
+No DNS change, real-recipient test or claim of completed hosted Auth setup is
+part of the source checkpoint. These pending items do not invalidate the
+separately completed UI/UX delivery below.
+
 ## 2026-11-29 — FAD-250 parallel signing quota
 
 Twelve parallel clients against disposable PostgreSQL 17 received exactly

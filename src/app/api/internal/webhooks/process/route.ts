@@ -1,4 +1,5 @@
 import { processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
+import { processPortalMailQueue } from "@/lib/services/portal-mail";
 import { NextRequest, NextResponse } from "next/server";
 import { processPendingDeliveries,processWebhookCronBatches } from "@/lib/services/webhooks";
 import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
@@ -33,17 +34,21 @@ async function processWebhookQueue(cron=false) {
     return { ...await (cron?processWebhookCronBatches():processPendingDeliveries()), outbox };
   };
 
-  const [result, accounting, maintenanceMail] = await Promise.all([
+  const [result, accounting, maintenanceMail, portalMail] = await Promise.all([
     outbound(),
     processInboundAccountingWebhooks(),
     processMaintenanceMailQueue().catch((error) => {
       console.error("FaddeBo maintenance email queue could not be processed", error);
       return null;
     }),
+    processPortalMailQueue().catch(() => {
+      console.error("FaddeBo portal email queue could not be processed");
+      return null;
+    }),
   ]);
   return NextResponse.json(
-    { data: { ...result, accounting, maintenanceMail } },
-    { status: result.outbox && maintenanceMail ? 200 : 503 },
+    { data: { ...result, accounting, maintenanceMail, portalMail } },
+    { status: result.outbox && maintenanceMail && portalMail ? 200 : 503 },
   );
 }
 
@@ -75,6 +80,10 @@ export async function GET(req: NextRequest) {
     accountingFailed: logCount(payload.data?.accounting?.failed),
     maintenanceMailSent: logCount(payload.data?.maintenanceMail?.sent),
     maintenanceMailFailed: logCount(payload.data?.maintenanceMail?.failed),
+    portalMailEnabled: payload.data?.portalMail?.enabled === true,
+    portalMailSent: logCount(payload.data?.portalMail?.sent),
+    portalMailSkipped: logCount(payload.data?.portalMail?.skipped),
+    portalMailFailed: logCount(payload.data?.portalMail?.failed),
     listingChecked: logCount(listingCleanup?.checked),
     listingRemoved: logCount(listingCleanup?.removed),
     maintenanceStagingRemoved: logCount(maintenanceCleanup?.removed),

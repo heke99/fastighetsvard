@@ -30,14 +30,15 @@ file_size_limit = "50MiB"
 [analytics]
 enabled = false
 
-# Branded Supabase Auth e-mails for local CLI development. Hosted projects use
-# the same files by copying them into Authentication → Email Templates.
+# Branded Supabase Auth e-mails for local CLI development. Generate them with
+# scripts/build-auth-email-templates.mjs --write. Hosted projects use the
+# template-only patch from scripts/export-auth-email-config.mjs.
 [auth.email.template.confirmation]
 subject = "Bekräfta ditt FaddeBo-konto"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.invite]
-subject = "Aktivera ditt FaddeBo-konto"
+subject = "Du är inbjuden till FaddeBo"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.recovery]
@@ -49,5 +50,46 @@ subject = "Din inloggningslänk till FaddeBo"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.email_change]
-subject = "Bekräfta din nya e-postadress hos FaddeBo"
+subject = "Bekräfta ändringen av din mejladress hos FaddeBo"
 content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "Din säkerhetskod för FaddeBo"
+content_path = "./supabase/templates/reauthentication.html"
+
+# Prepared notifications. Enable only after checking the runtime SMTP and
+# support configuration. These local flags do not configure hosted projects.
+[auth.email.notification.password_changed]
+enabled = false
+subject = "Ditt lösenord hos FaddeBo har ändrats"
+content_path = "./supabase/templates/password_changed_notification.html"
+
+[auth.email.notification.email_changed]
+enabled = false
+subject = "Din mejladress hos FaddeBo har ändrats"
+content_path = "./supabase/templates/email_changed_notification.html"
+
+[auth.email.notification.phone_changed]
+enabled = false
+subject = "Ditt telefonnummer hos FaddeBo har ändrats"
+content_path = "./supabase/templates/phone_changed_notification.html"
+
+[auth.email.notification.identity_linked]
+enabled = false
+subject = "En inloggningsmetod har lagts till i FaddeBo"
+content_path = "./supabase/templates/identity_linked_notification.html"
+
+[auth.email.notification.identity_unlinked]
+enabled = false
+subject = "En inloggningsmetod har tagits bort i FaddeBo"
+content_path = "./supabase/templates/identity_unlinked_notification.html"
+
+[auth.email.notification.mfa_factor_enrolled]
+enabled = false
+subject = "En verifieringsmetod har lagts till i FaddeBo"
+content_path = "./supabase/templates/mfa_factor_enrolled_notification.html"
+
+[auth.email.notification.mfa_factor_unenrolled]
+enabled = false
+subject = "En verifieringsmetod har tagits bort i FaddeBo"
+content_path = "./supabase/templates/mfa_factor_unenrolled_notification.html"

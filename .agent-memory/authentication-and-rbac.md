@@ -38,10 +38,16 @@ chooses a password. No shared staff password is displayed or stored.
 
 - Signup confirmation: Supabase Auth SMTP.
 - Confirmation resend: Supabase Auth `resend`.
-- Staff activation and password recovery: server-generated Supabase recovery
-  link delivered through the application e-mail provider.
+- Current staff invitation/recovery and public password recovery use Supabase
+  Auth SMTP (`inviteUserByEmail`/`resetPasswordForEmail` according to the caller).
+  Legacy app mail helpers remain compatible but are not a second Auth sender.
 - Default sender/support/privacy/leasing: `info@faddebo.se`.
 - Fault-report address: `felanmalan@faddebo.se`.
+
+Auth email template source and SMTP setup are documented in
+`docs/FADDEBO_EMAILS.md`. Hosted Auth settings must be applied separately from
+the application deployment. Secure email-change first confirmation without a
+session routes to `/auth/adressbyte`, not an expired-link error.
 
 MFA, support impersonation and privileged-access review remain unverified.
 Sensitive reads and exports require audit evidence.

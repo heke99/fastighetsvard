@@ -29,6 +29,9 @@ export async function GET(request: NextRequest) {
   if (tokenHash && rawType && otpTypes.has(rawType)) {
     const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: rawType });
     if (!error) {
+      if (rawType === "email_change" && !data.session) {
+        return NextResponse.redirect(new URL("/auth/adressbyte", url.origin));
+      }
       const destination = rawType === "signup" ? signupReturnPath(next, data.user?.user_metadata.signup_next) : next;
       return NextResponse.redirect(new URL(destination ?? "/mina-sidor", url.origin));
     }
