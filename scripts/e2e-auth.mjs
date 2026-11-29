@@ -94,8 +94,6 @@ const { cookies: owner, email: ownerEmail } = await createAccount("Agare", true)
 await expectPage("/admin", /<h1[^>]*>Översikt<\/h1>/, owner);
 await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; personer<\/h1>/, owner);
 await expectRedirect("/mina-sidor", "/admin", owner);
-await expectRedirect("/api/auth/logout", "/", owner, "POST");
-await expectRedirect("/admin", "/logga-in?next=/admin", owner);
 
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
 
@@ -180,3 +178,41 @@ const original = invoiceList.find(item => item.id === originalInvoice.id);
 assert.equal(original?.credits_invoice_id, null);
 assert.ok(original.external_references.some(ref => ref.entity_type === "invoice" && ref.external_id === originalInvoice.externalId));
 console.log("Invoice API E2E passed: authenticated credit detail and list expose the original invoice link");
+
+const webhookFixturePrefix = randomUUID();
+const subscriptions = Array.from({ length: 501 }, (_, index) => ({
+  id: `${webhookFixturePrefix}-${String(index).padStart(3, "0")}`,
+  organizationId: billingPerson.organizationId,
+  url: `https://example.invalid/${webhookFixturePrefix}/${index}`,
+  secret: randomUUID(),
+  events: ["contract.signed"],
+  isActive: false,
+  createdAt: index === 500 ? "2098-01-01" : "2099-01-01",
+}));
+const { error: subscriptionError } = await admin.from("WebhookSubscription").insert(subscriptions);
+assert.equal(subscriptionError, null, "Seed 501 disposable subscriptions");
+
+const lastSubscription = subscriptions[500];
+const { error: deliveryError } = await admin.from("WebhookDelivery").insert(
+  Array.from({ length: 7 }, () => ({
+    organizationId: billingPerson.organizationId,
+    subscriptionId: lastSubscription.id,
+    eventId: randomUUID(),
+    eventType: "contract.signed",
+    payload: {},
+    status: "DELIVERED",
+  })),
+);
+assert.equal(deliveryError, null, "Seed seven completed deliveries on the final page");
+
+const webhookPage = await request("/admin/webhooks?subscriptions=11&sidstorlek=50", owner);
+assert.equal(webhookPage.status, 200, "Open the authenticated final subscription page");
+const webhookHtml = await webhookPage.text();
+const subscriptionSection = webhookHtml.split('<section aria-labelledby="prenumerationer"')[1]?.split("</section>")[0];
+assert.ok(subscriptionSection?.includes(lastSubscription.url), "The final subscription is reachable");
+assert.match(subscriptionSection, /7(?:<!-- -->)? leveranser/, "The final subscription includes its delivery count");
+assert.ok(!subscriptionSection.includes(subscriptions[0].url), "The first page is excluded");
+console.log("Webhook count E2E passed: final subscription page includes the exact delivery count");
+
+await expectRedirect("/api/auth/logout", "/", owner, "POST");
+await expectRedirect("/admin", "/logga-in?next=/admin", owner);
