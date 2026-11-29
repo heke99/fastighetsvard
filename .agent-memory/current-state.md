@@ -1,3 +1,11 @@
+## 2026-11-29 — FAD-250 parallel signing quota
+
+Twelve parallel clients against disposable PostgreSQL 17 received exactly
+five allowed and seven denied responses from the production rate limiter.
+The existing SQL suite also verified person isolation and window reset.
+The CI E2E now repeats the parallel test against local Supabase. The
+verification covers the backend signing-code quota.
+
 ## 2026-11-29 — FAD production and webhook fan-out
 
 Production domain `www.faddebo.se` was moved to the tested main revision
