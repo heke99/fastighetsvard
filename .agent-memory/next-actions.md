@@ -2,17 +2,20 @@
 
 ## Active email delivery
 
-1. Follow `email-rollout-20261129.md` and the release PR for the exact tested
-   head, CI, the single new portal-mail migration and production deployment.
-   Preserve the 126 earlier canonical migrations; do not reapply them.
-2. Complete hosted Supabase Auth template installation only in project
-   `dmigdfbvudzexvdnbvrj`, using the prepared sync command or authenticated
-   Dashboard. Preserve secure email change, confirmation policy and redirects.
-   Sender: `FaddeBo <info@faddebo.se>`; SMTP username: `resend`.
-3. Resolve the observed Resend domain verification failure before enabling
-   `PORTAL_EMAIL_ENABLED`. Do not claim inbox delivery until a selected test
-   recipient has received a real message. Existing mailboxes and forwarding
-   are not created by Resend domain registration.
+1. Use `email-rollout-20261129.md` and PR33 as the completed release record.
+   The email merge is in production and all 128 canonical migration versions
+   match the recorded inventory. The portal-mail migration is already applied;
+   do not replay it or earlier migrations.
+2. Preserve the completed Hosted Auth configuration in `dmigdfbvudzexvdnbvrj`:
+   13 templates, 7 enabled security notifications, confirmed sender
+   `FaddeBo <info@faddebo.se>`, `https://www.faddebo.se` and the 8 documented
+   redirects. Keep the existing Strato SMTP account/password, confirmation
+   policy and secure email change. No additional Auth setup is pending.
+3. The remaining integration step is the deferred Resend DNS verification.
+   When that work resumes, verify all four records and the application API
+   connection before enabling `PORTAL_EMAIL_ENABLED`. Actual inbox delivery
+   needs a separately selected test recipient for each provider. Resend domain
+   registration does not create the incoming mailboxes or forwarding rules.
 
 ## Historical UI/UX release instructions
 

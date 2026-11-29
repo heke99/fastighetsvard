@@ -4,14 +4,16 @@
 
 Den samlade mall- och anslutningsguiden finns i [FADDEBO_EMAILS.md](FADDEBO_EMAILS.md).
 Avsändaren är **FaddeBo <info@faddebo.se>**, med Resend för plattformens API-utskick
-och som avsedd SMTP-leverantör för Supabase Auth. `felanmalan@faddebo.se` är
+och befintlig Strato-SMTP för Supabase Auth. `felanmalan@faddebo.se` är
 mottagare för interna felanmälningar. Dessa adresser måste ha fungerande
 inkorgar eller vidarebefordran hos mejlleverantören; att verifiera en avsändardomän
 i Resend skapar ingen inkorg.
 
 Det finns 13 Auth-mallar i `supabase/templates/manifest.json`. Den manifestfilen
 och de genererade HTML-filerna är aktuella; de äldre fem mallarna har ersatts.
-Hosted Supabase måste uppdateras separat från en Vercel-deployment.
+Alla 13 mallars HTML och ämnesrader är sparade och jämförda efter omladdning i
+Hosted Supabase den 2026-11-29. Framtida malländringar behöver också läggas in där
+separat från en Vercel-deployment. Samtliga sju säkerhetsaviseringar är aktiva.
 
 ## Vad som använder vilken nyckel
 
@@ -34,13 +36,13 @@ Nyckeln får aldrig heta `NEXT_PUBLIC_*` eller skickas till webbläsaren.
 I Vercels Environment Variables ska värdet skrivas direkt. Skriv exempelvis:
 
 ```text
-APP_URL = https://faddebo.se
+APP_URL = https://www.faddebo.se
 ```
 
 Skriv inte:
 
 ```text
-APP_URL = "https://faddebo.se"
+APP_URL = "https://www.faddebo.se"
 ```
 
 Projektet normaliserar nu av misstag inklistrade citattecken, men de ska ändå tas bort i
@@ -49,7 +51,7 @@ Vercel. Samma regel gäller Supabase-URL och nycklar.
 Obligatoriska produktionsvariabler:
 
 ```text
-APP_URL=https://faddebo.se
+APP_URL=https://www.faddebo.se
 NEXT_PUBLIC_SUPABASE_URL=https://DIN_PROJECT_REF.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 SUPABASE_SECRET_KEY=sb_secret_...
@@ -74,22 +76,23 @@ Kör `npm run verify:auth` för att upptäcka fel projekt och saknade migratione
 
 ## Anpassad SMTP i Supabase
 
-Öppna Supabase Dashboard → Authentication → SMTP Settings och aktivera Custom SMTP.
-FaddeBo använder följande Resend-inställningar när domänen är verifierad:
+Supabase Dashboard → Authentication → SMTP Settings använder redan Custom SMTP
+hos Strato. Behåll det befintliga kontot och dess sparade lösenord när mallarna
+uppdateras. Följande konfiguration är återläst den 2026-11-29:
 
 ```text
 Sender name: FaddeBo
 Sender email: info@faddebo.se
-Host: smtp.resend.com
+Host: smtp.strato.com
 Port: 465
-Username: resend
-Password: en serverhemlig Resend API-nyckel för FaddeBos domän
+Username: befintligt konfigurerat Strato-konto
+Password: befintlig sparad Strato-hemlighet
 ```
 
 Kontrollera att SMTP-kontot eller domänen verkligen får skicka som
 `info@faddebo.se`. Konfigurera SPF, DKIM och DMARC enligt leverantörens instruktioner.
 
-Auth-mejl skickas nu av Supabase via denna SMTP-konfiguration:
+Supabase Auth är konfigurerat att skicka följande mejl via denna SMTP-anslutning:
 
 - bekräftelse efter självregistrering;
 - nytt bekräftelsemejl;
@@ -97,35 +100,50 @@ Auth-mejl skickas nu av Supabase via denna SMTP-konfiguration:
 - återställning av lösenord;
 - e-poständring och eventuell magic link.
 
-Vercels `RESEND_API_KEY` konfigurerar inte Supabase automatiskt. När Resend används
-som SMTP-leverantör måste en lämplig Resend API-nyckel även sparas som SMTP-lösenord
-i Supabase. Använd gärna separat nyckel med endast sändbehörighet för domänen.
+Vercels `RESEND_API_KEY` behövs för plattformens Resend-API-utskick och används
+inte av Supabase Auths Strato-SMTP. Ingen Auth Hook var konfigurerad vid kontrollen.
+En faktisk testleverans till en inkorg har ännu inte genomförts i denna leverans.
 
 ## URL Configuration
 
 Supabase Dashboard → Authentication → URL Configuration:
 
 ```text
-Site URL: https://faddebo.se
+Site URL: https://www.faddebo.se
 ```
 
-Tillåt minst:
+Följande åtta redirect-poster är sparade och återlästa. Den befintliga callbacken
+på rotdomänen bevarades:
 
 ```text
-https://faddebo.se/auth/confirm
 https://faddebo.se/auth/callback
+https://www.faddebo.se/auth/callback
+https://www.faddebo.se/auth/callback[?]next=**
+https://www.faddebo.se/aterstall-losenord
+https://www.faddebo.se/mina-sidor/profil
+https://faddebo.se/auth/callback[?]next=**
 https://faddebo.se/aterstall-losenord
-http://localhost:3000/auth/confirm
-http://localhost:3000/auth/callback
-http://localhost:3000/aterstall-losenord
+https://faddebo.se/mina-sidor/profil
 ```
 
-Lägg till kontrollerade Vercel Preview-domäner separat när de används.
+`[?]` matchar ett bokstavligt frågetecken i glob-mönstret. Syntaxen granskades
+mot [gobwas/glob v0.2.3](https://pkg.go.dev/github.com/gobwas/glob@v0.2.3#Compile),
+som anges i [Supabase Auths beroenden](https://github.com/supabase/auth/blob/master/go.mod).
+Dashboard accepterade `[?]`; en bakstreckslösning avvisades av URL-valideringen.
+De åtta posterna täcker de granskade `redirectTo`-/`emailRedirectTo`-anropen.
+Callbacken filtrerar dessutom `next` genom `authReturnPath`, som avvisar absoluta
+och protokollrelativa adresser, bakstreck och kontrolltecken. Detta är källgranskning
+och återläsning av konfiguration; inget nytt skarpt Auth-mejl skickades för kontrollen.
+
+Mallarnas direkta TokenHash-länk använder `{{ .SiteURL }}/auth/confirm`.
+Kontrollerade preview- och localhost-adresser hanteras separat i rätt testmiljö.
+Kravet på mejlbekräftelse och säkert adressbyte är aktiva och bevarade.
 
 ## FaddeBo-mallarna i Hosted Supabase
 
-Hosted Supabase läser inte automatiskt mallfilerna från Git-repot. Öppna
-Authentication → Email Templates och kopiera innehållet från följande filer:
+Hosted Supabase läser inte automatiskt mallfilerna från Git-repot. Installationen
+är klar; vid framtida ändringar uppdateras Authentication → Email Templates med
+innehållet från följande filer:
 
 | Supabase-mall | Ämne | Fil |
 |---|---|---|
@@ -138,8 +156,8 @@ Authentication → Email Templates och kopiera innehållet från följande filer
 
 De sju säkerhetsmallarna (ändrat lösenord, mejl eller telefon, tillagd/borttagen
 inloggningsmetod och tillagd/borttagen MFA-faktor) finns också i manifestet.
-Aktivering av säkerhetsaviseringar är en separat inställning. Mallfilerna ändrar
-inte vilka autentiseringsmetoder produkten erbjuder.
+Alla sju aviseringsflaggor aktiverades och lästes tillbaka separat den 2026-11-29.
+Mallfilerna ändrar inte vilka autentiseringsmetoder produkten erbjuder.
 
 `scripts/sync-auth-email-config.mjs --check` jämför driftens 26 ämnes-/HTML-fält
 utan att skriva. `--apply` säkerhetskopierar bara tidigare mallfält, sparar

@@ -2,17 +2,19 @@
 
 ## Active email delivery, 2026-11-29
 
-Hosted Supabase Auth templates and SMTP settings require Dashboard sign-in or
-a suitable Management API credential; the connected database tools do not
-expose Auth configuration. The prepared sync command changes only 26 template
-fields and verifies a readback. It does not guess or overwrite SMTP credentials.
+Hosted Auth setup is complete: all 13 HTML bodies and subject lines were saved
+and compared after reload, all 7 security notification flags are enabled, and
+sender, Site URL and the 8 redirects were read back. Existing Strato SMTP at
+`smtp.strato.com:465` and its credentials are preserved. Confirmation and secure
+email change remain enabled; there is no Auth Hook. Dashboard access is no
+longer a blocker. See `email-rollout-20261129.md` and the PR33 journal.
 
-Resend domain `faddebo.se` was observed in status `failed` in the intended
-account. The new portal worker remains disabled until verification succeeds.
-No real email has been sent by this task. The HTML gallery uses synthetic
-examples. Local browser visual review was unavailable because the cloud
-browser could not reach the local preview server; no Gmail/Outlook or actual
-inbox rendering certification is claimed.
+The outstanding provider blocker is Resend domain `faddebo.se`: all four sender
+DNS records still show `failed`. `PORTAL_EMAIL_ENABLED` is absent in production,
+so the new worker remains off. No real inbox delivery has been tested through
+Strato or Resend in this task. The gallery uses synthetic examples; it does not
+establish inbox delivery or Gmail/Outlook rendering. Redirect glob validation
+is source review plus configuration readback, without a newly sent Auth token.
 
 These are email-specific boundaries; the older UI/UX scope below is historical.
 

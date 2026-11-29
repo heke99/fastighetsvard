@@ -1,5 +1,59 @@
 # FaddeBo email delivery — 2026-11-29
 
+## Completed release and hosted configuration
+
+The executed release journal is [PR33](https://github.com/heke99/fastighetsvard/pull/33).
+The email change merged as `809ff6ec7ed997d3ba327039519eb29967eefdaf` and is
+included in the observed production revision
+`c9349bfda93d81cfb45a4e32d444a2df73c6bbe8`. Final release CI passed all four
+jobs: 910 unit tests, 7 native Node tests and 48 SQL suites. The later hosted
+inventory matches all 128 canonical migration versions, including
+`20261129100750_portal_transactional_mail.sql`. Do not apply that migration again.
+Concurrent FAD changes remain intact and retain their separate acceptance scope.
+
+Hosted Supabase configuration was saved and read back via Dashboard:
+
+- All 13 template HTML bodies match the repository exactly; all 13 subject
+  lines were verified after reload.
+- All 7 security notification toggles are enabled and read back.
+- Public sender is `FaddeBo <info@faddebo.se>`.
+- Existing Strato SMTP at `smtp.strato.com:465` and its stored credentials
+  are preserved. No private SMTP account value is recorded here.
+- Site URL is `https://www.faddebo.se`. The existing apex callback and seven
+  additions form the 8 saved redirects documented in
+  `docs/SUPABASE_SMTP_AND_AUTH.md#url-configuration`.
+- Email confirmation and secure email change remain enabled. No Auth Hook
+  is configured.
+
+The callback patterns use `[?]` for a literal question mark. Dashboard rejected
+backslashes and accepted the character-class form. Source review against
+[gobwas/glob v0.2.3](https://pkg.go.dev/github.com/gobwas/glob@v0.2.3#Compile)
+and Supabase Auth's redirect handling confirms that the eight entries cover
+the inspected flows. Application `authReturnPath` also rejects absolute or
+protocol-relative `next` URLs, backslashes and control characters. This is
+source/configuration verification; no new live Auth token was sent.
+
+### Remaining evidence and exact continuation
+
+Resend remains the separate application API provider. Its `faddebo.se` domain
+still reports all four sender DNS records as `failed`. The production portal
+flag is absent and defaults off. DNS changes and a real-recipient send test
+were not performed. Inbox delivery through Strato is also untested in this
+task. The 35-template gallery uses synthetic data and does not establish
+mail-client rendering or delivery.
+
+Resume with the deferred Resend domain verification when that work is taken
+up, then verify the API connection and a selected test recipient before
+enabling the new portal worker. Test the configured Strato Auth path separately
+with a selected recipient. Hosted Auth template installation, release and
+database rollout are complete; preserve their readbacks rather than rerunning
+the historical checklist below.
+
+## Historical implementation checkpoint
+
+The following source checkpoint preserves the earlier local evidence and
+pre-release plan. The completed release above supersedes its pending actions.
+
 ## Scope and canonical identity
 
 User requested creation and correct connection of FaddeBo, Supabase and other
@@ -71,7 +125,7 @@ source-to-template mappings and SMTP setup.
   the repository, no duplicate versions, and the eight previous UI/UX stored
   SQL hashes match. New portal functions/triggers/index and migration are absent.
 
-## Release checkpoint and safe continuation
+## Historical pre-release checklist — completed above
 
 At this source checkpoint, the new migration, merge and production promotion
 are not yet asserted. The release PR is the authoritative journal for executed
@@ -94,7 +148,7 @@ resulting commit's own SHA here.
    email has not been sent. The earlier user DNS deferral is not silently
    overridden. Verify the domain and agree a test recipient before a send test.
 
-SMTP uses `smtp.resend.com`, port465, username `resend`, a Resend sending API
-key as password, sender email `info@faddebo.se`, sender name `FaddeBo`.
-Vercel's RESEND_API_KEY alone does not configure Supabase SMTP. Resend domain
+The initial Resend SMTP proposal was superseded by the hosted readback: keep
+the existing Strato connection for Auth and Resend's API for application mail.
+Vercel's `RESEND_API_KEY` does not configure Supabase SMTP. Resend domain
 verification does not provision an incoming mailbox or forwarding rule.
