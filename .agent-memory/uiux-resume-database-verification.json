@@ -1,0 +1,75 @@
+{
+  "status": "PASS",
+  "projectId": "dmigdfbvudzexvdnbvrj",
+  "projectName": "Fastighetsvard",
+  "projectState": "ACTIVE_HEALTHY",
+  "observedAtUtc": "2026-11-29T00:56:14Z",
+  "recordedAtUtc": "2026-11-29T00:57:05.454893+00:00",
+  "productionMigrationCount": 126,
+  "canonicalMigrationCount": 126,
+  "allVersionNamePairsMatch": true,
+  "storedSqlHashesVerified": 8,
+  "storedSqlHashesMatch": true,
+  "migrations": [
+    {
+      "version": "20261128231000",
+      "name": "uiux_portal_completion",
+      "sqlSha256": "ed27682439939a6f57adb44d76d01f1965335abc0261bb3101e6b4ff2f7619e1",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128232000",
+      "name": "uiux_staff_communications",
+      "sqlSha256": "0d72792265439f63e1cb0b7d07bed8304e376e8b3c117964980bc3124e53efbd",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128233000",
+      "name": "uiux_work_order_photos",
+      "sqlSha256": "99fda7f838a658ade41a48b0a9b504b7c133af5edcc466a0187d253ef50b22df",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128234000",
+      "name": "uiux_report_workspace",
+      "sqlSha256": "49ce047947524e276ea6c4b4e611b03c8ec4509b50e8f49c1720e43a23050f5c",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128235000",
+      "name": "uiux_verified_email_change",
+      "sqlSha256": "d24dfaa9ca83733ade31ab84ef71d0e50eb16a06d760eca17dd122c533c71c74",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128235900",
+      "name": "uiux_contract_unit_choices",
+      "sqlSha256": "897e7348e8ec05e1d4c4c13a0e0b562adaf480b9c15cef084a9fa02b79549e83",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128235930",
+      "name": "uiux_application_prefill",
+      "sqlSha256": "cbd3c094c684b502d6006326fe8c590ced072e867ce1ef3561645cc2fdd17ed4",
+      "storedSqlMatchesCanonicalFile": true
+    },
+    {
+      "version": "20261128235940",
+      "name": "uiux_maintenance_search_and_paging",
+      "sqlSha256": "e63204ce20f447041c352fc0551d712110e5d765622686339de1923d25008f19",
+      "storedSqlMatchesCanonicalFile": true
+    }
+  ],
+  "readonlyChecks": {
+    "status": "PASS",
+    "result": "uiux_read_only_production_checks_ok",
+    "script": "/workspace/scratch/b3d7c0837d31/runtime/uiux-production-readonly-checks.sql",
+    "scriptBytes": 24651,
+    "scriptSha256": "31a808d8e50148ea3f49e28b11231f5d2787e828ca164e15ee21fbadc2c2a81b",
+    "transactionMode": "READ ONLY"
+  },
+  "productionMutations": false,
+  "customerDataReads": false,
+  "migrationReplayPerformed": false,
+  "notes": "Fresh production catalog/ledger verification. All eight UI/UX migrations were already applied. No remaining database rollout required."
+}

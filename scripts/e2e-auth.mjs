@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -48,7 +48,7 @@ async function createAccount(name, owner = false) {
   const session = await client.auth.signInWithPassword({ email, password });
   assert.ok(!session.error && session.data.session, `Sign in ${name}: ${session.error?.code}`);
   assert.ok(cookies.size, `Write ${name} session cookies`);
-  return cookies;
+  return { cookies, email };
 }
 
 async function request(path, cookies = new Map(), method = "GET") {
@@ -86,11 +86,11 @@ async function expectPage(path, heading, cookies) {
 await expectRedirect("/admin", "/logga-in?next=/admin");
 await expectRedirect("/mina-sidor", "/logga-in?next=/mina-sidor");
 
-const applicant = await createAccount("Sokande");
+const { cookies: applicant } = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
 
-const owner = await createAccount("Agare", true);
+const { cookies: owner, email: ownerEmail } = await createAccount("Agare", true);
 await expectPage("/admin", /<h1[^>]*>Översikt<\/h1>/, owner);
 await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; personer<\/h1>/, owner);
 await expectRedirect("/mina-sidor", "/admin", owner);
@@ -118,3 +118,65 @@ assert.equal(concurrentQuota.filter(Boolean).length, 5, "Parallel requests share
 assert.equal(await signingQuotaAttempt(quotaSubject), false, "The exhausted quota stays exhausted");
 assert.equal(await signingQuotaAttempt(randomUUID()), true, "Another person has a separate quota");
 console.log("Signing quota E2E passed: parallel issue requests share the per-person allowance");
+
+const { data: billingPerson, error: billingPersonError } = await admin.from("Person")
+  .select("id,organizationId").eq("email", ownerEmail).single();
+assert.ok(!billingPersonError && billingPerson, `Load invoice fixture person: ${billingPersonError?.code}`);
+
+async function invoiceFixture(creditsInvoiceId = null) {
+  const externalId = randomUUID();
+  const { data, error } = await admin.rpc("persist_external_invoice", {
+    p_organization_id: billingPerson.organizationId,
+    p_external_system: "ci-fad-206",
+    p_entity_type: creditsInvoiceId ? "credit_note" : "invoice",
+    p_external_id: externalId,
+    p_person_id: billingPerson.id,
+    p_contract_id: null,
+    p_unit_id: null,
+    p_credits_invoice_id: creditsInvoiceId,
+    p_status: "DRAFT",
+    p_invoice: {
+      invoiceNumber: externalId,
+      invoiceDate: "2026-01-01",
+      dueDate: "2026-02-01",
+      totalAmount: creditsInvoiceId ? -100 : 100,
+      isCreditNote: Boolean(creditsInvoiceId),
+    },
+  });
+  assert.ok(!error && data?.status === "created" && data.invoiceId,
+    `Create invoice fixture: ${error?.code ?? data?.reason ?? "missing invoice"}`);
+  return { id: data.invoiceId, externalId };
+}
+
+const originalInvoice = await invoiceFixture();
+const creditInvoice = await invoiceFixture(originalInvoice.id);
+const key = randomUUID();
+const { error: apiKeyError } = await admin.from("ApiKey").insert({
+  organizationId: billingPerson.organizationId,
+  name: "CI invoice read",
+  keyPrefix: key.slice(0, 8),
+  keyHash: createHash("sha256").update(key).digest("hex"),
+  scopes: ["invoices:read"],
+});
+assert.equal(apiKeyError, null, "Create the disposable invoice read key");
+
+async function readInvoiceApi(path) {
+  const response = await fetch(app + path, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(20000),
+  });
+  assert.equal(response.status, 200, path);
+  return (await response.json()).data;
+}
+
+const creditDetail = await readInvoiceApi(`/api/v1/invoices/${creditInvoice.id}`);
+const invoiceList = await readInvoiceApi(`/api/v1/invoices?person_id=${billingPerson.id}`);
+for (const record of [creditDetail, invoiceList.find(item => item.id === creditInvoice.id)]) {
+  assert.equal(record?.is_credit_note, true);
+  assert.equal(record.credits_invoice_id, originalInvoice.id);
+  assert.ok(record.external_references.some(ref => ref.entity_type === "credit_note" && ref.external_id === creditInvoice.externalId));
+}
+const original = invoiceList.find(item => item.id === originalInvoice.id);
+assert.equal(original?.credits_invoice_id, null);
+assert.ok(original.external_references.some(ref => ref.entity_type === "invoice" && ref.external_id === originalInvoice.externalId));
+console.log("Invoice API E2E passed: authenticated credit detail and list expose the original invoice link");
