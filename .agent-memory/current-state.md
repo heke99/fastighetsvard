@@ -1,3 +1,15 @@
+## 2026-11-29 — FAD production and webhook fan-out
+
+Production domain `www.faddebo.se` was moved to the tested main revision
+`4e4e9cae4e93f62bd9474452c2861cde63921d50`. Vercel resolves the domain
+to READY deployment `dpl_J7biZSWYkigZcf7gsjGTpZhZYxZN`. Public home and
+listings returned 200; anonymous admin redirected to login.
+
+The direct webhook dispatch path now reads its scoped active subscriptions
+by ID keyset before issuing the existing idempotent delivery insert. Its
+tests cover a one-row server cap and a later-page failure with zero writes.
+Continue with the original register and separately record final acceptance.
+
 ## 2026-11-28 — FAD after the O release
 
 FAD-148/185: application members, contract parties and organization-scoped
