@@ -1,4 +1,5 @@
-import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
+import { QueryForm } from "@/components/QueryForm";
+import {AdminPagination,parseAdminPage,parseAdminPageSize} from "@/components/admin/AdminPagination";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -12,7 +13,7 @@ export const metadata = { title: "Admin – Fakturor" };
 export default async function AdminInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sida?: string|string[]; person?: string|string[]; faktura?: string|string[] }>;
+  searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?: string|string[]; person?: string|string[]; faktura?: string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "invoices", "read")) {
@@ -23,9 +24,10 @@ export default async function AdminInvoicesPage({
   if (faktura && !detailId) notFound();
   const personId = typeof person === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(person) ? person : undefined;
   if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
-  const page=parseAdminPage(sida);
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
+  const page=parseAdminPage(sida, pageSize);
 
-  const {items:invoices,total} = await listAdminInvoices(user.organizationId, detailId ? undefined : status, detailId ? 1 : page, personId, detailId);
+  const {items:invoices,total} = await listAdminInvoices(user.organizationId, detailId ? undefined : status, detailId ? 1 : page, personId, detailId, pageSize);
   if (detailId && invoices.length === 0) notFound();
 
   return (
@@ -38,7 +40,7 @@ export default async function AdminInvoicesPage({
             ändras manuellt här – rätta i källsystemet eller via granskningskön.
           </p>
         </div>
-        <form method="GET" className="flex flex-wrap items-center gap-2">
+        <QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
           {personId && <input type="hidden" name="person" value={personId} />}
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">
@@ -49,7 +51,7 @@ export default async function AdminInvoicesPage({
             ))}
           </select>
           <button type="submit" className="btn-secondary py-1.5">Filtrera</button>
-        </form>
+        </QueryForm>
       </header>
 
       {detailId && <p><Link href="/admin/fakturor" className="btn-secondary">Visa alla fakturor</Link></p>}
@@ -93,7 +95,7 @@ export default async function AdminInvoicesPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={detailId ? 1 : page} total={total} query={{ ...(detailId ? { faktura: detailId } : {}), ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
+      <AdminPagination pageSize={pageSize} page={detailId ? 1 : page} total={total} query={{ ...(detailId ? { faktura: detailId } : {}), ...(status ? { status } : {}), ...(personId ? { person: personId } : {}) }} />
     </div>
   );
 }

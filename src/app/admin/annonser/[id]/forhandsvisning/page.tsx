@@ -46,7 +46,7 @@ export default async function AdminListingPreviewPage({ params }: { params: Prom
 
   return (
     <article className="mx-auto max-w-4xl space-y-6">
-      <Link href="/admin/annonser" className="text-sm font-medium text-brand-700 underline">Till annonser</Link>
+      <Link href="/admin/annonser" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 underline">Till annonser</Link>
       <header className="space-y-2">
         <p className="text-sm text-stone-600">Intern förhandsvisning</p>
         <h1 className="text-3xl font-bold text-stone-900">{listing.title}</h1>
@@ -91,7 +91,7 @@ export default async function AdminListingPreviewPage({ params }: { params: Prom
         </section>
       )}
       {publicListing?.id === listing.id && (
-        <Link href={`/annons/${listing.slug}`} className="text-sm font-medium text-brand-700 underline">Öppna den publika annonsen</Link>
+        <Link href={`/annons/${listing.slug}`} className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 underline">Öppna den publika annonsen</Link>
       )}
     </article>
   );

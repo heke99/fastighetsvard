@@ -17,9 +17,11 @@ export const WORK_ORDER_PRIORITIES = { LOW: "Låg", NORMAL: "Normal", HIGH: "Hö
 // Matches the dashboard's urgent queue. Finished reports and approved jobs have their own filters.
 export const ACTIVE_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["CREATED", "OFFERED", "ACCEPTED", "REJECTED", "BOOKED", "IN_PROGRESS"];
 export const SCHEDULED_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["CREATED", "OFFERED", "ACCEPTED", "BOOKED", "IN_PROGRESS"];
+export const NEW_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["CREATED", "OFFERED", "ACCEPTED"];
+export const COMPLETED_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["DONE", "APPROVED", "INVOICED", "CANCELLED"];
 
 export type WorkOrderFilters = {
-  status: "active" | "all" | WorkOrderStatus;
+  status: "active" | "all" | "new" | "completed" | WorkOrderStatus;
   query: string;
   supplierId: string;
   schedule: "all" | "overdue" | "upcoming" | "unscheduled";
@@ -38,7 +40,7 @@ export function parseWorkOrderFilters(params: Params, contractor = false): WorkO
   const supplier = scalar(params.entreprenor);
   const sort = scalar(params.sort);
   return {
-    status: status === "all" || Object.hasOwn(WORK_ORDER_LABELS, status) ? status as WorkOrderFilters["status"] : "active",
+    status: status === "all" || status === "new" || status === "completed" || Object.hasOwn(WORK_ORDER_LABELS, status) ? status as WorkOrderFilters["status"] : "active",
     query: scalar(params.q).trim().slice(0, 120),
     supplierId: !contractor && (supplier === "internal" || workspaceRecordId(supplier)) ? supplier : "",
     schedule: schedule === "overdue" || schedule === "upcoming" || schedule === "unscheduled" ? schedule : "all",

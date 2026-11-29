@@ -1,20 +1,26 @@
 import Link from "next/link";
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, parsePage, parsePageSize } from "@/lib/pagination";
 
-export const ADMIN_PAGE_SIZE = 50;
+export const ADMIN_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+export const parseAdminPageSize = parsePageSize;
+export const parseAdminPage = parsePage;
 
-export function parseAdminPage(value?: string | string[]) {
-  if (typeof value !== "string" || !/^\d+$/.test(value)) return 1;
-  const page = Number(value);
-  return Number.isSafeInteger(page) && page > 0 && page * ADMIN_PAGE_SIZE <= 2_147_483_647 ? page : 1;
-}
-
-export function AdminPagination({ page, total, query, parameter = "sida", documentNavigation = false }: { page: number; total: number; query?: Record<string, string>; parameter?: string; documentNavigation?: boolean }) {
+export function AdminPagination({ page, total, query, parameter = "sida", documentNavigation = false, pageSize }: { page: number; total: number; query?: Record<string, string>; parameter?: string; documentNavigation?: boolean; pageSize?: number }) {
   if (total === 0) return null;
-  const last = Math.ceil(total / ADMIN_PAGE_SIZE);
+  const size = parsePageSize(pageSize);
+  const last = Math.ceil(total / size);
 
   function href(target: number) {
     const params = new URLSearchParams(query);
     params.set(parameter, String(target));
+    if (pageSize !== undefined) params.set("sidstorlek", String(size));
+    return `?${params}`;
+  }
+
+  function sizeHref(nextSize: number) {
+    const params = new URLSearchParams(query);
+    for (const key of ["sida", "connections", "jobs", "reviews", "subscriptions", "deliveries", "inbound", "meddelanden", "meddelandesida", "anteckningssida", "historiksida", parameter]) params.delete(key);
+    params.set("sidstorlek", String(nextSize));
     return `?${params}`;
   }
 
@@ -23,7 +29,10 @@ export function AdminPagination({ page, total, query, parameter = "sida", docume
 
   return (
     <nav aria-label="Sidindelning" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-      <p className="text-stone-600">{page <= last ? `Sida ${page} av ${last}` : "Sidan finns inte"} · {total} totalt</p>
+      <div className="space-y-2">
+        <p className="text-stone-600">{page <= last ? `Visar ${(page - 1) * size + 1}–${Math.min(page * size, total)} av ${total} · Sida ${page} av ${last}` : `Sidan finns inte · ${total} totalt`}</p>
+        {pageSize !== undefined && <div role="group" className="flex flex-wrap items-center gap-1" aria-label="Antal rader per sida"><span className="mr-1">Rader per sida:</span>{PAGE_SIZES.map(value => <PageLink key={value} href={sizeHref(value)} aria-current={value === size ? "true" : undefined} className={`${value === size ? "btn-primary" : "btn-secondary"} min-w-11 px-2`}>{value}</PageLink>)}</div>}
+      </div>
       <div className="flex flex-wrap gap-2">
         {page > 1 && (
           <PageLink href={href(page > last ? last : page - 1)} className="btn-secondary">

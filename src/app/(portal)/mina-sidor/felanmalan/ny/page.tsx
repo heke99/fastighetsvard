@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceForm } from "./MaintenanceForm";
-import { listMyRentalUnits } from "@/lib/repositories/portal-records";
+import { getMyProfile, listMyRentalUnits } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Ny felanmälan" };
 
@@ -16,7 +16,7 @@ export default async function NewMaintenancePage({
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor/felanmalan/ny");
   const { unit: preselectedUnit } = await searchParams;
 
-  const units = await listMyRentalUnits();
+  const [units, profile] = await Promise.all([listMyRentalUnits(), getMyProfile(user.personId)]);
   const properties = [...new Map(units
     .filter((unit) => unit.propertyId)
     .map((unit) => [unit.propertyId, {
@@ -33,7 +33,7 @@ export default async function NewMaintenancePage({
           Beskriv felet så utförligt som möjligt. Vid akuta fel: <EmergencyContact />
         </p>
       </header>
-      {units.length ? <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} />
+      {units.length ? <MaintenanceForm persistenceKey={`maintenance-operation:${user.id}`} units={units} properties={properties} preselectedUnitId={preselectedUnitId} initialContactPhone={profile?.phone ?? ""} />
         : <section className="card space-y-4 p-5"><h2 className="font-semibold">Inget aktivt hyresobjekt hittades</h2><p className="text-sm text-stone-600">Du behöver ett aktuellt hyresavtal för att registrera en ny felanmälan här. Kontakta förvaltaren om ditt boende saknas. Dina tidigare ärenden finns fortfarande under Mina felanmälningar.</p><div className="flex flex-wrap gap-2"><Link href="/kontakt" className="btn-primary">Kontakta förvaltaren</Link><Link href="/mina-sidor/felanmalan" className="btn-secondary">Mina felanmälningar</Link><Link href="/mina-sidor/avtal" className="btn-secondary">Mina avtal</Link></div></section>}
     </div>
   );

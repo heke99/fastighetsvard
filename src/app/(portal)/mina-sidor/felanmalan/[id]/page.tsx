@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getMyMaintenanceRequest } from "@/lib/repositories/portal-records";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 import { ReplyForm } from "./ReplyForm";
 import { AttachmentForm } from "./AttachmentForm";
@@ -49,7 +50,7 @@ export default async function MaintenanceDetailPage({
         <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Anmäld</dt>
-            <dd className="font-medium">{new Date(request.createdAt).toLocaleString("sv-SE")}</dd>
+            <dd className="font-medium">{formatViewingDateTime(request.createdAt)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Prioritet</dt>
@@ -76,11 +77,11 @@ export default async function MaintenanceDetailPage({
               <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3">
                 <span className="min-w-0 break-all font-medium text-stone-800">{attachment.fileName}</span>
                 {attachment.id ? (
-                  <a href={`/mina-sidor/dokument/${encodeURIComponent(attachment.id)}/fil`} target="_blank" rel="noreferrer" className="font-semibold text-brand-700 hover:underline">
+                  <a href={`/mina-sidor/dokument/${encodeURIComponent(attachment.id)}/fil`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center font-semibold text-brand-700 hover:underline">
                     Öppna bilaga
                   </a>
                 ) : (
-                  <span className="text-xs text-stone-400">Länken kunde inte skapas</span>
+                  <span className="text-xs text-stone-600">Länken kunde inte skapas</span>
                 )}
               </li>
             ))}
@@ -95,7 +96,7 @@ export default async function MaintenanceDetailPage({
               <li key={c.id} className="rounded-lg bg-stone-50 p-3 text-sm">
                 <p className="font-medium text-stone-900">{c.authorName}</p>
                 <p className="mt-0.5 whitespace-pre-wrap break-words text-stone-600">{c.body}</p>
-                <p className="mt-1 text-xs text-stone-400">{new Date(c.createdAt).toLocaleString("sv-SE")}</p>
+                <p className="mt-1 text-xs text-stone-600">{formatViewingDateTime(c.createdAt)}</p>
               </li>
             ))}
           </ul>
@@ -108,7 +109,7 @@ export default async function MaintenanceDetailPage({
           {request.statusHistory.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-hidden="true" />
-              <span className="text-stone-500">{new Date(e.createdAt).toLocaleString("sv-SE")}</span>
+              <span className="text-stone-500">{formatViewingDateTime(e.createdAt)}</span>
               <MaintenanceStatusBadge status={e.toStatus} audience="tenant" />
               {e.comment && <span className="min-w-0 basis-full break-words pl-5 text-stone-600">{e.comment}</span>}
             </li>

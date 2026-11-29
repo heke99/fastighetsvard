@@ -1,0 +1,50 @@
+.frame {
+  container: invoice-list / inline-size;
+  position: relative;
+  min-width: 0;
+}
+
+/* The portal sidebar and enlarged text reduce the room available to a table.
+   Switch on the actual content width so every amount, status and action stays
+   visible without making the whole page scroll sideways. */
+@container invoice-list (max-width: 56rem) {
+  .table {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tbody,
+  .table tr {
+    display: block;
+    min-width: 0;
+  }
+
+  .table tr {
+    padding: 0.5rem 0;
+  }
+
+  .table td {
+    display: block;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    color: #57534e;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+}

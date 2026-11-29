@@ -1,18 +1,21 @@
+import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
-import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { ApplicationStatusBadge, applicationStatusOptions } from "@/components/StatusBadges";
 import { formatSek } from "@/components/ListingCard";
 import { listAdminApplications, canFilterAdminPerson } from "@/lib/repositories/admin-records";
+import { ApplicationComparison } from "@/components/admin/ApplicationComparison";
+import { employmentLabel } from "@/lib/application-progress";
 
 export const metadata = { title: "Admin – Ansökningar" };
 
 export default async function AdminApplicationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string | string[]; sida?: string | string[]; annons?: string | string[]; person?: string | string[] }>;
+  searchParams: Promise<{ sidstorlek?: string | string[]; status?: string | string[]; sida?: string | string[]; annons?: string | string[]; person?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
@@ -24,23 +27,24 @@ export default async function AdminApplicationsPage({
   if (person && (!personId || !await canFilterAdminPerson(user.organizationId, personId))) notFound();
   const status = filter === "active" ? "active" : applicationStatusOptions.find((option) => option.value === filter)?.value;
   const listingId = typeof annons === "string" && annons.trim() ? annons : undefined;
-  const page = parseAdminPage(sida);
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
+  const page = parseAdminPage(sida, pageSize);
   const { applications, total } = await listAdminApplications(user.organizationId, {
     listingId,
     personId,
     status,
-    offset: (page - 1) * ADMIN_PAGE_SIZE,
-    limit: ADMIN_PAGE_SIZE,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
     propertyIds: readScope,
   });
 
-  const backParams = new URLSearchParams({ ...(status ? { status } : {}), ...(listingId ? { annons: listingId } : {}), ...(personId ? { person: personId } : {}), sida: String(page) });
+  const backParams = new URLSearchParams({ ...(status ? { status } : {}), ...(listingId ? { annons: listingId } : {}), ...(personId ? { person: personId } : {}), sida: String(page), sidstorlek: String(pageSize) });
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Ansökningar</h1>
 
-      <form method="GET" className="flex flex-wrap items-end gap-2">
+      <QueryForm className="flex flex-wrap items-end gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
         {listingId && <input type="hidden" name="annons" value={listingId} />}
         {personId && <input type="hidden" name="person" value={personId} />}
         <div>
@@ -55,13 +59,18 @@ export default async function AdminApplicationsPage({
         </div>
         <button type="submit" className="btn-secondary">Visa</button>
         {listingId && <a href="/admin/ansokningar" className="btn-secondary">Visa alla annonser</a>}
-      </form>
+      </QueryForm>
       {personId && <p className="text-sm text-stone-600">Visar vald persons ansökningar. <Link href={`/admin/hyresgaster/${encodeURIComponent(personId)}`} className="text-brand-700 underline">Till personkortet</Link> · <Link href="/admin/ansokningar" className="text-brand-700 underline">Visa alla personer</Link></p>}
       {listingId && (
         <p className="text-sm text-stone-600">
           Visar ansökningar för {applications[0]?.listing?.title ?? "vald annons"}.
         </p>
       )}
+
+      <ApplicationComparison applications={applications.map(application => {
+        const person = application.members.find(member => member.role === "MAIN_APPLICANT")?.person;
+        return { id: application.id, name: person ? `${person.firstName} ${person.lastName}` : "Personuppgift saknas", listing: application.listing?.title ?? "Annons", href: `/admin/ansokningar/${application.id}?${backParams}`, status: application.status, monthlyIncome: application.monthlyIncome == null ? null : Number(application.monthlyIncome), employment: application.employment ?? null, submittedDate: application.submittedAt ? new Date(application.submittedAt).toLocaleDateString("sv-SE", { timeZone: "UTC" }) : "Inte inskickad" };
+      })} />
 
       {applications.length === 0 ? (
         <div className="card p-10 text-center text-stone-500">Inga ansökningar i det här urvalet.</div>
@@ -74,7 +83,7 @@ export default async function AdminApplicationsPage({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-semibold text-stone-900">
-                      <Link href={`/admin/ansokningar/${app.id}?${backParams}`} className="text-brand-700 underline">
+                      <Link href={`/admin/ansokningar/${app.id}?${backParams}`} className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline">
                         {app.listing?.title ?? "Öppna ansökan"}
                       </Link>{" "}
                       <span className="font-normal text-stone-500">
@@ -88,7 +97,7 @@ export default async function AdminApplicationsPage({
                     </p>
                     <p className="text-sm text-stone-500">
                       Inkomst: {app.monthlyIncome ? `${formatSek(app.monthlyIncome)} kr/mån` : "–"} ·{" "}
-                      Sysselsättning: {app.employment ?? "–"} ·{" "}
+                      Sysselsättning: {employmentLabel(app.employment)} ·{" "}
                       Ansökt: {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("sv-SE") : "–"}
                       {app.isInternalTransfer && (
                         <span className="badge ml-2 bg-brand-700 text-white">Intern omflyttning</span>
@@ -105,7 +114,7 @@ export default async function AdminApplicationsPage({
           })}
         </ul>
       )}
-      <AdminPagination page={page} total={total} query={{
+      <AdminPagination page={page} pageSize={pageSize} total={total} query={{
         ...(status ? { status } : {}),
         ...(listingId ? { annons: listingId } : {}),
         ...(personId ? { person: personId } : {}),

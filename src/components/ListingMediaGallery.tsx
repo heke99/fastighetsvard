@@ -15,6 +15,7 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
   const [selected, setSelected] = useState<number | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const headingId = useId();
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const current = selected === null ? null : images[selected];
 
   useEffect(() => {
@@ -58,8 +59,14 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
       {current && <>
         {imageFailed ? <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">Bilden kunde inte visas. Prova att öppna originalbilden.</p> : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={current.id} src={current.url} alt={current.caption || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
+          <img onTouchStart={event => { touchStart.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null; }} onTouchMove={event => { if (event.touches.length !== 1) touchStart.current = null; }} onTouchCancel={() => { touchStart.current = null; }} onTouchEnd={event => {
+            const start = touchStart.current; touchStart.current = null;
+            if (!start || images.length < 2 || event.changedTouches.length !== 1 || event.touches.length > 0) return;
+            const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
+            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
+          }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} src={current.url} alt={current.caption || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
         )}
+        {images.length > 1 && <p className="mt-2 text-center text-sm text-stone-600">Svep i sidled eller använd bildknapparna.</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           {images.length > 1 && <div className="flex gap-2"><button type="button" onClick={() => move(-1)} className="btn-secondary" aria-label="Visa föregående bild">← Föregående</button><button type="button" onClick={() => move(1)} className="btn-secondary" aria-label="Visa nästa bild">Nästa →</button></div>}
           <a href={current.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Öppna originalbild (ny flik)</a>

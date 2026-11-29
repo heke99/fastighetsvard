@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getMyProfile } from "@/lib/repositories/portal-records";
 import { ProfileForm, DataExportButton } from "./forms";
+import { EmailChangeForm } from "./EmailChangeForm";
+import { OptionalNotificationsForm } from "./OptionalNotificationsForm";
 import { getBranding } from "@/lib/branding";
 
 export const metadata = { title: "Min profil" };
@@ -34,6 +36,9 @@ export default async function ProfilePage() {
         }}
       />
 
+      <EmailChangeForm currentEmail={user.email} />
+      <OptionalNotificationsForm initialEnabled={person?.optionalNotificationsEnabled ?? true} />
+
       <section aria-labelledby="gdpr" className="card p-5">
         <h2 id="gdpr" className="font-semibold text-stone-900">Dina uppgifter (GDPR)</h2>
         <p className="mt-1 text-sm text-stone-600">
@@ -43,6 +48,7 @@ export default async function ProfilePage() {
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <DataExportButton />
+          <a href="/api/auth/gdpr-export" className="btn-secondary" download>Ladda ner maskinläsbar JSON</a>
           <a href={`mailto:${brand.privacyEmail}?subject=Begäran om rättelse eller radering`} className="btn-secondary">
             Begär registerutdrag, rättelse eller radering
           </a>

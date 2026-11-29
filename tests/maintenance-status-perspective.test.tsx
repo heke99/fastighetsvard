@@ -16,7 +16,9 @@ vi.mock("@/lib/repositories/portal-records", () => ({
   listMyMaintenanceHistoryPage: maintenanceList, getMyMaintenanceRequest: maintenanceDetail,
 }));
 vi.mock("@/lib/repositories/public-catalog", () => ({ getCurrentActiveTenancy: async () => null }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ personId: "resident" }) }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ personId: "resident", organizationId: "organization", permissions: ["persons:read", "maintenance:read"] }) }));
+vi.mock("@/lib/repositories/notes", async importOriginal => ({ ...(await importOriginal<typeof import("@/lib/repositories/notes")>()), listNotesPage: async () => ({ items: [], total: 0 }) }));
+vi.mock("@/components/admin/NotesPanel", () => ({ NotesPanel: () => null }));
 vi.mock("@/app/(portal)/mina-sidor/felanmalan/[id]/ReplyForm", () => ({ ReplyForm: () => null }));
 vi.mock("@/app/(portal)/mina-sidor/felanmalan/[id]/AttachmentForm", () => ({ AttachmentForm: () => null }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({
@@ -41,7 +43,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("RESEND_API_KEY", "test");
   fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
-  personDetail.mockResolvedValue({ person: { firstName: "Test", lastName: "Person" }, maintenance: { total: 1, items: [request] } });
+  personDetail.mockResolvedValue({ person: { firstName: "Test", lastName: "Person" }, roles: [], references: [], openInvoices: [], maintenance: { total: 1, items: [request] } });
   maintenanceList.mockResolvedValue({ total: 1, items: [request] });
   maintenanceDetail.mockResolvedValue(request);
 });

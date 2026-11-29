@@ -49,7 +49,7 @@ export default async function PropertiesPage() {
                         <div><dt className="sr-only">Antal objekt</dt><dd>{p.unitCount} objekt</dd></div>
                       </dl>
                       <Link href={`/vara-fastigheter/${encodeURIComponent(p.id)}`}
-                        className="mt-3 block text-sm font-semibold text-brand-700 underline">
+                        className="relative mt-3 flex min-h-11 items-center text-sm font-semibold text-brand-700 underline">
                         Se tillgängliga objekt <span className="sr-only">i {p.name}</span>
                       </Link>
                       {p.status === "UNDER_RENOVATION" && (

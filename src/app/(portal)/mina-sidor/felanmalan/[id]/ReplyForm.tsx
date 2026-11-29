@@ -2,6 +2,9 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { replyToMyMaintenanceAction, type ReplyFormState } from "./actions";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 
 export function ReplyForm({ requestId, initialOperationId }: { requestId: string; initialOperationId: string }) {
   const [operationId] = useState(initialOperationId);
@@ -18,12 +21,14 @@ export function ReplyForm({ requestId, initialOperationId }: { requestId: string
   }, { status: "idle" });
   useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
   return (
-    <form action={action} aria-busy={pending} className="mt-4 space-y-2">
+    <form ref={preserveControlledForm} action={action} aria-busy={pending} className="mt-4 space-y-2">
+      <UnsavedChangesGuard dirty={Boolean(body)} busy={pending} />
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="operationId" value={state.nextOperationId ?? operationId} />
       <label htmlFor="reply-body" className="label">Skriv till förvaltaren</label>
       <textarea id="reply-body" name="body" required maxLength={4000} rows={3} disabled={pending} value={body} onChange={event => setBody(event.target.value)} className="input" />
       {state.status === "error" && <p ref={feedback} tabIndex={-1} role="alert" className="form-error">{state.message}</p>}
+      <SessionRecoveryNotice message={state.message} />
       {state.status === "success" && <p role="status">{state.message}</p>}
       <button type="submit" className="btn-secondary" disabled={pending}>{pending ? "Skickar …" : "Skicka svar"}</button>
     </form>

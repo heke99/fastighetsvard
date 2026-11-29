@@ -1,8 +1,8 @@
-import {AdminPagination,parseAdminPage} from "@/components/admin/AdminPagination";
+import {AdminPagination,parseAdminPage,parseAdminPageSize} from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
 import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
@@ -18,17 +18,22 @@ const statusLabels: Record<string, string> = {
   CANCELLED: "Avbruten",
 };
 
-export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{sida?:string|string[];period?:string|string[]}>}) {
+export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{ sidstorlek?: string | string[];sida?:string|string[];period?:string|string[]}>}) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "terminations", "read")) {
     redirect("/admin");
   }
 
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
+  const canReadContract = hasPermission(user.permissions, "contracts", "read");
+  const canReadUnit = hasPermission(user.permissions, "units", "read");
+  const listingReadScope = propertyScopeForPermission(user, "listings", "read");
+  const listingCreateScope = propertyScopeForPermission(user, "listings", "create");
   const query = await searchParams;
-  const page=parseAdminPage(query.sida);
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
+  const page=parseAdminPage(query.sida, pageSize);
   const upcoming = query.period === "30";
-  const {items:terminations,total}=await listAdminTerminations(user.organizationId,page,upcoming);
+  const {items:terminations,total}=await listAdminTerminations(user.organizationId,page,upcoming,pageSize);
 
   return (
     <div className="space-y-6">
@@ -54,8 +59,8 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
             )}
             {terminations.map((t) => (
               <tr role="row" key={t.id} className="hover:bg-stone-50">
-                <td role="cell" data-label="Avtal" className="px-4 py-3 font-medium text-stone-900">{t.contract?.contractNumber ?? "–"}</td>
-                <td role="cell" data-label="Objekt" className="px-4 py-3">{t.contract?.unit ? `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
+                <td role="cell" data-label="Avtal" className="px-4 py-3 font-medium text-stone-900">{canReadContract && t.contract ? <Link href={`/admin/avtal?avtal=${encodeURIComponent(t.contract.id)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{t.contract.contractNumber}</Link> : t.contract?.contractNumber ?? "–"}</td>
+                <td role="cell" data-label="Objekt" className="px-4 py-3">{t.contract?.unit ? canReadUnit ? <Link href={`/admin/objekt/${encodeURIComponent(t.contract.unit.id)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{t.contract.unit.unitNumber} · {t.contract.unit.address}</Link> : `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
                 <td role="cell" data-label="Begärd av" className="px-4 py-3">{t.requestedBy ? `${t.requestedBy.firstName} ${t.requestedBy.lastName}` : "–"}</td>
                 <td role="cell" data-label="Begärd" className="px-4 py-3">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</td>
                 <td role="cell" data-label="Slutdatum" className="px-4 py-3 font-medium">
@@ -70,6 +75,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                 </td>
                 <td role="cell" data-label="Status" className="px-4 py-3">
                   <span className="badge bg-stone-100 text-stone-700">{statusLabels[t.status]}</span>
+                  {t.status !== "CANCELLED" && <ol className="my-3 space-y-1 text-xs text-stone-600" aria-label="Från uppsägning till ny annonsering"><li>1. Uppsägning: {t.status === "REQUESTED" ? "väntar på bekräftelse" : "bekräftad"}</li><li>2. Avflyttning: {t.moveOut?.status === "COMPLETED" ? "slutförd" : "checklista återstår"}</li><li>3. Ny annonsering: granska objekt och annons efter avflyttningen</li></ol>}
                   {canUpdate && t.status === "REQUESTED" && (
                     <ActionForm action={runMoveWorkflowAction} submitLabel="Bekräfta uppsägning"
                       submitClassName="btn-secondary" className="mt-2 space-y-1">
@@ -83,7 +89,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                       <ActionForm action={cancelRequestedTerminationAction} submitLabel="Återta uppsägningsbegäran" submitClassName="btn-secondary">
                         <input type="hidden" name="id" value={t.id}/><input type="hidden" name="version" value={t.version}/>
                         <label className="label">Anledning<textarea name="reason" className="input" maxLength={500} required/></label>
-                        <label className="flex gap-2 items-start"><input type="checkbox" name="confirm" value="1" required/>Bekräfta återtagande</label>
+                        <label className="flex min-h-11 gap-2 items-start"><input type="checkbox" name="confirm" value="1" required className="mt-1 h-5 w-5 shrink-0"/>Bekräfta återtagande</label>
                       </ActionForm></details>
                   )}
                   {canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)
@@ -92,13 +98,14 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                       ? <MoveChecklistForm id={t.moveOut.id} intent="move_out" version={t.version} />
                       : <p className="mt-1 text-xs text-stone-600">Kan slutföras från slutdatumet.</p>
                   )}
+                  {t.status === "COMPLETED" && t.contract?.unit && <div className="mt-3 space-y-2"><p className="text-sm text-stone-600">Avflyttningen är slutförd. Granska objektets tillgänglighet och befintliga annonser inför nästa uthyrning.</p><div className="flex flex-wrap gap-2">{propertyScopeIncludes(listingReadScope, t.contract.unit.propertyId) && <Link href={`/admin/annonser?objekt=${encodeURIComponent(t.contract.unit.id)}`} className="btn-secondary">Granska objektets annonser</Link>}{propertyScopeIncludes(listingCreateScope, t.contract.unit.propertyId) && <Link href={`/admin/annonser?vy=ny&objekt=${encodeURIComponent(t.contract.unit.id)}`} className="btn-secondary">Förbered ny annons</Link>}</div></div>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} total={total} query={upcoming ? { period: "30" } : {}} />
+      <AdminPagination page={page} pageSize={pageSize} total={total} query={upcoming ? { period: "30" } : {}} />
     </div>
   );
 }

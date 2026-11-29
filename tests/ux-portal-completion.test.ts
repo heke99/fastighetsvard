@@ -51,30 +51,33 @@ describe("focused inbox navigation", () => {
     expect(mocks.serverClient).not.toHaveBeenCalled();
     expect(mocks.adminFrom).not.toHaveBeenCalled();
   });
-  it("filters unread messages before paging and retains exact owner, organization and ordering", async () => {
-    const q = query({ data: [{ id: "older" }], error: null, count: 103 });
-    mocks.serverFrom.mockReturnValue(q);
+  it("uses the canonical actor-scoped inbox query with unread filtering and a bounded page", async () => {
+    mocks.rpc.mockResolvedValue({ data: { items: [{ id: "older" }], total: 103 }, error: null });
     expect(await listMyInboxPage("message", 3, true)).toEqual({ items: [{ id: "older" }], total: 103 });
-    expect(mocks.serverFrom).toHaveBeenCalledWith("Message");
-    expect(q.eq.mock.calls).toEqual([["organizationId", "org"], ["recipientPersonId", "person"]]);
-    expect(q.is).toHaveBeenCalledWith("readAt", null);
-    expect(q.range).toHaveBeenCalledWith(100, 149);
-    expect(q.order.mock.calls).toEqual([["createdAt", { ascending: false }], ["id", { ascending: false }]]);
+    expect(mocks.rpc).toHaveBeenCalledWith("current_person_inbox_page", {
+      p_kind: "message", p_offset: 100, p_limit: 50, p_unread: true, p_search: null,
+      p_entity_type: null, p_entity_id: null, p_important_only: false,
+    });
+    // Ownership and filtering-before-count are exercised against PostgreSQL in
+    // verify_uiux_portal_completion.sql; neither is accepted from a caller here.
+    expect(mocks.serverFrom).not.toHaveBeenCalled();
     expect(mocks.markRead).not.toHaveBeenCalled();
   });
-  it("uses notification ownership and a bounded first page for malformed paging", async () => {
-    const q = query({ data: [], error: null, count: 0 });
-    mocks.serverFrom.mockReturnValue(q);
+  it("uses the notification branch and bounded first page for malformed paging", async () => {
+    mocks.rpc.mockResolvedValue({ data: { items: [], total: 0 }, error: null });
     await listMyInboxPage("notification", Infinity, false);
-    expect(mocks.serverFrom).toHaveBeenCalledWith("Notification");
-    expect(q.eq).toHaveBeenCalledWith("personId", "person");
-    expect(q.range).toHaveBeenCalledWith(0, 49);
-    expect(q.is).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith("current_person_inbox_page", expect.objectContaining({ p_kind: "notification", p_offset: 0, p_limit: 50, p_unread: false }));
   });
   it("keeps last-page navigation possible after the unread count shrinks", async () => {
-    mocks.serverFrom.mockReturnValueOnce(query({ data: null, error: { code: "PGRST103" }, count: null }))
-      .mockReturnValueOnce(query({ data: null, error: null, count: 8 }));
+    mocks.rpc.mockResolvedValue({ data: { items: [], total: 8 }, error: null });
     expect(await listMyInboxPage("message", 4, true)).toEqual({ items: [], total: 8 });
+  });
+  it("passes literal search and case filters to SQL before pagination and surfaces failures", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: { items: [], total: 0 }, error: null });
+    await listMyInboxPage("message", 2, false, { search: "  %_,()  ", entityType: "contract", entityId: "contract", importantOnly: true });
+    expect(mocks.rpc).toHaveBeenCalledWith("current_person_inbox_page", expect.objectContaining({ p_search: "%_,()", p_entity_type: "contract", p_entity_id: "contract", p_important_only: true, p_offset: 50 }));
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+    await expect(listMyInboxPage("message", 1, false)).rejects.toThrow("42501");
   });
   it("never looks up a sender for an inaccessible message", async () => {
     const q = query({ data: null, error: null });
@@ -142,6 +145,18 @@ describe("application action feedback", () => {
 
 describe("signing and notice recovery", () => {
   const signing = { contractId: "contract", documentHash: "current-hash", operation: "request_code" };
+  it("retains the challenge identity through session expiry without reading or mutating signing state", async () => {
+    mocks.currentUser.mockResolvedValue(null);
+    const prior = { status: "code_sent" as const, challengeId: "delivered-challenge", maskedDestination: "t••@example.invalid", expiresAt: "2026-11-28T23:30:00Z", retryAt: "2026-11-28T23:32:00Z" };
+    expect(await signContractAction(prior, form({ ...signing, operation: "verify_code", code: "123456", confirm: "1" })))
+      .toEqual({ ...prior, status: "error", message: "Inloggning krävs." });
+    // An unchanged challengeId prevents the client's new-challenge effect from
+    // discarding its controlled code and consent while the user logs in again.
+    expect(mocks.signingSource).not.toHaveBeenCalled();
+    expect(mocks.verifyCode).not.toHaveBeenCalled();
+    expect(mocks.requestCode).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
   it.each([
     ["2026-11-28T22:10:00Z", "2026-11-28T22:10:00.000Z"],
     ["2026-11-28T22:10:00", "2026-11-28T22:10:00.000Z"],

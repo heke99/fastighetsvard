@@ -39,7 +39,7 @@ export default async function MyHousingPage() {
         contracts.map((contract) => {
           const { unit } = contract;
           return (
-            <section key={contract.id} className="card p-6" aria-label={`Boende ${unit.address}`}>
+            <section key={contract.id} id={`boende-${unit.id}`} className="card scroll-mt-24 p-6" aria-label={`Boende ${unit.address}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold text-stone-900">{unit.address}</h2>

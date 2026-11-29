@@ -8,6 +8,7 @@ import { calculateEarliestEndDate } from "@/lib/services/contracts";
 import { SignContractForm, TerminateContractForm } from "./forms";
 import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { getMyContract } from "@/lib/repositories/portal-records";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 export const metadata = { title: "Avtal" };
 
@@ -50,35 +51,6 @@ export default async function ContractDetailPage({
         <ContractStatusBadge status={contract.status} />
       </header>
 
-      {(signingSource || pendingSign) && (
-        <section aria-labelledby="signera" className="card border-l-4 border-l-brand-600 p-5">
-          <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
-          {signingSource ? (
-            <>
-              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}.{signingSource.canSign && " Läs avtalsfilen och bilagorna före signering."}</p>
-              <ul className="mt-3 space-y-2 text-sm">
-                {signingSource.assets.map((asset, index) => (
-                  <li key={asset.key}>
-                    <a className="text-brand-700 underline"
-                       href={`/mina-sidor/avtal/${contract.id}/signeringsunderlag/${signingSource.versionId}/${index}`}>
-                      {index === 0 ? "Avtalsfil" : "Bilaga"} · {asset.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              {pendingSign && !signingSource.canSign && (
-                <p role="status" className="mt-3 text-sm text-stone-600">
-                  Signering är inte tillgänglig just nu. Om tidsfristen har passerat kan du kontakta uthyraren för nästa steg.
-                </p>
-              )}
-              {signingSource.canSign && (
-                <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
-              )}
-            </>
-          ) : <p className="mt-1 text-sm text-stone-600">Uthyraren behöver lägga upp avtalsfilen innan du kan signera.</p>}
-        </section>
-      )}
-
       <section aria-labelledby="villkor" className="card p-5">
         <h2 id="villkor" className="font-semibold text-stone-900">Avtalsvillkor</h2>
         <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -119,6 +91,52 @@ export default async function ContractDetailPage({
         </dl>
       </section>
 
+      {(signingSource || pendingSign) && (
+        <section aria-labelledby="signera" className="card border-l-4 border-l-brand-600 p-5">
+          <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
+          {signingSource ? (
+            <>
+              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}.{signingSource.canSign && " Läs avtalsfilen och bilagorna före signering."}</p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {signingSource.assets.map((asset, index) => (
+                  <li key={asset.key}>
+                    <a className="inline-flex min-h-11 min-w-11 max-w-full items-center text-brand-700 underline"
+                       href={`/mina-sidor/avtal/${contract.id}/signeringsunderlag/${signingSource.versionId}/${index}`}>
+                      {index === 0 ? "Avtalsfil" : "Bilaga"} · {asset.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {pendingSign && !signingSource.canSign && (
+                <p role="status" className="mt-3 text-sm text-stone-600">
+                  Signering är inte tillgänglig just nu. Om tidsfristen har passerat kan du kontakta uthyraren för nästa steg.
+                </p>
+              )}
+              {signingSource.canSign && (
+                <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
+              )}
+            </>
+          ) : <p className="mt-1 text-sm text-stone-600">Uthyraren behöver lägga upp avtalsfilen innan du kan signera.</p>}
+        </section>
+      )}
+
+      {myParty?.signedAt && (
+        <div role="status" className="rounded-lg border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900">
+          <p className="font-semibold">Du har signerat avtalet.</p>
+          <p className="mt-1">Din signatur registrerades {formatViewingDateTime(myParty.signedAt)}.</p>
+          <p className="mt-2">
+            {["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status)
+              ? "Signeringen väntar på övriga avtalsparter. Du behöver inte signera igen."
+              : contract.status === "SIGNED"
+                ? "Alla nödvändiga signaturer har registrerats. Uthyraren slutför avtalet innan det blir aktivt."
+                : contract.status === "ACTIVE"
+                  ? "Avtalet är aktivt. Du hittar dina avtalshandlingar under Dokument."
+                  : "Din signatur är sparad. Aktuell avtalsstatus visas ovan."}
+          </p>
+          <a href="#parter" className="mt-2 inline-flex min-h-11 min-w-11 items-center underline">Se status för avtalsparterna</a>
+        </div>
+      )}
+
       <section aria-labelledby="parter" className="card p-5">
         <h2 id="parter" className="font-semibold text-stone-900">Avtalsparter</h2>
         <ul className="mt-3 divide-y divide-stone-100 text-sm">
@@ -134,7 +152,7 @@ export default async function ContractDetailPage({
               </span>
               {party.signedAt ? (
                 <span className="badge bg-brand-100 text-brand-800">
-                  Signerad {new Date(party.signedAt).toLocaleDateString("sv-SE")}
+                  Signerad {formatViewingDateTime(party.signedAt)}
                 </span>
               ) : (
                 <span className="badge bg-stone-100 text-stone-600">Ej signerad</span>
@@ -151,7 +169,7 @@ export default async function ContractDetailPage({
             {contract.documents.map((doc) => (
               <li key={doc.id} className="flex items-center justify-between py-2.5">
                 {doc.signStatus === "signed" && doc.type === "CONTRACT" ? (
-                  <a className="font-medium text-brand-700 underline" href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`}>{doc.title}</a>
+                  <a className="inline-flex min-h-11 min-w-11 items-center font-medium text-brand-700 underline" href={`/mina-sidor/dokument/${doc.id}/fil?ladda-ner=1`}>{doc.title}</a>
                 ) : <span className="font-medium text-stone-900">{doc.title}</span>}
                 <span className="text-stone-500">v{doc.version}</span>
               </li>
@@ -185,7 +203,7 @@ export default async function ContractDetailPage({
             <dl key={t.id} className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
               <div className="flex justify-between border-b border-stone-100 py-1.5">
                 <dt className="text-stone-500">Begärd</dt>
-                <dd className="font-medium">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</dd>
+                <dd className="font-medium">{formatViewingDateTime(t.requestedAt)}</dd>
               </div>
               <div className="flex justify-between border-b border-stone-100 py-1.5">
                 <dt className="text-stone-500">

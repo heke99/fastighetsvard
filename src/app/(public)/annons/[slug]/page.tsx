@@ -10,14 +10,18 @@ import { FavoriteButton } from "@/components/FavoriteButton";
 import { formatListingDeadline } from "@/lib/listing-deadline";
 import { ViewingBookingForm } from "@/components/ViewingBookingForm";
 import { listMyViewingBookings } from "@/lib/repositories/portal-records";
+import { ShareListing } from "@/components/ShareListing";
 import { ListingMediaGallery } from "@/components/ListingMediaGallery";
 import {
+  hasCurrentActiveApplication,
   getCurrentActiveTenancy,
   getPublicListingBySlug,
   isFavoriteListing,
 } from "@/lib/repositories/public-catalog";
 
 export const dynamic = "force-dynamic";
+
+const applicationActionLabel = (category: string) => category === "SALE" ? "Anmäl intresse" : "Ansök om objektet";
 
 type ListingPageProps = { params: Promise<{ slug: string }> };
 
@@ -44,18 +48,22 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
   if (!listing) notFound();
 
   const user = await getCurrentUser();
-  const [isFavorite, activeTenancy, viewingBookings] = user?.personId
+  const [isFavorite, activeTenancy, viewingBookings, existingApplication] = user?.personId
     ? await Promise.all([
         isFavoriteListing(user.personId, String(listing.id)),
         getCurrentActiveTenancy(),
         listing.viewings.length ? listMyViewingBookings({ listingId: listing.id }) : [],
+        hasCurrentActiveApplication(String(listing.id)),
       ] as const)
-    : [false, null, []] as const;
+    : [false, null, [], false] as const;
   const bookingByViewing = new Map(viewingBookings.map((booking) => [booking.viewingId, booking] as const));
   const hasActiveContract = Boolean(activeTenancy);
 
   const { unit } = listing;
-  const applicationHref = `/annons/${listing.slug}/ansok`;
+  const applicationHref = existingApplication ? "/mina-sidor/ansokningar" : `/annons/${listing.slug}/ansok`;
+  const deadline = listing.applicationDeadline ? new Date(/(?:Z|[+-]\d\d:\d\d)$/i.test(String(listing.applicationDeadline)) ? listing.applicationDeadline : `${listing.applicationDeadline}Z`).getTime() : null;
+  const applicationClosed = deadline !== null && deadline < Date.now();
+  const applicationLabel = existingApplication ? "Visa din ansökan" : applicationActionLabel(listing.category);
   const categoryNavigation = {
     RENTAL: { href: "/lediga-bostader", label: "Lediga bostäder" },
     COMMERCIAL: { href: "/lokaler", label: "Lokaler" },
@@ -135,10 +143,14 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
         <FavoriteButton listingId={listing.id} listingHref={`/annons/${listing.slug}`} initialFavorite={isFavorite} />
       </div>
 
+      <section aria-label="Viktig information om objektet" className="mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-stone-200 bg-white p-4"><div><p className="text-sm text-stone-600">Pris / hyra</p><p className="font-semibold">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p></div>{unit.rooms != null && <div><p className="text-sm text-stone-600">Rum</p><p className="font-semibold">{Number(unit.rooms)}</p></div>}{unit.livingArea != null && <div><p className="text-sm text-stone-600">Yta</p><p className="font-semibold">{Number(unit.livingArea)} m²</p></div>}<div><p className="text-sm text-stone-600">Tillträde</p><p className="font-semibold">{formatDate(listing.moveInDate)}</p></div>{listing.applicationDeadline && <div><p className="text-sm text-stone-600">Sista ansökningsdag</p><p className="font-semibold">{formatListingDeadline(listing.applicationDeadline)}</p></div>}</section>
+      {existingApplication && <p className="mt-4 rounded-lg bg-brand-50 p-3 text-brand-900">Du har redan en aktiv ansökan till detta objekt. <Link href="/mina-sidor/ansokningar" className="inline-flex min-h-11 items-center font-semibold underline">Följ din ansökan</Link></p>}
+      {applicationClosed && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">Ansökningstiden har gått ut. Redan inskickade ansökningar går att följa på Mina sidor.</p>}
+      <div className="mt-4"><ShareListing title={String(listing.title)} path={`/annons/${encodeURIComponent(listing.slug)}`} /></div>
       <div className="mt-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
         <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
         {listing.applicationDeadline && <p className="mb-3 text-sm text-stone-600">Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}</p>}
-        <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? (isSale ? "Anmäl intresse" : "Ansök om objektet") : "Logga in för att ansöka"}</Link>
+        {(!applicationClosed || existingApplication) && <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? applicationLabel : "Logga in för att ansöka"}</Link>}
       </div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
         <div>
@@ -234,9 +246,10 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
               </p>
             )}
             <div className="mt-5 flex flex-col gap-2">
+              {(!applicationClosed || existingApplication) && <>
               {user ? (
                 <Link href={applicationHref} className="btn-primary hidden w-full lg:inline-flex">
-                  {isSale ? "Anmäl intresse" : "Ansök om objektet"}
+                  {applicationLabel}
                 </Link>
               ) : (
                 <>
@@ -248,6 +261,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                   </Link>
                 </>
               )}
+              </>}
             </div>
             {hasActiveContract && listing.category === "RENTAL" && (
               <p className="mt-3 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">

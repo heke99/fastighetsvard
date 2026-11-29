@@ -1,0 +1,76 @@
+{
+  "status": "PASS",
+  "reviewedAt": "2026-11-29T00:58:29.265351+00:00",
+  "scope": "Independent read-only source, fixture and provenance review of PR32 integration. Only this proof file was written. No runtime E2E, database, git-index, commit or network mutation.",
+  "repository": "heke99/fastighetsvard",
+  "head": "871cc577fabd0141defb9897f9f24ca1f22b4037",
+  "mainIntegrated": "340738f68138b73d6d0bde95d1e15be9a94d4799",
+  "remotePr30Head": "871cc577fabd0141defb9897f9f24ca1f22b4037",
+  "baseline": {
+    "path": "/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-source.json",
+    "sha256": "5ea329aabdf589e3b74ebe47d5bef96201af09ceb9ba68fb6135df34495d6cf1"
+  },
+  "resolvedScript": {
+    "path": "scripts/e2e-auth.mjs",
+    "sha256": "cd4c6e4331145be49a4f6eb52c012d5e26d64a99d9ed64131707934b68946006",
+    "resolution": "Preserve PR32 script exactly with Dashboard heading changed to accepted UIUX Översikt heading."
+  },
+  "node": "v22.16.0",
+  "checks": {
+    "node22Syntax": true,
+    "gitDiffCheck": true,
+    "noConflictMarkers": true,
+    "mainScriptPreservedExceptCorrectedHeading": true,
+    "actualAdminHeadingIsOverview": true,
+    "ownerFixtureDestructuringPreserved": true,
+    "applicantFixtureDestructuringPreserved": true,
+    "quotaBlockUnchanged": true,
+    "localOnlyOriginGuardPreserved": true,
+    "appInputsUnchanged": true,
+    "schemaInputsUnchanged": true,
+    "onlyAuthGateChanged": true,
+    "cachedDependencyRenderersUnchanged": true
+  },
+  "inputs": {
+    "app": 399,
+    "gates": 187,
+    "schema": 127
+  },
+  "sourceHashes": {
+    "appHash": "afc5a336c74f0e6fd0e40e866bc022971f7213d8d2421134fe2963e7eaea674e",
+    "gatesHash": "ad2df897a2dabd517deabd1218f51265690209e8650ce8008942c93330087c17",
+    "schemaHash": "f63c90cc4cbb5a3260ace456b74ffa316a65763516aa23d7f322ca022592c70c"
+  },
+  "delta": {
+    "app": [],
+    "gates": [
+      {
+        "path": "scripts/e2e-auth.mjs",
+        "beforeSha256": "8b3e4677b0ab1cdfc4eb1fa81a174cd4707987a2050f8967aa179648c79e4581",
+        "afterSha256": "cd4c6e4331145be49a4f6eb52c012d5e26d64a99d9ed64131707934b68946006"
+      }
+    ],
+    "schema": []
+  },
+  "dependencyContract": {
+    "packageJsonSha256": "befeaaa1e19f892aa86527183c05c6d5044953e719e3aa727124fdaeb72c55ae",
+    "packageLockSha256": "51cac1056a2edff10ec71b7c4abe26766efafc6a4d3174f4050756b1867dcb3a",
+    "newCheckoutHasInstalledDependencies": false,
+    "cachedRendererFilesVerified": 10,
+    "cachedRendererComparisonPass": true,
+    "meaning": "Tracked dependency/build inputs are unchanged; the recovered original build dependencies remain verified. Final CI installs and tests this integrated revision."
+  },
+  "indexState": {
+    "unmergedPathsAtReview": [
+      "scripts/e2e-auth.mjs"
+    ],
+    "meaning": "Resolved worktree contents verified; owner must stage resolution before commit."
+  },
+  "remainingGates": [
+    "Final revision PR verify/database/security/e2e jobs",
+    "Final main verify/database/security/e2e jobs",
+    "Exact READY production deployment, aliases, public smoke and ordinary scheduled worker completion"
+  ],
+  "runtimeAcceptance": "Not rerun locally in this review; combined auth/quota/invoice E2E is required in the new hosted CI run.",
+  "conclusion": "Minimal resolution preserves all PR32 fixture and invoice assertions, PR31 quota acceptance, and accepted UIUX heading. Application/schema/dependency source is unchanged. Resend DNS and external mail remain deferred."
+}

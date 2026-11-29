@@ -1,7 +1,11 @@
 "use client";
 
-import { useActionState, useState, useRef, useLayoutEffect } from "react";
+import { useActionState, useState, useRef, useLayoutEffect, useCallback } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { attachFieldFeedback } from "@/lib/form-field-feedback";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 
 const initialState: AdminFormState = { status: "idle" };
 
@@ -26,37 +30,42 @@ export function ActionForm({
   renderResult?: (data: Record<string, unknown>) => React.ReactNode;
   initialOperationId?: string;
 }) {
-  const formRef=useRef<HTMLFormElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
-  const lastValues=useRef<{element:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;value:string;checked?:boolean;selected?:boolean[]}[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+  // React resets action forms during its commit. An inline callback ref would
+  // detach this native listener during that same commit, before the new ref is
+  // attached. Keep its identity stable across pending and error renders.
+  const attachForm = useCallback((form: HTMLFormElement | null) => {
+    formRef.current = form;
+    return preserveControlledForm(form);
+  }, []);
+  const [dirty, setDirty] = useState(false);
+  const [successfulSubmissions, setSuccessfulSubmissions] = useState(0);
   const [state, formAction, pending] = useActionState(async (prev:AdminFormState,formData:FormData)=>{
-    lastValues.current=Array.from(formRef.current?.elements??[]).flatMap<(typeof lastValues.current)[number]>(el=>{
-      if ("name" in el && /password|secret|credential|token|api.?key|signature/i.test(String(el.name))) return [];
-      if(el instanceof HTMLInputElement && !["hidden","file","password","submit","button","reset"].includes(el.type)) return [{element:el,value:el.value,checked:el.checked}];
-      if(el instanceof HTMLTextAreaElement) return [{element:el,value:el.value}];
-      if(el instanceof HTMLSelectElement) return [{element:el,value:el.value,selected:Array.from(el.options).map(o=>o.selected)}];
-      return [];
-    });
-    try { return await action(prev, formData); }
+    try {
+      const result = await action(prev, formData);
+      // Native form.reset can clear files and controlled checkboxes even after
+      // a rejected server result. Reset the fields, including child state,
+      // only after the server has explicitly confirmed success.
+      if (result.status === "success") { setSuccessfulSubmissions(value => value + 1); setDirty(false); }
+      return result;
+    }
     catch { return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen sparats innan du försöker igen. Formuläret finns kvar." } as AdminFormState; }
   }, initialState);
   useLayoutEffect(()=>{
-    if(state.status==="error") for(const entry of lastValues.current){
-      if(!entry.element.isConnected) continue;
-      entry.element.value=entry.value;
-      if(entry.element instanceof HTMLInputElement && entry.checked!==undefined)entry.element.checked=entry.checked;
-      if(entry.element instanceof HTMLSelectElement && entry.selected) Array.from(entry.element.options).forEach((o,i)=>o.selected=!!entry.selected?.[i]);
-    }
+    const cleanup = formRef.current ? attachFieldFeedback(formRef.current, state.fieldErrors) : undefined;
     if (state.status === "error") feedbackRef.current?.focus();
-    lastValues.current=[];
+    return cleanup;
   },[state]);
   const [operationId] = useState(initialOperationId);
 
   return (
-    <form ref={formRef} action={formAction} className={className ?? "space-y-4"} aria-busy={pending}>
+    <form ref={attachForm} action={formAction} className={className ?? "space-y-4"} aria-busy={pending} onInputCapture={() => setDirty(true)} onChangeCapture={() => setDirty(true)}>
+      <UnsavedChangesGuard dirty={dirty} busy={pending} />
       {state.status === "error" && (
         <div ref={feedbackRef} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
+          <SessionRecoveryNotice message={state.message} />
         </div>
       )}
       {state.status === "success" && (
@@ -68,7 +77,9 @@ export function ActionForm({
         </div>
       )}
       {operationId && <input type="hidden" name="operationId" value={String(state.data?.nextOperationId ?? operationId)} />}
-      {children}
+      <fieldset key={successfulSubmissions} disabled={pending} className="contents">
+        {children}
+      </fieldset>
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
         : null}

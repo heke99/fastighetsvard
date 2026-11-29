@@ -1,40 +1,20 @@
 "use client";
 
-import { useActionState } from "react";
+import { ActionForm } from "@/components/admin/ActionForm";
+import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { createNoteAction, deleteNoteAction } from "@/app/admin/actions";
-import type { AdminFormState } from "@/app/admin/actions";
 import type { NoteEntityType, NoteRecord } from "@/lib/repositories/notes";
 
-const initialState: AdminFormState = { status: "idle" };
-
-const dateFormatter = new Intl.DateTimeFormat("sv-SE", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "Europe/Stockholm",
-});
-
-function formatTimestamp(value: string): string {
-  const parsed = new Date(value.endsWith("Z") ? value : `${value}Z`);
-  return Number.isNaN(parsed.getTime()) ? value : dateFormatter.format(parsed);
-}
+import { formatViewingDateTime as formatTimestamp } from "@/lib/viewing-time";
 
 function DeleteNoteButton({ noteId }: { noteId: string }) {
-  const [state, formAction, pending] = useActionState(deleteNoteAction, initialState);
-  return (
-    <form action={formAction} className="shrink-0">
-      <input type="hidden" name="noteId" value={noteId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="text-xs font-medium text-stone-500 underline hover:text-red-700 disabled:opacity-60"
-      >
-        {pending ? "Tar bort …" : "Ta bort"}
-      </button>
-      {state.status === "error" && (
-        <span role="alert" className="ml-2 text-xs text-red-700">{state.message}</span>
-      )}
-    </form>
-  );
+  return <DangerActionForm
+    action={deleteNoteAction}
+    label="Ta bort anteckning"
+    confirmTitle="Ta bort den interna anteckningen?"
+    confirmDescription="Anteckningen tas bort från denna vy. Kontrollera att uppgifterna inte längre behövs."
+    fields={{ noteId }}
+  />;
 }
 
 /**
@@ -54,7 +34,6 @@ export function NotesPanel({
   canWrite: boolean;
   heading?: string;
 }) {
-  const [state, formAction, pending] = useActionState(createNoteAction, initialState);
   const fieldId = `note-${entityType}-${entityId}`;
 
   return (
@@ -69,8 +48,8 @@ export function NotesPanel({
         <ul className="space-y-2">
           {notes.map((note) => (
             <li key={note.id} className="rounded-lg border border-stone-200 bg-white p-3">
-              <div className="flex items-start justify-between gap-3">
-                <p className="whitespace-pre-wrap text-sm text-stone-800">{note.body}</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <p className="min-w-0 flex-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-stone-800">{note.body}</p>
                 {canWrite && <DeleteNoteButton noteId={note.id} />}
               </div>
               <p className="mt-2 text-xs text-stone-500">
@@ -83,7 +62,7 @@ export function NotesPanel({
       )}
 
       {canWrite && (
-        <form action={formAction} className="space-y-2">
+        <ActionForm action={createNoteAction} submitLabel="Spara anteckning" className="space-y-2">
           <input type="hidden" name="entityType" value={entityType} />
           <input type="hidden" name="entityId" value={entityId} />
           <label htmlFor={fieldId} className="sr-only">Ny anteckning</label>
@@ -96,16 +75,7 @@ export function NotesPanel({
             className="input"
             placeholder="Intern anteckning – visas aldrig för hyresgäst eller sökande."
           />
-          {state.status === "error" && (
-            <p role="alert" className="text-xs font-medium text-red-700">{state.message}</p>
-          )}
-          {state.status === "success" && (
-            <p role="status" className="text-xs font-medium text-brand-800">{state.message}</p>
-          )}
-          <button type="submit" disabled={pending} className="btn-primary text-sm">
-            {pending ? "Sparar …" : "Spara anteckning"}
-          </button>
-        </form>
+        </ActionForm>
       )}
     </section>
   );

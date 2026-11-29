@@ -5,12 +5,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
 import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
+import { listMyInboxPage } from "@/lib/repositories/portal-inbox";
+import { MaintenanceStatusBadge } from "@/components/StatusBadges";
+import { EmergencyContact } from "@/components/EmergencyContact";
+import { getBranding } from "@/lib/branding";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import {
   getMyPortalCounts,
   listMyApplications,
   listMyContracts,
   listMyInvoices,
   listMyUpcomingViewings,
+  listMyActiveMaintenancePreview,
 } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina sidor" };
@@ -20,8 +26,9 @@ export default async function PortalOverviewPage() {
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
   const personId = user.personId;
   const isTenant = Boolean(await getCurrentActiveTenancy());
+  const brand = getBranding();
 
-  const [activeContracts, unpaidInvoices, applications, unsignedContracts, counts, upcomingViewings] =
+  const [activeContracts, unpaidInvoices, applications, unsignedContracts, counts, upcomingViewings, activeRequests, importantMessages, importantNotifications] =
     await Promise.all([
       isTenant
         ? listMyContracts({
@@ -30,17 +37,20 @@ export default async function PortalOverviewPage() {
           }).then((rows) => rows.filter((contract) => contract.isCurrentTenancy))
         : Promise.resolve([]),
       listMyInvoices(personId, 5, { unpaidOnly: true }),
-      listMyApplications({ limit: 50 }),
+      listMyApplications({ statuses: ["OFFER_SENT"], limit: 5 }),
       listMyContracts({
         statuses: ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"],
       }),
       getMyPortalCounts(personId),
       listMyUpcomingViewings(3),
+      listMyActiveMaintenancePreview(personId),
+      listMyInboxPage("message", 1, true, { importantOnly: true }, 3),
+      listMyInboxPage("notification", 1, true, { importantOnly: true }, 3),
     ]);
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
     (application.offers as Record<string, any>[])
-      .filter((offer) => offer.status === "SENT" && new Date(offer.expiresAt) >= new Date())
-      .map((offer) => ({ ...offer, listing: application.listing } as Record<string, any>))
+      .filter((offer) => offer.status === "SENT" && new Date(utcTimestampForClient(offer.expiresAt) ?? "") >= new Date())
+      .map((offer) => ({ ...offer, applicationId: application.id, listing: application.listing } as Record<string, any>))
   );
   const unsignedForPerson=(await Promise.all(unsignedContracts.map(async contract=>(await getCurrentSigningSource(contract.id))?.canSign?contract:null))).filter((contract):contract is Record<string,any>=>Boolean(contract));
   const {
@@ -65,6 +75,9 @@ export default async function PortalOverviewPage() {
             : "Här söker du bostad, sparar favoriter och följer dina ansökningar."}
         </p>
       </header>
+      {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information att läsa</h2><ul className="space-y-2">{[
+        ...importantMessages.items.map(item => ({ ...item, kind: "meddelanden" })), ...importantNotifications.items.map(item => ({ ...item, kind: "notiser" })),
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul><Link className="btn-secondary" href="/mina-sidor/meddelanden?viktigt=1">Visa viktiga meddelanden</Link></section>}
 
       {isTenant && (
         <section aria-label="Vanliga ärenden" className="grid gap-3 sm:grid-cols-3">
@@ -112,7 +125,7 @@ export default async function PortalOverviewPage() {
                   Svara senast {formatViewingDateTime(offer.expiresAt)}
                 </p>
               </div>
-              <Link href="/mina-sidor/ansokningar" className="btn-accent shrink-0">Svara på erbjudandet</Link>
+              <Link href={`/mina-sidor/ansokningar/${offer.applicationId}`} className="btn-accent shrink-0">Svara på erbjudandet</Link>
             </div>
           ))}
           {unsignedForPerson.map((contract) => (
@@ -124,6 +137,7 @@ export default async function PortalOverviewPage() {
               <Link href={`/mina-sidor/avtal/${contract.id}`} className="btn-primary shrink-0">Öppna och signera</Link>
             </div>
           ))}
+          <Link href="/mina-sidor/ansokningar?status=erbjudande" className="btn-secondary">Visa alla erbjudanden</Link>
         </section>
       )}
 
@@ -163,7 +177,7 @@ export default async function PortalOverviewPage() {
               <p className="mt-1 text-xl font-bold text-stone-900">{favoritesCount} st</p>
             </Link>
             <Link href="/mina-sidor/bevakningar" className="card p-4 transition hover:shadow-md">
-              <p className="text-sm text-stone-500">Aktiva bevakningar</p>
+              <p className="text-sm text-stone-500">Sparade sökningar</p>
               <p className="mt-1 text-xl font-bold text-stone-900">{savedSearchesCount} st</p>
             </Link>
             <Link href="/mina-sidor/meddelanden" className="card p-4 transition hover:shadow-md">
@@ -178,12 +192,14 @@ export default async function PortalOverviewPage() {
         </Link>
       </section>
 
+      {activeRequests.length > 0 && <section className="card space-y-3 p-5" aria-labelledby="active-maintenance"><h2 id="active-maintenance" className="font-semibold">Pågående felanmälningar</h2><ul className="divide-y divide-stone-100">{activeRequests.map(request => <li key={request.id}><Link href={`/mina-sidor/felanmalan/${request.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded py-3"><span className="font-medium text-brand-800">#{request.requestNumber} · {request.title}</span><MaintenanceStatusBadge status={request.status} audience="tenant" /></Link></li>)}</ul><Link href="/mina-sidor/felanmalan" className="btn-secondary">Visa alla felanmälningar</Link></section>}
+
       <div className={`grid gap-6 ${isTenant ? "lg:grid-cols-2" : ""}`}>
         {/* Nästa faktura */}
         {(isTenant || unpaidInvoiceCount > 0) && <section aria-labelledby="fakturor" className="card p-5">
           <div className="flex items-center justify-between">
             <h2 id="fakturor" className="font-semibold text-stone-900">Fakturor</h2>
-            <Link href="/mina-sidor/fakturor" className="text-sm font-medium text-brand-700 hover:underline">Visa alla</Link>
+            <Link href="/mina-sidor/fakturor" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Visa alla</Link>
           </div>
           {unpaidInvoices.length === 0 ? (
             <p className="mt-3 text-sm text-stone-500">Du har inga obetalda fakturor.</p>
@@ -214,7 +230,7 @@ export default async function PortalOverviewPage() {
             <h2 id="handelser" className="font-semibold text-stone-900">
               Händelser {unreadMessages > 0 && <span className="badge ml-1 bg-brand-700 text-white">{unreadMessages} olästa</span>}
             </h2>
-            <Link href="/mina-sidor/meddelanden" className="text-sm font-medium text-brand-700 hover:underline">Meddelanden</Link>
+            <Link href="/mina-sidor/meddelanden" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Meddelanden</Link>
           </div>
           {notifications.length === 0 ? (
             <p className="mt-3 text-sm text-stone-500">Inga nya händelser.</p>
@@ -222,7 +238,7 @@ export default async function PortalOverviewPage() {
             <ul className="mt-3 divide-y divide-stone-100">
               {notifications.map((n) => (
                 <li key={n.id} className="py-2.5 text-sm">
-                  <p className="font-medium text-stone-900">{n.title}</p>
+                  <Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(n.id)}?typ=notiser`} className="inline-flex min-h-11 items-center font-medium text-brand-800 underline">{n.title}</Link>
                   <p className="text-stone-500">{n.body}</p>
                 </li>
               ))}
@@ -248,11 +264,13 @@ export default async function PortalOverviewPage() {
         </section>
       )}
 
+      {isTenant && <section className="card space-y-3 p-5" aria-labelledby="landlord-contact"><h2 id="landlord-contact" className="font-semibold">Kontakta din fastighetsvärd</h2><div className="flex flex-wrap gap-3">{brand.phone && <a href={`tel:${brand.phone.href}`} className="btn-secondary">Ring {brand.phone.display}</a>}<a href={`mailto:${brand.supportEmail}`} className="btn-secondary">{brand.supportEmail}</a><Link href="/kontakt" className="btn-secondary">Alla kontaktuppgifter</Link></div><p className="rounded-lg bg-amber-50 p-3 text-sm"><EmergencyContact /></p></section>}
+
       {/* Genvägar */}
       <section aria-label="Genvägar" className="grid gap-4 sm:grid-cols-3">
         <Link href="/lediga-bostader" className={isTenant ? "btn-secondary" : "btn-primary"}>Sök lediga bostäder</Link>
         <Link href="/mina-sidor/favoriter" className="btn-secondary justify-center">Favoriter ({favoritesCount})</Link>
-        <Link href="/mina-sidor/bevakningar" className="btn-secondary justify-center">Bevakningar ({savedSearchesCount})</Link>
+        <Link href="/mina-sidor/bevakningar" className="btn-secondary justify-center">Sparade sökningar ({savedSearchesCount})</Link>
       </section>
     </div>
   );

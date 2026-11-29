@@ -1,0 +1,2109 @@
+{
+  "updatedAt": "2026-11-28T23:50:06.341687+00:00",
+  "verdict": "PASS: local release acceptance for the recorded source; no production deployment is implied by this runtime evidence",
+  "build": {
+    "buildId": "yLF6IgLUin5vo6TEfqSBy",
+    "gitHead": "1df1bccec2150197fd55cb4beba37e0caa06980a",
+    "appHash": "6ea585b6d2628dfacd9c11a3ee0ba94384a3834ed68888e272d1c685f0713db2",
+    "schemaHash": "f63c90cc4cbb5a3260ace456b74ffa316a65763516aa23d7f322ca022592c70c",
+    "gatesHash": "561572da088e4929de6a9da7bda7a5049d0764a9e936cd548894831ca48c0d7c",
+    "node": "v22.16.0",
+    "nextVersion": "15.5.29",
+    "sourceStableDuringBuild": true,
+    "renderer": {
+      "upstreamCommit": "c0d218f0f3e02ed581f74096e56baa947213135d",
+      "installedFiles": [
+        {
+          "path": "node_modules/next/dist/compiled/react-dom/cjs/react-dom-client.development.js",
+          "sha256": "b38fc535eeef1f3e86da54606454e86c101c2923694b0d497626518db0cc63c2",
+          "expectedSha256": "b38fc535eeef1f3e86da54606454e86c101c2923694b0d497626518db0cc63c2"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom/cjs/react-dom-client.production.js",
+          "sha256": "0c1060e8755fbbedefcc3d60b911e73a4f29f1857067e2cab08ecd7b621771a3",
+          "expectedSha256": "0c1060e8755fbbedefcc3d60b911e73a4f29f1857067e2cab08ecd7b621771a3"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom/cjs/react-dom-profiling.development.js",
+          "sha256": "5a4f950dca6e9546449f1d03f7e3c079f6eae3012265d56d58fa723b217d7fba",
+          "expectedSha256": "5a4f950dca6e9546449f1d03f7e3c079f6eae3012265d56d58fa723b217d7fba"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom/cjs/react-dom-profiling.profiling.js",
+          "sha256": "963bf7d37128d88915509e42f324caf5b12e7f3ebe734a7873c0cfb521f0a239",
+          "expectedSha256": "963bf7d37128d88915509e42f324caf5b12e7f3ebe734a7873c0cfb521f0a239"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-client.development.js",
+          "sha256": "c918c65844b520f60f53181f9393e3f520a64178f7f02de583b5c861fa78c453",
+          "expectedSha256": "c918c65844b520f60f53181f9393e3f520a64178f7f02de583b5c861fa78c453"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-client.production.js",
+          "sha256": "bd2e9a076d58166d6fa098f658e62148d57ec4244bb9736666756b9eb16d3e74",
+          "expectedSha256": "bd2e9a076d58166d6fa098f658e62148d57ec4244bb9736666756b9eb16d3e74"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-profiling.development.js",
+          "sha256": "bdc1f007cf08a91aa4ca4d37c8158c5dd48dd1a9aa997227df70a3a2cd1eca67",
+          "expectedSha256": "bdc1f007cf08a91aa4ca4d37c8158c5dd48dd1a9aa997227df70a3a2cd1eca67"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-profiling.profiling.js",
+          "sha256": "75c3f76fea784d24603528c931f8353c51eafaff62bdd714f3d687dc1453cd16",
+          "expectedSha256": "75c3f76fea784d24603528c931f8353c51eafaff62bdd714f3d687dc1453cd16"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.development.js",
+          "sha256": "acba66013d47b7ba04677eeaca6b90b5579dbf304b3a3f36cf958e235ea4640f",
+          "expectedSha256": "acba66013d47b7ba04677eeaca6b90b5579dbf304b3a3f36cf958e235ea4640f"
+        },
+        {
+          "path": "node_modules/next/dist/compiled/react-dom-experimental/cjs/react-dom-unstable_testing.production.js",
+          "sha256": "7253148991dc23d11f06bb037aea3b11319e0b57fec59880236b09923cfbf7ff",
+          "expectedSha256": "7253148991dc23d11f06bb037aea3b11319e0b57fec59880236b09923cfbf7ff"
+        }
+      ],
+      "emitted": {
+        "buildId": "yLF6IgLUin5vo6TEfqSBy",
+        "verified": [
+          {
+            "file": "static/chunks/4bd1b696-79ddb897472baad5.js",
+            "function": "iM"
+          }
+        ],
+        "checks": [
+          "synchronous render-phase ping",
+          "asynchronous ping",
+          "urgent update"
+        ],
+        "chunks": [
+          {
+            "path": "static/chunks/4bd1b696-79ddb897472baad5.js",
+            "sha256": "7f6b41926892aa2bd04cffa85021201557c7a9acc7a741f6773638e3cac81108"
+          }
+        ]
+      }
+    },
+    "artifact": {
+      "path": "runtime/uiux-final-build-source.json",
+      "sha256": "fb05486d04ddbba3524d1002e3cb36b463cca5f895a0866e469f03ffe3500248"
+    },
+    "processProof": {
+      "path": "runtime/uiux-next-process-receipt.json",
+      "sha256": "ca2a9e392ec8c80d56e4c9b7f7f23987d13eaecee719ef00b89fae1be2f85f36"
+    }
+  },
+  "lineage": {
+    "fullAcceptanceBuildId": "XMM1wM9PbOHsIvK4TvGrh",
+    "fullAcceptanceAppHash": "963b4f21c356d723b2758278015cd6ae3fca7da62b8338bedf8080765828821c",
+    "finalSourceDelta": [
+      {
+        "path": "src/app/(portal)/mina-sidor/PortalNav.tsx",
+        "before": "9addc96b87f184af4cdabaa27fc47c71b78c64a2f67f9a811c6a8e8f1e90d6e1",
+        "after": "f82ef5bb01b0f2f2903599b3243b60ff1ac8aa6e35a2784d6e69ec26859e3687"
+      },
+      {
+        "path": "src/app/admin/layout.tsx",
+        "before": "1373fde30e76c7bf1b1f4fce21127d91bd3fdc84ce27d071218ae17ae8db6770",
+        "after": "050bca0a19642f921839df3d8fdfff2b29d0561c42e68df30fb28f5e2e868171"
+      },
+      {
+        "path": "src/app/entreprenor/kalender/page.tsx",
+        "before": "77dd8f3bd685a7be1606b4f589315bc1526f42e9c7d272940844fcb40c92b304",
+        "after": "d74a71728212d5f0b7269db3831bded8c605837b10c93c649b9b49efefbee14f"
+      },
+      {
+        "path": "src/components/admin/AdminPagination.tsx",
+        "before": "0e3d59006535af76cba25ae1e90b5c1f7fc16d1e1e2168fe16bbcb5834c0474b",
+        "after": "e55c79ccad8769c398a62119bc168c97fb86d3ed2ce68120d359e277dce5716c"
+      }
+    ],
+    "allOtherApplicationInputsIdentical": true,
+    "schemaAndRendererInputsIdentical": true,
+    "rationale": "The final source changes only calendar narrow-width layout and three accessible group/navigation semantics. Calendar function, the five affected role/route combinations, and actual incomplete-contrast nodes were retested. Other accepted scenario/audit/performance evidence is explicitly inherited from build 261."
+  },
+  "finalNavigationRegression": {
+    "result": "PASS",
+    "buildId": "yLF6IgLUin5vo6TEfqSBy",
+    "loginRoute": "/admin",
+    "steps": [
+      {
+        "name": "direct-postgrest-filtered-report",
+        "result": "DONE",
+        "elapsedMs": 76
+      },
+      {
+        "name": "soft-filter-flight",
+        "result": "DONE",
+        "elapsedMs": 126
+      },
+      {
+        "name": "direct-flight-same-router-headers",
+        "result": "DONE",
+        "elapsedMs": 48
+      },
+      {
+        "name": "hard-filtered-document-request",
+        "result": "DONE",
+        "elapsedMs": 66
+      },
+      {
+        "name": "hard-filtered-browser-navigation",
+        "result": "DONE",
+        "elapsedMs": 396
+      },
+      {
+        "name": "signing-document-request",
+        "result": "DONE",
+        "elapsedMs": 41
+      },
+      {
+        "name": "signing-browser-dom-and-network",
+        "result": "DONE",
+        "elapsedMs": 654
+      }
+    ],
+    "actualSoftFilterChangesUrlAndRenderedPeriod": true,
+    "pendingRequestsAfterSoftFilter": 0,
+    "javascriptErrors": 0,
+    "artifact": {
+      "path": "runtime/uiux-http-stream-diagnosis.json",
+      "sha256": "130c92c6dbd97a769531c6f102e05eb1f637d05b137f8acc51d016a89bceb9ca"
+    }
+  },
+  "functional": {
+    "acceptedLogicalScenarios": 34,
+    "results": [
+      {
+        "name": "runtime-profile-returned-error-retains-fields",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-139",
+          "UX-140",
+          "UX-141"
+        ]
+      },
+      {
+        "name": "runtime-maintenance-errors-retain-files-and-controls",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-139",
+          "UX-140",
+          "UX-141",
+          "UX-142",
+          "UX-143",
+          "UX-144",
+          "UX-148",
+          "UX-173",
+          "UX-174"
+        ]
+      },
+      {
+        "name": "runtime-photos-before-after-private-readback",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-208",
+          "UX-127",
+          "UX-141",
+          "UX-144",
+          "UX-148",
+          "UX-152"
+        ]
+      },
+      {
+        "name": "runtime-photos-lost-response-content-replay",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-141",
+          "UX-142",
+          "UX-143",
+          "UX-208"
+        ]
+      },
+      {
+        "name": "runtime-photos-invalid-content-quota-and-denials",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-139",
+          "UX-141",
+          "UX-208"
+        ]
+      },
+      {
+        "name": "runtime-reports-period-filter-drilldown-and-csv",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-runtime.mjs",
+          "sha256": "1fc3288e418b1c783f23734a734fdc69288ef360f176c8fb40764b38d104c417",
+          "loadedAt": "2026-11-28T23:29:03.300Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "UX-245",
+          "UX-246",
+          "UX-247",
+          "UX-248",
+          "UX-249",
+          "UX-127",
+          "UX-148",
+          "UX-150"
+        ]
+      },
+      {
+        "name": "root-listing-prefill-upload-publish-copy",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "018",
+          "019",
+          "020",
+          "024",
+          "025",
+          "027",
+          "029",
+          "034",
+          "141",
+          "143"
+        ]
+      },
+      {
+        "name": "root-profile-field-errors-transport-guard-email-export",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "140",
+          "141",
+          "146",
+          "165",
+          "166",
+          "167"
+        ]
+      },
+      {
+        "name": "root-csv-file-mapping-preview-error-download",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "241",
+          "242",
+          "243",
+          "244"
+        ]
+      },
+      {
+        "name": "root-auth-password-visibility-validation-retention",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "139",
+          "140",
+          "141",
+          "148",
+          "176",
+          "213",
+          "214",
+          "215"
+        ]
+      },
+      {
+        "name": "root-application-conditional-fields-expired-session",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "121",
+          "122",
+          "141",
+          "146",
+          "222"
+        ]
+      },
+      {
+        "name": "root-public-already-applied-share-gallery-unavailable",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "117",
+          "265",
+          "266",
+          "267",
+          "271",
+          "272",
+          "273"
+        ]
+      },
+      {
+        "name": "root-query-filter-soft-navigation-scroll-and-history",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-root.mjs",
+          "sha256": "07e5875015a7949e41dba5c8e7252808f54c79bc365933aad9c83a7d449f509e",
+          "loadedAt": "2026-11-28T23:29:22.628Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "137",
+          "156",
+          "157"
+        ]
+      },
+      {
+        "name": "admin-actionform-errors-pending-and-unsaved",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-file-input-retained-after-rejection",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-api-key-validation-retry-copy-and-revoke",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-staff-broadcast-preview-replay-and-preference",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-staff-invitation-resend-local-auth",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-unit-type-fields-address-inheritance-and-save",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-structured-demo-integration-success-and-failure",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-viewing-participants-and-application-comparison",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "275-admin-fixture-closure",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "15610ec505910cfa862d4129d37d28964073c135564524c08357459e452511eb",
+          "loadedAt": "2026-11-28T23:37:49.969Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-contractor-report-review-retention-and-receipt",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "admin-sidebar-keyboard-and-audit-mobile",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-admin.mjs",
+          "sha256": "0c419c543bd1def5a35721fe52ae5c545b79857d69e200bab374130fda5771dc",
+          "loadedAt": "2026-11-28T23:29:38.317Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": []
+      },
+      {
+        "name": "portal-saved-search-rename-stale-criteria-replay",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "126",
+          "277",
+          "278",
+          "279",
+          "280",
+          "141"
+        ]
+      },
+      {
+        "name": "portal-inbox-literal-search-paging-context-read-isolation",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "058",
+          "162",
+          "253",
+          "254",
+          "255",
+          "256",
+          "257",
+          "263",
+          "264"
+        ]
+      },
+      {
+        "name": "portal-notification-preference-persist-and-restore",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "262"
+        ]
+      },
+      {
+        "name": "portal-viewing-details-calendar-cancel-confirm-promotion",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "125",
+          "274",
+          "275",
+          "276"
+        ]
+      },
+      {
+        "name": "portal-invoice-period-status-and-private-download-failure",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "177",
+          "178",
+          "179",
+          "180",
+          "181",
+          "182",
+          "187",
+          "188"
+        ]
+      },
+      {
+        "name": "portal-invoice-download-receipt-mock-http-boundary",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "mocked HTTP download boundary: browser UI only",
+        "originalFindingIds": [
+          "188"
+        ],
+        "realProviderE2E": false
+      },
+      {
+        "name": "portal-documents-group-version-download-and-failure-help",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "163",
+          "164",
+          "183",
+          "184",
+          "185",
+          "186"
+        ]
+      },
+      {
+        "name": "portal-contractor-today-groups-calendar-keyboard-and-scope",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy",
+        "run": "281-calendar-final-source",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:45:31.164Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "201",
+          "202",
+          "203",
+          "207"
+        ]
+      },
+      {
+        "name": "portal-signing-local-otp-partial-complete-receipt",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "098",
+          "222",
+          "223",
+          "224",
+          "225",
+          "226",
+          "228",
+          "229",
+          "230",
+          "231",
+          "141"
+        ]
+      },
+      {
+        "name": "portal-signing-authoritative-resend-quota",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "227"
+        ]
+      },
+      {
+        "name": "portal-termination-returned-error-retention-and-review-status",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+        "run": "265-full",
+        "harness": {
+          "path": "scripts/e2e-uiux-portal.mjs",
+          "sha256": "df17847eebac24c4c0cb61224c7d3f44d0208d45b65d0ad92503b02cf63c80d4",
+          "loadedAt": "2026-11-28T23:30:10.950Z"
+        },
+        "evidenceClass": "Real browser with isolated local application/API/database; domain-specific Storage/Auth readback where applicable",
+        "originalFindingIds": [
+          "233",
+          "234",
+          "235",
+          "141"
+        ]
+      }
+    ],
+    "initialFullRun": {
+      "pass": 33,
+      "fail": 1,
+      "failureClass": "Test fixture reused a person with an existing active application; later fixture schema/CRLF expectations corrected without product changes"
+    },
+    "allObservedJavascriptErrors": 0,
+    "artifacts": [
+      {
+        "path": "runtime/uiux-final-functional.json",
+        "sha256": "cf904118fb3bb9f169394c6d9f2b948dd9e8e16b4d1c5489b09cd0b20aa46c56"
+      },
+      {
+        "path": "runtime/uiux-final-functional-admin-viewing-participants-and-application-comparison.json",
+        "sha256": "7bdee4ce66118f70a5c0df689bfe2204af6defd844934436c5c14d1ff5de685d"
+      },
+      {
+        "path": "runtime/uiux-final-functional-portal-contractor-today-groups-calendar-keyboard-and-scope.json",
+        "sha256": "abd336bd61adf10feba66d4347f7f80cc0943e062706a68779eb75fbbdb2ca6f"
+      }
+    ]
+  },
+  "inheritedRegression": {
+    "acceptedScenarios": 8,
+    "results": [
+      {
+        "name": "listing-autosave-and-conflict",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "property-and-organization-scope",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "public-catalog-gallery-and-mobile-menu",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "admin-search-and-query-filters",
+        "result": "PASS",
+        "run": "272-search-closure",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "listing-media-upload-order-caption",
+        "result": "PASS",
+        "run": "274-media-closure",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "maintenance-query-navigation",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "maintenance-personal-read-receipts",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "name": "maintenance-service-due-conflict-and-permissions",
+        "result": "PASS",
+        "run": "267-original-eight",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      }
+    ],
+    "harnessCorrections": "Follow actual paged global-search Visa alla; await rendered object-URL previews; use a unique test caption on persistent media fixtures. Assertions still prove actual upload/reorder/readback/preview, scope, search, autosave and maintenance operations.",
+    "artifacts": [
+      {
+        "path": "runtime/uiux-final-inherited-eight-initial-267.json",
+        "sha256": "935d10a2a3f0c66f90c592e2466c3e8a63d5378f2a813cb8cc0b51e90e55a2e5"
+      },
+      {
+        "path": "runtime/uiux-final-inherited-targeted-272.json",
+        "sha256": "4f8621e5cd3fc3d574dc907f26dad042b96e3ab3aaa201ad9af1094b6c49eb5c"
+      },
+      {
+        "path": "runtime/uiux-final-inherited-media.json",
+        "sha256": "d0560d273ec4e1b5d40b0d309c692445afee0829e6aede0a57023a1c8641dbaa"
+      }
+    ]
+  },
+  "accessibilityAndLayout": {
+    "acceptedRoleRoutes": 82,
+    "testedOnFinalBuild": 5,
+    "inheritedFromFullAcceptanceBuild": 77,
+    "viewportWidths": [
+      320,
+      375,
+      390,
+      768,
+      900,
+      1024,
+      1440
+    ],
+    "acceptedLayoutObservations": 574,
+    "acceptedAxeScans": 164,
+    "executedAxeScansIncludingFocusedRepeat": 174,
+    "axeVersion": "4.10.3",
+    "axeTags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22aa"
+    ],
+    "automatedViolations": 0,
+    "unresolvedStandaloneTargetsUnder44px": 0,
+    "targetRoundingTolerancePx": 0.5,
+    "horizontalOverflowCases": 0,
+    "duplicateIdCases": 0,
+    "brokenVisibleImageCases": 0,
+    "textResize": "200% root-font text resize, not native browser zoom",
+    "keyboard": "First ten leading Tab stops per route plus scenario-specific dialog/confirmation/gallery/calendar focus assertions",
+    "inlineTargetExceptions": [
+      {
+        "route": "/felanmalan",
+        "href": "mailto:felanmalan@faddebo.se",
+        "reason": "Inline email link within explanatory prose",
+        "observations": 7
+      },
+      {
+        "route": "/integritetspolicy",
+        "href": "mailto:info@faddebo.se",
+        "reason": "Inline email link within explanatory prose",
+        "observations": 7
+      },
+      {
+        "route": "/tillganglighet",
+        "href": "mailto:info@faddebo.se",
+        "reason": "Inline email link within explanatory prose",
+        "observations": 7
+      },
+      {
+        "route": "/skapa-konto",
+        "href": "/integritetspolicy",
+        "reason": "Inline privacy-policy link within the full consent sentence",
+        "observations": 7
+      },
+      {
+        "route": "/mina-sidor/meddelanden/:id",
+        "href": "/mina-sidor/felanmalan",
+        "reason": "Inline help link within explanatory inbox prose",
+        "observations": 7
+      },
+      {
+        "route": "/mina-sidor/meddelanden/:id",
+        "href": "/kontakt",
+        "reason": "Inline help link within explanatory inbox prose",
+        "observations": 7
+      }
+    ],
+    "originalFullAuditIncompleteNodeCounts": {
+      "color-contrast": 142,
+      "aria-prohibited-attr": 149
+    },
+    "acceptedEvidenceRawIncompleteNodeCountsBeforeSharedSourceClosure": {
+      "color-contrast": 142,
+      "aria-prohibited-attr": 139
+    },
+    "sharedSemanticClosure": {
+      "originalNodes": 149,
+      "labels": {
+        "Dina roller": 76,
+        "Antal rader per sida": 48,
+        "Snabbnavigation": 23,
+        "Välj dag": 2
+      },
+      "fix": "Named generic divs now use appropriate group/navigation semantics in the four source-delta files.",
+      "focusedRoleRoutes": 5,
+      "focusedAxeScans": 10,
+      "remainingIncompleteRulesInFocusedScans": 0,
+      "scope": "Shared-source correction verified on representative affected routes; unchanged routes retain their original recorded scans."
+    },
+    "incompleteReview": {
+      "result": "PASS",
+      "at": "2026-11-28T23:47:56.733Z",
+      "buildId": "yLF6IgLUin5vo6TEfqSBy",
+      "reviewer": "uiux_resident; independent screenshot/source/numeric review, with execution owned by uiux_runtime",
+      "coveredNodes": 142,
+      "measuredCases": 44,
+      "representedNodes": 84,
+      "decorativeNodes": 14,
+      "unresolvedGroups": [],
+      "unresolvedGroupCount": 0,
+      "numericContrastFailures": 0,
+      "actualVisualObstructions": 0,
+      "actualInteractionObstructions": 0,
+      "javascriptErrors": 0,
+      "sourceAudit": "/workspace/scratch/b3d7c0837d31/runtime/uiux-audit-266-full.json",
+      "measurementEvidence": "/workspace/scratch/b3d7c0837d31/runtime/uiux-contrast-review.json",
+      "measurementSha256": "17c7f4c70ed3c503b13210a8a90000cca10182bddb7aa720928286b1a06889bf",
+      "overlayEvidence": "/workspace/scratch/b3d7c0837d31/runtime/uiux-badge-overlay-review.json",
+      "overlaySha256": "9d5a1c773daa610ff7a381df83531664873927022be43dad2ba76a0bc88d5572",
+      "visualScreenshotsReviewed": [
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-06-public-1440.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-07-public-1440.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-08-public-1440.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-14-public-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-15-public-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-16-public-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-40-tenant-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-43-applicant-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-41-tenant-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-23-owner-1440.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-09-public-320.png",
+        "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-19-public-320.png"
+      ],
+      "groups": [
+        {
+          "name": "Hero gradient and translucent navigation pills",
+          "measuredCases": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            9,
+            10,
+            11,
+            12,
+            13
+          ],
+          "coveredNodes": 10,
+          "classification": "PASS — readable text over the served opaque green gradient, including actual hover state",
+          "minimumRatios": {
+            "largeHeading": 10.8837,
+            "bodyText": 8.7168,
+            "pillDefault": 8.102,
+            "pillHover": 6.0245
+          },
+          "requiredRatios": {
+            "largeHeading": 3,
+            "normalText": 4.5
+          },
+          "method": "Computed opaque gradient stop channel extrema, with actual10%/20% white overlay layers composited before sRGB luminance calculation; no unsupported effect. Interior/text hit tests show no obstruction.",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-09-public-320.png"
+          ]
+        },
+        {
+          "name": "Listing category badges over photos or gradient fallbacks",
+          "measuredCases": [
+            6,
+            7,
+            8,
+            14,
+            15,
+            16
+          ],
+          "coveredNodes": 88,
+          "classification": "PASS — visible text; intentional transparent same-card anchor hit layer, not visual or actionable obstruction",
+          "minimumContrastRatio": 9.1959,
+          "requiredRatio": 4.5,
+          "method": "95%-white own background has channels242.25–255 over every possible underlying sRGB image pixel; foreground#44403c lies below that range. All six visual screenshots were independently reviewed. Follow-up284 proves every hit is the same article’s intended link and its computed ::after is transparent, empty, absolute/inset0, no image/filter/backdrop/shadow, opacity1/normal blend.",
+          "transparentOverlayEvidence": "/workspace/scratch/b3d7c0837d31/runtime/uiux-badge-overlay-review.json",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-06-public-1440.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-07-public-1440.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-08-public-1440.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-14-public-320.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-15-public-320.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-16-public-320.png"
+          ]
+        },
+        {
+          "name": "Gallery action labels over images",
+          "measuredCases": [
+            17,
+            18,
+            19,
+            20
+          ],
+          "coveredNodes": 6,
+          "classification": "PASS — readable visible action text with conservative image-independent bound",
+          "minimumContrastRatio": 11.0424,
+          "requiredRatio": 4.5,
+          "method": "85% stone900 own background is evaluated over arbitrary black/white underlying pixels; the lightest possible resulting background gives the conservative minimum for opaque white foreground. This bound, rather than an inferred ancestor background, is the acceptance basis.",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-19-public-320.png"
+          ]
+        },
+        {
+          "name": "Native textareas and placeholders",
+          "measuredCases": [
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "coveredNodes": 20,
+          "classification": "PASS — text and placeholders readable; no writing-area obstruction after scrolling",
+          "minimumRatios": {
+            "text": 17.4883,
+            "placeholderWherePresent": 7.6293
+          },
+          "requiredRatio": 4.5,
+          "method": "Computed text#1c1917 and placeholder#57534e at opacity1 against opaque white. All180 interior samples belonged to their textarea. Three2px corner samples returned an enclosing form/div at rounded boundaries; no text/interior point was obstructed. Screenshots show normal native controls with vertical resize affordance. This resolves the visible requirement without claiming to reverse-engineer the exact axe native-control sampling cause.",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-23-owner-1440.png",
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-40-tenant-320.png"
+          ]
+        },
+        {
+          "name": "Resident contract Signeringsunderlag links",
+          "measuredCases": [
+            41,
+            42
+          ],
+          "coveredNodes": 2,
+          "classification": "PASS — contrast and interaction are clear after ordinary scroll",
+          "minimumContrastRatio": 8.6166,
+          "requiredRatio": 4.5,
+          "method": "Computed#205541 over white;44px-high links; all interior and actual text hit points belong to the intended link after centered scroll. The fixed bottom navigation does not cover the reading/activation area.",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-41-tenant-320.png"
+          ]
+        },
+        {
+          "name": "Applicant fixed mobile active navigation",
+          "measuredCases": [
+            43,
+            44
+          ],
+          "coveredNodes": 2,
+          "classification": "PASS — complete label remains visible and actionable at320px",
+          "minimumContrastRatio": 8.7168,
+          "requiredRatio": 4.5,
+          "method": "Computed#1c4436 on#d6ebe0;73×48px target; all interior/text hit points belong to the active link. Independent screenshot confirms full Ansökningar label with no covering element.",
+          "visualEvidence": [
+            "/workspace/scratch/b3d7c0837d31/runtime/uiux-final-evidence/contrast-review-43-applicant-320.png"
+          ]
+        },
+        {
+          "name": "Decorative arrows inside labelled settings links",
+          "measuredCases": [],
+          "coveredNodes": 14,
+          "classification": "NOT_APPLICABLE — redundant decorative symbol, not independent information",
+          "method": "Original audited node is exactly aria-hidden span containing the arrow. The containing navigation link already carries the full visible textual destination. No contrast exception is applied to its meaningful link label."
+        }
+      ],
+      "scope": "Closes all color-contrast incomplete groups captured in full audit266. No axe rule was disabled or suppressed. This is scoped verification of these served styles and local Chromium views, not a blanket accessibility certification or external-provider test. aria-prohibited-attr is separately closed by actual semantic source corrections and focused audit282."
+    },
+    "routes": [
+      {
+        "role": "public",
+        "route": "/",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/lediga-bostader",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/lediga-objekt",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/lokaler",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/parkering",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/till-salu",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/vara-fastigheter",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/vara-fastigheter/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/annons/:slug",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/kontakt",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/felanmalan",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/vanliga-fragor",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/integritetspolicy",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/tillganglighet",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/logga-in",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/skapa-konto",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/glomt-losenord",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "public",
+        "route": "/aterstall-losenord",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/sok",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/fastigheter",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/fastigheter/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/fastigheter?vy=ny",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/objekt",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/objekt?objekt=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/objekt?vy=ny",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/annonser",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/annonser/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/felanmalan",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/felanmalan?arende=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/arbetsorder",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/arbetsorder?order=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/hyresgaster",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/hyresgaster/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/hyresgaster/ny",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/hyresgaster/import",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/hyresgaster/gallring",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/ansokningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/ansokningar/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/avtal",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/avtal?avtal=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/avtal/:id/signering",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/fakturor",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/fakturor?faktura=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/uppsagningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/entreprenorer",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/rapporter",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/revisionslogg",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/installningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/anvandare",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/integrationer",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/api-nycklar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/webhooks",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/meddelanden",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/meddelanden?vy=ny",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "owner",
+        "route": "/admin/visningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/boende",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/felanmalan",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/felanmalan/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/felanmalan/ny",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/avtal",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/avtal/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/fakturor",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/fakturor/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/dokument",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/meddelanden",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/meddelanden/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/profil",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/bevakningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/favoriter",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/ansokningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "tenant",
+        "route": "/mina-sidor/visningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor/ansokningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor/ansokningar/:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor/visningar",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor/meddelanden",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "applicant",
+        "route": "/mina-sidor/dokument",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "contractor",
+        "route": "/entreprenor",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "contractor",
+        "route": "/entreprenor?order=:id",
+        "result": "PASS",
+        "buildId": "XMM1wM9PbOHsIvK4TvGrh"
+      },
+      {
+        "role": "contractor",
+        "route": "/entreprenor/kalender",
+        "result": "PASS",
+        "buildId": "yLF6IgLUin5vo6TEfqSBy"
+      }
+    ],
+    "artifacts": [
+      {
+        "path": "runtime/uiux-audit-final.json",
+        "sha256": "7b8c1e052de115992d8763d47d2f61f15830742d6579727b70366a53252d6cd8"
+      },
+      {
+        "path": "runtime/uiux-audit-focused-final.json",
+        "sha256": "2b2446fa06e39c8e9196e36af28e48dc1ad3b4edd8d6d4ef9b7bb41b6656cdf0"
+      },
+      {
+        "path": "runtime/uiux-contrast-review.json",
+        "sha256": "17c7f4c70ed3c503b13210a8a90000cca10182bddb7aa720928286b1a06889bf"
+      }
+    ],
+    "executedLayoutObservationsIncludingFocusedRepeat": 609,
+    "transparentCardOverlayVerification": {
+      "result": "PASS",
+      "buildId": "yLF6IgLUin5vo6TEfqSBy",
+      "cases": 6,
+      "sameCardLink": true,
+      "transparentPseudoElement": true,
+      "backgroundImage": "none",
+      "opacity": 1,
+      "filter": "none",
+      "artifact": {
+        "path": "runtime/uiux-badge-overlay-review.json",
+        "sha256": "9d5a1c773daa610ff7a381df83531664873927022be43dad2ba76a0bc88d5572"
+      }
+    }
+  },
+  "database": {
+    "canonicalMigrations": 126,
+    "sqlSuites": 47,
+    "authPlatformMigrations": 60,
+    "storagePlatformMigrations": 39,
+    "seedApplied": true,
+    "allMigrationAndTestHashesMatchFinalSource": true,
+    "isolation": "Separate fresh template0 local database; preserved browser fixtures",
+    "suiteNames": [
+      "verify_admin_api_atomic_creates.sql",
+      "verify_admin_retention_review.sql",
+      "verify_api_idempotency_uncertainty.sql",
+      "verify_application_offer_lifecycle.sql",
+      "verify_business_conflict_codes.sql",
+      "verify_co_tenant_access.sql",
+      "verify_coapplicant_invites.sql",
+      "verify_contract_signing_source.sql",
+      "verify_external_financial_snapshots.sql",
+      "verify_function_grants.sql",
+      "verify_grants_and_guards.sql",
+      "verify_inbound_accounting_retry.sql",
+      "verify_invitation_revocation.sql",
+      "verify_listing_creation_recovery.sql",
+      "verify_listing_editor_and_order.sql",
+      "verify_listing_media.sql",
+      "verify_listing_media_cleanup_claims.sql",
+      "verify_listing_opening.sql",
+      "verify_maintenance_search_and_paging.sql",
+      "verify_maintenance_staff_state.sql",
+      "verify_non_recursive_party_reads.sql",
+      "verify_operational_property_scope.sql",
+      "verify_payment_currency.sql",
+      "verify_portal_document_paging.sql",
+      "verify_portal_documents.sql",
+      "verify_portal_export_and_maintenance_mail.sql",
+      "verify_portal_maintenance.sql",
+      "verify_protected_identity_exports.sql",
+      "verify_report_workspace.sql",
+      "verify_rls.sql",
+      "verify_schema.sql",
+      "verify_server_repository_reads.sql",
+      "verify_signing_delivery.sql",
+      "verify_signing_issue_quota.sql",
+      "verify_staff_access_management.sql",
+      "verify_staff_communications.sql",
+      "verify_system_role_identity.sql",
+      "verify_system_role_seed.sql",
+      "verify_tenant_import_identity.sql",
+      "verify_uiux_email_identity.sql",
+      "verify_uiux_portal_completion.sql",
+      "verify_uiux_unit_choices_and_prefill.sql",
+      "verify_viewing_and_move_workflow.sql",
+      "verify_webhook_outbox.sql",
+      "verify_work_order_assignment.sql",
+      "verify_work_order_lifecycle.sql",
+      "verify_work_order_photos.sql"
+    ],
+    "artifact": {
+      "path": "runtime/uiux-clean-sql-results.json",
+      "sha256": "633ea087df7b32003749df2057631130de5a7cbb6177b9d2d48e9395771787e3"
+    },
+    "readOnlyProductionPlanExecutedOnlyLocally": {
+      "file": "uiux-production-readonly-checks.sql",
+      "at": "2026-11-28T23:11:10.844Z",
+      "sha256": "31a808d8e50148ea3f49e28b11231f5d2787e828ca164e15ee21fbadc2c2a81b",
+      "environment": "disposable local browser database",
+      "result": "PASS"
+    }
+  },
+  "concurrency": {
+    "passed": 11,
+    "realOverlappingTransactions": true,
+    "observerVerifiedBlockingBeforeCommit": true,
+    "results": [
+      {
+        "name": "application-duplicate-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "viewing-capacity-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "offer-acceptance-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "contract-version-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "contract-activation-replay-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "worker-claim-skip-locked-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "operation-idempotency-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "listing-creation-replay-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "work-photo-quota-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "work-photo-identical-content-parallel",
+        "result": "PASS"
+      },
+      {
+        "name": "staff-message-send-replay-parallel",
+        "result": "PASS"
+      }
+    ],
+    "artifacts": [
+      {
+        "path": "runtime/uiux-final-concurrency/concurrency-results.json",
+        "sha256": "aee113345e2f765b053f099c610c30f789435e254dcad4c2094d2d136a7c27f5"
+      },
+      {
+        "path": "runtime/uiux-final-concurrency/uiux-concurrency-results.json",
+        "sha256": "462893497a356d1ae6f9f89c37382c43af90b6c62b89f73f4b9461d4d70cc248"
+      }
+    ]
+  },
+  "existingCiScriptsRunLocally": {
+    "remoteCiTriggered": false,
+    "buildId": "XMM1wM9PbOHsIvK4TvGrh",
+    "results": [
+      {
+        "script": "scripts/e2e-smoke.mjs",
+        "sha256": "d59f80387135fa9c5ed5b01bafcc91f45e0385d42fb12ea4ef369e07cf476b1f",
+        "exitCode": 0,
+        "result": "PASS",
+        "ms": 120
+      },
+      {
+        "script": "scripts/e2e-auth.mjs",
+        "sha256": "4995586cb351941bf33d0fa6bb13683c50a07f030a85d35134bce2b204198690",
+        "exitCode": 0,
+        "result": "PASS",
+        "ms": 932
+      }
+    ],
+    "artifact": {
+      "path": "runtime/uiux-existing-ci-local.json",
+      "sha256": "1569a8a04996f781465854a07d0e0e0f11b4d4eb6d7cd04a893021626119df94"
+    }
+  },
+  "performance": {
+    "environment": "Isolated loopback production builds, same separate organization with 1201 properties/units/tenants/active contracts; sequential browser runs, first sample discarded as warm-up; five measured samples per route.",
+    "lastPropertyPage25Reachable": true,
+    "limitations": "Scripted local timings, not production latency or Core Web Vitals INP. Both improvements and regressions are reported; no significance claim from five samples. After measurement belongs to accepted build 261 before the four scoped markup/layout closure files.",
+    "performance": {
+      "baselineBuildId": "v7tr4hfl_zlgmlJfOEVA2",
+      "afterBuildId": "XMM1wM9PbOHsIvK4TvGrh",
+      "rows": [
+        {
+          "route": "/admin",
+          "before": {
+            "n": 5,
+            "p50Ms": 141.4,
+            "p95NearestRankMs": 183.4,
+            "samplesMs": [
+              122.1,
+              124,
+              141.4,
+              149.8,
+              183.4
+            ],
+            "encodedHtmlBytes": 43784,
+            "mainDomElements": 1288,
+            "formControls": 1
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 114.8,
+            "p95NearestRankMs": 120.9,
+            "samplesMs": [
+              101,
+              108.7,
+              114.8,
+              116,
+              120.9
+            ],
+            "encodedHtmlBytes": 43954,
+            "mainDomElements": 1288,
+            "formControls": 1
+          }
+        },
+        {
+          "route": "/admin/fastigheter",
+          "before": {
+            "n": 5,
+            "p50Ms": 144.7,
+            "p95NearestRankMs": 161.2,
+            "samplesMs": [
+              133.3,
+              136.3,
+              144.7,
+              161.1,
+              161.2
+            ],
+            "encodedHtmlBytes": 34086,
+            "mainDomElements": 632,
+            "formControls": 1
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 62.3,
+            "p95NearestRankMs": 189.2,
+            "samplesMs": [
+              54.6,
+              62.2,
+              62.3,
+              92.8,
+              189.2
+            ],
+            "encodedHtmlBytes": 35282,
+            "mainDomElements": 647,
+            "formControls": 2
+          }
+        },
+        {
+          "route": "/admin/hyresgaster",
+          "before": {
+            "n": 5,
+            "p50Ms": 124.8,
+            "p95NearestRankMs": 137.8,
+            "samplesMs": [
+              120.8,
+              121.2,
+              124.8,
+              127.3,
+              137.8
+            ],
+            "encodedHtmlBytes": 39912,
+            "mainDomElements": 1634,
+            "formControls": 351
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 92,
+            "p95NearestRankMs": 101.5,
+            "samplesMs": [
+              55,
+              84.3,
+              92,
+              96.8,
+              101.5
+            ],
+            "encodedHtmlBytes": 37590,
+            "mainDomElements": 899,
+            "formControls": 2
+          }
+        },
+        {
+          "route": "/admin/objekt",
+          "before": {
+            "n": 5,
+            "p50Ms": 152.1,
+            "p95NearestRankMs": 180.8,
+            "samplesMs": [
+              144.5,
+              146.7,
+              152.1,
+              156.9,
+              180.8
+            ],
+            "encodedHtmlBytes": 68195,
+            "mainDomElements": 1812,
+            "formControls": 4
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 178,
+            "p95NearestRankMs": 184.1,
+            "samplesMs": [
+              150.3,
+              153.8,
+              178,
+              181.5,
+              184.1
+            ],
+            "encodedHtmlBytes": 69548,
+            "mainDomElements": 1828,
+            "formControls": 5
+          }
+        }
+      ]
+    },
+    "interaction": {
+      "baselineBuildId": "v7tr4hfl_zlgmlJfOEVA2",
+      "afterBuildId": "XMM1wM9PbOHsIvK4TvGrh",
+      "rows": [
+        {
+          "route": "/admin/fastigheter",
+          "before": {
+            "n": 5,
+            "p50Ms": 89.8,
+            "p95NearestRankMs": 108.7,
+            "samplesMs": [
+              85.7,
+              86.2,
+              89.8,
+              91.6,
+              108.7
+            ]
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 78.5,
+            "p95NearestRankMs": 91.8,
+            "samplesMs": [
+              74.8,
+              75.8,
+              78.5,
+              89.9,
+              91.8
+            ]
+          }
+        },
+        {
+          "route": "/admin/hyresgaster",
+          "before": {
+            "n": 5,
+            "p50Ms": 156.6,
+            "p95NearestRankMs": 200.8,
+            "samplesMs": [
+              138.2,
+              146.1,
+              156.6,
+              176.5,
+              200.8
+            ]
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 120.6,
+            "p95NearestRankMs": 133.9,
+            "samplesMs": [
+              111.2,
+              117,
+              120.6,
+              123,
+              133.9
+            ]
+          }
+        },
+        {
+          "route": "/admin/objekt",
+          "before": {
+            "n": 5,
+            "p50Ms": 121.9,
+            "p95NearestRankMs": 125,
+            "samplesMs": [
+              111.6,
+              119.5,
+              121.9,
+              124.4,
+              125
+            ]
+          },
+          "after": {
+            "n": 5,
+            "p50Ms": 132.8,
+            "p95NearestRankMs": 137.4,
+            "samplesMs": [
+              121.7,
+              126.2,
+              132.8,
+              133.8,
+              137.4
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "ownedFindings": {
+    "UX-208": {
+      "result": "PASS",
+      "verification": [
+        "7 focused unit tests",
+        "verify_work_order_photos.sql",
+        "3 real browser/private Storage scenarios",
+        "quota and exact-replay concurrency"
+      ]
+    },
+    "UX-245": {
+      "result": "PASS",
+      "verification": [
+        "report-workspace unit tests",
+        "verify_report_workspace.sql including DST/currency/protected identity/1201rows",
+        "runtime-reports-period-filter-drilldown-and-csv"
+      ]
+    },
+    "UX-246": {
+      "result": "PASS",
+      "verification": [
+        "report-workspace unit tests",
+        "verify_report_workspace.sql including DST/currency/protected identity/1201rows",
+        "runtime-reports-period-filter-drilldown-and-csv"
+      ]
+    },
+    "UX-247": {
+      "result": "PASS",
+      "verification": [
+        "report-workspace unit tests",
+        "verify_report_workspace.sql including DST/currency/protected identity/1201rows",
+        "runtime-reports-period-filter-drilldown-and-csv"
+      ]
+    },
+    "UX-248": {
+      "result": "PASS",
+      "verification": [
+        "report-workspace unit tests",
+        "verify_report_workspace.sql including DST/currency/protected identity/1201rows",
+        "runtime-reports-period-filter-drilldown-and-csv"
+      ]
+    },
+    "UX-249": {
+      "result": "PASS",
+      "verification": [
+        "report-workspace unit tests",
+        "verify_report_workspace.sql including DST/currency/protected identity/1201rows",
+        "runtime-reports-period-filter-drilldown-and-csv"
+      ]
+    }
+  },
+  "limits": [
+    "Chromium only; other browser engines were not installed.",
+    "ZIP happy-path browser response is explicitly mocked HTTP. Actual authorization, rejection and archive construction tests are separate; no real external PDF provider E2E claim.",
+    "Actual local signing OTP/Auth delivery and canonical database evidence were tested; external Resend delivery/DNS were deliberately deferred.",
+    "Raw local screenshots/logs and synthetic fixture credentials remain outside the repository; this file contains no account identities or secret values.",
+    "No production write, external email or remote CI was performed by this runtime work."
+  ]
+}

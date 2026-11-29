@@ -30,6 +30,7 @@ const groups: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/hyresgaster", label: "Hyresgäster & personer", permission: { resource: "persons", action: "read" } },
       { href: "/admin/ansokningar", label: "Ansökningar", permission: { resource: "applications", action: "read" } },
+      { href: "/admin/visningar", label: "Visningar", permission: { resource: "viewings", action: "read" } },
       { href: "/admin/avtal", label: "Avtal", permission: { resource: "contracts", action: "read" } },
       { href: "/admin/uppsagningar", label: "Uppsägningar", permission: { resource: "terminations", action: "read" } },
     ],
@@ -45,6 +46,7 @@ const groups: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/felanmalan", label: "Felanmälningar", permission: { resource: "maintenance", action: "read" } },
       { href: "/admin/arbetsorder", label: "Arbetsorder", permission: { resource: "workorders", action: "read" } },
+      { href: "/admin/meddelanden", label: "Meddelanden", permission: { resource: "messages", action: "read" } },
       { href: "/admin/entreprenorer", label: "Entreprenörer", permission: { resource: "suppliers", action: "read" } },
     ],
   },
@@ -62,12 +64,26 @@ const groups: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[]; roleSlugs?: string[] }) {
+export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permissions: string[]; roleSlugs?: string[]; counts?: Record<string, number> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const menuPanel = useRef<HTMLDivElement>(null);
   const workspace = adminWorkspace(roleSlugs);
   useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    try { setCompact(localStorage.getItem("faddebo-admin-nav-compact") === "true"); } catch { /* Optional preference. */ }
+  }, []);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const updateViewport = () => {
+      setOpen(false);
+      if (!desktop.matches && menuPanel.current?.contains(document.activeElement)) menuButton.current?.focus();
+    };
+    desktop.addEventListener("change", updateViewport);
+    return () => desktop.removeEventListener("change", updateViewport);
+  }, []);
   const visibleGroups = groups
     .map((group) => ({
       ...group,
@@ -85,10 +101,10 @@ export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[
     });
 
   const nav = (
-    <nav aria-label="Adminmeny" className="w-full space-y-5 p-4 lg:w-60">
+    <nav aria-label="Adminmeny" className={`w-full space-y-5 p-4 ${compact ? "lg:px-2" : ""}`}>
       {visibleGroups.map((group) => (
         <div key={group.title}>
-          <h2 className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-600">
+          <h2 className={`mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-600 ${compact ? "lg:sr-only" : ""}`}>
             {group.title}
           </h2>
           <ul className="space-y-0.5">
@@ -100,12 +116,15 @@ export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setOpen(false)}
+                    title={compact ? item.label : undefined}
+                    onClick={() => { if (open) menuButton.current?.focus(); setOpen(false); }}
                     className={`flex min-h-11 items-center rounded-md px-2 py-2 text-sm font-medium transition ${
                       active ? "bg-brand-50 text-brand-800" : "text-stone-600 hover:bg-stone-100"
                     }`}
                   >
-                    {item.label}
+                    <span className={compact ? "lg:sr-only" : undefined}>{item.label}</span>
+                    {(counts[item.href] ?? 0) > 0 && <span className={`ml-auto rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-800 ${compact ? "lg:sr-only" : ""}`}><span className="sr-only">Nya: </span>{counts[item.href]}</span>}
+                    {compact && <span aria-hidden="true" className="hidden w-full text-center lg:block">{item.label.slice(0, 2)}</span>}
                   </Link>
                 </li>
               );
@@ -117,7 +136,7 @@ export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[
   );
 
   return (
-    <div className="w-full shrink-0 border-b border-stone-200 bg-white lg:w-60 lg:border-b-0 lg:border-r"
+    <div className={`w-full shrink-0 border-b border-stone-200 bg-white lg:border-b-0 lg:border-r ${compact ? "lg:w-20" : "lg:w-60"}`}
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           setOpen(false);
@@ -131,7 +150,10 @@ export function AdminNav({ permissions, roleSlugs = [] }: { permissions: string[
           <span aria-hidden="true">{open ? "−" : "+"}</span>
         </button>
       </div>
-      <div id="admin-navigation" className={open ? "block" : "hidden lg:block"}>{nav}</div>
+      <div className="hidden p-2 lg:block"><button type="button" aria-expanded={!compact} aria-label={compact ? "Visa hela adminmenyn" : "Fäll ihop adminmenyn"} className="btn-secondary min-h-11 w-full" onClick={() => {
+        setCompact(value => { const next = !value; try { localStorage.setItem("faddebo-admin-nav-compact", String(next)); } catch { /* Optional preference. */ } return next; });
+      }}><span aria-hidden="true">{compact ? "»" : "«"}</span>{!compact && <span>Fäll ihop meny</span>}</button></div>
+      <div ref={menuPanel} id="admin-navigation" className={open ? "block" : "hidden lg:block"}>{nav}</div>
     </div>
   );
 }

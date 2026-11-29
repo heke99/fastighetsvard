@@ -1,13 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { registerAction, type AuthFormState } from "@/app/(public)/auth-actions";
+
+import { PasswordFields } from "@/components/PasswordFields";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { withAuthFeedback } from "@/lib/auth-form-feedback";
 
 const initialState: AuthFormState = { status: "idle" };
 
 export function RegisterForm({ next }: { next?: string }) {
-  const [state, formAction, pending] = useActionState(registerAction, initialState);
+  const [state, formAction, pending] = useActionState(withAuthFeedback(registerAction), initialState);
   const formRef = useRef<HTMLFormElement>(null);
+  const attachForm = useCallback((form: HTMLFormElement | null) => { formRef.current = form; return preserveControlledForm(form); }, []);
   const [fields,setFields] = useState({firstName:"",lastName:"",email:"",phone:""});
   const [consent,setConsent] = useState(false);
   useEffect(() => {
@@ -18,7 +23,7 @@ export function RegisterForm({ next }: { next?: string }) {
 
 
   return (
-    <form ref={formRef} action={formAction} className="card mt-6 space-y-4 p-6" noValidate>
+    <form ref={attachForm} aria-busy={pending} action={formAction} className="card mt-6 space-y-4 p-6" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       {state.status === "error" && (
         <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
@@ -47,16 +52,7 @@ export function RegisterForm({ next }: { next?: string }) {
         <input id="phone" name="phone" value={fields.phone} onChange={e=>setFields(previous=>({...previous,phone:e.target.value}))} type="tel" autoComplete="tel" maxLength={30} aria-invalid={Boolean(state.fieldErrors?.phone)} aria-describedby={state.fieldErrors?.phone?"phone-error":undefined} className="input" />
         {state.fieldErrors?.phone && <p id="phone-error" className="form-error">{state.fieldErrors.phone}</p>}
       </div>
-      <div>
-        <label htmlFor="password" className="label">Lösenord (minst 10 tecken)</label>
-        <input id="password" name="password" aria-invalid={Boolean(state.fieldErrors?.password)} aria-describedby={state.fieldErrors?.password ? "password-error" : undefined} type="password" autoComplete="new-password" required minLength={10} className="input" />
-        {state.fieldErrors?.password && <p id="password-error" className="form-error">{state.fieldErrors.password}</p>}
-      </div>
-      <div>
-        <label htmlFor="passwordConfirm" className="label">Upprepa lösenord</label>
-        <input id="passwordConfirm" name="passwordConfirm" aria-invalid={Boolean(state.fieldErrors?.passwordConfirm)} aria-describedby={state.fieldErrors?.passwordConfirm ? "passwordConfirm-error" : undefined} type="password" autoComplete="new-password" required className="input" />
-        {state.fieldErrors?.passwordConfirm && <p id="passwordConfirm-error" className="form-error">{state.fieldErrors.passwordConfirm}</p>}
-      </div>
+      <PasswordFields errors={state.fieldErrors} disabled={pending} />
       <label className="flex items-start gap-2 text-sm text-stone-700">
         <input type="checkbox" name="consent" checked={consent} onChange={e=>setConsent(e.target.checked)} aria-invalid={Boolean(state.fieldErrors?.consent)} aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} value="1" required className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
         <span>

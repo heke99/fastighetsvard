@@ -207,6 +207,13 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
   return true;
 }
 
+export async function webhookSubscriptionState(organizationId: string, subscriptionId: string) {
+  const { data, error } = await createAdminClient().from("WebhookSubscription")
+    .select("id,isActive,retiredAt").eq("organizationId", organizationId).eq("id", subscriptionId).maybeSingle();
+  if (error) fail("Kontrollera webhook-prenumeration", error);
+  return data;
+}
+
 export async function createApiKeyRecord(input: {
   organizationId: string;
   name: string;

@@ -7,6 +7,9 @@ import { deleteListingMediaAction, setListingMediaCoverAction } from "@/app/admi
 import { reorderListingMediaAction, updateListingMediaCaptionAction } from "@/app/admin/listing-media-actions";
 import { LISTING_MEDIA_CAPTION_MAX } from "@/lib/listing-upload";
 import type { AdminFormState } from "@/app/admin/actions";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 
 const initialState: AdminFormState = { status: "idle" };
 
@@ -21,14 +24,33 @@ export interface ListingMediaItem {
 function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: boolean }) {
   const captionId = useId();
   const [caption, setCaption] = useState(media.caption ?? "");
-  const [captionState, captionAction, captionPending] = useActionState(updateListingMediaCaptionAction, initialState);
-  const [coverState, coverAction, coverPending] = useActionState(setListingMediaCoverAction, initialState);
+  const [savedCaption, setSavedCaption] = useState(media.caption ?? "");
+  const observedCaption = useRef(media.caption ?? "");
+  const captionFeedback = useRef<HTMLParagraphElement>(null);
+  const coverFeedback = useRef<HTMLParagraphElement>(null);
+  const [captionState, captionAction, captionPending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
+    try { const result = await updateListingMediaCaptionAction(previous, data); if (result.status === "success") setSavedCaption(caption); return result; }
+    catch { return { status: "error", message: "Alternativtexten kunde inte bekräftas. Texten finns kvar. Kontrollera bildens sparade uppgifter innan du försöker igen." }; }
+  }, initialState);
+  const [coverState, coverAction, coverPending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
+    try { return await setListingMediaCoverAction(previous, data); }
+    catch { return { status: "error", message: "Omslagsbilden kunde inte bekräftas. Kontrollera bildordningen innan du försöker igen." }; }
+  }, initialState);
   const message = coverState.status === "error" ? coverState.message : null;
-  useEffect(() => { setCaption(media.caption ?? ""); }, [media.caption]);
+  useEffect(() => {
+    const next = media.caption ?? "";
+    if (next !== observedCaption.current) {
+      observedCaption.current = next;
+      if (caption === savedCaption) { setCaption(next); setSavedCaption(next); }
+    }
+  }, [media.caption, caption, savedCaption]);
+  useEffect(() => { if (captionState.status === "error") captionFeedback.current?.focus(); }, [captionState]);
+  useEffect(() => { if (coverState.status === "error") coverFeedback.current?.focus(); }, [coverState]);
 
   return (
     <div className="space-y-1">
-      <form action={captionAction} className="space-y-1">
+      <UnsavedChangesGuard dirty={caption !== savedCaption} busy={captionPending || coverPending} />
+      <form ref={preserveControlledForm} action={captionAction} aria-busy={captionPending} className="space-y-1">
         <input type="hidden" name="mediaId" value={media.id} />
         <label htmlFor={captionId} className="text-xs font-medium text-stone-700">Alternativtext</label>
         <input id={captionId} name="caption" value={caption} onChange={event => setCaption(event.target.value)} disabled={captionPending}
@@ -37,15 +59,16 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
           {captionPending ? "Sparar …" : "Spara alternativtext"}
         </button>
         {captionState.message && (
-          <p role={captionState.status === "error" ? "alert" : "status"}
+          <p ref={captionFeedback} tabIndex={-1} role={captionState.status === "error" ? "alert" : "status"}
             className={`text-xs ${captionState.status === "error" ? "text-red-700" : "text-brand-700"}`}>
             {captionState.message}
           </p>
         )}
+        {captionState.status === "error" && <SessionRecoveryNotice message={captionState.message} />}
       </form>
       <div className="flex flex-wrap gap-2">
         {media.kind === "IMAGE" && !isCover && (
-          <form action={coverAction}>
+          <form action={coverAction} aria-busy={coverPending}>
             <input type="hidden" name="mediaId" value={media.id} />
             <button
               type="submit"
@@ -62,8 +85,9 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
           fields={{ mediaId: media.id }} />
       </div>
       {message && (
-        <p role="alert" className="text-xs text-red-700">{message}</p>
+        <p ref={coverFeedback} tabIndex={-1} role="alert" className="text-xs text-red-700">{message}</p>
       )}
+      {coverState.status === "error" && <SessionRecoveryNotice message={coverState.message} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { searchListings, type ListingSearchParams } from "@/lib/services/listings";
 import { ListingCard, type ListingWithUnit } from "@/components/ListingCard";
@@ -149,7 +150,7 @@ export async function ListingSearchPage({
       <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* Filter */}
         <aside aria-label="Filtrera sökresultat">
-          <form method="GET" action={basePath} className="card space-y-4 p-4">
+          <QueryForm action={basePath} className="card space-y-4 p-4">
             <input type="hidden" name="sort" value={params.sort} />
             <div>
               <label htmlFor="q" className="label">Fritextsökning</label>
@@ -255,7 +256,7 @@ export async function ListingSearchPage({
               <button type="submit" className="btn-primary flex-1">Filtrera</button>
               <a href={basePath} className="btn-secondary">Rensa</a>
             </div>
-          </form>
+          </QueryForm>
           {user?.personId && (
             <SaveSearchButton key={searchHref} criteria={criteria} initiallySaved={initiallySaved} />
           )}
@@ -273,7 +274,7 @@ export async function ListingSearchPage({
             {result.total > 0 && (
               <p className="text-sm text-stone-600" role="status">{result.total} objekt hittades.</p>
             )}
-            <form method="GET" action={basePath} className="flex max-w-full flex-wrap items-center gap-2">
+            <QueryForm action={basePath} className="flex max-w-full flex-wrap items-center gap-2">
               {Object.entries(criteria)
                 .filter(([k]) => k !== "basePath" && k !== "sort")
                 .map(([k, v]) => (
@@ -302,7 +303,7 @@ export async function ListingSearchPage({
                 <option value="move_in">Tillträdesdatum</option>
               </select>
               <button type="submit" className="btn-secondary py-1.5">Sortera</button>
-            </form>
+            </QueryForm>
           </div>
 
           {result.total > 0 && result.page > result.totalPages ? (

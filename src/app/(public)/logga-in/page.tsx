@@ -22,7 +22,7 @@ export default async function LoginPage({
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-bold text-stone-900">Logga in</h1>
       <p className="mt-1 text-stone-500">
-        Till Mina sidor – för hyresgäster och bostadssökande.
+        {next?.startsWith("/admin") ? "Till administrationen – för behörig personal och fastighetsägare." : next?.startsWith("/entreprenor") ? "Till entreprenörsportalen – för dina arbetsorder." : "Till Mina sidor – för hyresgäster och bostadssökande. Personal och entreprenörer kommer till sin egen arbetsyta efter inloggning."}
       </p>
       {verifiering === "skickad" && (
         <div className="mt-5 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">
@@ -50,13 +50,13 @@ export default async function LoginPage({
       <ResendConfirmationForm next={next} />
       <div className="mt-6 space-y-2 text-sm">
         <p>
-          <Link href="/glomt-losenord" className="font-medium text-brand-700 hover:underline">
+          <Link href="/glomt-losenord" className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
             Glömt lösenord?
           </Link>
         </p>
         <p className="text-stone-600">
           Inget konto?{" "}
-          <Link href={authReturnHref("/skapa-konto", next)} className="font-medium text-brand-700 hover:underline">
+          <Link href={authReturnHref("/skapa-konto", next)} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
             Skapa konto
           </Link>
         </p>

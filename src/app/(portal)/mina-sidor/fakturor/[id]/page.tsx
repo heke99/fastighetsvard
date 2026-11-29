@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 export const metadata = { title: "Faktura" };
 
@@ -21,6 +22,8 @@ export default async function InvoiceDetailPage({
   if (!invoice) notFound();
 
   const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
+  const paymentUpdatedAt = [...invoice.paymentAllocations.map((allocation: { createdAt: string }) => allocation.createdAt),
+    ...invoice.statusHistory.map((event: { createdAt: string }) => event.createdAt)].sort().at(-1);
 
   return (
     <div className="space-y-6">
@@ -40,6 +43,7 @@ export default async function InvoiceDetailPage({
         </div>
         <InvoiceStatusBadge status={invoice.status} />
       </header>
+      {invoice.isCreditNote && invoice.creditsInvoiceId && <p className="card p-4 text-sm">Kreditfakturan avser <Link href={`/mina-sidor/fakturor/${encodeURIComponent(invoice.creditsInvoiceId)}`} className="text-brand-700 underline">ursprungsfakturan</Link>.</p>}
 
       <section aria-labelledby="betalning" className="card p-5">
         <h2 id="betalning" className="font-semibold text-stone-900">Betalningsinformation</h2>
@@ -99,6 +103,8 @@ export default async function InvoiceDetailPage({
             </div>
           )}
         </dl>
+        {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senaste registrerade betalnings- eller statushändelse: {formatViewingDateTime(paymentUpdatedAt)}.</p>
+          : invoice.updatedAt && <p className="mt-3 text-sm text-stone-600">Fakturauppgifterna uppdaterades {formatViewingDateTime(invoice.updatedAt)}. Ingen separat betalningshändelse är registrerad.</p>}
         {invoice.pdfUrl && (
           <a href={invoice.pdfUrl} className="btn-secondary mt-4" download>
             Ladda ner PDF
@@ -159,7 +165,7 @@ export default async function InvoiceDetailPage({
           <ul className="mt-3 divide-y divide-stone-100 text-sm">
             {invoice.creditNotes.map((cn) => (
               <li key={cn.id} className="flex items-center justify-between py-2.5">
-                <Link href={`/mina-sidor/fakturor/${cn.id}`} className="font-medium text-brand-700 hover:underline">
+                <Link href={`/mina-sidor/fakturor/${cn.id}`} className="inline-flex min-h-11 min-w-11 items-center font-medium text-brand-700 hover:underline">
                   {cn.invoiceNumber}
                 </Link>
                 <span>{formatInvoiceAmount(cn.totalAmount, cn.currency)}</span>

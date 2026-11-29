@@ -10,7 +10,7 @@ export function AdminEditDetails({ id, updatedAt, action, children }: {
   return (
     <details>
       <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Redigera</summary>
-      <ActionForm action={action} submitLabel="Spara ändringar" className="mt-2 min-w-[260px] space-y-2">
+      <ActionForm action={action} submitLabel="Spara ändringar" className="mt-2 min-w-0 space-y-2">
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="expectedUpdatedAt" value={updatedAt} />
         {children}

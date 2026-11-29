@@ -256,3 +256,9 @@ riktiga konton och en körande app:
 5. Försök radera en fastighet med objekt och ett objekt med avtal – båda ska
    nekas med begriplig förklaring.
 6. Kör `npm run db:verify` och `npm run test:rls` mot en miljö med psql.
+
+## 2026-11-29 — Original280 UI/UX release, PR30
+
+All280 recovered UI/UX titles are locally accepted for production. The exact application source passed811 tests/108 files, lint, typecheck, the production renderer guard and all four PR-CI jobs in46206581952. The eight UI/UX migrations are applied in production:126 canonical migrations,8 matching stored SQL hashes and read-only schema/RLS/ACL/Storage checks PASS. Do not reapply those migrations.
+
+PR31 adds only verification and documentation; application/schema/build evidence is unchanged. The current UI/UX release resume point is exclusively `uiux-release-current-state.md`, with `uiux-pr31-integration.json` and `uiux-release-database.json`. Final application promotion and hosted results are recorded in PR30 and the canonical PR20 journal. Resend DNS and external mail remain deferred. The earlier FAD entries above retain their separate scope and evidence.

@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 
 const initialState: AdminFormState = { status: "idle" };
 
@@ -18,6 +19,7 @@ export function DangerActionForm({
   confirmTitle,
   confirmDescription,
   confirmLabel,
+  pendingLabel = "Raderar …",
   fields,
 }: {
   action: (prev: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -25,14 +27,23 @@ export function DangerActionForm({
   confirmTitle: string;
   confirmDescription: string;
   confirmLabel?: string;
+  pendingLabel?: string;
   fields: Record<string, string>;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialState);
+  const [state, formAction, pending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
+    try { return await action(previous, data); }
+    catch { return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen genomförts innan du försöker igen." }; }
+  }, initialState);
   const [confirming, setConfirming] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const confirmationId = useId();
+  const feedback = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (state.status !== "idle") feedback.current?.focus();
+  }, [state]);
 
   useEffect(() => {
     if (confirming) cancel.current?.focus();
@@ -45,17 +56,18 @@ export function DangerActionForm({
   return (
     <div className="space-y-2">
       {state.status === "error" && (
-        <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs font-medium text-red-800">
+        <p ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-2 text-sm font-medium text-red-800">
           {state.message}
         </p>
       )}
+      {state.status === "error" && <SessionRecoveryNotice message={state.message} />}
       {state.status === "success" && (
-        <p role="status" className="rounded-lg bg-brand-50 p-2 text-xs font-medium text-brand-800">
+        <p ref={feedback} tabIndex={-1} role="status" className="rounded-lg bg-brand-50 p-2 text-sm font-medium text-brand-800">
           {state.message}
         </p>
       )}
 
-      {!confirming ? (
+      {state.status === "success" ? null : !confirming ? (
         <button
           ref={trigger}
           type="button"
@@ -65,7 +77,7 @@ export function DangerActionForm({
           {label}
         </button>
       ) : (
-        <form action={formAction} aria-labelledby={confirmationId} onKeyDown={(event) => {
+        <form action={formAction} aria-busy={pending} aria-labelledby={confirmationId} onKeyDown={(event) => {
           if (event.key === "Escape" && !pending) { event.preventDefault(); setConfirming(false); }
         }} className="rounded-lg border border-red-200 bg-red-50 p-3">
           {Object.entries(fields).map(([name, value]) => (
@@ -79,7 +91,7 @@ export function DangerActionForm({
               disabled={pending}
               className="min-h-11 rounded bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
             >
-              {pending ? "Raderar …" : confirmLabel ?? "Ja, radera"}
+              {pending ? pendingLabel : confirmLabel ?? "Ja, radera"}
             </button>
             <button
               type="button"

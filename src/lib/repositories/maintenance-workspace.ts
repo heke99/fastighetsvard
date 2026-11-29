@@ -1,4 +1,5 @@
 import "server-only";
+import { parsePageSize } from "@/lib/pagination";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -8,7 +9,8 @@ import type { NoteRecord } from "@/lib/repositories/notes";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
 
 /** Relations without an organization column are only read after the parent is authorized. */
-export async function getMaintenanceWorkspaceHistory(requestId: string, messagePage = 1, historyPage = 1) {
+export async function getMaintenanceWorkspaceHistory(requestId: string, messagePage = 1, historyPage = 1, requestedPageSize = 50) {
+  const pageSize = parsePageSize(requestedPageSize);
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read") || !workspaceRecordId(requestId)) return null;
   const admin = createAdminClient();
@@ -18,9 +20,9 @@ export async function getMaintenanceWorkspaceHistory(requestId: string, messageP
   const requestPersonId = parent.data.personId;
   const [messages, history] = await Promise.all([
     admin.from("MaintenanceComment").select("id,requestId,authorUserId,authorPersonId,body,createdAt", { count: "exact" }).eq("requestId", requestId).eq("isInternal", false)
-      .order("createdAt", { ascending: false }).order("id").range((messagePage - 1) * 50, messagePage * 50 - 1),
+      .order("createdAt", { ascending: false }).order("id").range((messagePage - 1) * pageSize, messagePage * pageSize - 1),
     admin.from("MaintenanceStatusEvent").select("id,fromStatus,toStatus,comment,createdAt", { count: "exact" }).eq("requestId", requestId)
-      .order("createdAt", { ascending: false }).order("id").range((historyPage - 1) * 50, historyPage * 50 - 1),
+      .order("createdAt", { ascending: false }).order("id").range((historyPage - 1) * pageSize, historyPage * pageSize - 1),
   ]);
   if ((messages.error && messages.error.code !== "PGRST103") || (history.error && history.error.code !== "PGRST103")) throw new Error("Ärendets historik kunde inte läsas.");
   const authors = await readWorkspaceUserLabels(user.organizationId, [...new Set((messages.data ?? []).map(row => row.authorUserId).filter(Boolean))]);
@@ -46,8 +48,9 @@ export async function listMaintenancePropertyChoices() {
   return (data ?? []).sort((a, b) => String(a.name).localeCompare(String(b.name), "sv"));
 }
 
-export async function listWorkspaceNotes(entityType: "MAINTENANCE_REQUEST" | "WORK_ORDER", entityId: string, page = 1): Promise<{ notes: NoteRecord[]; total: number }> {
+export async function listWorkspaceNotes(entityType: "MAINTENANCE_REQUEST" | "WORK_ORDER", entityId: string, page = 1, requestedPageSize = 50): Promise<{ notes: NoteRecord[]; total: number }> {
   const user = await getCurrentUser();
+  const pageSize = parsePageSize(requestedPageSize);
   const resource = entityType === "WORK_ORDER" ? "workorders" : "maintenance";
   if (!user?.organizationId || !hasPermission(user.permissions, resource, "read") || !workspaceRecordId(entityId)) throw new Error("Behörighet saknas.");
   const admin = createAdminClient();
@@ -57,7 +60,7 @@ export async function listWorkspaceNotes(entityType: "MAINTENANCE_REQUEST" | "WO
   if (!parent.data) return { notes: [], total: 0 };
   const { data, count, error } = await admin.from("Note").select("id,entityType,entityId,body,isInternal,createdAt,updatedAt,authorUserId", { count: "exact" })
     .eq("organizationId", user.organizationId).eq("entityType", entityType).eq("entityId", entityId).is("deletedAt", null)
-    .order("createdAt", { ascending: false }).order("id").range((page - 1) * 50, page * 50 - 1);
+    .order("createdAt", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
   if (error && error.code !== "PGRST103") throw new Error("Anteckningarna kunde inte läsas.");
   const rows = data ?? [];
   const ids = [...new Set(rows.map(row => row.authorUserId).filter(Boolean))];

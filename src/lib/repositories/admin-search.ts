@@ -1,4 +1,5 @@
 import "server-only";
+import { parsePageSize } from "@/lib/pagination";
 import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import { adminSearchKinds, adminSearchPattern, type AdminSearchKind } from "@/lib/admin-search";
@@ -14,7 +15,7 @@ export interface AdminSearchSection {
 }
 
 /** All search permissions are re-evaluated on the server, including property assignments. */
-export async function searchAdminRecords(input: string, kind?: AdminSearchKind, page = 1): Promise<AdminSearchSection[]> {
+export async function searchAdminRecords(input: string, kind?: AdminSearchKind, page = 1, requestedPageSize = 50): Promise<AdminSearchSection[]> {
   const user = await getCurrentUser();
   const term = input.trim().slice(0, 120);
   if (!user?.organizationId || term.length < 2) return [];
@@ -36,7 +37,7 @@ export async function searchAdminRecords(input: string, kind?: AdminSearchKind, 
     return scope === null || (definition.kind === "listings" && scope.length > 0);
   });
   return Promise.all(allowed.map(async definition => {
-    const limit = kind ? 50 : 5;
+    const limit = kind ? parsePageSize(requestedPageSize) : 5;
     const offset = kind ? (page - 1) * limit : 0;
     let query = admin.from(definition.table).select(definition.select, { count: "exact" })
       .eq("organizationId", user.organizationId!);

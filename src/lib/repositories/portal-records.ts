@@ -3,6 +3,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { sha256 } from "@/lib/crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { invoiceDateRange, type PortalInvoiceFilters } from "@/lib/portal-invoice-filters";
 
 function fail(operation: string, error: PostgrestError): never {
   throw new Error(`${operation} misslyckades (${error.code}).`);
@@ -12,7 +13,7 @@ export async function getMyProfile(personId: string) {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("Person")
-    .select("id,organizationId,firstName,lastName,email,phone,address,postalCode,city")
+    .select("id,organizationId,firstName,lastName,email,phone,address,postalCode,city,optionalNotificationsEnabled")
     .eq("id", personId)
     .maybeSingle();
   if (error) fail("Profilsökning", error);
@@ -53,11 +54,51 @@ export async function listMySavedSearches(personId: string) {
   return data ?? [];
 }
 
+export async function listMySavedSearchPage(personId: string, page: number) {
+  const client = await createServerSupabaseClient();
+  const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
+  function query(head = false) {
+    return client.from("SavedSearch").select("id,name,criteria,emailAlerts,smsAlerts,lastNotifiedAt,createdAt,updatedAt", { count: "exact", head }).eq("personId", personId);
+  }
+  const { data, error, count } = await query().order("createdAt", { ascending: false }).order("id")
+    .range((safePage - 1) * 50, safePage * 50 - 1);
+  if (error && error.code !== "PGRST103") fail("Sparade sökningar", error);
+  let total = count;
+  if (error?.code === "PGRST103" && total == null) {
+    const counted = await query(true);
+    if (counted.error) fail("Antal sparade sökningar", counted.error);
+    total = counted.count;
+  }
+  return { items: data ?? [], total: total ?? 0 };
+}
+
+export async function getMySavedSearch(personId: string, id: string) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.from("SavedSearch").select("id,name,criteria,emailAlerts,updatedAt")
+    .eq("personId", personId).eq("id", id).maybeSingle();
+  if (error) fail("Sparad sökning", error);
+  return data;
+}
+
+export async function updateMySavedSearch(input: { organizationId: string; personId: string; id: string; name: string; criteria: Record<string, string>; expectedUpdatedAt: string }) {
+  const client = await createServerSupabaseClient();
+  const nextId = sha256(JSON.stringify([input.organizationId, input.personId, input.criteria]));
+  const { data, error } = await client.rpc("update_my_saved_search", {
+    p_id: input.id, p_next_id: nextId, p_name: input.name, p_criteria: input.criteria, p_expected_updated_at: input.expectedUpdatedAt,
+  });
+  if (error) {
+    const conflict = error.code === "PT409" || error.code === "23505";
+    const missing = error.code === "P0002";
+    return { error: conflict ? (error.message.includes("already_exists") ? "En sökning med dessa filter finns redan sparad. Öppna den från listan." : "Sökningen har ändrats. Ladda om listan innan du sparar igen.") : missing ? "Sökningen finns inte längre." : "Sökningen kunde inte sparas. Försök igen.", status: conflict ? 409 : missing ? 404 : 500 };
+  }
+  return { data: data as { id: string; updatedAt: string } };
+}
+
 const INVOICE_COLUMNS = [
   "id", "invoiceNumber", "status", "invoiceDate", "dueDate", "periodStart",
   "periodEnd", "currency", "totalAmount", "vatAmount", "paidAmount",
   "isCreditNote", "creditsInvoiceId", "ocr", "bankgiro", "reference",
-  "pdfUrl", "contractId", "createdAt",
+  "pdfUrl", "contractId", "createdAt", "updatedAt",
 ].join(",");
 
 export const UNPAID_INVOICE_STATUSES = ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"];
@@ -75,23 +116,38 @@ export async function listMyInvoices(personId: string, limit = 50, options?: { u
 }
 
 /** Full history is navigable independently of current tenancy and dashboard previews. */
-export async function listMyInvoiceHistoryPage(personId: string, page: number) {
+export async function listMyInvoiceHistoryPage(personId: string, page: number, filters?: PortalInvoiceFilters) {
   const supabase = await createServerSupabaseClient();
-  const offset = (page - 1) * 50;
-  const { data, error, count } = await supabase.from("Invoice")
-    .select(INVOICE_COLUMNS, { count: "exact" })
-    .eq("personId", personId)
+  const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
+  const offset = (safePage - 1) * 50;
+  function query(head = false) {
+    let scoped = supabase.from("Invoice").select(INVOICE_COLUMNS, { count: "exact", head }).eq("personId", personId);
+    if (filters?.status === "unpaid") scoped = scoped.in("status", UNPAID_INVOICE_STATUSES);
+    if (filters?.status === "paid") scoped = scoped.eq("status", "PAID");
+    const dates = filters && invoiceDateRange(filters);
+    if (dates) scoped = scoped.gte("invoiceDate", dates.from).lt("invoiceDate", dates.until);
+    return scoped;
+  }
+  const { data, error, count } = await query()
     .order("invoiceDate", { ascending: false })
     .order("id", { ascending: true })
     .range(offset, offset + 49);
   if (error && error.code !== "PGRST103") fail("Fakturahistorik", error);
   let total = count;
   if (error?.code === "PGRST103" && total == null) {
-    const fallback = await supabase.from("Invoice").select("id", { count: "exact", head: true }).eq("personId", personId);
+    const fallback = await query(true);
     if (fallback.error) fail("Fakturahistorikens antal", fallback.error);
     total = fallback.count;
   }
   return { items: (data ?? []) as unknown as Record<string, any>[], total: total ?? 0 };
+}
+
+export async function listMyActiveMaintenancePreview(personId: string) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.from("MaintenanceRequest").select("id,requestNumber,title,status,updatedAt")
+    .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)").order("updatedAt", { ascending: false }).order("id").limit(3);
+  if (error) fail("Pågående felanmälningar", error);
+  return data ?? [];
 }
 
 export async function listMyDocuments(): Promise<Record<string, any>[]> {
@@ -414,6 +470,26 @@ export async function listMyApplications(options?: {
   return (Array.isArray(data) ? data : [])
     .map((row) => row && typeof row === "object" && "payload" in row ? row.payload : null)
     .filter((row): row is Record<string, any> => Boolean(row) && typeof row === "object");
+}
+
+export async function listMyApplicationPage(page: number, statuses?: string[]) {
+  const client = await createServerSupabaseClient();
+  const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
+  const { data, error } = await client.rpc("current_person_application_catalog_page", {
+    p_statuses: statuses ?? null, p_offset: (safePage - 1) * 50, p_limit: 50,
+  });
+  if (error) fail("Ansökningshistorik", error);
+  const result = data as { items?: Record<string, any>[]; total?: number } | null;
+  return { items: result?.items ?? [], total: result?.total ?? 0 };
+}
+
+export type ViewingBookingDetail = ViewingBooking & { endsAt: string; address: string; city: string };
+export async function listMyViewingBookingDetails(input: { bookingId?: string; page?: number } = {}): Promise<ViewingBookingDetail[]> {
+  const client = await createServerSupabaseClient();
+  const page = Number.isSafeInteger(input.page) && input.page! > 0 && input.page! <= 100_000 ? input.page! : 1;
+  const { data, error } = await client.rpc("current_person_viewing_booking_details", { p_booking_id: input.bookingId ?? null, p_offset: (page - 1) * 50 });
+  if (error) fail("Visningsinformation", error);
+  return (data ?? []) as ViewingBookingDetail[];
 }
 
 export interface ViewingBooking {

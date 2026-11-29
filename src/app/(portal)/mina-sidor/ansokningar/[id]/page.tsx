@@ -74,7 +74,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       <header>
-        <Link href="/mina-sidor/ansokningar" className="text-sm text-brand-700 underline">Mina ansökningar</Link>
+        <Link href="/mina-sidor/ansokningar" className="inline-flex min-h-11 items-center text-sm text-brand-700 underline">Mina ansökningar</Link>
         <h1 className="mt-2 text-2xl font-bold text-stone-900">{detail.title}</h1>
         <p className="mt-1 text-stone-500">{detail.address}, {detail.city}</p>
         <div className="mt-2"><ApplicationStatusBadge status={detail.status} /></div>

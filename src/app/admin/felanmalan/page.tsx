@@ -1,3 +1,5 @@
+import { QueryForm } from "@/components/QueryForm";
+import { elapsedTimeLabel } from "@/lib/elapsed-time";
 import { canCreateWorkOrderForRequest } from "@/lib/work-order-eligibility";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
@@ -5,7 +7,7 @@ import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { MaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/StatusBadges";
-import { ADMIN_PAGE_SIZE, AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
+import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createWorkOrderAction, replyToMaintenanceAction } from "../actions";
@@ -49,11 +51,12 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   }
 
   const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person, meddelandesida, historiksida, lage, anteckningssida, olasta, frist } = await searchParams;
+  const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
   const unreadOnly = olasta === "1";
   const dueFilter = parseMaintenanceDueFilter(frist);
-  const messagePage = parseAdminPage(meddelandesida);
-  const historyPage = parseAdminPage(historiksida);
-  const notePage = parseAdminPage(anteckningssida);
+  const messagePage = parseAdminPage(meddelandesida, pageSize);
+  const historyPage = parseAdminPage(historiksida, pageSize);
+  const notePage = parseAdminPage(anteckningssida, pageSize);
   const recordId = (value: unknown) => workspaceRecordId(value) ? value : undefined;
   const propertyId = recordId(fastighet), unitId = recordId(objekt), personId = recordId(person);
   if ((fastighet && !propertyId) || (objekt && !unitId)) notFound();
@@ -63,26 +66,27 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const priority = typeof prio === "string" && Object.hasOwn(priorities, prio) ? prio : "";
   const categories = ["VVS", "El", "Kök", "Badrum", "Dörrar och lås", "Fönster", "Allmänna utrymmen", "Skadedjur", "Övrigt"];
   const category = typeof kategori === "string" && categories.includes(kategori) ? kategori : "";
-  const oldest = sort === "oldest";
+  const sorting = sort === "oldest" || sort === "newest" ? sort : "urgent";
+  const oldest = sorting === "oldest";
   const detailId = recordId(arende);
   if (arende && !detailId) notFound();
   const exactStatus = typeof lage === "string" && Object.hasOwn(maintenanceStatusLabels, lage) ? lage : "";
   const status = exactStatus ? "all" : filter === "closed" || filter === "all" ? filter : "open";
-  const page = parseAdminPage(sida);
+  const page = parseAdminPage(sida, pageSize);
   const { requests, suppliers, total } = await listAdminMaintenance(
     user.organizationId,
     detailId ? "all" : status,
-    detailId ? 0 : (page - 1) * ADMIN_PAGE_SIZE,
-    detailId ? 1 : ADMIN_PAGE_SIZE,
+    detailId ? 0 : (page - 1) * pageSize,
+    detailId ? 1 : pageSize,
     detailId,
-    detailId ? {} : { search: q, priority, category, oldest, propertyId, unitId, personId, exactStatus, unreadOnly, due: dueFilter },
+    detailId ? {} : { search: q, priority, category, oldest, sort: sorting, propertyId, unitId, personId, exactStatus, unreadOnly, due: dueFilter },
   );
 
-  const { notes, total: noteTotal } = detailId && requests.length ? await listWorkspaceNotes("MAINTENANCE_REQUEST", detailId, notePage) : { notes: [], total: 0 };
+  const { notes, total: noteTotal } = detailId && requests.length ? await listWorkspaceNotes("MAINTENANCE_REQUEST", detailId, notePage, pageSize) : { notes: [], total: 0 };
 
   const requestIds = detailId ? requests.map((request) => request.id) : [];
   const [thread, mailStates, propertyChoices] = await Promise.all([
-    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage) : Promise.resolve(null),
+    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage, pageSize) : Promise.resolve(null),
     listMaintenanceMailStates(user.organizationId, requestIds),
     listMaintenancePropertyChoices(),
   ]);
@@ -92,9 +96,9 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
   const canReadWO = hasPermission(user.permissions, "workorders", "read");
-  const filters: Record<string,string> = { status, ...(exactStatus ? { lage: exactStatus } : {}), ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), ...(oldest ? { sort: "oldest" } : {}), ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}), ...(unreadOnly ? { olasta: "1" } : {}), ...(dueFilter !== "all" ? { frist: dueFilter } : {}) };
-  const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page) })}`;
-  const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), arende: id })}`;
+  const filters: Record<string,string> = { sidstorlek: String(pageSize), status, ...(exactStatus ? { lage: exactStatus } : {}), ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), sort: sorting, ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}), ...(unreadOnly ? { olasta: "1" } : {}), ...(dueFilter !== "all" ? { frist: dueFilter } : {}) };
+  const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) })}`;
+  const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: id })}`;
   if (!detailId && page > 1 && requests.length === 0 && total > 0) redirect(`/admin/felanmalan?${new URLSearchParams(filters)}`);
 
   return (
@@ -107,19 +111,19 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           <a key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value, lage: "" })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</a>
         ))}
       </nav>
-      <form method="GET" className="card flex flex-wrap items-end gap-3 p-4">
+      <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         <input type="hidden" name="status" value={status} />{propertyId && !propertyChoices.length && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
-        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärenderubrik eller nummer</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
+        <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärende, adress eller hyresgäst</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
         {propertyChoices.length > 0 && <div><label htmlFor="fastighet" className="label">Fastighet</label><select id="fastighet" name="fastighet" defaultValue={propertyId ?? ""} className="input"><option value="">Alla fastigheter</option>{propertyChoices.map(property => <option key={String(property.id)} value={String(property.id)}>{String(property.name)} · {String(property.address)}</option>)}</select></div>}
         <div><label htmlFor="lage" className="label">Ärendestatus</label><select id="lage" name="lage" defaultValue={exactStatus} className="input"><option value="">Alla i valt urval</option>{Object.entries(maintenanceStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="prio" className="label">Prioritet</label><select id="prio" name="prio" defaultValue={priority} className="input"><option value="">Alla</option>{Object.entries(priorities).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{categories.map(value => <option key={value}>{value}</option>)}</select></div>
-        <div><label htmlFor="sort" className="label">Sortering</label><select id="sort" name="sort" defaultValue={oldest ? "oldest" : "newest"} className="input"><option value="newest">Nyast</option><option value="oldest">Äldst</option></select></div>
+        <div><label htmlFor="sort" className="label">Sortering</label><select id="sort" name="sort" defaultValue={sorting} className="input"><option value="urgent">Mest akuta först</option><option value="newest">Nyast först</option><option value="oldest">Äldst först</option></select></div>
         <div><label htmlFor="frist" className="label">Servicefrist</label><select id="frist" name="frist" defaultValue={dueFilter} className="input">{Object.entries(maintenanceDueFilters).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="olasta" value="1" defaultChecked={unreadOnly} className="h-5 w-5" />Oläst för mig</label>
         <button type="submit" className="btn-primary">Filtrera</button><a href={`?status=${status}`} className="btn-secondary">Rensa</a>
-      </form>
-      <p className="text-sm text-stone-600">{total} ärenden i urvalet. Akuta ärenden visas först. Oläst gäller din egen läsning av anmälan och nya boendesvar.</p>
+      </QueryForm>
+      <p className="text-sm text-stone-600">{total} ärenden i urvalet. {sorting === "urgent" ? "Akuta ärenden visas först." : sorting === "oldest" ? "De äldsta ärendena visas först." : "De nyaste ärendena visas först."} Oläst gäller din egen läsning av anmälan och nya boendesvar.</p>
       </>}
 
       {requests.length === 0 ? (
@@ -129,7 +133,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           {requests.map((r) => !detailId ? (
             <li key={r.id} className={`card p-4 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
               <a href={detailHref(r.id)} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md">
-                <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {new Date(r.createdAt).toLocaleDateString("sv-SE")}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? "Plats saknas"} · {r.category}</p><p className={`mt-2 text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-600"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p></div>
+                <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {elapsedTimeLabel(r.createdAt)}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? "Plats saknas"} · {r.category}</p><p className={`mt-2 text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-600"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p></div>
                 <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}{r.unreadCount > 0 && <span className="badge bg-blue-100 text-blue-900">{r.unreadCount} olästa för dig</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
               </a>
             </li>
@@ -149,7 +153,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                         : "Plats saknas"} · {r.category}
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Inskickad {formatViewingDateTime(r.createdAt)}
+                    Inskickad {formatViewingDateTime(r.createdAt)} · {elapsedTimeLabel(r.createdAt)}
                     {r.person && ` · ${r.person.firstName} ${r.person.lastName}`}
                     {r.person?.email && ` · ${r.person.email}`}
                     {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
@@ -189,7 +193,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     </li>
                   ))}
                 </ul>
-                <AdminPagination documentNavigation page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
+                <AdminPagination documentNavigation pageSize={pageSize} page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
                 {canUpdate && !["CLOSED", "REJECTED"].includes(r.status) && (
                   <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
@@ -211,11 +215,11 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     notes={notes}
                     canWrite={canUpdate}
                   />
-                  <AdminPagination documentNavigation page={notePage} total={noteTotal} parameter="anteckningssida" query={{ ...filters, sida: String(page), arende: r.id, meddelandesida: String(messagePage), historiksida: String(historyPage) }} />
+                  <AdminPagination documentNavigation pageSize={pageSize} page={notePage} total={noteTotal} parameter="anteckningssida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, meddelandesida: String(messagePage), historiksida: String(historyPage) }} />
                 </div>
               </details>
 
-              <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Statushistorik ({thread?.historyTotal ?? 0})</summary><ol className="mt-3 space-y-3">{thread?.history.map(event => <li key={event.id} className="border-l-2 border-brand-200 pl-4 text-sm"><p className="mb-1 text-stone-600">{formatViewingDateTime(event.createdAt)}</p><MaintenanceStatusBadge status={event.toStatus} />{event.comment && <p className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{event.comment}</p>}</li>)}</ol><AdminPagination documentNavigation page={historyPage} total={thread?.historyTotal ?? 0} parameter="historiksida" query={{ ...filters, sida: String(page), arende: r.id, meddelandesida: String(messagePage), anteckningssida: String(notePage) }} /></details>
+              <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Statushistorik ({thread?.historyTotal ?? 0})</summary><ol className="mt-3 space-y-3">{thread?.history.map(event => <li key={event.id} className="border-l-2 border-brand-200 pl-4 text-sm"><p className="mb-1 text-stone-600">{formatViewingDateTime(event.createdAt)}</p><MaintenanceStatusBadge status={event.toStatus} />{event.comment && <p className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{event.comment}</p>}</li>)}</ol><AdminPagination documentNavigation pageSize={pageSize} page={historyPage} total={thread?.historyTotal ?? 0} parameter="historiksida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, meddelandesida: String(messagePage), anteckningssida: String(notePage) }} /></details>
 
               {canCreateWO && canCreateWorkOrderForRequest(r.status, r.workOrders) && (
                 <details className="mt-3">
@@ -268,7 +272,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
           ))}
         </ul>
       )}
-      {!detailId && <AdminPagination documentNavigation page={page} total={total} query={filters} />}
+      {!detailId && <AdminPagination documentNavigation pageSize={pageSize} page={page} total={total} query={filters} />}
     </div>
   );
 }

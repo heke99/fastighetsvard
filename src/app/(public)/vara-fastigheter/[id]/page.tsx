@@ -28,7 +28,7 @@ export default async function PublicPropertyPage({ params, searchParams }: {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <Link className="text-sm font-semibold text-brand-700 underline" href="/vara-fastigheter">
+      <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 underline" href="/vara-fastigheter">
         Alla fastigheter
       </Link>
       <h1 className="mt-3 text-3xl font-bold text-stone-900">{property.name}</h1>

@@ -52,8 +52,9 @@ import { addSharedMaintenanceReply } from "@/lib/repositories/maintenance-commen
 import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { changeMaintenanceStatus, createWorkOrder, changeWorkOrderStatus } from "@/lib/services/maintenance";
 import { runSyncJob, resolveReviewItem } from "@/lib/integrations/sync";
+import { integrationFailureHelp } from "@/lib/integration-feedback";
 import { redeliver } from "@/lib/services/webhooks";
-import { generateApiKey, generateToken, encryptSecret } from "@/lib/crypto";
+import { generateApiKey, generateToken } from "@/lib/crypto";
 import {
   inviteManagedAuthUser,
   deleteManagedAuthUser,
@@ -74,6 +75,7 @@ import {
   provisionExistingSupplierPortal,
   revokeApiKeyRecord,
   toggleWebhookSubscription,
+  webhookSubscriptionState,
 } from "@/lib/repositories/admin-operations";
 import type {
   ApplicationStatus, ContractStatus, ListingStatus,
@@ -83,11 +85,20 @@ import type {
 export interface AdminFormState {
   status: "idle" | "error" | "success";
   message?: string;
+  fieldErrors?: Record<string, string[]>;
   data?: Record<string, unknown>;
 }
 
 function errState(e: unknown): AdminFormState {
   if (e instanceof AuthError) return { status: "error", message: e.message };
+  if (e instanceof z.ZodError) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of e.issues) {
+      const field = typeof issue.path[0] === "string" ? issue.path[0] : undefined;
+      if (field) (fieldErrors[field] ??= []).push(issue.message);
+    }
+    return { status: "error", message: "Kontrollera de markerade fälten och försök igen.", fieldErrors };
+  }
   return { status: "error", message: e instanceof Error ? e.message : "Ett fel inträffade." };
 }
 
@@ -1048,10 +1059,8 @@ export async function addSupplierPortalAccountAction(
 // ---------------------------------------------------------------------------
 
 const connectionSchema = z.object({
-  provider: z.string().min(1),
-  name: z.string().min(1, "Namn krävs."),
-  credentials: z.string().optional(),
-  webhookSecret: z.string().optional(),
+  provider: z.literal("mock", "Välj en leverantör som stöds av installationen."),
+  name: z.string().trim().min(1, "Namn krävs.").max(200, "Namnet får ha högst 200 tecken."),
 });
 
 export async function createConnectionAction(
@@ -1061,19 +1070,12 @@ export async function createConnectionAction(
   try {
     const user = await requirePermission("integrations", "create");
     const data = connectionSchema.parse(Object.fromEntries(formData.entries()));
-    if (data.credentials) {
-      try {
-        JSON.parse(data.credentials);
-      } catch {
-        return { status: "error", message: "Credentials måste vara giltig JSON." };
-      }
-    }
     const connection = await createIntegrationConnectionRecord({
       organizationId: user.organizationId!,
       provider: data.provider,
       name: data.name,
-      credentialsEncrypted: data.credentials ? encryptSecret(data.credentials) : null,
-      webhookSecret: data.webhookSecret || `whsec_${generateToken(24)}`,
+      credentialsEncrypted: null,
+      webhookSecret: `whsec_${generateToken(24)}`,
     });
     await audit({
       organizationId: user.organizationId,
@@ -1086,19 +1088,24 @@ export async function createConnectionAction(
     revalidatePath("/admin/integrationer");
     return {
       status: "success",
-      message: `Integrationen skapades. Webhook-hemlighet: ${connection.webhookSecret}`,
+      message: "Demokopplingen skapades. Den använder bara registrerade demouppgifter.",
+      data: { webhookSecret: connection.webhookSecret },
     };
   } catch (e) {
     return errState(e);
   }
 }
 
-export async function runSyncAction(formData: FormData): Promise<void> {
-  const user = await requirePermission("integrations", "update");
-  const connectionId = String(formData.get("connectionId"));
-  const jobType = String(formData.get("jobType")) as "customers" | "invoices" | "payments" | "full";
-  await runSyncJob(user.organizationId!, connectionId, jobType, user.id);
-  revalidatePath("/admin/integrationer");
+export async function runSyncAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("integrations", "update");
+    const { connectionId, jobType } = z.object({ connectionId: z.string().min(1), jobType: z.enum(["customers", "invoices", "payments", "full"]) }).parse(Object.fromEntries(formData));
+    const result = await runSyncJob(user.organizationId!, connectionId, jobType, user.id);
+    revalidatePath("/admin/integrationer");
+    const help = integrationFailureHelp(String(result.status), typeof result.error === "string" ? result.error : null);
+    if (help) return { status: "error", message: help };
+    return { status: "success", message: `Synkroniseringen är klar. ${Number(result.itemsProcessed)} poster behandlades, ${Number(result.itemsCreated)} skapades och ${Number(result.itemsUpdated)} uppdaterades.` };
+  } catch (error) { return error instanceof AuthError || error instanceof z.ZodError ? errState(error) : { status: "error", message: integrationFailureHelp("FAILED", error instanceof Error ? error.message : null) ?? "Synkroniseringen kunde inte startas." }; }
 }
 
 export async function resolveReviewItemAction(
@@ -1141,6 +1148,33 @@ export async function toggleSubscriptionAction(formData: FormData): Promise<void
   if (desired !== "true" && desired !== "false") throw new Error("Ogiltig prenumerationsstatus.");
   await toggleWebhookSubscription(user.organizationId!, subscriptionId, desired === "true");
   revalidatePath("/admin/webhooks");
+}
+
+export async function redeliverWebhookFormAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("webhooks", "update");
+    const deliveryId = z.string().min(1).max(128).parse(formData.get("deliveryId"));
+    const queued = await redeliver(user.organizationId!, deliveryId, user.id);
+    revalidatePath("/admin/webhooks");
+    return queued ? { status: "success", message: "Leveransen är köad för ett nytt försök. Följ resultatet i leveransloggen." }
+      : { status: "error", message: "Leveransen eller prenumerationen har ändrats och kan inte köras om nu. Kontrollera aktuell status i loggen." };
+  } catch (error) { return errState(error); }
+}
+
+export async function toggleSubscriptionFormAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("webhooks", "update");
+    const data = z.object({ subscriptionId: z.string().min(1).max(128), isActive: z.enum(["true", "false"]) }).parse(Object.fromEntries(formData));
+    const desired = data.isActive === "true";
+    const before = await webhookSubscriptionState(user.organizationId!, data.subscriptionId);
+    if (!before || before.retiredAt) return { status: "error", message: "Prenumerationen är avslutad eller kunde inte hittas." };
+    await toggleWebhookSubscription(user.organizationId!, data.subscriptionId, desired);
+    const after = await webhookSubscriptionState(user.organizationId!, data.subscriptionId);
+    if (!after || after.retiredAt || after.isActive !== desired) return { status: "error", message: "Prenumerationen har ändrats. Kontrollera dess aktuella status innan du försöker igen." };
+    if (before.isActive !== after.isActive) await audit({ organizationId: user.organizationId, userId: user.id, action: "update", entityType: "webhook_subscription", entityId: data.subscriptionId, before: { isActive: before.isActive }, after: { isActive: after.isActive } });
+    revalidatePath("/admin/webhooks");
+    return { status: "success", message: desired ? "Prenumerationen är aktiverad." : "Prenumerationen är avstängd. Inga nya leveranser skickas medan den är avstängd." };
+  } catch (error) { return errState(error); }
 }
 
 const apiKeySchema = z.object({

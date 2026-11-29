@@ -53,5 +53,6 @@ export async function scheduleViewingAction(
   if (error) return { status: "error", message: "Visningen kunde inte sparas. Kontrollera annonsens status." };
   revalidatePath("/annons/[slug]", "page");
   revalidatePath("/admin/annonser");
+  revalidatePath("/admin/visningar");
   return { status: "success", message: "Visningstiden sparades." };
 }

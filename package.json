@@ -5,7 +5,7 @@
   "description": "FaddeBo – fastighets-, uthyrnings- och hyresgästplattform för Östgöta El Teknik AB.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/patch-next-react-ping.mjs --check && next build && node scripts/verify-next-react-ping-build.mjs",
     "start": "next start",
     "lint": "node scripts/lint.mjs && node scripts/verify-function-grants.mjs",
     "typecheck": "tsc --noEmit",
@@ -22,14 +22,17 @@
     "db:reset": "supabase db reset",
     "db:seed": "supabase db reset",
     "db:verify": "psql \"${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}\" -v ON_ERROR_STOP=1 -f supabase/tests/verify_schema.sql",
-    "vercel-build": "next build",
+    "vercel-build": "npm run build",
     "ci": "npm run lint && npm run verify:accounts && npm run verify:login-dashboard && npm run verify:consistency && npm run typecheck && npm run test:unit && npm run build",
     "bootstrap:admin": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "bootstrap:owner": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "verify:auth": "node --env-file=.env.local scripts/verify-auth-config.mjs",
     "verify:accounts": "node scripts/verify-account-lifecycle.mjs",
     "verify:login-dashboard": "node scripts/verify-login-dashboard.mjs",
-    "verify:consistency": "node scripts/verify-role-maintenance-consistency.mjs"
+    "verify:consistency": "node scripts/verify-role-maintenance-consistency.mjs",
+    "postinstall": "node scripts/patch-next-react-ping.mjs",
+    "verify:react-ping": "node scripts/patch-next-react-ping.mjs --check",
+    "verify:react-ping-build": "node scripts/verify-next-react-ping-build.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",

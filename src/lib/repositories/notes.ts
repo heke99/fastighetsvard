@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Action, Resource } from "@/lib/permissions";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
+import { parsePageSize } from "@/lib/pagination";
 
 /** Domänobjekt som kan förses med interna anteckningar. */
 export const NOTE_ENTITY_TYPES = [
@@ -102,6 +103,18 @@ export async function listNotes(input: {
     .limit(input.limit ?? 50);
   if (error) throw new Error(`Anteckningarna kunde inte läsas (${error.code}).`);
   return hydrateAuthors((data ?? []) as NoteRow[], input.organizationId);
+}
+
+/** Full history for an already authorized object, with a stable order and exact count. */
+export async function listNotesPage(input: { organizationId: string; entityType: NoteEntityType; entityId: string; page: number; pageSize?: number }) {
+  const size = parsePageSize(input.pageSize);
+  const page = Number.isSafeInteger(input.page) && input.page > 0 && input.page * size <= 2_147_483_647 ? input.page : 1;
+  const { data, error, count } = await createAdminClient().from("Note")
+    .select("id,entityType,entityId,body,isInternal,createdAt,updatedAt,authorUserId", { count: "exact" })
+    .eq("organizationId", input.organizationId).eq("entityType", input.entityType).eq("entityId", input.entityId).is("deletedAt", null)
+    .order("createdAt", { ascending: false }).order("id").range((page - 1) * size, page * size - 1);
+  if (error && error.code !== "PGRST103") throw new Error(`Anteckningarna kunde inte läsas (${error.code}).`);
+  return { items: await hydrateAuthors((data ?? []) as NoteRow[], input.organizationId), total: count ?? 0 };
 }
 
 /** Anteckningar för flera objekt av samma typ, grupperade per objekt. */

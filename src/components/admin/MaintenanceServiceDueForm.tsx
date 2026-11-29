@@ -1,5 +1,10 @@
 "use client";
 
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+
 import { useActionState, useEffect, useRef, useState } from "react";
 import { setMaintenanceServiceDueDateAction } from "@/app/admin/felanmalan/state-actions";
 import { maintenanceDueLabel, maintenanceDueStateAt, type MaintenanceDueFormState, type MaintenanceDueState } from "@/lib/maintenance-staff-state";
@@ -42,10 +47,12 @@ export function MaintenanceServiceDueForm({ requestId, dueDate, dueState, versio
       setValue(dueDate ?? "");
     }
   }, [dueDate, version, expectedVersion, value, saved, pending]);
-  return <form action={action} className="space-y-3" aria-busy={pending}>
+  return <form ref={preserveControlledForm} action={action} className="space-y-3" aria-busy={pending}>
+    <UnsavedChangesGuard dirty={value !== saved} busy={pending} />
     <p className={`text-sm ${displayed.state === "overdue" && !closed ? "font-semibold text-red-800" : "text-stone-700"}`}>{maintenanceDueLabel(displayed.date, displayed.date && closed ? "closed" : displayed.state)}</p>
     <input type="hidden" name="requestId" value={requestId} /><input type="hidden" name="expectedVersion" value={expectedVersion} />
     {state.message && <p ref={feedback} tabIndex={-1} role={state.status === "error" ? "alert" : "status"} className={`rounded-lg p-3 text-sm ${state.status === "error" ? "bg-red-50 text-red-800" : "bg-brand-50 text-brand-800"}`}>{state.message}</p>}
+    {state.status === "error" && <SessionRecoveryNotice message={state.message} />}
     <fieldset disabled={pending} className="space-y-3 disabled:opacity-70"><legend className="sr-only">Ärendets servicefrist</legend>
       <div><label htmlFor={`service-due-${requestId}`} className="label">Servicefrist – valfritt måldatum</label><input id={`service-due-${requestId}`} type="date" name="serviceDueDate" value={value} onChange={event => setValue(event.target.value)} className="input max-w-xs" /><p className="mt-1 text-sm text-stone-600">Ett kalenderdatum som personalen väljer. Fristen gäller hela dagen enligt svensk tid. Den ändrar inte bokning, prioritet eller ärendestatus.</p></div>
       <div className="flex flex-wrap gap-2"><button type="submit" className="btn-primary" disabled={value === saved || state.requiresReload}>{pending ? "Sparar …" : !value && saved ? "Bekräfta borttagning av servicefrist" : "Spara servicefrist"}</button>{value && <button type="button" className="btn-secondary" onClick={() => setValue("")}>Ta bort datum</button>}{value !== saved && <button type="button" className="btn-secondary" onClick={() => setValue(saved)}>Ångra</button>}</div>

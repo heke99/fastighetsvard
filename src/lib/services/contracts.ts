@@ -90,6 +90,7 @@ export async function requestContractSigningCode(input: {
     challengeId: challenge.challengeId,
     expiresAt: challenge.expiresAt,
     maskedDestination: input.verifiedEmail.replace(/^(.{1,2}).*(@.*)$/, "$1••••$2"),
+    retryAt: challenge.retryAt,
   };
 }
 

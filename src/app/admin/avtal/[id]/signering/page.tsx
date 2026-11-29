@@ -4,6 +4,8 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { requirePermission } from "@/lib/auth";
 import { getAdminSigningDeadline, getAdminSigningSource } from "@/lib/repositories/contract-signing-source";
 import { closePartialSigningAction, extendPartialSigningAction, finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
+import { ContractPartySigningStatus } from "@/components/admin/ContractPartySigningStatus";
+import { formatViewingDateTime } from "@/lib/viewing-time";
 
 export const metadata = { title: "Admin – Signeringsunderlag" };
 
@@ -13,27 +15,28 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
   if (!user.organizationId) notFound();
   const source = await getAdminSigningSource(user.organizationId, id);
   if (!source) notFound();
-  const { contract: data, versionId, versionNumber, assets } = source;
+  const { contract: data, versionId, versionNumber, assets, parties } = source;
 
   const deadline = data.status === "PARTIALLY_SIGNED" && versionId
     ? await getAdminSigningDeadline(user.organizationId, id, versionId)
     : null;
-  const deadlineDate = deadline ? new Date(`${deadline}Z`) : null;
+  const deadlineDate = deadline ? new Date(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(deadline) ? deadline : `${deadline}Z`) : null;
   const deadlineExpired = deadlineDate !== null && deadlineDate.getTime() <= Date.now();
 
   return (
     <div className="max-w-2xl space-y-6">
       <header className="space-y-2">
-        <Link href="/admin/avtal" className="text-sm text-brand-700 underline">Avtal</Link>
+        <Link href="/admin/avtal" className="inline-flex min-h-11 min-w-11 items-center text-sm text-brand-700 underline">Avtal</Link>
         <h1 className="text-2xl font-bold text-stone-900">Signeringsunderlag för {data.contractNumber}</h1>
       </header>
+      <section className="card space-y-3 p-5" aria-label="Signering per avtalspart"><h2 className="font-semibold">Signering per avtalspart</h2><ContractPartySigningStatus parties={parties} landlordCountersignedAt={data.landlordCountersignedAt} /></section>
       {assets.length > 0 && (
         <section className="card space-y-3 p-5">
           <h2 className="font-semibold">Avtalsversion {versionNumber}</h2>
           <ul className="space-y-2 text-sm">
             {assets.map((asset, index) => (
               <li key={asset.key}>
-                <a href={`/admin/avtal/${id}/signering/${versionId}/${index}`} className="text-brand-700 underline">
+                <a href={`/admin/avtal/${id}/signering/${versionId}/${index}`} className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline">
                   {index === 0 ? "Avtalsfil" : "Bilaga"} · {asset.name}
                 </a>
               </li>
@@ -58,7 +61,7 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
         <section className="card space-y-2 p-5">
           <h2 className="font-semibold">Delvis signerat</h2>
           {deadlineDate && <p className="text-sm text-stone-600">
-            Signeringsfrist: {deadlineDate.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" })}
+            Signeringsfrist: {formatViewingDateTime(deadlineDate)}
           </p>}
           <p className="text-sm text-stone-600">
             {deadlineExpired
@@ -79,13 +82,16 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
             <ActionForm action={closePartialSigningAction} submitLabel="Avsluta signeringen" className="space-y-3 border-t pt-4">
               <input type="hidden" name="contractId" value={data.id} />
               <input type="hidden" name="versionId" value={versionId} />
+              <h3 className="font-semibold text-red-900">Konsekvenser av att avsluta</h3>
+              <p className="text-sm text-stone-700">Avtalet avslutas och kvarvarande signeringssessioner stängs. Avtalsfiler och tidigare signaturer finns kvar för granskning. En aktiv reservation kopplad till avtalet frisläpps. Om reservationen har ett accepterat erbjudande återtas det, och den kopplade ansökan går tillbaka till granskning.</p>
+              <p className="text-sm text-stone-700">Kontrollera signatärerna ovan. Avslutet kan inte användas för att ändra eller ersätta redan sparade signaturer.</p>
               <label className="block text-sm">
                 Orsak till avslut
                 <textarea className="input mt-1" name="reason" minLength={5} maxLength={500} required />
               </label>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" name="confirm" value="1" required className="mt-1" />
-                <span>Jag bekräftar att signeringen ska stängas och att en eventuell aktiv reservation ska frisläppas.</span>
+                <span>Jag har granskat konsekvenserna och bekräftar att avtalet och signeringen ska avslutas.</span>
               </label>
             </ActionForm>
           )}

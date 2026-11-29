@@ -17,7 +17,7 @@ describe("UX stages A–F", () => {
   });
   it("renders explicit object selection and only the rental amount initially", () => {
     vi.stubGlobal("React", React);
-    const html = renderToStaticMarkup(React.createElement(NewListingChoices, { units: [{id:"unit1",label:"1201 · Storgatan",rent:"8000",price:""}] }));
+    const html = renderToStaticMarkup(React.createElement(NewListingChoices, { units: [{id:"unit1",label:"1201 · Storgatan",rent:"8000",price:"",title:"Storgatan",description:"Beskrivning från objektet",type:"APARTMENT"}] }));
     expect(html).toContain("Välj objekt");
     expect(html).toContain("1201 · Storgatan");
     expect(html).toContain('name="rent"');

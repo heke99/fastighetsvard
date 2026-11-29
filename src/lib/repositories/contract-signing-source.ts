@@ -52,7 +52,13 @@ export async function getAdminSigningSource(organizationId: string, contractId: 
   if (!contract) return null;
   const { data: version } = await admin.from("ContractVersion").select("id,versionNumber,sourceAssets")
     .eq("contractId", contractId).order("versionNumber", { ascending: false }).limit(1).maybeSingle();
-  return { contract, versionId: version?.id, versionNumber: version?.versionNumber, assets: (version?.sourceAssets as SigningAsset[] | null) ?? [] };
+  const { data: parties, error: partyError } = await admin.from("ContractParty").select("id,personId,role,signedAt,requiredSignature").eq("contractId", contract.id).order("id");
+  if (partyError) throw new Error("Avtalets signatärer kunde inte hämtas.");
+  const personIds = [...new Set((parties ?? []).map(party => party.personId))];
+  const people = personIds.length ? await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId", organizationId).in("id", personIds) : { data: [], error: null };
+  if (people.error) throw new Error("Avtalets signatärer kunde inte hämtas.");
+  const persons = new Map((people.data ?? []).map(person => [person.id, person.protectedIdentity ? { firstName: "Skyddad", lastName: "person" } : { firstName: person.firstName, lastName: person.lastName }] as const));
+  return { contract, versionId: version?.id, versionNumber: version?.versionNumber, assets: (version?.sourceAssets as SigningAsset[] | null) ?? [], parties: (parties ?? []).map(({ personId, ...party }) => ({ ...party, person: persons.get(personId) ?? null })) };
 }
 
 export async function getAdminSigningDeadline(organizationId: string, contractId: string, versionId: string) {

@@ -1,0 +1,108 @@
+{
+  "status": "PASS",
+  "projectId": "dmigdfbvudzexvdnbvrj",
+  "verifiedAt": "2026-11-29T00:38:11.881Z",
+  "canonicalMigrations": 126,
+  "storedSqlHashesVerified": 8,
+  "applied": [
+    {
+      "version": "20261128231000",
+      "name": "uiux_portal_completion",
+      "statement_count": 1,
+      "sql_bytes": 24690,
+      "sql_sha256": "ed27682439939a6f57adb44d76d01f1965335abc0261bb3101e6b4ff2f7619e1",
+      "originalGeneratedVersion": "20261129003618",
+      "verifiedAt": "2026-11-29T00:36:55.207Z"
+    },
+    {
+      "version": "20261128232000",
+      "name": "uiux_staff_communications",
+      "statement_count": 1,
+      "sql_bytes": 12592,
+      "sql_sha256": "0d72792265439f63e1cb0b7d07bed8304e376e8b3c117964980bc3124e53efbd",
+      "originalGeneratedVersion": "20261129003718",
+      "verifiedAt": "2026-11-29T00:37:19.651Z"
+    },
+    {
+      "version": "20261128233000",
+      "name": "uiux_work_order_photos",
+      "statement_count": 1,
+      "sql_bytes": 5402,
+      "sql_sha256": "99fda7f838a658ade41a48b0a9b504b7c133af5edcc466a0187d253ef50b22df",
+      "originalGeneratedVersion": "20261129003721",
+      "verifiedAt": "2026-11-29T00:37:22.629Z"
+    },
+    {
+      "version": "20261128234000",
+      "name": "uiux_report_workspace",
+      "statement_count": 1,
+      "sql_bytes": 9548,
+      "sql_sha256": "49ce047947524e276ea6c4b4e611b03c8ec4509b50e8f49c1720e43a23050f5c",
+      "originalGeneratedVersion": "20261129003724",
+      "verifiedAt": "2026-11-29T00:37:28.214Z"
+    },
+    {
+      "version": "20261128235000",
+      "name": "uiux_verified_email_change",
+      "statement_count": 1,
+      "sql_bytes": 2618,
+      "sql_sha256": "d24dfaa9ca83733ade31ab84ef71d0e50eb16a06d760eca17dd122c533c71c74",
+      "originalGeneratedVersion": "20261129003730",
+      "verifiedAt": "2026-11-29T00:37:31.563Z"
+    },
+    {
+      "version": "20261128235900",
+      "name": "uiux_contract_unit_choices",
+      "statement_count": 1,
+      "sql_bytes": 605,
+      "sql_sha256": "897e7348e8ec05e1d4c4c13a0e0b562adaf480b9c15cef084a9fa02b79549e83",
+      "originalGeneratedVersion": "20261129003733",
+      "verifiedAt": "2026-11-29T00:37:34.710Z"
+    },
+    {
+      "version": "20261128235930",
+      "name": "uiux_application_prefill",
+      "statement_count": 1,
+      "sql_bytes": 1464,
+      "sql_sha256": "cbd3c094c684b502d6006326fe8c590ced072e867ce1ef3561645cc2fdd17ed4",
+      "originalGeneratedVersion": "20261129003736",
+      "verifiedAt": "2026-11-29T00:37:41.636Z"
+    },
+    {
+      "version": "20261128235940",
+      "name": "uiux_maintenance_search_and_paging",
+      "statement_count": 1,
+      "sql_bytes": 8718,
+      "sql_sha256": "e63204ce20f447041c352fc0551d712110e5d765622686339de1923d25008f19",
+      "originalGeneratedVersion": "20261129003743",
+      "verifiedAt": "2026-11-29T00:37:46.077Z"
+    }
+  ],
+  "readonlyChecksSha256": "31a808d8e50148ea3f49e28b11231f5d2787e828ca164e15ee21fbadc2c2a81b",
+  "readonlyChecks": "schema, RLS, Storage metadata, strict function/table ACL, audit immutability and UIUX catalog assertions PASS in READ ONLY transaction",
+  "advisorCounts": [
+    {
+      "name": "rls_enabled_no_policy",
+      "before": 32,
+      "after": 32
+    },
+    {
+      "name": "security_definer_view",
+      "before": 4,
+      "after": 4
+    },
+    {
+      "name": "authenticated_security_definer_function_executable",
+      "before": 51,
+      "after": 62
+    },
+    {
+      "name": "auth_leaked_password_protection",
+      "before": 1,
+      "after": 1
+    }
+  ],
+  "advisorDisposition": "Only the11 explicitly allowlisted authenticated RPCs were added to SECURITY DEFINER notices. Strict ACL/RLS/catalog checks passed; all other advisory categories unchanged.",
+  "customerFixtureWrites": false,
+  "migrationReapply": "Do not reapply. Canonical version metadata was normalized only after unique name/bytes/SQL-SHA readback matched the reviewed source."
+}

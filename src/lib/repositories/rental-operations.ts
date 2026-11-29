@@ -3,6 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
+import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
 
 const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   person_mismatch: "Åtgärden tillhör inte den inloggade personen.",
@@ -211,6 +213,7 @@ export interface SigningChallengeResult {
   documentHash: string;
   email: string;
   expiresAt: string;
+  retryAt?: string;
 }
 
 export async function confirmSigningChallengeDelivery(challengeId: string) {
@@ -231,14 +234,20 @@ export async function createEmailSigningChallenge(input: {
   const { data: limit, error: limitError } = await admin.rpc("consume_rate_limit", {
     p_scope: "signing_otp_issue", p_subject: input.personId, p_limit: 5, p_window_seconds: 600,
   });
-  if (limitError || !limit?.allowed) throw new Error("För många kodförfrågningar eller tillfälligt fel. Försök igen senare.");
-  return rpc(admin, "create_signing_challenge", {
+  if (limitError || !limit) throw new Error("Signeringskoden kunde inte begäras just nu. Försök igen senare.");
+  const retryAt = utcTimestampForClient(limit.resetAt);
+  if (!limit.allowed) {
+    if (retryAt) throw new SigningCodeRateLimitError(retryAt);
+    throw new Error("För många kodförfrågningar. Försök igen senare.");
+  }
+  const challenge = await rpc<SigningChallengeResult>(admin, "create_signing_challenge", {
     p_contract_id: input.contractId,
     p_person_id: input.personId,
     p_code_hash: input.codeHash,
     p_destination_hash: input.destinationHash,
     p_expires_at: input.expiresAt.toISOString(),
   });
+  return { ...challenge, ...(limit.remaining === 0 && retryAt ? { retryAt } : {}) };
 }
 
 export async function verifyEmailSigningChallenge(input: {

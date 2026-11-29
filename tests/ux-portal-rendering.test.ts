@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn() }));
+const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn(), profile: vi.fn(), contract: vi.fn(), signingSource: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/permissions", () => ({ propertyScopeForPermission: () => null }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({ brandName: "FaddeBo" }) }));
 vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabels: { CONTRACT: "Hyresavtal", OTHER: "Övrigt" }, listMyDocumentPage: mocks.documents }));
-vi.mock("@/lib/repositories/portal-inbox", () => ({ listMyInboxPage: mocks.inbox }));
-vi.mock("@/lib/repositories/portal-records", () => ({ getMyInvoice: mocks.invoice, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
+vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), listMyInboxPage: mocks.inbox }));
+vi.mock("@/lib/repositories/portal-records", () => ({ getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
+vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource }));
 vi.mock("@/lib/repositories/admin-records", () => ({ listAdminApplications: mocks.applications, canFilterAdminPerson: mocks.canFilterPerson }));
 
 import DocumentsPage from "@/app/(portal)/mina-sidor/dokument/page";
@@ -16,15 +17,47 @@ import MessagesPage from "@/app/(portal)/mina-sidor/meddelanden/page";
 import InvoicePage from "@/app/(portal)/mina-sidor/fakturor/[id]/page";
 import AdminApplicationsPage from "@/app/admin/ansokningar/page";
 import NewMaintenancePage from "@/app/(portal)/mina-sidor/felanmalan/ny/page";
+import ContractDetailPage from "@/app/(portal)/mina-sidor/avtal/[id]/page";
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("React", React);
   mocks.user.mockResolvedValue({ personId: "person", organizationId: "org" });
+  mocks.profile.mockResolvedValue({ phone: "0701234567" });
+  mocks.signingSource.mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("portal navigation and payment rendering", () => {
+  const contractWithParties = (status: string, ownSignedAt: string | null) => ({
+    id: "contract", contractNumber: "UX230", status, type: "RESIDENTIAL", rent: 5000,
+    startDate: "2026-12-01", endDate: null, noticePeriodMonths: 3, isCurrentTenancy: false,
+    unit: { address: "Testgatan 1", city: "Teststad", property: { name: "Testfastigheten" } },
+    documents: [], terminations: [], parties: [
+      { id: "own-party", personId: "person", role: "TENANT", signedAt: ownSignedAt, person: { firstName: "Egen", lastName: "Part" } },
+      { id: "other-party", personId: "other", role: "CO_TENANT", signedAt: "2026-11-28T22:30:00", person: { firstName: "Annan", lastName: "Part" } },
+    ],
+  });
+  it.each([
+    { status: "PARTIALLY_SIGNED", next: "Signeringen väntar på övriga avtalsparter" },
+    { status: "SIGNED", next: "Uthyraren slutför avtalet innan det blir aktivt" },
+    { status: "ACTIVE", next: "Avtalet är aktivt" },
+  ])("renders the own persisted signature receipt on a fresh server request ($status)", async ({ status, next }) => {
+    mocks.contract.mockResolvedValue(contractWithParties(status, "2026-11-28T23:30:00"));
+    const html = renderToStaticMarkup(await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) }));
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Du har signerat avtalet.");
+    expect(html).toContain("29 november 2026");
+    expect(html).toContain("00:30");
+    expect(html).toContain(next);
+    expect(html).not.toContain("Verifiera och signera");
+  });
+  it("does not turn another party's signature into the current person's receipt", async () => {
+    mocks.contract.mockResolvedValue(contractWithParties("PARTIALLY_SIGNED", null));
+    const html = renderToStaticMarkup(await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) }));
+    expect(html).not.toContain("Du har signerat avtalet.");
+    expect(html).toContain("Ej signerad");
+  });
   it("gives a resident without a current rental usable contact and history paths", async () => {
     mocks.rentalUnits.mockResolvedValue([]);
     const html = renderToStaticMarkup(await NewMaintenancePage({ searchParams: Promise.resolve({}) }));
@@ -67,11 +100,18 @@ describe("portal navigation and payment rendering", () => {
   it("keeps unread items distinct and links to a focused item without marking a list read", async () => {
     mocks.inbox.mockResolvedValue({ items: [{ id: "notice", title: "Ny information", body: "Läs hela meddelandet", readAt: null, createdAt: "2026-11-28T12:00:00Z" }], total: 51 });
     const html = renderToStaticMarkup(await MessagesPage({ searchParams: Promise.resolve({ typ: "notiser", olasta: "1" }) }));
-    expect(mocks.inbox).toHaveBeenCalledWith("notification", 1, true);
+    expect(mocks.inbox).toHaveBeenCalledWith("notification", 1, true, expect.objectContaining({ search: "", importantOnly: false }));
     expect(html).toContain("Oläst");
     expect(html).toContain("/mina-sidor/meddelanden/notice?typ=notiser&amp;olasta=1&amp;sida=1");
     expect(html).toContain("typ=notiser&amp;olasta=1&amp;sida=2");
     expect(html).not.toContain("Markerar som läst");
+  });
+  it("renders a UTC database message instant on the correct Swedish day even without a supplied zone", async () => {
+    mocks.inbox.mockResolvedValue({ items: [{ id: "midnight", title: "Information", body: "Läs här", readAt: null, createdAt: "2026-11-28T23:30:00" }], total: 1 });
+    const html = renderToStaticMarkup(await MessagesPage({ searchParams: Promise.resolve({}) }));
+    expect(html).toContain('dateTime="2026-11-28T23:30:00.000Z"');
+    expect(html).toContain("29 november 2026");
+    expect(html).toContain("00:30");
   });
   it.each([
     { status: "SENT", copy: true },
@@ -80,7 +120,7 @@ describe("portal navigation and payment rendering", () => {
     { status: "CREDITED", copy: false },
   ])("offers a payment amount copy only for payable invoices ($status)", async ({ status, copy }) => {
     mocks.invoice.mockResolvedValue({ id: "invoice", invoiceNumber: "2026-1", status, totalAmount: "1200.50", paidAmount: "200", currency: "SEK", vatAmount: 0,
-      invoiceDate: "2026-11-01", dueDate: "2026-12-01", contract: null, lines: [], paymentAllocations: [], creditNotes: [], pdfUrl: null });
+      invoiceDate: "2026-11-01", dueDate: "2026-12-01", contract: null, lines: [], paymentAllocations: [], creditNotes: [], statusHistory: [], pdfUrl: null });
     const html = renderToStaticMarkup(await InvoicePage({ params: Promise.resolve({ id: "invoice" }) }));
     expect(html.includes("Kopiera Återstående belopp i SEK")).toBe(copy);
     expect(html).toContain("Ingen PDF finns tillgänglig");

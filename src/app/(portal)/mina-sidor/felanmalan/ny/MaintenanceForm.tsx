@@ -3,7 +3,11 @@
 import { maintenanceUnitLabel, type MaintenanceUnitLabel } from "@/lib/maintenance-location-label";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
+import { preserveControlledForm } from "@/lib/preserve-controlled-form";
+import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { MaintenanceFilePreview } from "@/components/MaintenanceFilePreview";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
   MAINTENANCE_STAGING_BUCKET,
@@ -32,11 +36,13 @@ export function MaintenanceForm({
   properties,
   persistenceKey,
   preselectedUnitId,
+  initialContactPhone = "",
 }: {
   units: (MaintenanceUnitLabel & { id: string })[];
   properties: { id: string; name: string }[];
   persistenceKey: string;
   preselectedUnitId?: string;
+  initialContactPhone?: string;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [location, setLocation] = useState(preselectedUnitId ? `unit:${preselectedUnitId}` : units.length === 1 ? `unit:${units[0].id}` : "");
@@ -47,16 +53,18 @@ export function MaintenanceForm({
   const [emergency, setEmergency] = useState(false);
   const [room, setRoom] = useState("");
   const [discoveredAt, setDiscoveredAt] = useState("");
-  const [contactPhone, setContactPhone] = useState("");
+  const [contactPhone, setContactPhone] = useState(initialContactPhone);
   const [preferredTime, setPreferredTime] = useState("");
   const [masterKeyAllowed, setMasterKeyAllowed] = useState(false);
   const [petsInHome, setPetsInHome] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadStates, setUploadStates] = useState<Record<number, string>>({});
   const operation = useRef<string | null>(null);
   const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
     const files = selectedFiles;
     setUploadMessage("");
+    setUploadStates({});
     if (files.length > MAX_MAINTENANCE_FILES || files.some((file) => !maintenanceUploadFile.safeParse({
       name: file.name, type: file.type, size: file.size,
     }).success)) {
@@ -97,19 +105,22 @@ export function MaintenanceForm({
         const storage = createBrowserSupabaseClient().storage.from(MAINTENANCE_STAGING_BUCKET);
         for (const [index, file] of files.entries()) {
           setUploadMessage(`Laddar upp bilaga ${index + 1} av ${files.length} …`);
+          setUploadStates(previous => ({ ...previous, [index]: "Laddar upp …" }));
           const grant = grants?.[index];
           if (!grant) {
             failed += 1;
+            setUploadStates(previous => ({ ...previous, [index]: "Kunde inte laddas upp" }));
             continue;
           }
           const { error } = await storage.uploadToSignedUrl(grant.path, grant.token, file, {
             contentType: file.type,
           });
-          if (error) failed += 1;
-          else formData.append("attachmentClaim", grant.claim);
+          if (error) { failed += 1; setUploadStates(previous => ({ ...previous, [index]: "Kunde inte laddas upp" })); }
+          else { formData.append("attachmentClaim", grant.claim); setUploadStates(previous => ({ ...previous, [index]: "Uppladdad" })); }
         }
       } catch {
         failed = files.length - formData.getAll("attachmentClaim").length;
+        setUploadStates(previous => Object.fromEntries(files.map((_, index) => [index, previous[index] === "Uppladdad" ? "Uppladdad" : "Kunde inte laddas upp"])));
       }
     }
     formData.set("failedUploads", String(failed));
@@ -130,9 +141,12 @@ export function MaintenanceForm({
     }
   }, initialState);
   const formRef = useRef<HTMLFormElement>(null);
+  const keepForm = useCallback((node: HTMLFormElement | null) => { formRef.current = node; return preserveControlledForm(node); }, []);
+  const initialLocation = preselectedUnitId ? `unit:${preselectedUnitId}` : units.length === 1 ? `unit:${units[0].id}` : "";
+  const dirty = Boolean(category || problem || title || description || emergency || room || discoveredAt || preferredTime || masterKeyAllowed || petsInHome || selectedFiles.length || location !== initialLocation || contactPhone !== initialContactPhone);
   useEffect(() => {
     if (state.status === "error") {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"]'))?.focus();
     }
   }, [state]);
 
@@ -141,6 +155,7 @@ export function MaintenanceForm({
       <div className="card space-y-3 p-6">
         <h2 className="text-lg font-semibold">Din felanmälan är mottagen</h2>
         <p role="status">{state.message}</p>
+        <dl className="space-y-1 text-sm"><div><dt className="inline font-semibold">Ärende: </dt><dd className="inline">{title}</dd></div><div><dt className="inline font-semibold">Plats: </dt><dd className="inline">{location.startsWith("unit:") ? units.filter(unit => unit.id === location.slice(5)).map(maintenanceUnitLabel).join("") : properties.find(property => property.id === location.slice(9))?.name}</dd></div><div><dt className="inline font-semibold">Kategori: </dt><dd className="inline">{category}{problem ? ` · ${problem}` : ""}</dd></div><div><dt className="inline font-semibold">Akut: </dt><dd className="inline">{emergency ? "Ja" : "Nej"}</dd></div></dl>
         <p className="text-sm text-stone-600">Du kan följa status och eventuella svar i Mina felanmälningar.</p>
         {state.retryAttachmentSlots?.length ? <AttachmentForm requestId={state.requestId} initialOperationId={operation.current ?? undefined}
           initialFiles={selectedFiles.map((file, slot) => ({ file, slot })).filter(item => state.retryAttachmentSlots?.includes(item.slot))} /> : null}
@@ -152,12 +167,14 @@ export function MaintenanceForm({
   }
 
   return (
-    <form ref={formRef} action={formAction} aria-busy={pending} className="card space-y-5 p-4 sm:p-6">
+    <form ref={keepForm} action={formAction} aria-busy={pending} className="card space-y-5 p-4 sm:p-6">
+      <UnsavedChangesGuard dirty={dirty} busy={pending} />
       {state.status === "error" && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
+        <div role="alert" tabIndex={-1} className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
         </div>
       )}
+      <SessionRecoveryNotice message={state.message} />
 
       <fieldset disabled={pending} className="space-y-5">
       <fieldset className="rounded-lg border border-stone-200 p-3">
@@ -202,7 +219,7 @@ export function MaintenanceForm({
         </div>
         <div>
           <label htmlFor="room" className="label">Rum eller område</label>
-          <input id="room" name="room" value={room} onChange={event => setRoom(event.target.value)} className="input" placeholder="T.ex. kök, badrum" />
+          <input id="room" name="room" list="maintenance-room-options" value={room} onChange={event => setRoom(event.target.value)} className="input" placeholder="Välj eller skriv en plats" /><datalist id="maintenance-room-options">{["Kök", "Badrum", "Vardagsrum", "Sovrum", "Hall", "Balkong", "Trapphus", "Tvättstuga", "Källare", "Utemiljö"].map(value => <option key={value} value={value} />)}</datalist>
         </div>
       </div>
 
@@ -234,7 +251,7 @@ export function MaintenanceForm({
           id="attachments"
           ref={fileInput}
           disabled={pending}
-          onChange={event => setSelectedFiles(Array.from(event.target.files ?? []))}
+          onChange={event => { setUploadStates({}); setSelectedFiles(Array.from(event.target.files ?? [])); }}
           aria-invalid={Boolean(state.fieldErrors?.attachments)}
           aria-describedby={state.fieldErrors?.attachments ? "attachments-help attachments-error" : "attachments-help"}
           type="file"
@@ -243,8 +260,8 @@ export function MaintenanceForm({
           className="input"
         />
         <p id="attachments-help" className="mt-1 text-xs text-stone-500">Högst 5 filer. JPG, PNG, WebP eller PDF, maximalt 10 MB per fil. Ett nytt filval ersätter tidigare val. Du kan också ta en bild med mobilen.</p>
-        <div className="mt-2 sm:hidden"><label className="label" htmlFor="camera-attachment">Ta en bild</label><input id="camera-attachment" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={pending || selectedFiles.length >= MAX_MAINTENANCE_FILES} className="input" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) setSelectedFiles(previous => previous.length < MAX_MAINTENANCE_FILES ? [...previous, file] : previous); event.currentTarget.value = ""; }} /></div>
-        {selectedFiles.length > 0 && <ul className="mt-2 space-y-2">{selectedFiles.map((file, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-2 text-sm"><span className="min-w-0 break-all">{file.name}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name}`} onClick={() => { setSelectedFiles(previous => previous.filter((_, i) => i !== index)); if (fileInput.current) fileInput.current.value = ""; }}>Ta bort</button></li>)}</ul>}
+        <div className="mt-2 sm:hidden"><label className="label" htmlFor="camera-attachment">Ta en bild</label><input id="camera-attachment" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={pending || selectedFiles.length >= MAX_MAINTENANCE_FILES} className="input" onChange={event => { const file = event.currentTarget.files?.[0]; setUploadStates({}); if (file) setSelectedFiles(previous => previous.length < MAX_MAINTENANCE_FILES ? [...previous, file] : previous); event.currentTarget.value = ""; }} /></div>
+        {selectedFiles.length > 0 && <ul className="mt-2 space-y-2">{selectedFiles.map((file, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-2 text-sm"><MaintenanceFilePreview file={file} /><span className="min-w-0 flex-1 break-all">{file.name}{uploadStates[index] && <span className="block text-xs text-stone-600">{uploadStates[index]}</span>}</span><button type="button" disabled={pending} className="btn-secondary" aria-label={`Ta bort ${file.name}`} onClick={() => { setUploadStates({}); setSelectedFiles(previous => previous.filter((_, i) => i !== index)); if (fileInput.current) fileInput.current.value = ""; }}>Ta bort</button></li>)}</ul>}
         {state.fieldErrors?.attachments && <p id="attachments-error" className="form-error">{state.fieldErrors.attachments}</p>}
       </div>
 
@@ -270,7 +287,7 @@ export function MaintenanceForm({
           <input type="checkbox" name="masterKeyAllowed" value="1" checked={masterKeyAllowed} onChange={event => setMasterKeyAllowed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Ni får använda huvudnyckel om jag inte är hemma.</span>
         </label>
-        <label className="flex items-start gap-2 text-sm text-stone-700">
+        <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
           <input type="checkbox" name="petsInHome" value="1" checked={petsInHome} onChange={event => setPetsInHome(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
           <span>Det finns husdjur i bostaden.</span>
         </label>

@@ -1,0 +1,32 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { previewStaffMessage, sendStaffMessage, StaffMessageError } from "@/lib/repositories/staff-messages";
+import { hasUnfilledMessageTemplate, type StaffMessageFormState } from "@/lib/staff-messages";
+
+const draftSchema = z.object({
+  propertyId: z.string().min(1, "Välj fastighet.").max(128),
+  subject: z.string().trim().min(1, "Ange en rubrik.").max(200, "Rubriken får ha högst 200 tecken."),
+  body: z.string().trim().min(1, "Skriv ett meddelande.").max(8000, "Meddelandet får ha högst 8 000 tecken."),
+  important: z.boolean(),
+});
+
+export async function staffMessageFormAction(previous: StaffMessageFormState, form: FormData): Promise<StaffMessageFormState> {
+  const parsed = draftSchema.safeParse({ propertyId: form.get("propertyId"), subject: form.get("subject"), body: form.get("body"), important: form.get("important") === "yes" });
+  if (!parsed.success) return { ...previous, status: "error", message: parsed.error.issues[0]?.message ?? "Kontrollera meddelandet." };
+  if (hasUnfilledMessageTemplate(parsed.data.subject) || hasUnfilledMessageTemplate(parsed.data.body)) return { ...previous, status: "error", message: "Ersätt mallens markerade uppgifter inom dubbla klamrar innan du granskar eller skickar meddelandet." };
+  try {
+    if (form.get("intent") === "preview") return { status: "preview", preview: await previewStaffMessage(parsed.data) };
+    const intent = z.object({ operationId: z.uuid(), snapshot: z.string().regex(/^[a-f0-9]{64}$/), confirm: z.literal("yes"), intent: z.literal("send") }).safeParse(Object.fromEntries(form));
+    if (!intent.success) return { ...previous, status: "error", message: "Granska mottagarna och bekräfta utskicket innan du skickar." };
+    const receipt = await sendStaffMessage(parsed.data, intent.data.snapshot, intent.data.operationId);
+    revalidatePath("/admin/meddelanden");
+    revalidatePath("/mina-sidor");
+    revalidatePath("/mina-sidor/meddelanden");
+    return { status: "success", receipt };
+  } catch (error) {
+    return { status: "error", preview: error instanceof StaffMessageError && error.requiresPreview ? undefined : previous.preview,
+      message: error instanceof Error ? error.message : "Utskicket kunde inte bekräftas. Kontrollera utskickshistoriken innan du skickar igen." };
+  }
+}

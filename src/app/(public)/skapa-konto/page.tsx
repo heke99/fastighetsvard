@@ -17,7 +17,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       <RegisterForm next={next} />
       <p className="mt-6 text-sm text-stone-600">
         Har du redan ett konto?{" "}
-        <Link href={authReturnHref("/logga-in", next)} className="font-medium text-brand-700 hover:underline">
+        <Link href={authReturnHref("/logga-in", next)} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
           Logga in
         </Link>
       </p>
