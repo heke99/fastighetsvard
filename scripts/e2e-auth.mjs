@@ -51,7 +51,7 @@ async function createAccount(name, owner = false) {
   const session = await client.auth.signInWithPassword({ email, password });
   assert.ok(!session.error && session.data.session, `Sign in ${name}: ${session.error?.code}`);
   assert.ok(cookies.size, `Write ${name} session cookies`);
-  return { cookies, email };
+  return { cookies, email, client };
 }
 
 async function request(path, cookies = new Map(), method = "GET") {
@@ -89,7 +89,7 @@ async function expectPage(path, heading, cookies) {
 await expectRedirect("/admin", "/logga-in?next=/admin");
 await expectRedirect("/mina-sidor", "/logga-in?next=/mina-sidor");
 
-const { cookies: applicant, email: applicantEmail } = await createAccount("Sokande");
+const { cookies: applicant, email: applicantEmail, client: applicantClient } = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
 
@@ -382,3 +382,73 @@ const linkedAccounts = runFixtureSql(`SELECT count(*) FROM public."User"
   WHERE "personId" = ${quoteSql(invitedPersonId)} AND "organizationId" = ${quoteSql(billingPerson.organizationId)}`);
 assert.equal(linkedAccounts, "1");
 console.log("Invitation E2E passed: expiry, replacement revocation and one account after parallel claims");
+
+const signingContractId = randomUUID();
+const signingPropertyId = randomUUID();
+const signingUnitId = randomUUID();
+const signingOrg = attachmentOwner.organizationId;
+runFixtureSql(`
+  BEGIN;
+  INSERT INTO public."Property" (id, "organizationId", name, address, city)
+  VALUES (${quoteSql(signingPropertyId)}, ${quoteSql(signingOrg)}, 'Signing CI', 'Testgatan 1', 'Teststad');
+  INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city)
+  VALUES (${quoteSql(signingUnitId)}, ${quoteSql(signingOrg)}, ${quoteSql(signingPropertyId)}, '1', 'APARTMENT', 'Testgatan 1', 'Teststad');
+  INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", status, rent)
+  VALUES (${quoteSql(signingContractId)}, ${quoteSql(signingOrg)}, ${quoteSql(signingUnitId)}, ${quoteSql(signingContractId)}, CURRENT_DATE, 'APPROVED', 5000);
+  INSERT INTO public."ContractParty" ("contractId", "personId", role, "requiredSignature")
+  VALUES (${quoteSql(signingContractId)}, ${quoteSql(attachmentOwner.id)}, 'TENANT', true);
+  COMMIT;
+`);
+
+const { data: signingActor, error: signingActorError } = await admin.from("User")
+  .select("id").eq("organizationId", signingOrg).eq("personId", billingPerson.id).single();
+assert.ok(!signingActorError && signingActor, "Load signing fixture publisher");
+const { data: signingSource, error: signingSourceError } = await admin.rpc("publish_contract_signing_source", {
+  p_organization_id: signingOrg,
+  p_contract_id: signingContractId,
+  p_actor_user_id: signingActor.id,
+  p_assets: [{
+    name: "fixture.pdf",
+    sha256: createHash("sha256").update(Buffer.from(await fixturePdf.arrayBuffer())).digest("hex"),
+    key: `${signingOrg}/${signingContractId}/${randomUUID()}.pdf`,
+  }],
+});
+assert.ok(!signingSourceError && signingSource?.documentHash, `Publish signing fixture: ${signingSourceError?.code}`);
+
+const signingCodeHash = createHash("sha256").update(randomUUID()).digest("hex");
+const signingDestinationHash = createHash("sha256").update(applicantEmail).digest("hex");
+const { data: signingChallenge, error: signingChallengeError } = await admin.rpc("create_signing_challenge", {
+  p_contract_id: signingContractId,
+  p_person_id: attachmentOwner.id,
+  p_code_hash: signingCodeHash,
+  p_destination_hash: signingDestinationHash,
+  p_expires_at: new Date(Date.now() + 300000).toISOString(),
+});
+assert.ok(!signingChallengeError && signingChallenge?.challengeId, `Issue signing fixture: ${signingChallengeError?.code}`);
+const delivery = await admin.rpc("confirm_signing_challenge_delivery", { p_challenge_id: signingChallenge.challengeId });
+assert.equal(delivery.error, null);
+assert.equal(delivery.data, true);
+
+const confirmSignature = () => applicantClient.rpc("verify_contract_source_signing_challenge", {
+  p_challenge_id: signingChallenge.challengeId,
+  p_contract_id: signingContractId,
+  p_document_hash: signingSource.documentHash,
+  p_code_hash: signingCodeHash,
+});
+
+// Simulate a client that has no usable first response. The store must remain
+// the source of truth for two concurrent retries of that same operation.
+const { error: firstSignatureError } = await confirmSignature();
+assert.equal(firstSignatureError, null);
+const [firstRetry, secondRetry] = await Promise.all([confirmSignature(), confirmSignature()]);
+for (const retry of [firstRetry, secondRetry]) {
+  assert.equal(retry.error, null);
+  assert.equal(retry.data?.ok, true);
+  assert.equal(retry.data?.isReplay, true);
+}
+const storedSignatureId = runFixtureSql(`SELECT id FROM public."ContractSignature"
+  WHERE "contractId" = ${quoteSql(signingContractId)} AND "personId" = ${quoteSql(attachmentOwner.id)}`);
+assert.ok(storedSignatureId, "The signing operation has a durable signature");
+assert.equal(firstRetry.data.signatureId, storedSignatureId);
+assert.equal(secondRetry.data.signatureId, storedSignatureId);
+console.log("Signing replay E2E passed: concurrent authenticated retries recover one persisted signature");

@@ -8,15 +8,15 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 | Status | Antal |
 |---|---:|
-| V – Riktat verifierat | 58 |
-| K – Kodrättat, acceptans kvar | 87 |
+| V – Riktat verifierat | 59 |
+| K – Kodrättat, acceptans kvar | 86 |
 | D – Delvis rättat / mer underlag krävs | 58 |
 | O – Tidigare rättning, omverifiering kvar | 28 |
 | U – Ingen dokumenterad rättning | 20 |
 | P – Pausat | 1 |
 | **Totalt** | **252** |
 
-**78 kod-/utredningspunkter:** D + U. **115 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **58 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 193 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
+**78 kod-/utredningspunkter:** D + U. **114 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **59 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 192 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
 
 ### Bevis och fortsatt arbetssätt
 
@@ -277,16 +277,16 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-246 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-247 | — | D – Delvis/underlag krävs | Signeringsunderlag och bilagor kontrolleras för PDF-version och avslutande EOF innan lagring. Riktade prov för avklippta och felmärkta filer. Originalacceptans och eventuell validering av dokumentets interna struktur återstår. |
 | FAD-248 | — | D – Delvis/underlag krävs | Source hash/version checks improved; full attachment/signing journey remains. PR5. |
-| FAD-249 | — | K – Kodrättat, acceptans kvar | PR #25 har databasprov för upprepad verifiering med samma signatur-ID. PR #30 verifierade att kvittensen överlever omladdning efter en genomförd signering. Ett explicit prov med förlorat svar återstår. |
+| FAD-249 | — | V – Riktat verifierat | Autentiserat CI-prov ignorerar första signeringssvaret och gör två samtidiga omförsök. Båda returnerar samma sparade signatur-ID. PR #30 verifierade beständig kvittens vid omladdning. Transportavbrott i webbläsare ligger utanför backendprovet. |
 | FAD-250 | — | V – Riktat verifierat | PostgreSQL 17 släppte igenom exakt fem av tolv samtidiga uttag. SQL-provet verifierar separat personkvot och återställning efter fönstret. Formulärets användaråterkoppling ligger utanför backendprovet. |
 | FAD-251 | — | V – Riktat verifierat | Stage A active-provider uniqueness migration and production introspection. PR5. |
 | FAD-252 | — | V – Riktat verifierat | verify_portal_export_and_maintenance_mail.sql: retry deduplication and payload guard. PR5. |
 
 ## ID-listor för arbetskö
 
-**V – Riktat verifierat (58):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-153, FAD-167, FAD-190, FAD-194, FAD-195, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-222, FAD-232, FAD-233, FAD-239, FAD-240, FAD-241, FAD-244, FAD-250, FAD-251, FAD-252.
+**V – Riktat verifierat (59):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-153, FAD-167, FAD-190, FAD-194, FAD-195, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-222, FAD-232, FAD-233, FAD-239, FAD-240, FAD-241, FAD-244, FAD-249, FAD-250, FAD-251, FAD-252.
 
-**K – Kodrättat, acceptans kvar (87):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-191, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-202, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237, FAD-242, FAD-243, FAD-245, FAD-249.
+**K – Kodrättat, acceptans kvar (86):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-191, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-202, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237, FAD-242, FAD-243, FAD-245.
 
 **D – Delvis/underlag krävs (58):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-137, FAD-143, FAD-146, FAD-147, FAD-148, FAD-155, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-197, FAD-201, FAD-205, FAD-208, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-247, FAD-248.
 
