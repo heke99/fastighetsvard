@@ -5,7 +5,7 @@ point. It is navigation and decision history, not runtime source of truth.
 
 ## Active task
 
-The current task is the original280 UI/UX completion. Start with `uiux-final-completion.md`, `uiux-completion-matrix.json` and `uiux-final-root.md`, `uiux-final-admin.md`, `uiux-final-resident.md`, `uiux-final-runtime.md`. These new records supersede the prior operational O scope for the current task, while preserving its already verified release. Final hosted release evidence remains in the canonical PR20 journal plus the new release PR.
+The current task is the original280 UI/UX completion. Start with `uiux-release-current-state.md`, `uiux-final-completion.md`, `uiux-completion-matrix.json` and `uiux-final-root.md`, `uiux-final-admin.md`, `uiux-final-resident.md`, `uiux-final-runtime.md`. These new records supersede the prior operational O scope for the current task, while preserving its already verified release. Final hosted release evidence remains in the canonical PR20 journal plus the new release PR.
 
 ## Required read order
 

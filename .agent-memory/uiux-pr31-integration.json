@@ -1,0 +1,131 @@
+{
+  "status": "PASS",
+  "started": "2026-11-29T00:41:38.264Z",
+  "node": "v22.16.0",
+  "scope": "PR31 test and documentation integration only; no application build, full unit suite, database, browser, external mutation or git mutation.",
+  "baseline": {
+    "path": "/workspace/scratch/b3d7c0837d31/runtime/uiux-integrated-build-source.json",
+    "sha256": "fdbbb71dfe0d2037a4f6776c077433a72d4f576771f78dc43a4a81c6c4d0f7cb",
+    "buildId": "25c_RkDf11kh2K4WC-GY8"
+  },
+  "runnerSha256": "1b201dccac8b59c7024e8b4a16cdb12fb194ed84810ca90406c730d5fe7538cf",
+  "before": {
+    "appHash": "afc5a336c74f0e6fd0e40e866bc022971f7213d8d2421134fe2963e7eaea674e",
+    "gatesHash": "8113ce40a76953b70c8e5d23e97d06b6d49b8d9f31a33e3a2ceba453a595fbdb",
+    "schemaHash": "f63c90cc4cbb5a3260ace456b74ffa316a65763516aa23d7f322ca022592c70c"
+  },
+  "results": [
+    {
+      "name": "syntax",
+      "exitCode": 0,
+      "status": "PASS",
+      "started": "2026-11-29T00:41:38.272Z",
+      "finished": "2026-11-29T00:41:38.307Z",
+      "durationMs": 34,
+      "command": [
+        "/workspace/scratch/b3d7c0837d31/runtime/node_modules/node/bin/node",
+        "--check",
+        "scripts/e2e-auth.mjs"
+      ],
+      "logPath": "/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-syntax.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "unit",
+      "exitCode": 0,
+      "status": "PASS",
+      "started": "2026-11-29T00:41:38.278Z",
+      "finished": "2026-11-29T00:41:39.759Z",
+      "durationMs": 1481,
+      "command": [
+        "/workspace/scratch/b3d7c0837d31/runtime/node_modules/node/bin/node",
+        "/workspace/scratch/b3d7c0837d31/fastighetsvard/node_modules/vitest/vitest.mjs",
+        "run",
+        "tests/uiux-resident-repositories.test.ts",
+        "tests/least-privilege-and-lifecycle.test.ts",
+        "-t",
+        "authoritative signing resend availability|keeps administrative commands off the authenticated allow list",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-unit.json"
+      ],
+      "logPath": "/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-unit.log",
+      "logSha256": "d792235b00ce1f12e235b86df42bfe4e7fb79f228935a2396f743c1684f759bc"
+    }
+  ],
+  "pr31ExistingCi": {
+    "runId": 46206759145,
+    "url": "https://github.com/heke99/fastighetsvard/actions/runs/46206759145",
+    "e2eJobId": 141171779220,
+    "observedConclusion": "success",
+    "quotaEvidence": "Signing quota E2E passed: parallel issue requests share the per-person allowance",
+    "evidenceAt": "2026-11-29T00:36:49.8900280Z"
+  },
+  "unit": {
+    "selectedPassed": 4,
+    "failed": 0,
+    "unselectedSkipped": 20,
+    "files": 2,
+    "selectedCases": [
+      {
+        "file": "/workspace/scratch/b3d7c0837d31/fastighetsvard/tests/least-privilege-and-lifecycle.test.ts",
+        "fullName": "least privilege for the PostgREST roles keeps administrative commands off the authenticated allow list"
+      },
+      {
+        "file": "/workspace/scratch/b3d7c0837d31/fastighetsvard/tests/uiux-resident-repositories.test.ts",
+        "fullName": "authoritative signing resend availability exposes the actual database reset instant and never issues a challenge after a denial"
+      },
+      {
+        "file": "/workspace/scratch/b3d7c0837d31/fastighetsvard/tests/uiux-resident-repositories.test.ts",
+        "fullName": "authoritative signing resend availability returns the resend boundary when the last available code is issued"
+      },
+      {
+        "file": "/workspace/scratch/b3d7c0837d31/fastighetsvard/tests/uiux-resident-repositories.test.ts",
+        "fullName": "authoritative signing resend availability does not fabricate a retry time when the quota service itself failed"
+      }
+    ],
+    "jsonPath": "/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-unit.json",
+    "jsonSha256": "19b8fc1d00327337b82dbf94329c29ff94652ae8a0f5bd1fb1fbd0dbafeba8d2"
+  },
+  "after": {
+    "appHash": "afc5a336c74f0e6fd0e40e866bc022971f7213d8d2421134fe2963e7eaea674e",
+    "gatesHash": "8113ce40a76953b70c8e5d23e97d06b6d49b8d9f31a33e3a2ceba453a595fbdb",
+    "schemaHash": "f63c90cc4cbb5a3260ace456b74ffa316a65763516aa23d7f322ca022592c70c"
+  },
+  "unchangedDuringChecks": true,
+  "delta": {
+    "app": [],
+    "gates": [
+      {
+        "path": "scripts/e2e-auth.mjs",
+        "beforeSha256": "4995586cb351941bf33d0fa6bb13683c50a07f030a85d35134bce2b204198690",
+        "afterSha256": "8b3e4677b0ab1cdfc4eb1fa81a174cd4707987a2050f8967aa179648c79e4581"
+      }
+    ],
+    "schema": []
+  },
+  "inputCounts": {
+    "app": 399,
+    "gates": 187,
+    "schema": 127,
+    "renderers": 10
+  },
+  "dependencyIdentical": true,
+  "existingBuild": {
+    "buildId": "25c_RkDf11kh2K4WC-GY8",
+    "chunks": [
+      {
+        "path": "static/chunks/4bd1b696-79ddb897472baad5.js",
+        "sha256": "7f6b41926892aa2bd04cffa85021201557c7a9acc7a741f6773638e3cac81108",
+        "currentSha256": "7f6b41926892aa2bd04cffa85021201557c7a9acc7a741f6773638e3cac81108"
+      }
+    ]
+  },
+  "sourceManifest": {
+    "path": "/workspace/scratch/b3d7c0837d31/runtime/uiux-pr31-integration-source.json",
+    "sha256": "5ea329aabdf589e3b74ebe47d5bef96201af09ceb9ba68fb6135df34495d6cf1"
+  },
+  "finished": "2026-11-29T00:41:39.785Z",
+  "mainIntegrated": "179911bf3e491d2afd4ef787bbda08d3582fda8e",
+  "meaning": "Test/documentation-only integration after fully green application PR CI46206581952; final PR and main CI gate application production promotion."
+}

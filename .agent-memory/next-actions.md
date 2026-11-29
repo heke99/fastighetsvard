@@ -2,9 +2,10 @@
 
 1. Local acceptance is complete: all34 grouped functional scenarios and8 inherited regressions pass; final277 calendar/semantic/contrast review passes. Preserve the exact261→277 unchanged-source inheritance, rather than claiming an unperformed full rerun.
 2. All280 recovered titles are locally accepted against explicitly derived criteria. Preserve row-level evidence classes and the external PDF/provider and Resend boundaries when recording the delivery.
-3. PR30 contains the original accepted source. PR29/main `a5077cd6eea18f7351e253f87a14e85415069e21` is integrated locally and passes811 tests/108 files, lint, typecheck and a fresh build; see `uiux-release-integration.json`. Scan and publish this exact integrated tree with an expected-head update, then verify the four PR CI jobs (`verify`, `database`, `e2e`, `security`).
-4. Apply the eight reviewed forward migrations only after PR CI is green. Verify stored SQL hashes, canonical versions/names, schema/RLS/grants and security-advisor delta without real customer writes.
-5. Merge using the expected PR head; verify all four main CI jobs, exact READY deployment, `www.faddebo.se`, `faddebo.se`, `fastighetsvard.vercel.app`, public smoke and an ordinary scheduled worker completion. Record actual delivery in the [PR20 release journal](https://github.com/heke99/fastighetsvard/pull/20) and the new PR.
+3. The application/schema source passed all four PR-CI jobs in46206581952. Subsequent PR31/main `179911bf3e491d2afd4ef787bbda08d3582fda8e` changes only verification/documentation; `uiux-pr31-integration.json` proves unchanged app/schema/build and4 focused regression passes. Publish its exact integrated tree and merge with an expected head. Collect the new PR-CI and final main-CI results; all four jobs on both must pass before production promotion.
+4. The eight reviewed migrations are already applied in production. All126 canonical versions/names,8 stored SQL hashes and read-only schema/RLS/ACL/Storage checks PASS; see `uiux-release-database.json`. Do not reapply them.
+5. Verify the exact READY production build, promote it, read back `www.faddebo.se`, `faddebo.se`, `fastighetsvard.vercel.app`, public smoke and an ordinary scheduled worker completion. Record actual delivery in the [PR20 release journal](https://github.com/heke99/fastighetsvard/pull/20) and [PR30](https://github.com/heke99/fastighetsvard/pull/30).
+
 
 Completion, merge and production are already authorized. Resend DNS and external email remain deferred. Do not create another commit/CI cycle merely to copy the resulting commit's own SHA into a source file. Do not reapply the earlier operational O release or its already delivered migrations.
 

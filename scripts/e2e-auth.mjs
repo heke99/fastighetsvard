@@ -98,3 +98,23 @@ await expectRedirect("/api/auth/logout", "/", owner, "POST");
 await expectRedirect("/admin", "/logga-in?next=/admin", owner);
 
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
+
+const quotaSubject = randomUUID();
+
+async function signingQuotaAttempt(subject) {
+  const { data, error } = await admin.rpc("consume_rate_limit", {
+    p_scope: "signing_otp_issue",
+    p_subject: subject,
+    p_limit: 5,
+    p_window_seconds: 600,
+  });
+  assert.equal(error, null, "Consume the signing issue quota");
+  assert.equal(typeof data?.allowed, "boolean");
+  return data.allowed;
+}
+
+const concurrentQuota = await Promise.all(Array.from({ length: 12 }, () => signingQuotaAttempt(quotaSubject)));
+assert.equal(concurrentQuota.filter(Boolean).length, 5, "Parallel requests share exactly five signing issues");
+assert.equal(await signingQuotaAttempt(quotaSubject), false, "The exhausted quota stays exhausted");
+assert.equal(await signingQuotaAttempt(randomUUID()), true, "Another person has a separate quota");
+console.log("Signing quota E2E passed: parallel issue requests share the per-person allowance");
