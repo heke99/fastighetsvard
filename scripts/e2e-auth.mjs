@@ -332,3 +332,53 @@ assert.equal(archived.status, 404);
 assert.equal(archived.headers.get("location"), null);
 await archived.body?.cancel();
 console.log("Private attachment E2E passed: download, expiry, renewal, ownership and archived access");
+
+const invitedPersonId = randomUUID();
+const inviteEmail = `ci-invite-${invitedPersonId}@example.invalid`;
+assert.equal(runFixtureSql(`INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName", email)
+  VALUES (${quoteSql(invitedPersonId)}, ${quoteSql(billingPerson.organizationId)}, 'Invited', 'CITest',
+    ${quoteSql(inviteEmail)}) RETURNING id`), invitedPersonId);
+
+async function issueInvitation(expiresAt) {
+  const tokenHash = createHash("sha256").update(randomUUID()).digest("hex");
+  const { data, error } = await admin.rpc("create_person_invitation", {
+    p_organization_id: billingPerson.organizationId,
+    p_person_id: invitedPersonId,
+    p_token_hash: tokenHash,
+    p_expires_at: expiresAt.toISOString(),
+  });
+  assert.ok(!error && data?.id, `Issue disposable invitation: ${error?.code}`);
+  return tokenHash;
+}
+
+const { data: invitedAuth, error: invitedAuthError } = await admin.auth.admin.createUser({
+  email: inviteEmail,
+  email_confirm: true,
+  user_metadata: { claim_mode: "invitation" },
+});
+assert.ok(!invitedAuthError && invitedAuth.user, `Create confirmed invitation identity: ${invitedAuthError?.code}`);
+
+async function claimInvitation(tokenHash) {
+  const { data, error } = await admin.rpc("claim_invitation", {
+    p_token_hash: tokenHash, p_auth_user_id: invitedAuth.user.id,
+  });
+  assert.equal(error, null, "Claim the disposable invitation via the service RPC");
+  return data;
+}
+
+const expiredInvite = await issueInvitation(new Date(Date.now() - 60000));
+assert.equal((await claimInvitation(expiredInvite)).error, "invitation_expired");
+const inviteExpiry = new Date(Date.now() + 600000);
+const supersededInvite = await issueInvitation(inviteExpiry);
+const replacementInvite = await issueInvitation(inviteExpiry);
+assert.equal((await claimInvitation(supersededInvite)).error, "invitation_revoked");
+
+const claims = await Promise.all([claimInvitation(replacementInvite), claimInvitation(replacementInvite)]);
+const accepted = claims.filter(result => result.ok === true);
+assert.equal(accepted.length, 1, "One concurrent claim accepts the replacement");
+assert.equal(accepted[0].personId, invitedPersonId);
+assert.equal(claims.find(result => result.ok === false)?.error, "invitation_already_used");
+const linkedAccounts = runFixtureSql(`SELECT count(*) FROM public."User"
+  WHERE "personId" = ${quoteSql(invitedPersonId)} AND "organizationId" = ${quoteSql(billingPerson.organizationId)}`);
+assert.equal(linkedAccounts, "1");
+console.log("Invitation E2E passed: expiry, replacement revocation and one account after parallel claims");
