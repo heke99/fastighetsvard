@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
@@ -216,3 +218,42 @@ console.log("Webhook count E2E passed: final subscription page includes the exac
 
 await expectRedirect("/api/auth/logout", "/", owner, "POST");
 await expectRedirect("/admin", "/logga-in?next=/admin", owner);
+
+const projectId = readFileSync("supabase/config.toml", "utf8")
+  .match(/^project_id = "(faddebo-ci-\d+-\d+-e2e)"$/m)?.[1];
+assert.ok(projectId && process.env.CRON_SECRET, "Storage fixture requires an isolated CI database and cron secret");
+
+const expiredObject = `${randomUUID()}.pdf`;
+const freshObject = `${randomUUID()}.pdf`;
+const staging = admin.storage.from("maintenance-staging");
+const finalFiles = admin.storage.from("maintenance-files");
+const fixturePdf = new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" });
+for (const [bucket, path] of [[staging, expiredObject], [staging, freshObject], [finalFiles, expiredObject]]) {
+  const { error } = await bucket.upload(path, fixturePdf);
+  assert.equal(error, null, "Upload a disposable cleanup fixture");
+}
+
+// Age only the synthetic object metadata inside the disposable CI container.
+const agedBuckets = execFileSync("docker", [
+  "exec", `supabase_db_${projectId}`, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1", "-c",
+  `UPDATE storage.objects SET created_at = now() - interval '4 hours'
+   WHERE name = '${expiredObject}' AND bucket_id IN ('maintenance-staging', 'maintenance-files')
+   RETURNING bucket_id`,
+], { encoding: "utf8", timeout: 10000 }).trim().split("\n").sort();
+assert.deepEqual(agedBuckets, ["maintenance-files", "maintenance-staging"]);
+
+const cleanupResponse = await fetch(`${app}/api/internal/webhooks/process`, {
+  headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` },
+  signal: AbortSignal.timeout(20000),
+});
+assert.equal(cleanupResponse.status, 200);
+assert.equal((await cleanupResponse.json()).cleanup.maintenance.removed, 1);
+
+const { data: remainingStaged, error: remainingError } = await staging.list("", { search: expiredObject });
+assert.equal(remainingError, null);
+assert.ok(!remainingStaged.some(object => object.name === expiredObject), "The expired staged object is gone");
+for (const [bucket, path] of [[staging, freshObject], [finalFiles, expiredObject]]) {
+  const { data, error } = await bucket.download(path);
+  assert.ok(!error && data?.size === fixturePdf.size, "Current staging and final files stay readable");
+}
+console.log("Maintenance staging cleanup E2E passed: expired bytes removed while fresh and final files remain");
