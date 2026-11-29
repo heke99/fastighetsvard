@@ -44,6 +44,7 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
     {status === "DONE" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">{receivedReport}</p>}
     <input type="hidden" name="workOrderId" value={id} />
     <input type="hidden" name="expectedStatus" value={status} />
+    <input type="hidden" name="expectedScheduledAt" value={scheduledAt ?? ""} />
     {state.message && <div ref={feedback} tabIndex={-1} role={state.status === "error" ? "alert" : "status"} className={`rounded-lg p-3 text-sm ${state.status === "error" ? "bg-red-50 text-red-800" : "bg-brand-50 text-brand-800"}`}>{state.message}</div>}
     {state.status === "error" && <SessionRecoveryNotice message={state.message} />}
     <fieldset disabled={pending} className="space-y-4 disabled:opacity-70">

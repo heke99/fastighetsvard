@@ -569,3 +569,32 @@ execFileSync("npm", ["exec", "--", "vitest", "run", "scripts/fad-backend-accepta
     FAD_FIXTURE_OWNER_EMAIL: ownerEmail,
   },
 });
+
+const rebookingOrder = randomUUID();
+const rebookingSupplier = randomUUID();
+const oldBooking = "2098-02-01T12:00:00";
+const proposedBookings = ["2098-02-02T12:00:00", "2098-02-03T12:00:00"];
+runFixtureSql(`
+  BEGIN;
+  INSERT INTO public."Supplier" (id, "organizationId", name)
+  VALUES (${quoteSql(rebookingSupplier)}, ${quoteSql(signingOrg)}, 'CI booking supplier');
+  INSERT INTO public."WorkOrder" (id, "organizationId", "requestId", "supplierId", "orderNumber",
+    status, title, description, "scheduledAt")
+  VALUES (${quoteSql(rebookingOrder)}, ${quoteSql(signingOrg)}, ${quoteSql(maintenanceId)},
+    ${quoteSql(rebookingSupplier)}, 2100000000, 'BOOKED', 'CI booking', 'CI booking', ${quoteSql(oldBooking)});
+  COMMIT;
+`);
+const rebookingResults = await Promise.all(proposedBookings.map((scheduledAt, index) => admin.rpc("rebook_work_order", {
+  p_organization_id: signingOrg,
+  p_work_order_id: rebookingOrder,
+  p_actor_user_id: signingActor.id,
+  p_supplier_id: index === 0 ? null : rebookingSupplier,
+  p_expected_scheduled_at: oldBooking,
+  p_scheduled_at: scheduledAt,
+})));
+const winner = rebookingResults.findIndex(result => result.error === null);
+assert.notEqual(winner, -1, "One rebooking must succeed");
+assert.equal(rebookingResults[1 - winner].error?.message, "optimistic_lock_conflict");
+assert.equal(runFixtureSql(`SELECT to_char("scheduledAt", 'YYYY-MM-DD"T"HH24:MI:SS')
+  FROM public."WorkOrder" WHERE id = ${quoteSql(rebookingOrder)}`), proposedBookings[winner]);
+console.log("Work order rebooking E2E passed: one accepted change and one stale booking conflict");

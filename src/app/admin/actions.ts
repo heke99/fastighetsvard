@@ -953,6 +953,7 @@ export async function changeWorkOrderStatusAction(
     const toStatus = String(formData.get("toStatus")) as WorkOrderStatus;
     await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
       actorUserId: user.id,
+      expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
       expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
       offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
       ...(toStatus === "DONE" ? parseWorkReport(formData) : {}),
