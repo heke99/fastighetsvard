@@ -33,6 +33,12 @@ export async function GET(request: NextRequest) {
     ? await supabase.auth.exchangeCodeForSession(code)
     : await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: rawType });
 
+  // Secure email changes require both inboxes. The first valid confirmation
+  // returns no session; it is pending, not an expired or invalid link.
+  if (!error && rawType === "email_change" && !data.session) {
+    return NextResponse.redirect(new URL("/auth/adressbyte", url.origin));
+  }
+
   if (error || !data.user) {
     console.error("FaddeBo Supabase email verification failed", {
       type: rawType,

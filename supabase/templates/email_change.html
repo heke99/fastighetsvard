@@ -1,44 +1,39 @@
 <!doctype html>
-<html lang="sv">
+<html lang="sv" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Bekräfta din nya e-postadress</title>
+    <title>Bekräfta ändringen av din mejladress hos FaddeBo</title>
   </head>
-  <body style="margin:0;background:#f4f7f3;font-family:Arial,Helvetica,sans-serif;color:#17341f">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f7f3;padding:32px 12px">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dce6dc;border-radius:18px;overflow:hidden">
-            <tr>
-              <td style="background:#123d24;padding:22px 28px">
-                <img src="https://faddebo.se/brand/faddebo-logo.png" width="180" alt="FaddeBo" style="display:block;max-width:180px;height:auto;border:0" />
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:34px 28px 18px">
-                <h1 style="margin:0 0 16px;font-family:Georgia,Times,serif;font-size:28px;line-height:1.25;color:#123d24">Bekräfta din nya e-postadress</h1>
-                <p style="margin:0 0 20px;font-size:16px;line-height:1.65;color:#33493a">Bekräfta ändringen för att koppla den nya e-postadressen till ditt FaddeBo-konto.</p>
-                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0">
-                  <tr>
-                    <td style="border-radius:9px;background:#2d6a42">
-                      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/mina-sidor/profil" style="display:inline-block;padding:13px 20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700">Bekräfta ändringen</a>
-                    </td>
-                  </tr>
-                </table>
-                <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#607064">Har du inte begärt ändringen ska du kontakta info@faddebo.se.</p>
-                <p style="margin:18px 0 0;font-size:13px;line-height:1.55;color:#758078">Fungerar inte knappen? Kopiera denna adress till webbläsaren:<br /><span style="word-break:break-all">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/mina-sidor/profil</span></p>
-              </td>
-            </tr>
-            <tr>
-              <td style="border-top:1px solid #e4ebe4;padding:18px 28px;font-size:12px;line-height:1.55;color:#6d786f">
-                FaddeBo – ett varumärke inom Östgöta El Teknik AB, org.nr 559350-5620<br />
-                Kontakt: <a href="mailto:info@faddebo.se" style="color:#2d6a42">info@faddebo.se</a>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
+  <body style="margin:0;padding:0;background:#f6f4ed;font-family:Arial,Helvetica,sans-serif;color:#153d20">
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f6f4ed">Bekräfta adressbytet. Du kan behöva öppna länkarna i båda inkorgarna.</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6f4ed"><tr><td align="center" style="padding:28px 12px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dedfd4;border-top:5px solid #153d20;border-radius:12px">
+        <tr><td style="padding:24px 24px 20px;border-bottom:1px solid #ecece3">
+          <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+            <td width="64" style="padding-right:14px;vertical-align:middle"><a href="{{ .SiteURL }}" style="text-decoration:none"><img src="{{ .SiteURL }}/brand/faddebo-mark.png" width="56" height="56" alt="FaddeBo – till startsidan" style="display:block;border:0;background:#ffffff;border-radius:50%" /></a></td>
+            <td style="vertical-align:middle"><p style="margin:0;font-family:Georgia,Times,serif;font-size:28px;line-height:1.2;font-weight:bold;color:#153d20">FaddeBo</p><p style="margin:5px 0 0;font-size:13px;line-height:1.5;color:#566359">Boende nära dig</p></td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:28px 24px">
+          <h1 style="margin:0 0 18px;font-family:Georgia,Times,serif;font-size:27px;line-height:1.3;font-weight:normal;color:#153d20">Bekräfta din nya mejladress</h1>
+          <p style="margin:0 0 18px;font-size:16px;line-height:1.65;color:#37463b">Vi har fått en begäran om att ändra mejladressen för ditt FaddeBo-konto.</p>
+          <p style="margin:0 0 18px;padding:16px;background:#f6f4ed;border:1px solid #e5e4d9;border-radius:8px;font-size:15px;line-height:1.65;color:#37463b;overflow-wrap:anywhere">Ny mejladress: <strong>{{ .NewEmail }}</strong></p>
+
+
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 0"><tr><td bgcolor="#205541" style="background:#205541;border-radius:8px;text-align:center">
+                  <a data-email-action="primary" href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email_change&amp;next=/mina-sidor/profil" style="display:inline-block;box-sizing:border-box;padding:15px 24px;border:1px solid #205541;border-radius:8px;font-size:16px;line-height:1.4;font-weight:bold;text-decoration:none;color:#ffffff">Bekräfta adressbytet</a>
+                </td></tr></table>
+          <p style="margin:20px 0 0;font-size:14px;line-height:1.65;color:#566359">Om du har fått ett bekräftelsemejl till både den nuvarande och den nya adressen behöver du öppna båda länkarna. Den nuvarande adressen gäller tills bytet är klart. Om du inte begärde ändringen ska du inte bekräfta den. Kontakta info@faddebo.se.</p>
+
+                <p style="margin:22px 0 0;font-size:13px;line-height:1.6;color:#566359">Fungerar inte knappen? Kopiera hela länken till webbläsaren:<br /><a data-email-action="fallback" href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email_change&amp;next=/mina-sidor/profil" style="color:#205541;word-break:break-all;overflow-wrap:anywhere">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email_change&amp;next=/mina-sidor/profil</a></p>
+        </td></tr>
+        <tr><td style="padding:20px 24px;background:#faf9f5;border-top:1px solid #e5e4d9;border-radius:0 0 12px 12px;font-size:12px;line-height:1.7;color:#566359">
+          <p style="margin:0 0 8px">Behöver du hjälp? <a href="mailto:info@faddebo.se" style="color:#205541;text-decoration:underline">info@faddebo.se</a></p>
+          <p style="margin:0">FaddeBo – ett varumärke inom Östgöta El Teknik AB, org.nr 559350-5620<br />Vadstenagatan 5A, 596 33, Skänninge</p>
+          <p style="margin:8px 0 0"><a href="{{ .SiteURL }}/integritetspolicy" style="color:#205541;text-decoration:underline">Så behandlar vi dina personuppgifter</a></p>
+        </td></tr>
+      </table>
+    </td></tr></table>
   </body>
 </html>

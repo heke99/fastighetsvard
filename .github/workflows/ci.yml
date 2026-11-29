@@ -37,6 +37,7 @@ jobs:
         run: npm install --global npm@10.9.2 && npm --version
       - run: npm ci
       - run: npm run lint
+      - run: npm run verify:email-templates
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:concurrency

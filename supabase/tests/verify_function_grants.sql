@@ -18,6 +18,7 @@ BEGIN
     'public.report_workspace(text,text,date,date,text,text,text,text,text,text,integer,integer,timestamptz)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',
     'public.claim_maintenance_mail(text,integer)',
+    'public.claim_portal_mail(text,integer)',
     'public.claim_listing_media_deletions(integer,text)',
     'public.finish_listing_media_deletion(text,uuid,boolean)',
     'public.write_audit_event(text,text,text,text,jsonb,jsonb,text,text,text)',

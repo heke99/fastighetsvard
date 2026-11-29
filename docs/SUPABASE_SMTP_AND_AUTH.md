@@ -1,5 +1,18 @@
 # FaddeBo – Supabase Auth, SMTP och e-postmallar
 
+## Aktuellt upplägg, 2026-11-29
+
+Den samlade mall- och anslutningsguiden finns i [FADDEBO_EMAILS.md](FADDEBO_EMAILS.md).
+Avsändaren är **FaddeBo <info@faddebo.se>**, med Resend för plattformens API-utskick
+och som avsedd SMTP-leverantör för Supabase Auth. `felanmalan@faddebo.se` är
+mottagare för interna felanmälningar. Dessa adresser måste ha fungerande
+inkorgar eller vidarebefordran hos mejlleverantören; att verifiera en avsändardomän
+i Resend skapar ingen inkorg.
+
+Det finns 13 Auth-mallar i `supabase/templates/manifest.json`. Den manifestfilen
+och de genererade HTML-filerna är aktuella; de äldre fem mallarna har ersatts.
+Hosted Supabase måste uppdateras separat från en Vercel-deployment.
+
 ## Vad som använder vilken nyckel
 
 Vanlig registrering, e-postbekräftelse, glömt lösenord och vanlig inloggning använder
@@ -48,14 +61,11 @@ SUPABASE_PROJECT_REF=DIN_PROJECT_REF
 
 ## Databas
 
-Kör i Supabase SQL Editor, i ordning:
-
-1. `supabase/manual/00_REPAIR_FADDEBO_AUTH_SCHEMA.sql`
-2. `supabase/manual/03_APPLY_FADDEBO_AUTH_SMTP_LOGIN_HARDENING.sql`
-3. `supabase/manual/01_CREATE_FADDEBO_OWNER.sql` när Auth-användaren finns
-4. `supabase/manual/04_VERIFY_FADDEBO_AUTH_SMTP_LOGIN.sql`
-
-Detta kräver inte `supabase link`.
+Använd den kanoniska framåtriktade migrationskedjan i `supabase/migrations`.
+De gamla manuella reparationsfilerna i `supabase/manual` hör till äldre
+installations-/reparationsärenden och ska inte köras om på den aktuella
+produktionsdatabasen för att uppdatera mejlmallar. Auth-mallar är konfiguration
+i Supabase, inte SQL-tabeller.
 
 Koden i detta repo förutsätter tabeller som `public."Organization"`, `public."User"`
 och `public."Role"`. Om Vercel pekar på ett annat Supabase-projekt med ett annat schema
@@ -65,11 +75,15 @@ Kör `npm run verify:auth` för att upptäcka fel projekt och saknade migratione
 ## Anpassad SMTP i Supabase
 
 Öppna Supabase Dashboard → Authentication → SMTP Settings och aktivera Custom SMTP.
-Använd uppgifterna från er SMTP-leverantör och följande avsändare:
+FaddeBo använder följande Resend-inställningar när domänen är verifierad:
 
 ```text
 Sender name: FaddeBo
 Sender email: info@faddebo.se
+Host: smtp.resend.com
+Port: 465
+Username: resend
+Password: en serverhemlig Resend API-nyckel för FaddeBos domän
 ```
 
 Kontrollera att SMTP-kontot eller domänen verkligen får skicka som
@@ -83,8 +97,9 @@ Auth-mejl skickas nu av Supabase via denna SMTP-konfiguration:
 - återställning av lösenord;
 - e-poständring och eventuell magic link.
 
-`RESEND_API_KEY` behövs inte för Auth-mejlen. Resend kan fortfarande användas av andra
-applikationsmejl som inte tillhör Supabase Auth.
+Vercels `RESEND_API_KEY` konfigurerar inte Supabase automatiskt. När Resend används
+som SMTP-leverantör måste en lämplig Resend API-nyckel även sparas som SMTP-lösenord
+i Supabase. Använd gärna separat nyckel med endast sändbehörighet för domänen.
 
 ## URL Configuration
 
@@ -115,14 +130,28 @@ Authentication → Email Templates och kopiera innehållet från följande filer
 | Supabase-mall | Ämne | Fil |
 |---|---|---|
 | Confirm signup | Bekräfta ditt FaddeBo-konto | `supabase/templates/confirmation.html` |
-| Invite user | Aktivera ditt FaddeBo-konto | `supabase/templates/invite.html` |
+| Invite user | Du är inbjuden till FaddeBo | `supabase/templates/invite.html` |
 | Reset password | Återställ ditt lösenord hos FaddeBo | `supabase/templates/recovery.html` |
 | Magic link | Din inloggningslänk till FaddeBo | `supabase/templates/magic_link.html` |
-| Change email | Bekräfta din nya e-postadress hos FaddeBo | `supabase/templates/email_change.html` |
+| Change email | Bekräfta ändringen av din mejladress hos FaddeBo | `supabase/templates/email_change.html` |
+| Reauthentication | Din säkerhetskod för FaddeBo | `supabase/templates/reauthentication.html` |
+
+De sju säkerhetsmallarna (ändrat lösenord, mejl eller telefon, tillagd/borttagen
+inloggningsmetod och tillagd/borttagen MFA-faktor) finns också i manifestet.
+Aktivering av säkerhetsaviseringar är en separat inställning. Mallfilerna ändrar
+inte vilka autentiseringsmetoder produkten erbjuder.
+
+`scripts/sync-auth-email-config.mjs --check` jämför driftens 26 ämnes-/HTML-fält
+utan att skriva. `--apply` säkerhetskopierar bara tidigare mallfält, sparar
+mallarna och läser tillbaka samtliga fält. Det ändrar inte SMTP, omdirigeringar,
+verifieringskrav eller säkerhetsflaggor. `SUPABASE_ACCESS_TOKEN` tillförs via
+lokal miljö, aldrig i kod, kommandoradsargument eller chatten.
 
 Mallarna använder `TokenHash` och länkar till `/auth/confirm`. Den routen verifierar
 engångstoken server-side, lagrar Supabase-sessionen i säkra cookies och skickar sedan
 användaren till Mina sidor eller sidan där lösenord väljs.
+Vid säkert adressbyte leder en lyckad första bekräftelse utan session till
+`/auth/adressbyte`. Mottagaren ska då bekräfta även länken i den andra inkorgen.
 
 Stäng av click tracking hos SMTP-leverantören för Auth-mejl om leverantören skriver om
 länkarna.
