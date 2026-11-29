@@ -157,7 +157,7 @@ const { error: apiKeyError } = await admin.from("ApiKey").insert({
   name: "CI invoice acceptance",
   keyPrefix: key.slice(0, 8),
   keyHash: createHash("sha256").update(key).digest("hex"),
-  scopes: ["invoices:read", "invoices:write"],
+  scopes: ["invoices:read", "invoices:write", "contracts:read", "units:read", "listings:read"],
 });
 assert.equal(apiKeyError, null, "Create the disposable invoice read key");
 
@@ -527,3 +527,45 @@ assert.equal(linkedCredit?.credits_invoice_id, linkedInvoice.id);
 assert.equal(runFixtureSql(`SELECT count(*) FROM public."Invoice"
   WHERE "invoiceNumber" IN (${rejectedInvoices.map(invoice => quoteSql(invoice.invoice_number)).join(", ")})`), "0");
 console.log("Invoice import E2E passed: exact contract and unit, credit origin, and ambiguous or mismatched rows in review");
+
+const zeroListingId = randomUUID();
+runFixtureSql(`
+  BEGIN;
+  UPDATE public."Contract" SET deposit = 0 WHERE id = ${quoteSql(signingContractId)};
+  UPDATE public."Unit" SET rent = 0, price = NULL WHERE id = ${quoteSql(signingUnitId)};
+  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category, rent, price)
+  VALUES (${quoteSql(zeroListingId)}, ${quoteSql(signingOrg)}, ${quoteSql(signingUnitId)}, 'Zero CI',
+    ${quoteSql(zeroListingId)}, 'Disposable fixture', 'RENTAL', 0, NULL);
+  COMMIT;
+`);
+const zeroContracts = await readInvoiceApi(`/api/v1/contracts?unit_id=${signingUnitId}`);
+assert.equal(zeroContracts.find(row => row.id === signingContractId)?.deposit, 0);
+const zeroUnits = await readInvoiceApi(`/api/v1/units?property_id=${signingPropertyId}`);
+assert.equal(zeroUnits.find(row => row.id === signingUnitId)?.rent, 0);
+assert.equal(zeroUnits.find(row => row.id === signingUnitId)?.price, null);
+const zeroListings = await readInvoiceApi("/api/v1/listings");
+assert.equal(zeroListings.find(row => row.id === zeroListingId)?.rent, 0);
+assert.equal(zeroListings.find(row => row.id === zeroListingId)?.price, null);
+console.log("API zero values E2E passed: zero and null remain distinct in contracts, units and listings");
+
+const syncConnectionId = randomUUID();
+const emailFixturePrefix = `fad-${randomUUID()}-`;
+runFixtureSql(`
+  BEGIN;
+  INSERT INTO public."IntegrationConnection" (id, "organizationId", provider, name)
+  VALUES (${quoteSql(syncConnectionId)}, ${quoteSql(signingOrg)}, 'ci-fad', 'Disposable synchronization');
+  INSERT INTO public."Person" ("organizationId", "firstName", "lastName", email)
+  VALUES (${quoteSql(signingOrg)}, 'Literal', 'CI', ${quoteSql(emailFixturePrefix + "Xperson@example.invalid")});
+  COMMIT;
+`);
+execFileSync("npm", ["exec", "--", "vitest", "run", "scripts/fad-backend-acceptance.test.ts"], {
+  stdio: "inherit",
+  timeout: 90000,
+  env: {
+    ...process.env,
+    FAD_FIXTURE_ORG: signingOrg,
+    FAD_FIXTURE_CONNECTION: syncConnectionId,
+    FAD_FIXTURE_EMAIL_PREFIX: emailFixturePrefix,
+    FAD_FIXTURE_OWNER_EMAIL: ownerEmail,
+  },
+});

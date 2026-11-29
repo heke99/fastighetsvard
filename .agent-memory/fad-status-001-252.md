@@ -8,15 +8,15 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 | Status | Antal |
 |---|---:|
-| V – Riktat verifierat | 61 |
-| K – Kodrättat, acceptans kvar | 84 |
+| V – Riktat verifierat | 64 |
+| K – Kodrättat, acceptans kvar | 81 |
 | D – Delvis rättat / mer underlag krävs | 58 |
 | O – Tidigare rättning, omverifiering kvar | 28 |
 | U – Ingen dokumenterad rättning | 20 |
 | P – Pausat | 1 |
 | **Totalt** | **252** |
 
-**78 kod-/utredningspunkter:** D + U. **112 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **61 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 190 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
+**78 kod-/utredningspunkter:** D + U. **109 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **64 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 187 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
 
 ### Bevis och fortsatt arbetssätt
 
@@ -219,7 +219,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-188 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-189 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
 | FAD-190 | P2 | V – Riktat verifierat | remediation-stage-a.test.ts: text formulas neutralized. PR5. |
-| FAD-191 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR5. Acceptansprov krävs. |
+| FAD-191 | P2 | V – Riktat verifierat | Autentiserade avtal-, objekt- och annonsrutter verifierar att nollvärden bevaras och skiljs från null. Serializerproven täcker även strängnoll. |
 | FAD-192 | P2 | K – Kodrättat, acceptans kvar | Source read model allows preserved signed evidence after cancellation; authenticated historical download test remains. PR5, main-kodkontroll. Acceptansprov krävs. |
 | FAD-193 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-194 | P2 | V – Riktat verifierat | remediation-work-report.test.ts and verify_work_order_lifecycle.sql: invalid values rejected. main-kodkontroll. |
@@ -230,7 +230,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-199 | — | K – Kodrättat, acceptans kvar | Invoice / contract / unit link; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-200 | — | K – Kodrättat, acceptans kvar | Import response state; originalacceptans saknas. PR6. Acceptansprov krävs. |
 | FAD-201 | — | D – Delvis/underlag krävs | Ogiltiga Authorization-rubriker stoppar före databasuppslag. Giltiga nycklar läses via hashindex med begränsad projektion och behåller omedelbar revokering. Fyra enhetsprov. Ursprungligt prestandakrav och databasprov kvarstår. |
-| FAD-202 | — | K – Kodrättat, acceptans kvar | Email identity lookup; originalacceptans saknas. PR5. Acceptansprov krävs. |
+| FAD-202 | — | V – Riktat verifierat | Repositoryprov mot lokal PostgreSQL verifierar normalisering och att procent och understreck behandlas bokstavligt även när närliggande identiteter finns. |
 | FAD-203 | — | V – Riktat verifierat | GitHub #10 identifierar återställning av lyckad leverans. Villkorad uppdatering kontrollerar organisation, status, försök och att lyckad leveranstid saknas. Fyra enhetsprov täcker bevarad leveranshistorik och tillåten återköning. Test med verklig kö och leverantör återstår. |
 | FAD-204 | — | V – Riktat verifierat | Riktat repositoryprov verifierar samma innehåll, konflikt för typ och belopp samt åtskilda organisations-ID:n. |
 | FAD-205 | — | D – Delvis/underlag krävs | Stage A partial credit/reference correction. PR5. |
@@ -273,7 +273,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-242 | — | V – Riktat verifierat | Autentiserad fakturaimport verifierar att dubbla referensfält på samma avtal ger samma avtals- och objektkoppling och att tvetydighet eller fel avtalspart går till granskning utan fakturaskrivning. |
 | FAD-243 | — | V – Riktat verifierat | Autentiserad fakturaimport verifierar att en korrekt kredit behåller ursprungsfakturans ID. Saknat ursprung, fel kund eller fel valuta går till granskning utan fakturaskrivning. |
 | FAD-244 | — | V – Riktat verifierat | Alla dokumenterade eventtyper provade. Workerprov verifierar permanent avvisning och återförsök vid temporärt fel. |
-| FAD-245 | — | K – Kodrättat, acceptans kvar | Sync type; originalacceptans saknas. PR5. Acceptansprov krävs. |
+| FAD-245 | — | V – Riktat verifierat | Repositoryprov mot lokal PostgreSQL verifierar att lyckad synk flyttar fram synktiden, att misslyckad eller delvis lyckad synk bevarar den och att en äldre slutförandetid inte skriver över en nyare. |
 | FAD-246 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-247 | — | D – Delvis/underlag krävs | Signeringsunderlag och bilagor kontrolleras för PDF-version och avslutande EOF innan lagring. Riktade prov för avklippta och felmärkta filer. Originalacceptans och eventuell validering av dokumentets interna struktur återstår. |
 | FAD-248 | — | D – Delvis/underlag krävs | Source hash/version checks improved; full attachment/signing journey remains. PR5. |
@@ -284,9 +284,9 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 ## ID-listor för arbetskö
 
-**V – Riktat verifierat (61):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-153, FAD-167, FAD-190, FAD-194, FAD-195, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-222, FAD-232, FAD-233, FAD-239, FAD-240, FAD-241, FAD-242, FAD-243, FAD-244, FAD-249, FAD-250, FAD-251, FAD-252.
+**V – Riktat verifierat (64):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-153, FAD-167, FAD-190, FAD-191, FAD-194, FAD-195, FAD-202, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-222, FAD-232, FAD-233, FAD-239, FAD-240, FAD-241, FAD-242, FAD-243, FAD-244, FAD-245, FAD-249, FAD-250, FAD-251, FAD-252.
 
-**K – Kodrättat, acceptans kvar (84):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-191, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-202, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237, FAD-245.
+**K – Kodrättat, acceptans kvar (81):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-138, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-192, FAD-193, FAD-198, FAD-199, FAD-200, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237.
 
 **D – Delvis/underlag krävs (58):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-137, FAD-143, FAD-146, FAD-147, FAD-148, FAD-155, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-197, FAD-201, FAD-205, FAD-208, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-247, FAD-248.
 
