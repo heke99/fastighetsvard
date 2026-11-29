@@ -248,6 +248,7 @@ export async function finishIntegrationSyncJob(input: {
     .update({ ...input.values, finishedAt })
     .eq("organizationId", input.organizationId)
     .eq("id", input.jobId)
+    .eq("connectionId", input.connectionId)
     .select("id,status,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error")
     .single();
   if (error) fail("Slutför integrationsjobb", error);
@@ -256,7 +257,8 @@ export async function finishIntegrationSyncJob(input: {
     .from("IntegrationConnection")
     .update({ lastSyncAt: finishedAt })
     .eq("organizationId", input.organizationId)
-    .eq("id", input.connectionId);
+    .eq("id", input.connectionId)
+    .or(`lastSyncAt.is.null,lastSyncAt.lt.${finishedAt}`);
   if (connectionError) fail("Uppdatera integrationens synktid", connectionError);
   return data as unknown as Row;
 }
