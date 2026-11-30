@@ -150,11 +150,12 @@ export async function resendConfirmationAction(
     }
   } catch {
     console.error("FaddeBo confirmation resend could not connect to Auth");
+    return { status: "error", message: "Anropet kunde inte bekräftas. Kontrollera anslutningen och försök igen." };
   }
 
   return {
-    status: "success",
-    message: "Om ditt konto behöver verifieras kan du få ett nytt bekräftelsemejl. Kontrollera inkorgen och försök igen senare om inget mejl kommer.",
+    status: "idle",
+    message: "Begäran har behandlats. Av integritetsskäl kan vi inte bekräfta om ett mejl har skickats. Kontrollera inkorgen och försök igen senare vid behov.",
   };
 }
 

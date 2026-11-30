@@ -31,3 +31,11 @@ export function maintenanceRequestLocationLabel(request: {
   if (request.propertyId) return "Allmänt utrymme – fastighetens adress saknas";
   return "Plats saknas";
 }
+
+/** Resolve only a current rental's explicit unit or common-area property. */
+export function resolveMaintenanceRentalLocation(units: readonly {id:string; propertyId?:string|null}[], locationId:string) {
+  const unit = units.find(item => Boolean(item.propertyId) && locationId === `unit:${item.id}`);
+  if (unit?.propertyId) return {unitId:unit.id,propertyId:unit.propertyId};
+  const common = units.find(item => Boolean(item.propertyId) && locationId === `property:${item.propertyId}`);
+  return {unitId:undefined,propertyId:common?.propertyId ?? undefined};
+}

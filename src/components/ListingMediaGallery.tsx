@@ -41,7 +41,7 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
     <div className={mode === "cover" ? "h-full w-full" : "grid gap-4 sm:grid-cols-2"}>
       {visibleImages.map((photo, offset) => {
         const index = mode === "cover" ? 0 : startIndex + offset;
-        const label = photo.caption || `${title}, bild ${index + 1}`;
+        const label = photo.caption?.trim() || `${title}, bild ${index + 1}`;
         return <button key={photo.id} type="button" onClick={() => open(index)} aria-label={`Förstora ${label}`} className={`group relative block w-full overflow-hidden bg-stone-100 text-left focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${mode === "cover" ? "h-full" : "aspect-[4/3] rounded-lg border border-stone-200"}`}>
           <ListingPhoto src={photo.url} alt={label} sizes={mode === "cover" ? "(min-width: 1152px) 1104px, 100vw" : "(min-width: 1152px) 350px, (min-width: 640px) 48vw, 100vw"} className={mode === "cover" ? "object-cover" : "object-contain"} priority={mode === "cover"} />
           <span className="absolute bottom-3 left-3 rounded-lg bg-stone-900/85 px-3 py-2 text-sm font-semibold text-white group-hover:bg-stone-900" aria-hidden="true">{mode === "cover" && images.length > 1 ? `Visa ${images.length} bilder` : "Förstora bild"}</span>
@@ -64,7 +64,7 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
             if (!start || images.length < 2 || event.changedTouches.length !== 1 || event.touches.length > 0) return;
             const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
             if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
-          }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} src={current.url} alt={current.caption || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
+          }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} src={current.url} alt={current.caption?.trim() || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
         )}
         {images.length > 1 && <p className="mt-2 text-center text-sm text-stone-600">Svep i sidled eller använd bildknapparna.</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
