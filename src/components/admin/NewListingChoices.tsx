@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 
 type Unit = { id: string; label: string; rent: string; price: string; title: string; description: string; type: string };
-const categoryFor = (unit?: Unit) => unit?.type === "COMMERCIAL" ? "COMMERCIAL" : ["PARKING", "GARAGE", "CARPORT"].includes(unit?.type ?? "") ? "PARKING" : "RENTAL";
+const categoryFor = (unit?: Unit) => ["COMMERCIAL", "OFFICE", "RETAIL", "WAREHOUSE"].includes(unit?.type ?? "") ? "COMMERCIAL" : "RENTAL";
 export function NewListingChoices({ units, initialUnitId, initialCategory, initialRent, initialPrice, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; initialCategory?: string; initialRent?: string; initialPrice?: string; initialTitle?: string; initialDescription?: string }) {
   const initialUnit = units.find(unit => unit.id === initialUnitId);
   const touched = useRef(new Set<string>(Object.entries({ category: initialCategory, rent: initialRent, price: initialPrice, title: initialTitle, description: initialDescription }).filter(([, value]) => value !== undefined).map(([key]) => key)));
@@ -16,7 +16,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [category, setCategory] = useState(initialCategory ?? categoryFor(initialUnit));
+  const [category, setCategory] = useState(initialCategory === "RENTAL" || initialCategory === "COMMERCIAL" ? initialCategory : categoryFor(initialUnit));
   const [rent, setRent] = useState(initialRent ?? initialUnit?.rent ?? "");
   const [price, setPrice] = useState(initialPrice ?? initialUnit?.price ?? "");
   const [title, setTitle] = useState(initialTitle ?? initialUnit?.title ?? "");
@@ -64,9 +64,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
         <label htmlFor="category" className="label">Kategori</label>
         <select id="category" name="category" required value={category} onChange={event => { touched.current.add("category"); setCategory(event.target.value); }} className="input">
           <option value="RENTAL">Uthyrning</option>
-          <option value="SALE">Försäljning</option>
           <option value="COMMERCIAL">Lokal</option>
-          <option value="PARKING">Parkering</option>
         </select>
       </div>
       <div>

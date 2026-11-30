@@ -18,9 +18,9 @@ vi.mock("@/lib/supabase/server", () => ({
 describe("saved listing searches", () => {
   it("distinguishes categories and sort orders using Swedish labels", () => {
     expect(describeSavedSearch({ basePath: "/parkering", city: "Motala", sort: "rent_asc", elevator: "1" }))
-      .toBe("Parkering · Ort: Motala · Lägsta hyra först");
+      .toBe("Sökningen är inte längre tillgänglig");
     expect(describeSavedSearch({ basePath: "/till-salu", city: "Motala", sort: "price_desc", elevator: "1" }))
-      .toBe("Bostäder till salu · Ort: Motala · Hiss · Högsta pris först");
+      .toBe("Sökningen är inte längre tillgänglig");
   });
 
   it("drops page, default sort and irrelevant filters before recreating a legacy link", () => {

@@ -23,7 +23,7 @@ export function NewUnitFields({ properties, initialPropertyId = "" }: { properti
         setValues(current => ({ ...current, ...inheritedUnitAddress(current, property, next) })); setPropertyId(event.target.value);
       }} className="input"><option value="">Välj fastighet …</option>{properties.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
       {field("unitNumber", "Objektsnummer", { required: true, maxLength: 100 })}
-      <div><label htmlFor="new-unit-type" className="label">Objektstyp</label><select id="new-unit-type" name="type" required className="input" value={type} onChange={event => setType(event.target.value)}>{Object.entries(UNIT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+      <div><label htmlFor="new-unit-type" className="label">Objektstyp</label><select id="new-unit-type" name="type" required className="input" value={type} onChange={event => setType(event.target.value)}>{Object.entries(UNIT_TYPE_LABELS).filter(([value]) => ['APARTMENT','STUDENT','SHORT_TERM','COMMERCIAL','OFFICE','RETAIL','WAREHOUSE'].includes(value)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
       {sections.residential && field("apartmentNumber", "Lägenhetsnummer (valfritt)", { maxLength: 100 })}
       {field("address", "Adress", { required: true, maxLength: 300, autoComplete: "street-address" })}
       {field("postalCode", "Postnummer (valfritt)", { maxLength: 20, autoComplete: "postal-code" })}
@@ -36,7 +36,7 @@ export function NewUnitFields({ properties, initialPropertyId = "" }: { properti
       {sections.sale ? field("price", "Försäljningspris (kr, valfritt)", { type: "number", step: "0.01", min: "0" }) : field("rent", "Hyra (kr/mån, valfritt)", { type: "number", step: "0.01", min: "0" })}
       {!sections.sale && field("noticePeriodMonths", "Uppsägningstid (månader)", { type: "number", min: "0", step: "1" })}
     </div>
-    <fieldset className="space-y-2"><legend className="font-medium">Egenskaper för {UNIT_TYPE_LABELS[type].toLocaleLowerCase("sv-SE")}</legend><div className="flex flex-wrap gap-x-5 gap-y-2">{sections.features.map(name => <label key={name} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name={name} value="1" checked={selectedFeatures.includes(name)} onChange={event => setSelectedFeatures(current => event.target.checked ? [...current, name] : current.filter(item => item !== name))} className="h-5 w-5" />{features[name]}</label>)}</div></fieldset>
+    <fieldset className="space-y-2"><legend className="font-medium">Egenskaper för {UNIT_TYPE_LABELS[type].toLocaleLowerCase("sv-SE")}</legend><div className="flex flex-wrap gap-x-5 gap-y-2">{sections.features.filter(name => name !== 'hasParking').map(name => <label key={name} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name={name} value="1" checked={selectedFeatures.includes(name)} onChange={event => setSelectedFeatures(current => event.target.checked ? [...current, name] : current.filter(item => item !== name))} className="h-5 w-5" />{features[name]}</label>)}</div></fieldset>
     <div><label htmlFor="new-unit-description" className="label">Beskrivning (valfritt)</label><textarea id="new-unit-description" name="description" rows={4} maxLength={10000} value={values.description} onChange={event => setValues(current => ({ ...current, description: event.target.value }))} className="input" /></div>
   </>;
 }

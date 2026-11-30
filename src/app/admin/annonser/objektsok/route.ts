@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   const q = (request.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 120);
   const page = parseAdminPage(request.nextUrl.searchParams.get("sida") ?? undefined);
   let query = createAdminClient().from("Unit").select("id,unitNumber,address,city,rent,price,description,type", { count: "exact" })
-    .eq("organizationId", user.organizationId).in("status", ["NOT_PUBLISHED", "UPCOMING", "DRAFT", "PUBLISHED"]);
+    .eq("organizationId", user.organizationId).in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]).in("status", ["NOT_PUBLISHED", "UPCOMING", "DRAFT", "PUBLISHED"]);
   if (scope !== null) query = query.in("propertyId", scope);
   if (q) { const pattern = adminSearchPattern(q); query = query.or(`unitNumber.ilike.${pattern},address.ilike.${pattern}`); }
   const { data, error, count } = await query.order("unitNumber").order("id").range((page - 1) * 50, page * 50 - 1);

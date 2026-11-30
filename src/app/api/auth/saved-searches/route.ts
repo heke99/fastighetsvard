@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { normalizeSavedSearch } from "@/lib/saved-search";
+import { normalizeSavedSearch, isRetiredSavedSearch } from "@/lib/saved-search";
 import {
   createMySavedSearch,
   deleteMySavedSearch,
@@ -10,7 +10,7 @@ import {
 
 const schema = z.object({
   name: z.string().trim().min(1).max(120),
-  criteria: z.record(z.string(), z.string()),
+  criteria: z.record(z.string(), z.string()).refine(value => !isRetiredSavedSearch(value)),
 });
 
 export async function PATCH(req: NextRequest) {

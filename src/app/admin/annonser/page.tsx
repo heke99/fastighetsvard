@@ -44,7 +44,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const propertyId = uuid(fastighet);
   const choiceSearch = typeof objektsok === "string" ? objektsok.trim().slice(0, 120) : "";
   const choiceAddress = soktyp === "adress";
-  const categories: Record<string, string> = { RENTAL: "Uthyrning", SALE: "Försäljning", COMMERCIAL: "Lokal", PARKING: "Parkering" };
+  const categories: Record<string, string> = { RENTAL: "Uthyrning", COMMERCIAL: "Lokal" };
   const status = typeof rawStatus === "string" && Object.hasOwn(statusLabels, rawStatus) ? rawStatus : "";
   const category = typeof kategori === "string" && Object.hasOwn(categories, kategori) ? kategori : "";
   const detailId = typeof hantera === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(hantera) ? hantera : undefined;

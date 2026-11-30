@@ -1,7 +1,9 @@
 const baseUrl = (process.env.E2E_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
 const pages = [
-  ["/", "Trygga bostäder och lokaler nära dig"],
+  ["/", "Hitta hem hos FaddeBo"],
   ["/lediga-bostader", "Lediga bostäder"],
+  ["/felanmalan", "Felanmälan"],
+  ["/intresseanmalan", "Intresseanmälan"],
   ["/logga-in", "Logga in"],
   ["/skapa-konto", "Skapa konto"],
 ];

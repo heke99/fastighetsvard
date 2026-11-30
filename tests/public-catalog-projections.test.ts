@@ -12,6 +12,7 @@ it("uses lightweight projections for search cards and sitemap entries", async ()
     const query = {
       select: vi.fn((columns: string) => { projections.push(columns); return query; }),
       eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
       order: vi.fn().mockReturnThis(),
       range: vi.fn().mockImplementation(() => Promise.resolve({
         data: table === "public_property_catalog" ? [{ id: "property A" }, { id: "property B" }] :

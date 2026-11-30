@@ -34,7 +34,7 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
   if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
     const {data,error}=await createAdminClient().from("PublicIntake").select("id,email").eq("organizationId",job.organizationId).eq("kind","interest").eq("id",job.aggregateId).maybeSingle();
     if(error||!data)throw new Error("interest_context_missing");
-    rendered=job.eventType==="interest.mail.internal"?renderInterestMail(getBranding().leasingEmail,data.id,true,key):job.recipient===data.email?renderInterestMail(job.recipient,data.id,false,key):null;
+    rendered=job.eventType==="interest.mail.internal"?renderInterestMail(getBranding().leasingEmail,data.id,true,key):job.recipient&&job.recipient===data.email?renderInterestMail(job.recipient,data.id,false,key):null;
   }else{
     const context=await getMaintenanceNotificationContext(job.organizationId,job.aggregateId);
     if(!context)throw new Error("maintenance_context_missing");
