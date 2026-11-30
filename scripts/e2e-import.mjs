@@ -28,7 +28,11 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
   let actionPosts = 0;
   let faultInjected = false;
   const unexpectedErrors = [];
-  page.on("pageerror", error => { if (failureMode === "none") unexpectedErrors.push(error.message); });
+  page.on("pageerror", error => {
+    if (failureMode === "none" || /hydration|Minified React error #418/i.test(error.message)) {
+      unexpectedErrors.push(`${new URL(page.url()).pathname}: ${error.message}`);
+    }
+  });
   await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
     if (route.request().method() !== "POST" || failureMode === "none") return route.continue();
     actionPosts += 1;
@@ -64,6 +68,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     assert.equal(await progress().getAttribute("value"), String(value));
   }
   async function enterPreview(source, count) {
+    await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
     await page.getByLabel("CSV-innehåll", { exact: true }).fill(source);
     await page.getByRole("button", { name: "2. Förhandsgranska", exact: true }).click();
     await page.getByText(`Förhandsgranskning klar: ${count} rader.`, { exact: true }).waitFor();
@@ -97,6 +102,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     // client receipt. The saved job must supply the confirmed database offset.
     failureMode = "none";
     await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
+    await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
     await assertProgress(100);
     console.log("FAD154: fresh page restored database offset");
     assert.equal(await page.getByLabel("CSV-innehåll", { exact: true }).inputValue(), "");
