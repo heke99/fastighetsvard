@@ -59,13 +59,17 @@ export async function DELETE(req: NextRequest) {
     );
   }
   const id = new URL(req.url).searchParams.get("id");
-  if (!id) {
+  if (!id || id.length > 128) {
     return NextResponse.json(
       { error: { code: "validation_error", message: "id krävs." } },
       { status: 422 }
     );
   }
   // Ägarkontroll: endast egna bevakningar kan tas bort.
-  const deleted = await deleteMySavedSearch(user.personId, id);
-  return NextResponse.json({ data: { deleted } });
+  try {
+    const deleted = await deleteMySavedSearch(user.personId, id);
+    return NextResponse.json({ data: { deleted } }, {headers:{"Cache-Control":"private, no-store"}});
+  } catch {
+    return NextResponse.json({error:{code:"saved_search_delete_failed",message:"Sökningen kunde inte tas bort. Försök igen."}}, {status:503,headers:{"Cache-Control":"private, no-store"}});
+  }
 }

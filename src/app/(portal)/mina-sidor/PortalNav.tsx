@@ -82,7 +82,7 @@ export function PortalNav({ isTenant, unreadCount = 0 }: { isTenant: boolean; un
       </button>
       <div
         id="mina-sidor-navigation"
-        className={`card mt-2 divide-y divide-stone-100 overflow-hidden lg:sticky lg:top-24 lg:mt-0 lg:block ${mobileOpen ? "block" : "hidden"}`}
+        className={`card mt-2 divide-y divide-stone-100 overflow-hidden lg:sticky lg:top-24 lg:mt-0 lg:block ${mobileOpen ? "block max-h-[60vh] overflow-y-auto lg:max-h-none" : "hidden"}`}
       >
         <ul>{visibleItems.filter(item => item.exact).map(renderItem)}</ul>
         {groups.map(group => (

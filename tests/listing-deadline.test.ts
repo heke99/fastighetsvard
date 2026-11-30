@@ -17,3 +17,5 @@ describe("listing deadline", () => {
     expect(() => listingDeadline("2026-02-30")).toThrow("giltigt datum");
   });
 });
+
+it("FAD-038: malformed historical dates have explicit fallback, leap day retains the whole Swedish day",()=>{expect(formatListingDeadline("invalid")).toBe("Datum saknas");expect(listingDeadline("2028-02-29")).toBe("2028-02-29T22:59:59.999Z");expect(formatListingDeadline(listingDeadline("2028-02-29"))).toBe("2028-02-29");});

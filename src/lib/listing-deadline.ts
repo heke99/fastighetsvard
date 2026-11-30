@@ -20,5 +20,5 @@ export function formatListingDeadline(value: Date | string): string {
   const instant = typeof value === "string" && !/(?:Z|[+-]\d\d(?::?\d\d)?)$/i.test(value)
     ? new Date(`${value}Z`)
     : new Date(value);
-  return instant.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+  return Number.isFinite(instant.getTime()) ? instant.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }) : "Datum saknas";
 }

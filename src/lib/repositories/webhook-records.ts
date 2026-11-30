@@ -56,7 +56,7 @@ export async function getWebhookDelivery(deliveryId: string, organizationId?: st
   if (!data) return null;
   const { data: subscription, error: subscriptionError } = await admin
     .from("WebhookSubscription")
-    .select("id,url,secret,isActive")
+    .select("id,url,secret,isActive,retiredAt")
     .eq("id", data.subscriptionId)
     .eq("organizationId", data.organizationId)
     .maybeSingle();
@@ -85,7 +85,7 @@ export async function recordWebhookDeliveryAttempt(input: {
   return data as { status: "delivered" | "failed" | "dead_letter" | "stale" };
 }
 
-export async function claimWebhookDeliveries(limit: number) {
+export async function claimWebhookDeliveries(limit: number): Promise<string[]> {
   const { data, error } = await createAdminClient().rpc("claim_webhook_deliveries", {
     p_limit: limit,
   });

@@ -17,7 +17,8 @@ export function DeleteSavedSearchButton({ id }: { id: string }) {
     setError(false);
     try {
       const response = await fetch(`/api/auth/saved-searches?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      if (!response.ok || typeof result?.data?.deleted !== "boolean") {
         setError(true);
         return;
       }

@@ -257,9 +257,9 @@ export async function ListingSearchPage({
               <a href={basePath} className="btn-secondary">Rensa</a>
             </div>
           </QueryForm>
-          {user?.personId && (
+          {user?.personId ? (
             <SaveSearchButton key={searchHref} criteria={criteria} initiallySaved={initiallySaved} />
-          )}
+          ) : <Link href={`/logga-in?${new URLSearchParams({next:searchHref})}`} className="btn-secondary mt-3 w-full">Logga in för att spara sökningen</Link>}
         </aside>
 
         {/* Resultat */}
@@ -299,7 +299,7 @@ export async function ListingSearchPage({
                     <option value="rent_desc">Hyra, högst först</option>
                   </>
                 )}
-                <option value="area_desc">{isCommercial ? "Lokalarea, störst först" : isParking ? "Yta, störst först" : "Boyta, störst först"}</option>
+                <option value="area_desc">{isCommercial ? "Lokalarea, störst först" : isParking || isMixedCatalog ? "Yta, störst först" : "Boyta, störst först"}</option>
                 <option value="move_in">Tillträdesdatum</option>
               </select>
               <button type="submit" className="btn-secondary py-1.5">Sortera</button>
@@ -324,11 +324,7 @@ export async function ListingSearchPage({
                   : category === "RENTAL" ? "Det finns inga publicerade bostäder just nu." : "Det finns inga publicerade annonser i kategorin just nu."}
               </p>
               {pageOutOfRange ? <a href={pageHref(1)} className="btn-primary">Till första resultatsidan</a> : hasFilters && <a href={basePath} className="btn-secondary">Rensa alla filter</a>}
-              {!user?.personId && (
-                <Link href={`/logga-in?${new URLSearchParams({ next: searchHref })}`} className="btn-secondary">
-                  Logga in för att spara sökningen
-                </Link>
-              )}
+
             </div>
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">

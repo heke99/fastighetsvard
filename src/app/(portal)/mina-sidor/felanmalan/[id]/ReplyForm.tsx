@@ -26,11 +26,11 @@ export function ReplyForm({ requestId, initialOperationId }: { requestId: string
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="operationId" value={state.nextOperationId ?? operationId} />
       <label htmlFor="reply-body" className="label">Skriv till förvaltaren</label>
-      <textarea id="reply-body" name="body" required maxLength={4000} rows={3} disabled={pending} value={body} onChange={event => setBody(event.target.value)} className="input" />
-      {state.status === "error" && <p ref={feedback} tabIndex={-1} role="alert" className="form-error">{state.message}</p>}
+      <textarea id="reply-body" name="body" required maxLength={4000} rows={3} aria-invalid={state.status === "error"} aria-describedby={state.status === "error" ? "reply-error" : undefined} disabled={pending} value={body} onChange={event => setBody(event.target.value)} className="input" />
+      {state.status === "error" && <p id="reply-error" ref={feedback} tabIndex={-1} role="alert" className="form-error">{state.message}</p>}
       <SessionRecoveryNotice message={state.message} />
       {state.status === "success" && <p role="status">{state.message}</p>}
-      <button type="submit" className="btn-secondary" disabled={pending}>{pending ? "Skickar …" : "Skicka svar"}</button>
+      <button type="submit" className="btn-secondary" disabled={pending || !body.trim()}>{pending ? "Skickar …" : "Skicka svar"}</button>
     </form>
   );
 }
