@@ -24,13 +24,13 @@ export default async function FavoritesPage() {
           <p className="font-semibold text-stone-700">Du har inga sparade favoriter.</p>
           <Link href="/lediga-bostader" className="btn-primary mt-4">Sök bostad</Link>
         </div>
-      ) : (
+      ) : listings.length > 0 ? (
         <div className="grid gap-5 sm:grid-cols-2">
           {listings.map((listing) => (
             <ListingCard key={listing.id} listing={listing as ListingWithUnit} isFavorite />
           ))}
         </div>
-      )}
+      ) : null}
       {unavailableIds.length > 0 && (
         <section aria-label="Otillgängliga favoriter" className="space-y-3">
           <h2 className="text-lg font-semibold text-stone-900">Otillgängliga favoriter</h2>
