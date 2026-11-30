@@ -95,3 +95,44 @@ describe("FAD-143: legacy customer review visibility", () => {
     await expect(restrictCustomerReviewForDisplay("org", item)).rejects.toThrow("lookup failed");
   });
 });
+
+
+describe("FAD-143: direct customer review resolution", () => {
+  const item = { id: "review", entityType: "customer", externalSystem: "provider",
+    externalId: "customer", payload: { email: "fixture@example.invalid" } };
+  it("cannot remap a protected identity by submitting a different person", async () => {
+    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.findExternalReferenceRecord.mockResolvedValue(null);
+    mocks.findIntegrationPersonMatches.mockResolvedValue([{ id: "protected", protectedIdentity: true }]);
+    await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
+      .rejects.toThrow("Kunduppgifterna kan inte behandlas");
+    expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
+    expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
+  });
+  it("leaves the review pending when the identity check fails", async () => {
+    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.findExternalReferenceRecord.mockRejectedValue(new Error("lookup failed"));
+    await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
+      .rejects.toThrow("lookup failed");
+    expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
+    expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
+  });
+  it("retains deliberate rejection without reading protected contact data", async () => {
+    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.resolveSyncReviewRecord.mockResolvedValue({ id: "review", status: "REJECTED" });
+    await expect(resolveReviewItem("org", "review", { actorUserId: "staff", reject: true }))
+      .resolves.toMatchObject({ status: "REJECTED" });
+    expect(mocks.findExternalReferenceRecord).not.toHaveBeenCalled();
+    expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
+  });
+  it("keeps an ordinary, unmatched customer eligible for explicit resolution", async () => {
+    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.findExternalReferenceRecord.mockResolvedValue(null);
+    mocks.findIntegrationPersonMatches.mockImplementation(async (_org, field) =>
+      field === "id" ? [{ id: "selected", protectedIdentity: false }] : []);
+    mocks.resolveSyncReviewRecord.mockResolvedValue({ id: "review", status: "RESOLVED" });
+    await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
+      .resolves.toMatchObject({ status: "RESOLVED" });
+    expect(mocks.upsertExternalReferenceRecord).toHaveBeenCalledWith(expect.objectContaining({ personId: "selected", organizationId: "org" }));
+  });
+});
