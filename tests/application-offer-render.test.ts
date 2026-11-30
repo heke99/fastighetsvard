@@ -17,7 +17,7 @@ it("shows the Swedish deadline and exposes the response action for complete term
   }));
   expect(render({})).not.toContain("offer-action");
   const html = render({ offeredRent: 8000, offeredStartDate: "2027-01-01", offeredNoticePeriodMonths: 3 });
-  expect(html).toMatch(/datetime="2026-12-01T13:30:00Z"/i);
+  expect(html).toMatch(/datetime="2026-12-01T13:30:00.000Z"/i);
   expect(html).toContain("14:30");
   expect(html).toContain("offer-action");
 });

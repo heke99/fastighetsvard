@@ -1,3 +1,5 @@
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
+
 const stockholmLocalTime = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Stockholm",
   year: "numeric",
@@ -10,7 +12,8 @@ const stockholmLocalTime = new Intl.DateTimeFormat("sv-SE", {
 
 export function formatStockholmDateTimeInput(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
-  const timestamp = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`;
+  const timestamp = utcTimestampForClient(value);
+  if (!timestamp) return undefined;
   const date = new Date(timestamp);
   return Number.isFinite(date.getTime()) ? stockholmLocalTime.format(date).replace(" ", "T") : undefined;
 }
