@@ -42,38 +42,50 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
       }
     } finally { await browser.close(); }
   }
-  const text = value => value.replace(/&(?:amp|quot|apos|lt|gt|#\d+|#x[0-9a-f]+);/gi, entity => {
-    const named = { "&amp;": "&", "&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">" };
-    if (Object.hasOwn(named, entity)) return named[entity];
-    return String.fromCodePoint(entity.startsWith("&#x") ? parseInt(entity.slice(3, -1), 16) : Number(entity.slice(2, -1)));
-  });
+  // ActionForm wraps its server action in a client callback. It deliberately
+  // has no progressive-enhancement $ACTION_* fields in the SSR HTML. Exercise
+  // the actual hydrated browser and capture the real Next action response.
   async function actionForm(contractId, marker) {
     const path = `/admin/avtal/${contractId}/signering`;
-    const response = await request(path, staff.cookies);
-    assert.equal(response.status, 200, "Staff signing review renders");
-    const html = await response.text();
-    const form = [...html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].map(match => match[0]).find(value => value.includes(marker));
-    assert.ok(form, `Signing action ${marker} is present`);
-    const fields = [];
-    for (const [input] of form.matchAll(/<input\b[^>]*>/gi)) {
-      const name = input.match(/\bname="([^"]*)"/i)?.[1];
-      const value = input.match(/\bvalue="([^"]*)"/i)?.[1] ?? "";
-      if (name && (name.startsWith("$ACTION_") || ["contractId", "versionId"].includes(name))) fields.push([text(name), text(value)]);
-    }
-    assert.ok(fields.some(([name]) => name.startsWith("$ACTION_")), "Real React action binding");
-    return async entries => {
-      const body = new FormData();
-      for (const [name, value] of fields) body.append(name, value);
-      for (const [name, value, filename] of entries) {
-        if (filename) body.append(name, value, filename);
-        else body.append(name, value);
-      }
-      const cookie = [...staff.cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; ");
-      const result = await fetch(app + path, { method: "POST", body, headers: { cookie, origin: app },
-        redirect: "manual", signal: AbortSignal.timeout(60000) });
-      assert.equal(result.status, 200, "Signing server action returns a rendered result");
-      return result.text();
-    };
+    const browser = await chromium.launch({ headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
+    try {
+      const context = await browser.newContext();
+      await context.addCookies([...staff.cookies].map(([name,value]) => ({ name,value:encodeURIComponent(value),url:app })));
+      const page = await context.newPage();
+      const response = await page.goto(app + path, { waitUntil: "networkidle" });
+      assert.equal(response?.status(), 200, "Staff signing review renders");
+      const button = page.getByRole("button", {
+        name: marker === 'name="source"' ? "Publicera signeringsunderlag" : marker, exact: true,
+      });
+      await button.waitFor({ state: "visible" });
+      return async entries => {
+        try {
+          const form = button.locator("xpath=ancestor::form");
+          const files = new Map();
+          for (const [name,value,filename] of entries) {
+            if (filename) {
+              const list = files.get(name) ?? [];
+              list.push({ name:filename, mimeType:value.type, buffer:Buffer.from(await value.arrayBuffer()) });
+              files.set(name,list);
+            } else if (name === "confirm") {
+              assert.equal(value,"1");
+              await form.locator('input[name="confirm"]').check();
+            } else {
+              throw new Error("Unsupported signing fixture field");
+            }
+          }
+          for (const [name,list] of files) await form.locator(`input[name="${name}"]`).setInputFiles(list);
+          const pending = page.waitForResponse(res => res.request().method() === "POST"
+            && new URL(res.url()).pathname === path
+            && Boolean(res.request().headers()["next-action"]), { timeout: 60000 });
+          await button.click();
+          const result = await pending;
+          assert.equal(result.status(),200,"Signing server action returns a real response");
+          return await result.text();
+        } finally { await browser.close(); }
+      };
+    } catch (error) { await browser.close(); throw error; }
   }
   async function createContract() {
     const contractId = randomUUID();
@@ -138,8 +150,10 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
         WHERE c.id=${quoteSql(contractId)}`), previous, "Rejected replacement preserves status and active session");
     }
     await signFixture(contractId, version);
-    const finalize = await actionForm(contractId, "Kontrasignera avtalet");
-    const results = await Promise.all([finalize([["confirm", "1"]]), finalize([["confirm", "1"]])]);
+    const [finalizeA,finalizeB] = await Promise.all([
+      actionForm(contractId,"Kontrasignera avtalet"), actionForm(contractId,"Kontrasignera avtalet"),
+    ]);
+    const results = await Promise.all([finalizeA([["confirm","1"]]),finalizeB([["confirm","1"]])]);
     for (const body of results) assert.match(body, /Avtalet har kontrasignerats/);
     const documents = await admin.from("Document").select("id,storageKey,sha256").eq("contractId", contractId).eq("storageBucket", "signed-contracts");
     assert.equal(documents.error, null);
