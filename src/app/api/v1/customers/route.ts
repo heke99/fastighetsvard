@@ -57,8 +57,10 @@ const createCustomerSchema = z.object({
   address: z.string().max(200).optional(),
   postal_code: z.string().max(10).optional(),
   city: z.string().max(100).optional(),
-  external_system: z.string().max(50).optional(),
-  external_customer_id: z.string().max(100).optional(),
+  external_system: z.string().trim().min(1).max(50).optional(),
+  external_customer_id: z.string().trim().min(1).max(100).optional(),
+}).refine(value => Boolean(value.external_system) === Boolean(value.external_customer_id), {
+  path: ["external_customer_id"], message: "Ange både externt system och externt kund-ID, eller inget av dem.",
 });
 
 export const POST = withApiAuth("customers:write", async (req, ctx) => {

@@ -16,9 +16,10 @@ export async function createCoApplicantInvite(_previous: CoApplicantState, form:
   const { data, error } = await supabase.rpc("create_application_coapplicant_invite", {
     p_application_id: id, p_email: email.data,
   });
-  if (error || typeof data !== "string") {
+  if (error || typeof data !== "string" || !/^[a-f0-9]{64}$/.test(data)) {
     return { status: "error", message: "Inbjudan kunde inte skapas. Kontrollera adressen och att ansökan fortfarande tar emot medsökande." };
   }
+  revalidatePath(`/mina-sidor/ansokningar/${encodeURIComponent(id)}`);
   return { status: "success", code: data };
 }
 
@@ -29,7 +30,7 @@ export async function acceptCoApplicantInvite(_previous: CoApplicantState, form:
   }
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("accept_application_coapplicant_invite", { p_token: token.trim() });
-  if (error || typeof data !== "string") {
+  if (error || typeof data !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(data)) {
     return { status: "error", message: "Inbjudan kunde inte accepteras. Kontrollera koden och att du är inloggad med e-postadressen som inbjudan gäller." };
   }
   revalidatePath("/mina-sidor/ansokningar");

@@ -277,14 +277,14 @@ export async function upsertExternalInvoice(
     throw new Error("Referens pekar på borttagen faktura.");
   }
 
-  const customerRef = current
-    ? null
-    : await findExternalReferenceRecord(
-        organizationId,
-        externalSystem,
-        "customer",
-        inv.externalCustomerId
-      );
+  const customerRef = await findExternalReferenceRecord(
+    organizationId, externalSystem, "customer", inv.externalCustomerId
+  );
+  if (current && customerRef?.personId && current.personId !== customerRef.personId) {
+    await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId,
+      inv, "Fakturans externa kund har ändrats och stämmer inte med den sparade fakturans person.");
+    return "review";
+  }
   const personId = current?.personId ?? customerRef?.personId ?? null;
   if (!personId) {
     await queueForReview(organizationId, opts.syncJobId ?? null,"customer",externalSystem,inv.externalCustomerId,{externalId:inv.externalCustomerId},"Bekräfta extern kundidentitet innan fakturagranskning.");

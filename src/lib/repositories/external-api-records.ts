@@ -378,7 +378,10 @@ export async function upsertApiCustomer(input: {
     p_external_customer_id: input.externalCustomerId ?? null,
   });
   if (error) databaseError("Skapa eller matcha kund", error);
-  const result = data as { personId: string; deduplicated: boolean };
+  const result = data as { personId: string; deduplicated: boolean } | null;
+  if (!result || typeof result.personId !== "string" || !result.personId.trim() || typeof result.deduplicated !== "boolean") {
+    throw new Error("Kundkommandot saknar en verifierbar kvittens.");
+  }
   const person = await getApiCustomer(input.organizationId, result.personId);
   if (!person) throw new Error("Kundkommandot returnerade en okänd person.");
   return { person, deduplicated: result.deduplicated };
