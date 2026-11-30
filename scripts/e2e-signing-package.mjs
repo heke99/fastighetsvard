@@ -76,16 +76,31 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
             }
           }
           for (const [name,list] of files) await form.locator(`input[name="${name}"]`).setInputFiles(list);
+          // Capture the upstream action bytes before allowing React to consume
+          // them and navigate/revalidate. Chromium can discard response bodies
+          // during navigation, including concurrent finalization.
+          let body = null;
+          let actionError = null;
+          await page.route(url => url.pathname === path, async route => {
+            const req = route.request();
+            if(req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+            try {
+              const upstream = await route.fetch({ timeout: 60000, maxRedirects: 0 });
+              assert.equal(upstream.status(), 200, "Signing server action returns a real response");
+              body = (await upstream.body()).toString("utf8");
+              await route.fulfill({response:upstream});
+            } catch(error) {
+              actionError = error;
+              await route.abort();
+            }
+          });
           const pending = page.waitForResponse(res => res.request().method() === "POST"
             && new URL(res.url()).pathname === path
             && Boolean(res.request().headers()["next-action"]), { timeout: 60000 });
           await button.click();
-          const result = await pending;
-          assert.equal(result.status(),200,"Signing server action returns a real response");
-          // React Flight includes a server-action result line, separate from the
-          // refreshed component tree. Check that structured result, not a
-          // localized message decoded through the browser transport.
-          const body = (await result.body()).toString("utf8");
+          await pending;
+          if(actionError) throw actionError;
+          assert.equal(typeof body, "string", "Captured real action body before navigation");
           const states = body.split("\n").map(line => {
             const match = line.match(/^[0-9a-f]+:(\{"status":"(?:success|error)".*\})$/);
             if (!match) return null;
