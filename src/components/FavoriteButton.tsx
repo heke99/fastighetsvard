@@ -3,13 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const favoriteUpdateEvent = "faddebo:favorite-update";
-const pendingListingIds = new Set<string>();
-type FavoriteUpdate = { listingId: string; pending: boolean; favorite?: boolean };
-
-function publishFavoriteUpdate(update: FavoriteUpdate) {
-  window.dispatchEvent(new CustomEvent(favoriteUpdateEvent, { detail: update }));
-}
+import { favoriteUpdates } from "@/lib/favorite-updates";
 
 export function FavoriteButton({
   listingId,
@@ -31,23 +25,14 @@ export function FavoriteButton({
     setFavorite(initialFavorite);
   }, [initialFavorite, listingId]);
 
-  useEffect(() => {
-    function synchronize(event: Event) {
-      const update = (event as CustomEvent<FavoriteUpdate>).detail;
-      if (update.listingId !== listingId) return;
-      setPending(update.pending);
-      if (update.pending) setError(null);
-      if (update.favorite !== undefined) setFavorite(update.favorite);
-    }
-    setPending(pendingListingIds.has(listingId));
-    window.addEventListener(favoriteUpdateEvent, synchronize);
-    return () => window.removeEventListener(favoriteUpdateEvent, synchronize);
-  }, [listingId]);
+  useEffect(() => favoriteUpdates.subscribe(listingId, update => {
+    setPending(update.pending);
+    if (update.pending) setError(null);
+    if (update.favorite !== undefined) setFavorite(update.favorite);
+  }), [listingId]);
 
   async function toggle() {
-    if (pendingListingIds.has(listingId)) return;
-    pendingListingIds.add(listingId);
-    publishFavoriteUpdate({ listingId, pending: true });
+    if (!favoriteUpdates.begin(listingId)) return;
     try {
       const response = await fetch("/api/auth/favorites", {
         method: "POST",
@@ -61,13 +46,12 @@ export function FavoriteButton({
       if (!response.ok) throw new Error();
       const { favorite: nextFavorite } = await response.json();
       if (typeof nextFavorite !== "boolean") throw new Error();
-      publishFavoriteUpdate({ listingId, pending: true, favorite: nextFavorite });
+      favoriteUpdates.resolve(listingId, nextFavorite);
       router.refresh();
     } catch {
       setError("Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
     } finally {
-      pendingListingIds.delete(listingId);
-      publishFavoriteUpdate({ listingId, pending: false });
+      favoriteUpdates.end(listingId);
     }
   }
 

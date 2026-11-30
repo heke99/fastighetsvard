@@ -1,6 +1,6 @@
 # FAD-001–252 — avstämt statusregister
 
-**Avstämning:** 2026-11-28. **Verifierad produktionsbas:** e49c5f8c254015ab7e0b5d7f8c963f6a7399b9e2 (PR #5–19). Produktionsdatabasens 110 migrationsversioner matchar repot.
+**Avstämning:** 2026-11-30 (17-ID evidence batch; PR #53/#55 are not treated as released). **Verifierad produktionsbas:** e49c5f8c254015ab7e0b5d7f8c963f6a7399b9e2 (PR #5–19). Produktionsdatabasens 110 migrationsversioner matchar repot.
 
 Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acceptansprov. Statusen V innebär ett riktat test eller konkret verifiering av den observerade bristen; den innebär inte att hela den ursprungliga användarresan har slutgodkänts. Status U innebär ingen dokumenterad rättning i hämtat underlag, inte ett säkert reproducerat produktionsfel. Status D inkluderar sju berörda sena ID:n där full ursprunglig acceptans saknas. Prioritet och originalstatus för FAD-001–196 kommer från den samlade granskningsrapporten den 28 november; huvudplanen har nu verifierats innehålla titel och avslutskrav för samtliga FAD-197–252. Äldre radnoteringar om saknat underlag avser tidigare avstämning. De räknas inte som stängda på gissning. Råa reproduktionsunderlag och privata detaljer publiceras inte i detta register.
 
@@ -8,15 +8,15 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 | Status | Antal |
 |---|---:|
-| V – Riktat verifierat | 67 |
-| K – Kodrättat, acceptans kvar | 79 |
-| D – Delvis rättat / mer underlag krävs | 58 |
+| V – Riktat verifierat | 75 |
+| K – Kodrättat, acceptans kvar | 82 |
+| D – Delvis rättat / mer underlag krävs | 57 |
 | O – Tidigare rättning, omverifiering kvar | 28 |
-| U – Ingen dokumenterad rättning | 19 |
+| U – Ingen dokumenterad rättning | 9 |
 | P – Pausat | 1 |
 | **Totalt** | **252** |
 
-**77 kod-/utredningspunkter:** D + U. **107 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **67 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 184 poster utanför V/P; ytterligare fullacceptans för V kan krävas där det ursprungliga kriteriet är bredare än det riktade provet.
+**66 kod-/utredningspunkter:** D + U. **110 rättade/rapporterat rättade punkter behöver acceptans eller omverifiering:** K + O. **75 riktat verifierade**, inte automatiskt slutstängda. **1 pausad.** Totalt 176 poster utanför V/P; bredare originalacceptans kan fortfarande krävas.
 
 ### Bevis och fortsatt arbetssätt
 
@@ -165,33 +165,33 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-134 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kodrättat; full acceptans återstår. Acceptansprov krävs. |
 | FAD-135 | P1, föreslagen | V – Riktat verifierat | verify_system_role_identity.sql: custom role cannot acquire reserved privileges. |
 | FAD-136 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR5. Acceptansprov krävs. |
-| FAD-137 | P1 | D – Delvis/underlag krävs | Reservation release partially corrected; remaining scenario acceptance. PR5. |
+| FAD-137 | P1 | V – Riktat verifierat | PR #51 verify_contract_signing_source.sql: preserves signatures, releases reservation and restores public catalog, retains manual BLOCKED. Main CI 46419795492 green. |
 | FAD-138 | P1 | V – Riktat verifierat | PR #6 rättade avtalsövergångarna. PR #43 provar att den generella funktionen kräver specialiserade kommandon för signering, aktivering, uppsägning och avslut. Provet kontrollerar också att ett hävt avtal kan arkiveras med statushistorik. |
 | FAD-139 | P1 | V – Riktat verifierat | verify_tenant_import_identity.sql and verify_external_financial_snapshots.sql: reference conflict. PR5. |
 | FAD-140 | P1 | V – Riktat verifierat | verify_external_financial_snapshots.sql: rejected state transition leaves snapshot intact. PR5. |
 | FAD-141 | P1 | V – Riktat verifierat | PR #12 reproducerade 200 → 250 → sen 200 i testmiljön före rättningen; SQL-regression och produktionsmigration verifierade. |
 | FAD-142 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-143 | P1 | D – Delvis/underlag krävs | PR #6 och #7 maskerar rapport- och API-vyer. Inkommande kundwebhook filtrerar skyddad identitet i uppdateringsfrågan och skickar inga kontaktfält till granskning när den kopplade kunden är otillgänglig. Äldre granskningsposter och andra fritextflöden behöver egen kontroll. |
+| FAD-143 | P1 | D – Delvis/underlag krävs | PR #52 customer review and merged PR #54 direct audit snapshots; PR #55 work-order relations pending. Other free-text/linked entity disclosures still require review. |
 | FAD-144 | P1 | V – Riktat verifierat | PR #13 och #15. Produktionsauditen för release f1e6bca innehöll noll fynd. |
 | FAD-145 | P1 | V – Riktat verifierat | CI 46156456491: database reset and 30 SQL suites passed. PR5. |
 | FAD-146 | P1 | D – Delvis/underlag krävs | PR #11 och #14 isolerar CI-köer och Supabase-portar. Grenskydd och obligatoriska checkar kräver GitHub-administration. |
 | FAD-147 | P2 | D – Delvis/underlag krävs | PR #15 verifierade sökande, ägare, rollseparation och utloggning i CI. Fulla hyresgäst-, signerings-, e-post- och lastprov återstår. |
-| FAD-148 | P2 | D – Delvis/underlag krävs | PR #8–11 kompletterade historik och administrativa relationer. Ansökningsmedlemmar, avtalsparter, objektens aktiva avtal och hyresgäster samt personlistans personalkonton, roller och aktiva hyresavtal har riktade pagineringsprov. Annonsmedier har nu också ett riktat pagineringsprov som bevarar visningsordningen. Övriga listor återstår. |
+| FAD-148 | P2 | D – Delvis/underlag krävs | Portal history pagination and admin relation tests green on main; PR #53 adds 1,201-row details. Original >201 admin workflow acceptance remains. |
 | FAD-149 | P2 | V – Riktat verifierat | Autentiserat CI-prov mot lokal Supabase verifierar sista sidan av 501 prenumerationer och exakt leveransantal. Tidigare repositoryprov verifierar fast antal tabellanrop per sida. Ursprungligt latensmål saknas. |
-| FAD-150 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
-| FAD-151 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-150 | P2 | U – Ingen dokumenterad rättning | PR #53 bounded WebP variants, authorization on cached reads, mobile/desktop acceptance. SQL/unit green on prior head; browser release pending. |
+| FAD-151 | P2 | V – Riktat verifierat | Existing property-photo queue, atomic adoption and fencing; verify_listing_editor_and_order.sql and verify_listing_media_cleanup_claims.sql green on main CI 46419795492. PR #55 adds whole-property deletion acceptance; actual Storage path remains separately checked. |
 | FAD-152 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-153 | P2 | V – Riktat verifierat | PR #17 jämförde två förhandsversioner och produktionen verifierades i Dublin. Längre uppföljning av svarstider återstår. |
-| FAD-154 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
-| FAD-155 | P2 | D – Delvis/underlag krävs | Role creation/tier protection; broader role acceptance remains. PR6. |
+| FAD-154 | P2 | U – Ingen dokumenterad rättning | PR #53 durable 50-row import batches and 500-row interrupted replay test; database passed on prior head. Merge/release pending. |
+| FAD-155 | P2 | V – Riktat verifierat | PR #51 permissions.test.ts and verify_system_role_identity.sql: wildcard denial, delegation bounds, allowed role; main CI 46419795492 green. |
 | FAD-156 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR7. Acceptansprov krävs. |
 | FAD-157 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
 | FAD-158 | P1 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-159 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-160 | P1 | K – Kodrättat, acceptans kvar | PR #46 och main-CI 46408887643 verifierar lokalt kontobindning vid återställning och att en använd länk nekas. Verklig extern e-post och full återställningsresa återstår. |
 | FAD-161 | P1 | D – Delvis/underlag krävs | PR8 restores accessible historical pages; authenticated post-tenancy acceptance remains. PR8, main-kodkontroll. |
-| FAD-162 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
-| FAD-163 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-162 | P2 | K – Kodrättat, acceptans kvar | Existing shared favorite events on main; this PR replaces them with per-listing coordinator, including late subscribers and failed operations; browser acceptance pending. |
+| FAD-163 | P2 | K – Kodrättat, acceptans kvar | Main public-catalog detail retains all viewings; this PR adds 12-viewing regression incl sixth. Actual booking of sixth pending. |
 | FAD-164 | P2 | D – Delvis/underlag krävs | Separate local category link; featured-filter parity still needs verification. main-kodkontroll. |
 | FAD-165 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-166 | P2 | D – Delvis/underlag krävs | Projection reduction; full efficiency acceptance pending. PR6. |
@@ -199,13 +199,13 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-168 | P2 | D – Delvis/underlag krävs | canSign used in list/detail; all surfaces and expiry explanation need acceptance. main-kodkontroll. |
 | FAD-169 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-170 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-171 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
-| FAD-172 | P3 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-171 | P2 | V – Riktat verifierat | ux-maintenance-portal-recovery.test.ts verifies exact request/owner, retry slot, byte hash, no duplicate case/document, response loss; main CI 46419795492 green. Browser acceptance separate. |
+| FAD-172 | P3 | K – Kodrättat, acceptans kvar | Swedish labels already implemented; this PR formats amounts in kr and areas in m² and tests active filters/sort. Mobile acceptance pending. |
 | FAD-173 | P3 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
 | FAD-174 | P2 | D – Delvis/underlag krävs | Historical unit distinguished; full historical address acceptance pending. main-kodkontroll. |
 | FAD-175 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-176 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
-| FAD-177 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-177 | P2 | V – Riktat verifierat | NotesPanel rendered outside update gate on main; listing-notes-access.test.ts checks read/write variants; main CI 46419795492 green. Full user journey remains separate. |
 | FAD-178 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-179 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
 | FAD-180 | P3 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. main-kodkontroll. Acceptansprov krävs. |
@@ -217,7 +217,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-186 | P2 | D – Delvis/underlag krävs | Internal report fields and parsing exist; complete workflow acceptance pending. main-kodkontroll. |
 | FAD-187 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
 | FAD-188 | P2 | K – Kodrättat, acceptans kvar | Historisk rapport: Kvarstående. PR6. Acceptansprov krävs. |
-| FAD-189 | P2 | U – Ingen dokumenterad rättning | Historisk rapport: Kvarstående. Ny reproduktion/rättning behövs. |
+| FAD-189 | P2 | D – Delvis/underlag krävs | Main listing-media-finalization.test.ts preserves uncertain committed object. PR #53 adds file readback and durable adoption/cleanup; release pending. |
 | FAD-190 | P2 | V – Riktat verifierat | remediation-stage-a.test.ts: text formulas neutralized. PR5. |
 | FAD-191 | P2 | V – Riktat verifierat | Autentiserade avtal-, objekt- och annonsrutter verifierar att nollvärden bevaras och skiljs från null. Serializerproven täcker även strängnoll. |
 | FAD-192 | P2 | V – Riktat verifierat | PR #5 bevarar åtkomsten för den som har signerat. Det autentiserade provet i PR #45 bekräftar att det sparade underlaget går att hämta med oförändrad kontrollsumma efter avbrott, att ny signering är stängd och att en annan användare nekas åtkomst. |
@@ -229,7 +229,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-198 | — | K – Kodrättat, acceptans kvar | Historical contract matching; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-199 | — | K – Kodrättat, acceptans kvar | Invoice / contract / unit link; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-200 | — | K – Kodrättat, acceptans kvar | Import response state; originalacceptans saknas. PR6. Acceptansprov krävs. |
-| FAD-201 | — | D – Delvis/underlag krävs | Ogiltiga Authorization-rubriker stoppar före databasuppslag. Giltiga nycklar läses via hashindex med begränsad projektion och behåller omedelbar revokering. Fyra enhetsprov. Ursprungligt prestandakrav och databasprov kvarstår. |
+| FAD-201 | — | D – Delvis/underlag krävs | PR #53 real HTTP API workload 1/5/20 clients passed in E2E 46453320581; same-key 100 requests one actual update, strict quota and revocation. Full release pending. |
 | FAD-202 | — | V – Riktat verifierat | Repositoryprov mot lokal PostgreSQL verifierar normalisering och att procent och understreck behandlas bokstavligt även när närliggande identiteter finns. |
 | FAD-203 | — | V – Riktat verifierat | GitHub #10 identifierar återställning av lyckad leverans. Villkorad uppdatering kontrollerar organisation, status, försök och att lyckad leveranstid saknas. Fyra enhetsprov täcker bevarad leveranshistorik och tillåten återköning. Test med verklig kö och leverantör återstår. |
 | FAD-204 | — | V – Riktat verifierat | Riktat repositoryprov verifierar samma innehåll, konflikt för typ och belopp samt åtskilda organisations-ID:n. |
@@ -249,12 +249,12 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-218 | — | V – Riktat verifierat | CI provar schemalagd väg mot riktig lokal Storage. En utgången stagingfil rensas utan uppladdningstrafik medan färsk stagingfil och slutfil finns kvar. PR #18 täcker batchgräns och återförsök. |
 | FAD-219 | — | V – Riktat verifierat | Autentiserat CI-prov mot riktig lokal Storage täcker utgången och förnyad länk, filens innehåll, annan användare samt borttagen läsrätt. Webbläsarbeteende i en långlivad flik ligger utanför backendprovet. |
 | FAD-220 | — | D – Delvis/underlag krävs | PR6 records touched ID; original acceptance not recovered. PR6. |
-| FAD-221 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-221 | — | V – Riktat verifierat | ux-public-completion.test.tsx and public-listing-ui.test.ts: active filter visibility, category filtering, sort and pagination; main CI 46419795492 green. Full original saved-search browser round trip separate. |
 | FAD-222 | — | V – Riktat verifierat | remediation-enum-filter.test.ts: invalid filters rejected. PR5. |
 | FAD-223 | — | D – Delvis/underlag krävs | Touch targets partially corrected. PR5, PR6. |
 | FAD-224 | — | D – Delvis/underlag krävs | PR5 records navigation changes; original acceptance not recovered. PR5. |
 | FAD-225 | — | D – Delvis/underlag krävs | PR6 records touched ID; original acceptance not recovered. PR6. |
-| FAD-226 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-226 | — | V – Riktat verifierat | ux-dashboard-drilldown.test.ts checks exact contract, move-out, webhook and sync filter populations before paging; main CI 46419795492 green. All metric browser comparisons remain separate. |
 | FAD-227 | — | D – Delvis/underlag krävs | Befintligt statusskydd kompletterat med tidskontroll vid ombokning och riktat samtidighetsprov. Övriga samtidighetsfall i originalfyndet behöver identifieras. PR6. |
 | FAD-228 | — | D – Delvis/underlag krävs | PR5 records navigation changes; original acceptance not recovered. PR5. |
 | FAD-229 | — | D – Delvis/underlag krävs | PR5 records message wrapping; original acceptance not recovered. PR5. |
@@ -262,7 +262,7 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 | FAD-231 | — | D – Delvis/underlag krävs | PR5 records unit labels; original acceptance not recovered. PR5. |
 | FAD-232 | — | V – Riktat verifierat | CI mot lokal Supabase Auth och PostgreSQL täcker utgången länk, återkallelse vid omskick och exakt ett konto vid samtidiga försök. De ursprungliga acceptanskriterierna saknas. |
 | FAD-233 | — | V – Riktat verifierat | remediation-stage-a.test.ts: invalid offer response rejected. PR5. |
-| FAD-234 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
+| FAD-234 | — | V – Riktat verifierat | saved-search.test.ts canonical reordered criteria use same conflict key and explicit 201/200; main CI 46419795492 green. This PR adds numeric normalization test; parallel tabs still require browser acceptance. |
 | FAD-235 | — | K – Kodrättat, acceptans kvar | Media removal confirmation; originalacceptans saknas. PR5. Acceptansprov krävs. |
 | FAD-236 | — | U – Ingen dokumenterad rättning | Originalbeskrivning saknas i hämtat underlag. |
 | FAD-237 | — | K – Kodrättat, acceptans kvar | Internal transfer audit; originalacceptans saknas. PR5. Acceptansprov krävs. |
@@ -284,14 +284,14 @@ Detta är en **dokumentations- och evidensavstämning**, inte 252 nya körda acc
 
 ## ID-listor för arbetskö
 
-**V – Riktat verifierat (67):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-138, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-153, FAD-167, FAD-190, FAD-191, FAD-192, FAD-193, FAD-194, FAD-195, FAD-202, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-222, FAD-232, FAD-233, FAD-239, FAD-240, FAD-241, FAD-242, FAD-243, FAD-244, FAD-245, FAD-249, FAD-250, FAD-251, FAD-252.
+**V – Riktat verifierat (75):** FAD-004, FAD-009, FAD-010, FAD-013, FAD-016, FAD-019, FAD-037, FAD-042, FAD-043, FAD-056, FAD-063, FAD-064, FAD-065, FAD-068, FAD-069, FAD-080, FAD-095, FAD-097, FAD-100, FAD-104, FAD-105, FAD-107, FAD-112, FAD-114, FAD-116, FAD-120, FAD-129, FAD-132, FAD-135, FAD-137, FAD-138, FAD-139, FAD-140, FAD-141, FAD-144, FAD-145, FAD-149, FAD-151, FAD-153, FAD-155, FAD-167, FAD-171, FAD-177, FAD-190, FAD-191, FAD-192, FAD-193, FAD-194, FAD-195, FAD-202, FAD-203, FAD-204, FAD-206, FAD-209, FAD-210, FAD-211, FAD-218, FAD-219, FAD-221, FAD-222, FAD-226, FAD-232, FAD-233, FAD-234, FAD-239, FAD-240, FAD-241, FAD-242, FAD-243, FAD-244, FAD-245, FAD-249, FAD-250, FAD-251, FAD-252.
 
-**K – Kodrättat, acceptans kvar (79):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-165, FAD-169, FAD-170, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-198, FAD-199, FAD-200, FAD-207, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237.
+**K – Kodrättat, acceptans kvar (82):** FAD-003, FAD-008, FAD-011, FAD-018, FAD-020, FAD-021, FAD-022, FAD-025, FAD-026, FAD-028, FAD-029, FAD-033, FAD-034, FAD-038, FAD-039, FAD-050, FAD-051, FAD-052, FAD-053, FAD-055, FAD-059, FAD-061, FAD-075, FAD-076, FAD-077, FAD-079, FAD-082, FAD-084, FAD-089, FAD-093, FAD-098, FAD-102, FAD-103, FAD-106, FAD-109, FAD-111, FAD-117, FAD-118, FAD-121, FAD-122, FAD-124, FAD-125, FAD-127, FAD-128, FAD-130, FAD-133, FAD-134, FAD-136, FAD-142, FAD-152, FAD-156, FAD-158, FAD-159, FAD-160, FAD-162, FAD-163, FAD-165, FAD-169, FAD-170, FAD-172, FAD-175, FAD-176, FAD-178, FAD-179, FAD-180, FAD-181, FAD-182, FAD-183, FAD-184, FAD-187, FAD-188, FAD-198, FAD-199, FAD-200, FAD-207, FAD-212, FAD-213, FAD-214, FAD-215, FAD-216, FAD-235, FAD-237.
 
-**D – Delvis/underlag krävs (58):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-137, FAD-143, FAD-146, FAD-147, FAD-148, FAD-155, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-197, FAD-201, FAD-205, FAD-208, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-247, FAD-248.
+**D – Delvis/underlag krävs (57):** FAD-006, FAD-007, FAD-012, FAD-014, FAD-015, FAD-023, FAD-024, FAD-027, FAD-032, FAD-036, FAD-041, FAD-047, FAD-048, FAD-054, FAD-058, FAD-062, FAD-066, FAD-067, FAD-070, FAD-078, FAD-083, FAD-085, FAD-087, FAD-088, FAD-110, FAD-113, FAD-115, FAD-119, FAD-123, FAD-126, FAD-143, FAD-146, FAD-147, FAD-148, FAD-161, FAD-164, FAD-166, FAD-168, FAD-174, FAD-185, FAD-186, FAD-189, FAD-197, FAD-201, FAD-205, FAD-208, FAD-217, FAD-220, FAD-223, FAD-224, FAD-225, FAD-227, FAD-228, FAD-229, FAD-231, FAD-247, FAD-248.
 
 **O – Tidigare rättning, omverifiering kvar (28):** FAD-002, FAD-005, FAD-017, FAD-030, FAD-031, FAD-035, FAD-040, FAD-044, FAD-045, FAD-046, FAD-049, FAD-057, FAD-060, FAD-071, FAD-072, FAD-073, FAD-074, FAD-081, FAD-086, FAD-090, FAD-091, FAD-092, FAD-094, FAD-096, FAD-099, FAD-101, FAD-108, FAD-131.
 
-**U – Ingen dokumenterad rättning (19):** FAD-150, FAD-151, FAD-154, FAD-157, FAD-162, FAD-163, FAD-171, FAD-172, FAD-173, FAD-177, FAD-189, FAD-196, FAD-221, FAD-226, FAD-230, FAD-234, FAD-236, FAD-238, FAD-246.
+**U – Ingen dokumenterad rättning (9):** FAD-150, FAD-154, FAD-157, FAD-173, FAD-196, FAD-230, FAD-236, FAD-238, FAD-246.
 
 **P – Pausat (1):** FAD-001.

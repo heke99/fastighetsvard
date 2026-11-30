@@ -4,7 +4,7 @@ const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from }) }));
 
-import { listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
+import { getPublicListingBySlug, listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
 
 it("uses lightweight projections for search cards and sitemap entries", async () => {
   const projections: string[] = [];
@@ -30,4 +30,15 @@ it("uses lightweight projections for search cards and sitemap entries", async ()
     "/annons/sample", "/vara-fastigheter/property%20A", "/vara-fastigheter/property%20B",
   ]);
   expect(projections.slice(1)).toEqual(["slug", "id"]);
+});
+
+it("FAD-163: retains the sixth and every later viewing on the listing detail", async () => {
+  const viewings = Array.from({length:12},(_,i)=>({id:"viewing-"+i,startsAt:new Date(Date.UTC(2027,0,i+1)).toISOString()}));
+  const q = {select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),in:vi.fn().mockReturnThis(),
+    maybeSingle:vi.fn().mockResolvedValue({data:{id:"listing",slug:"sample",viewings},error:null})};
+  from.mockReturnValue(q);
+  const result = await getPublicListingBySlug("sample");
+  expect(result?.viewings).toEqual(viewings);
+  expect(result?.viewings[5].id).toBe("viewing-5");
+  expect(q.eq).toHaveBeenCalledWith("slug","sample");
 });

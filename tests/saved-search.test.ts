@@ -23,6 +23,15 @@ describe("saved listing searches", () => {
       .toBe("Sökningen är inte längre tillgänglig");
   });
 
+  it("FAD-172: labels active filters, Swedish currency, area and sort without internal keys", () => {
+    const text = describeSavedSearch({basePath:"/lediga-bostader",rentMax:"8000",areaMin:"45",balcony:"1",sort:"rent_asc"});
+    expect(text.replace(/\s/gu," ")).toBe("Hyresbostäder · Hyra till: 8 000 kr · Minsta yta: 45 m² · Balkong · Lägsta hyra först");
+    expect(text).not.toContain("rentMax");
+  });
+  it("FAD-234: equivalent amount representations and irrelevant fields normalize to one identity", () => {
+    expect(normalizeSavedSearch({basePath:"/lokaler",rentMax:"08000.00",sort:"latest",page:"9",student:"1"}))
+      .toEqual(normalizeSavedSearch({basePath:"/lokaler",rentMax:"8000"}));
+  });
   it("drops page, default sort and irrelevant filters before recreating a legacy link", () => {
     const criteria = normalizeSavedSearch({
       basePath: "/lokaler", city: " Vadstena ", student: "1", sort: "latest", page: "3", extra: "ignored",
