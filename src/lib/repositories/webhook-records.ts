@@ -56,7 +56,7 @@ export async function getWebhookDelivery(deliveryId: string, organizationId?: st
   if (!data) return null;
   const { data: subscription, error: subscriptionError } = await admin
     .from("WebhookSubscription")
-    .select("id,url,secret,isActive")
+    .select("id,url,secret,isActive,retiredAt")
     .eq("id", data.subscriptionId)
     .eq("organizationId", data.organizationId)
     .maybeSingle();

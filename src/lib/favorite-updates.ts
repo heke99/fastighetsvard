@@ -1,4 +1,4 @@
-type Update = { pending: boolean; favorite?: boolean };
+type Update = { pending: boolean; favorite?: boolean; error?: string };
 type Listener = (update: Update) => void;
 
 /** One in-flight operation per listing in this browser bundle. No account data
@@ -26,6 +26,11 @@ export function createFavoriteUpdates() {
       if (!active.has(id)) return;
       const update = { pending: true, favorite };
       active.set(id, update); emit(id, update);
+    },
+    fail(id: string,error: string) {
+      if (!active.has(id)) return;
+      const update = {pending:true,error};
+      active.set(id,update);emit(id,update);
     },
     end(id: string) {
       if (!active.has(id)) return;

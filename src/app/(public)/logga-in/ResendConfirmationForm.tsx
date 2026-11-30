@@ -2,7 +2,7 @@
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { withAuthFeedback } from "@/lib/auth-form-feedback";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   resendConfirmationAction,
   type AuthFormState,
@@ -10,11 +10,12 @@ import {
 
 const initialState: AuthFormState = { status: "idle" };
 
-export function ResendConfirmationForm({ next }: { next?: string }) {
+export function ResendConfirmationForm({ next, initiallyOpen = false }: { next?: string; initiallyOpen?: boolean }) {
   const [state, formAction, pending] = useActionState(withAuthFeedback(resendConfirmationAction), initialState);
 
+  const [email,setEmail] = useState("");
   return (
-    <details className="mt-4 rounded-lg border border-brand-200 bg-white p-3">
+    <details open={initiallyOpen || undefined} className="mt-4 rounded-lg border border-brand-200 bg-white p-3">
       <summary className="cursor-pointer text-sm font-semibold text-brand-800">
         Skicka bekräftelsemejlet igen
       </summary>
@@ -30,8 +31,7 @@ export function ResendConfirmationForm({ next }: { next?: string }) {
             {state.message}
           </div>
         )}
-        {state.status !== "success" && (
-          <>
+        <>
             <div>
               <label htmlFor="resend-email" className="label">E-postadress</label>
               <input
@@ -39,6 +39,7 @@ export function ResendConfirmationForm({ next }: { next?: string }) {
                 name="email"
                 type="email"
                 autoComplete="email"
+                value={email} onChange={event=>setEmail(event.target.value)} disabled={pending}
                 required
                 className="input"
               />
@@ -47,7 +48,6 @@ export function ResendConfirmationForm({ next }: { next?: string }) {
               {pending ? "Skickar …" : "Skicka nytt bekräftelsemejl"}
             </button>
           </>
-        )}
       </form>
     </details>
   );

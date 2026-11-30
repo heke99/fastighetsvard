@@ -36,3 +36,5 @@ it("FAD-162: failed operation releases all same-listing cards without inventing 
   expect(listener).toHaveBeenLastCalledWith({pending:false});
   expect(bus.begin("listing")).toBe(true);
 });
+
+it("FAD-021: errors propagate to all visible cards, then a later retry can succeed",()=>{const bus=createFavoriteUpdates();const a=vi.fn(),b=vi.fn();bus.subscribe("same",a);bus.subscribe("same",b);bus.begin("same");bus.fail("same","network failure");bus.end("same");expect(a).toHaveBeenLastCalledWith({pending:false,error:"network failure"});expect(b.mock.calls).toEqual(a.mock.calls);expect(bus.begin("same")).toBe(true);bus.resolve("same",true);bus.end("same");expect(b).toHaveBeenLastCalledWith({pending:false,favorite:true});});

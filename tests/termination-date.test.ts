@@ -10,3 +10,5 @@ describe("termination date", () => {
     expect(calculateEarliestEndDate(3, new Date(instant)).toISOString().slice(0, 10)).toBe(expected);
   });
 });
+
+it("FAD-039: Stockholm month rollover and leap-year end remain deterministic",()=>{expect(calculateEarliestEndDate(3,new Date("2027-11-30T22:59:59Z")).toISOString().slice(0,10)).toBe("2028-02-29");expect(calculateEarliestEndDate(3,new Date("2027-11-30T23:00:00Z")).toISOString().slice(0,10)).toBe("2028-03-31");});

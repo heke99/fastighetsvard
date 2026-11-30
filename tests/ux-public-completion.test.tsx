@@ -81,3 +81,6 @@ it("FAD-164: mixed featured catalog passes the same filter to the search, remova
   expect(html).toContain("Ta bort filter: Endast utvalda objekt");
   expect(html).toContain("featured=1&amp;sort=rent_asc&amp;page=2");
 });
+
+it("FAD-026: guest can save a filtered search after login whether results exist or not",async()=>{for(const total of [0,1]){mocks.search.mockResolvedValue({items:total?[{id:"listing",title:"Test"}]:[],total,page:1,perPage:12,totalPages:total});const html=renderToStaticMarkup(await ListingSearchPage({...defaults,searchParams:{q:"centrum",balcony:"1"}}));expect(html).toContain("Logga in för att spara sökningen");expect(html).toContain("next=%2Flediga-bostader%3Fq%3Dcentrum%26balcony%3D1");expect(html.match(/Logga in för att spara sökningen/g)).toHaveLength(1);}});
+it("FAD-037: commercial search omits residential flags and uses commercial area labels",async()=>{const html=renderToStaticMarkup(await ListingSearchPage({...defaults,category:"COMMERCIAL",basePath:"/lokaler",searchParams:{student:"1",senior:"1",rooms:"3"}}));for(const key of ["student","senior","rooms","balcony"])expect(html).not.toContain('name="'+key+'"');expect(html).toContain("Minsta lokalarea");expect(html).toContain("Lokalarea, störst först");});

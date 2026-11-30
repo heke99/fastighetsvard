@@ -126,3 +126,5 @@ describe("portal navigation and payment rendering", () => {
     expect(html).toContain("Ingen PDF finns tillgänglig");
   });
 });
+
+it("FAD-029: document timestamps at Stockholm midnight display the correct date and links stay scoped",async()=>{mocks.documents.mockResolvedValue({items:[{id:"fixture",title:"Dokument",type:"OTHER",hasFile:true,createdAt:"2026-11-30T23:30:00",version:1}],total:1});const html=renderToStaticMarkup(await DocumentsPage({searchParams:Promise.resolve({})}));expect(html).toContain("2026-12-01");expect(html).toContain("/mina-sidor/dokument/fixture/fil?ladda-ner=1");});

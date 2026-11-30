@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { favoriteUpdates } from "@/lib/favorite-updates";
+import { favoriteLoginHref } from "@/lib/favorite-login";
 
 export function FavoriteButton({
   listingId,
@@ -29,10 +30,11 @@ export function FavoriteButton({
     setPending(update.pending);
     if (update.pending) setError(null);
     if (update.favorite !== undefined) setFavorite(update.favorite);
+    if (update.error) setError(update.error);
   }), [listingId]);
 
   async function toggle() {
-    if (!favoriteUpdates.begin(listingId)) return;
+    if ((removeOnly && !favorite) || !favoriteUpdates.begin(listingId)) return;
     try {
       const response = await fetch("/api/auth/favorites", {
         method: "POST",
@@ -40,7 +42,7 @@ export function FavoriteButton({
         body: JSON.stringify({ listingId, favorite: !favorite }),
       });
       if (response.status === 401) {
-        router.push(`/logga-in?${new URLSearchParams({ next: listingHref })}`);
+        router.push(favoriteLoginHref(listingHref));
         return;
       }
       if (!response.ok) throw new Error();
@@ -49,7 +51,7 @@ export function FavoriteButton({
       favoriteUpdates.resolve(listingId, nextFavorite);
       router.refresh();
     } catch {
-      setError("Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
+      favoriteUpdates.fail(listingId,"Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
     } finally {
       favoriteUpdates.end(listingId);
     }
@@ -72,6 +74,7 @@ export function FavoriteButton({
         type="button"
         onClick={toggle}
         disabled={pending}
+        aria-busy={pending}
         aria-pressed={favorite}
         aria-label={favorite ? "Ta bort favorit" : "Spara som favorit"}
         className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 shadow-sm transition enabled:hover:scale-110 disabled:opacity-60"

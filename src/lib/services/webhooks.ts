@@ -61,9 +61,16 @@ export async function dispatchEvent(
 }
 
 /** Försök leverera en enskild webhook. */
+const inFlightDeliveries = new Set<string>();
 export async function attemptDelivery(deliveryId: string): Promise<boolean> {
+  if (inFlightDeliveries.has(deliveryId)) return false;
+  inFlightDeliveries.add(deliveryId);
+  try { return await attemptClaimedDelivery(deliveryId); }
+  finally { inFlightDeliveries.delete(deliveryId); }
+}
+async function attemptClaimedDelivery(deliveryId: string): Promise<boolean> {
   const delivery = await getWebhookDelivery(deliveryId);
-  if (!delivery || !delivery.subscription.isActive || delivery.status === "DELIVERED" || delivery.status === "DEAD_LETTER") {
+  if (!delivery || delivery.subscription?.isActive !== true || delivery.subscription.retiredAt != null || !["PENDING","FAILED"].includes(delivery.status)) {
     return false;
   }
 
@@ -103,7 +110,9 @@ export async function attemptDelivery(deliveryId: string): Promise<boolean> {
 
 /** Processa förfallna leveranser (körs av cron/queue-worker eller API-anrop). */
 export async function processPendingDeliveries(limit = MAX_DELIVERIES_PER_RUN): Promise<{ delivered: number; failed: number }> {
-  const due = await claimWebhookDeliveries(Math.min(limit, MAX_DELIVERIES_PER_RUN));
+  const boundedLimit = Number.isSafeInteger(limit) ? Math.min(MAX_DELIVERIES_PER_RUN, Math.max(0,limit)) : MAX_DELIVERIES_PER_RUN;
+  if (!boundedLimit) return {delivered:0,failed:0};
+  const due = [...new Set(await claimWebhookDeliveries(boundedLimit))];
   const results = await Promise.allSettled(due.map(attemptDelivery));
   let delivered = 0;
   for (const [index, result] of results.entries()) {
