@@ -13,7 +13,7 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
   const bodyText = await req.text();
   return withIdempotency(req, ctx, bodyText, async () => {
     const input = parseJsonBody(bodyText, paymentSyncSchema);
-    const results: { external_id: string; result: string }[] = [];
+    const results: { external_id: string; external_system: string; result: string }[] = [];
 
     for (const p of input.payments) {
       try {
@@ -27,10 +27,11 @@ export const POST = withApiAuth("payments:write", async (req, ctx) => {
           method: p.method,
           reference: p.reference,
         });
-        results.push({ external_id: p.external_id, result });
+        results.push({ external_id: p.external_id, external_system: p.external_system, result });
       } catch (e) {
         results.push({
           external_id: p.external_id,
+          external_system: p.external_system,
           result: "error",
         });
       }

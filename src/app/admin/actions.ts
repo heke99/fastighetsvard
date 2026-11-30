@@ -1149,14 +1149,14 @@ export async function resolveReviewItemAction(
 ): Promise<AdminFormState> {
   try {
     const user = await requirePermission("integrations", "update");
-    const reviewItemId = String(formData.get("reviewItemId"));
+    const reviewItemId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/).parse(formData.get("reviewItemId"));
     const reject = formData.get("reject") === "1";
-    const personId = String(formData.get("personId") ?? "");
+    const personId = z.union([z.literal(""),z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)]).parse(String(formData.get("personId") ?? ""));
     await resolveReviewItem(user.organizationId!, reviewItemId, {
       personId: personId || undefined,
       actorUserId: user.id,
       reject,
-      note: String(formData.get("note") ?? "") || undefined,
+      note: z.string().trim().max(500).parse(String(formData.get("note") ?? "")) || undefined,
     });
     revalidatePath("/admin/integrationer");
     return { status: "success", message: reject ? "Posten avvisades." : "Posten kördes om." };

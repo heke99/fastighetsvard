@@ -78,6 +78,11 @@ export async function queueSyncReviewRecord(input: {
   if (hasSyncWork()) return syncCommand<Row>("queue_review", `${input.entityType}:${input.externalId}`, args);
   const { data, error } = await createAdminClient().rpc("queue_sync_review", args);
   if (error) fail("Köa integrationsgranskning", error);
+  if (!data || typeof (data as Row).id !== "string" || (data as Row).status !== "PENDING" ||
+      (data as Row).organizationId !== input.organizationId || (data as Row).externalId !== input.externalId ||
+      (data as Row).entityType !== input.entityType || (data as Row).externalSystem !== input.externalSystem) {
+    throw new Error("Integrationsgranskningen saknar en verifierbar kvittens.");
+  }
   return data as Row;
 }
 
@@ -130,10 +135,43 @@ export async function upsertExternalReferenceRecord(input: {
   return data as unknown as Row;
 }
 
+/** A contract reference is an identity, not an unrestricted upsert. An existing
+ * conflicting mapping is never overwritten by a provider event. */
+export async function bindExternalContractReference(input: { organizationId: string; externalSystem: string; externalId: string; contractId: string }) {
+  const admin = createAdminClient();
+  const values = { id: randomUUID(), ...input, entityType: "contract", syncStatus: "synced", lastSyncedAt: new Date().toISOString() };
+  const { data, error } = await admin.from("ExternalReference")
+    .upsert(values, { onConflict: "organizationId,externalSystem,entityType,externalId", ignoreDuplicates: true })
+    .select("id,contractId").maybeSingle();
+  if (error) fail("Spara extern avtalsreferens", error);
+  if (data) return data.contractId === input.contractId;
+  // Only an unbound row may be adopted. The conditional write is atomic and a
+  // concurrent binding cannot be overwritten.
+  const adopted = await admin.from("ExternalReference").update({ contractId: input.contractId, syncStatus: "synced", lastSyncedAt: values.lastSyncedAt })
+    .eq("organizationId", input.organizationId).eq("externalSystem", input.externalSystem)
+    .eq("entityType", "contract").eq("externalId", input.externalId).is("contractId", null)
+    .select("id,contractId").maybeSingle();
+  if (adopted.error) fail("Koppla extern avtalsreferens", adopted.error);
+  if (adopted.data) return adopted.data.contractId === input.contractId;
+  const existing = await findExternalReferenceRecord(input.organizationId, input.externalSystem, "contract", input.externalId);
+  if (!existing) throw new Error("Avtalsreferensen kunde inte verifieras.");
+  return existing.contractId === input.contractId;
+}
+
+/** Refresh telemetry without resetting source-order metadata or remapping a customer. */
+export async function refreshMappedCustomerReference(input: {organizationId: string; externalSystem: string; externalId: string; personId: string}) {
+  const { data, error } = await createAdminClient().from("ExternalReference").update({ syncStatus: "synced", lastSyncedAt: new Date().toISOString() })
+    .eq("organizationId", input.organizationId).eq("externalSystem", input.externalSystem)
+    .eq("entityType", "customer").eq("externalId", input.externalId).eq("personId", input.personId)
+    .select("id,personId").maybeSingle();
+  if (error) fail("Uppdatera kundreferensens synkstatus", error);
+  return Boolean(data && data.personId === input.personId);
+}
+
 export async function getIntegrationInvoice(organizationId: string, invoiceId: string) {
   const { data, error } = await createAdminClient()
     .from("Invoice")
-    .select("id,organizationId,personId,contractId,unitId,status,currency,isCreditNote")
+    .select("id,organizationId,personId,contractId,unitId,status,currency,isCreditNote,creditsInvoiceId")
     .eq("organizationId", organizationId)
     .eq("id", invoiceId)
     .maybeSingle();
@@ -170,14 +208,21 @@ export async function getIntegrationContract(organizationId: string, contractId:
 
 export async function findActiveContractsForPerson(
   organizationId: string,
-  personId: string
+  personId: string,
+  asOf: string = new Date().toISOString()
 ) {
+  const day = asOf.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10) !== day) {
+    throw new Error("Fakturans avtalsdatum är ogiltigt.");
+  }
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("Contract")
     .select("id,unitId,ContractParty!inner(personId,role)")
     .eq("organizationId", organizationId)
     .eq("status", "ACTIVE")
+    .lte("startDate", day + "T23:59:59.999999Z")
+    .or(`endDate.is.null,endDate.gte.${day}T00:00:00Z`)
     .eq("ContractParty.personId", personId)
     .in("ContractParty.role", ["TENANT", "CO_TENANT"])
     .order("id")

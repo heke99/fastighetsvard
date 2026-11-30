@@ -324,7 +324,7 @@ export async function upsertExternalInvoice(
     unitId = contract?.unitId ?? null;
   }
   if (!current && !contractId) {
-    const active = await findActiveContractsForPerson(organizationId, personId);
+    const active = await findActiveContractsForPerson(organizationId, personId, inv.periodStart ?? inv.invoiceDate);
     if (active.length === 1) {
       contractId = active[0].id;
       unitId = active[0].unitId ?? null;
@@ -339,7 +339,7 @@ export async function upsertExternalInvoice(
     unitId = contract.unitId ?? null;
   }
 
-  let creditsInvoiceId: string | null = null;
+  let creditsInvoiceId: string | null = current?.creditsInvoiceId ?? null;
   if (inv.isCreditNote && inv.creditsExternalInvoiceId) {
     const origRef = await findExternalReferenceRecord(
       organizationId,
@@ -347,8 +347,10 @@ export async function upsertExternalInvoice(
       "invoice",
       inv.creditsExternalInvoiceId
     );
-    creditsInvoiceId = origRef?.invoiceId ?? null;
-    if (!creditsInvoiceId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
+    const candidateOriginId = origRef?.invoiceId ?? null;
+    if (!candidateOriginId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
+    if (creditsInvoiceId && creditsInvoiceId !== candidateOriginId) return review("Kreditfakturans ursprungsfaktura har ändrats. Kontrollera underlaget.");
+    creditsInvoiceId = candidateOriginId;
     const original = await getIntegrationInvoice(organizationId, creditsInvoiceId);
     if (!original || original.isCreditNote || original.personId !== personId ||
         original.id === current?.id ||
@@ -556,6 +558,7 @@ export async function resolveReviewItem(
       throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
     }
   } else if (item.entityType === "contract") {
+    if (resolution.personId) throw new Error("Avtalsreferenser ska granskas utan ett separat personval.");
     const {applyInboundContractReference}=await import("@/lib/repositories/inbound-webhook-records");
     const payload=item.payload as {externalContractId?:string,contractNumber?:string};
     if(!payload.externalContractId || !payload.contractNumber || !await applyInboundContractReference({organizationId,provider:item.externalSystem,externalContractId:payload.externalContractId,contractNumber:payload.contractNumber})) throw new Error("Avtalsreferensen är fortfarande inte entydig.");

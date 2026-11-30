@@ -234,7 +234,7 @@ const spec = {
             },
           },
         }),
-        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" }, "422": errorResponse },
+        responses: { "200": { description: "Alla fakturor behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera data.failed, data.review och data.retryable. Varje resultatrad innehåller external_system och external_id. Återförsök samma body och nyckel bara när retryable är true." }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" }, "422": errorResponse },
       },
     },
     "/payments": {
@@ -257,7 +257,7 @@ const spec = {
           method: textField,
           reference: textField,
         }),
-        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera failed och review" }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" } },
+        responses: { "200": { description: "Alla betalningar behandlade" }, "207": { description: "Delresultat eller granskning; kontrollera data.failed, data.review och data.retryable. Varje resultatrad innehåller external_system och external_id. Återförsök samma body och nyckel bara när retryable är true." }, "409": { description: "Idempotenskonflikt, pågående operation eller osäkert tidigare utfall" }, "503": { description: "Kontrollera svarskoden: återförsök enbart uttryckligen återförsöksbar batch; vid osäkert utfall kontakta support" } },
       },
     },
     "/contracts": {

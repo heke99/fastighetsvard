@@ -6,7 +6,8 @@ import {
   findContractByReference,
   findExternalReferenceRecord,
   queueSyncReviewRecord,
-  upsertExternalReferenceRecord,
+  bindExternalContractReference,
+  refreshMappedCustomerReference,
 } from "@/lib/repositories/integration-records";
 
 type Row = Record<string, any>;
@@ -135,14 +136,10 @@ export async function applyInboundCustomerEvent(input: {
     .maybeSingle();
   if (error) fail("Uppdatera webhook-kund", error);
   if (!data) return requireReview("Den kopplade kunden är inte tillgänglig för synk.", {});
-  await upsertExternalReferenceRecord({
-    organizationId: input.organizationId,
-    externalSystem: input.provider,
-    entityType: "customer",
-    externalId: input.externalId,
-    personId: reference.personId,
-    syncStatus: "synced",
-  });
+  if (!await refreshMappedCustomerReference({
+    organizationId: input.organizationId, externalSystem: input.provider,
+    externalId: input.externalId, personId: reference.personId,
+  })) return requireReview("Kundreferensen ändrades under behandlingen.", {});
   return "updated" as const;
 }
 
@@ -162,12 +159,17 @@ export async function applyInboundContractReference(input: {
     });
     return false;
   }
-  await upsertExternalReferenceRecord({
-    organizationId: input.organizationId,
-    externalSystem: input.provider,
-    entityType: "contract",
-    externalId: input.externalContractId,
-    contractId: contract.id,
+  const mapped = await bindExternalContractReference({
+    organizationId: input.organizationId, externalSystem: input.provider,
+    externalId: input.externalContractId, contractId: contract.id,
   });
-  return true;
+  if (!mapped) {
+    await queueSyncReviewRecord({
+      organizationId: input.organizationId, entityType: "contract",
+      externalSystem: input.provider, externalId: input.externalContractId,
+      payload: { externalContractId: input.externalContractId, contractNumber: input.contractNumber },
+      reason: "Det externa avtals-ID:t är redan bundet till ett annat avtal. Ingen koppling har ändrats.",
+    });
+  }
+  return mapped;
 }

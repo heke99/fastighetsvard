@@ -16,6 +16,9 @@ export function ReviewMatchFields({ reviewId, entityType, invoiceId, persons }: 
       </p>
     );
   }
+  if (entityType === "contract") {
+    return <p className="w-full text-sm text-stone-600">Kontrollera att det externa avtalsnumret identifierar exakt ett internt avtal. En redan bunden referens skrivs inte över. Inget personval behövs.</p>;
+  }
   if (entityType !== "customer" && entityType !== "invoice") return null;
 
   return (
