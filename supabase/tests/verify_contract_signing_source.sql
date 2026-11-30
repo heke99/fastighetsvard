@@ -222,9 +222,10 @@ BEGIN
     RAISE EXCEPTION 'attested_archive_can_disappear';
   EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'signing_object_is_immutable' THEN RAISE; END IF;
-  WHEN raise_exception THEN
-    -- Newer local Storage refuses every direct SQL deletion before the
-    -- application trigger. Actual Storage API deletion is tested in E2E.
+  WHEN OTHERS THEN
+    -- Storage versions use different SQLSTATEs for the direct deletion guard.
+    -- Accept only its exact diagnostic; all unexpected failures still fail.
+    -- The real Storage API deletion is independently tested in E2E.
     IF SQLERRM <> 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' THEN RAISE; END IF;
   END;
   IF NOT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id='signed-contracts'

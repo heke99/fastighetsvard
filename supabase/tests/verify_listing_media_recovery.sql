@@ -10,6 +10,8 @@ DECLARE
   claimed uuid;
 BEGIN
   INSERT INTO public."Organization"(id,name,"legalName") VALUES(prefix,'Media recovery','Media recovery fixture');
+  INSERT INTO public."Brand" ("organizationId",name,slug,"legalDisplayName","isPrimary")
+    VALUES(prefix,'Media recovery',prefix,'Media recovery fixture',true);
   INSERT INTO public."Property"(id,"organizationId",name,address,city) VALUES(prefix||'-property',prefix,'Fixture','Testgatan 1','Teststad');
   INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,address,city)
     VALUES(prefix||'-unit',prefix,prefix||'-property','001','APARTMENT','Testgatan 1','Teststad');
