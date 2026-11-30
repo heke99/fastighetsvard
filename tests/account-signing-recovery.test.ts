@@ -59,3 +59,5 @@ describe("account and signing recovery", () => {
     expect(mocks.confirmDelivery).not.toHaveBeenCalled();
   });
 });
+
+it("FAD-043: an invalid or expired activation timestamp does not create an auth account",async()=>{for(const expiresAt of ["bad","2000-01-01T00:00:00"]){mocks.invitation.mockResolvedValueOnce({id:"invite",email:"fixture@example.invalid",expiresAt,person:{firstName:"Test",lastName:"User"}});await expect(activateInvitation("token","password")).rejects.toThrow("ogiltig");}expect(mocks.createUser).not.toHaveBeenCalled();});

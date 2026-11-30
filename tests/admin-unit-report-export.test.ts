@@ -40,3 +40,5 @@ describe("unit report export", () => {
     expect(query.eq.mock.calls).toEqual(Array(4).fill(["organizationId", "our-organization"]));
   });
 });
+
+it("FAD-009: repeated pages cannot produce a truncated or duplicated successful report",async()=>{const row={id:"same",unitNumber:"1",contractNumber:"C"};const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),limit:vi.fn().mockReturnThis(),gt:vi.fn().mockReturnThis(),then:(resolve:(x:unknown)=>void)=>resolve({data:[row],error:null})};createAdminClient.mockReturnValue({from:()=>query});await expect(listAdminUnitReportRows("org")).rejects.toThrow("upprepad");});
