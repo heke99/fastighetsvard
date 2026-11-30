@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
 import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
 import { listAdminTerminations } from "@/lib/repositories/admin-records";
+import { contractDateLabel, isTerminationDue } from "@/lib/contract-presentation";
 
 export const metadata = { title: "Admin – Uppsägningar" };
 
@@ -27,6 +28,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
   const canReadContract = hasPermission(user.permissions, "contracts", "read");
   const canReadUnit = hasPermission(user.permissions, "units", "read");
+  const canReadPeople = propertyScopeForPermission(user, "persons", "read") === null;
   const listingReadScope = propertyScopeForPermission(user, "listings", "read");
   const listingCreateScope = propertyScopeForPermission(user, "listings", "create");
   const query = await searchParams;
@@ -62,13 +64,13 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                 <td role="cell" data-label="Avtal" className="px-4 py-3 font-medium text-stone-900">{canReadContract && t.contract ? <Link href={`/admin/avtal?avtal=${encodeURIComponent(t.contract.id)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{t.contract.contractNumber}</Link> : t.contract?.contractNumber ?? "–"}</td>
                 <td role="cell" data-label="Objekt" className="px-4 py-3">{t.contract?.unit ? canReadUnit ? <Link href={`/admin/objekt/${encodeURIComponent(t.contract.unit.id)}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{t.contract.unit.unitNumber} · {t.contract.unit.address}</Link> : `${t.contract.unit.unitNumber} · ${t.contract.unit.address}` : "–"}</td>
                 <td role="cell" data-label="Begärd av" className="px-4 py-3">{t.requestedBy ? `${t.requestedBy.firstName} ${t.requestedBy.lastName}` : "–"}</td>
-                <td role="cell" data-label="Begärd" className="px-4 py-3">{new Date(t.requestedAt).toLocaleDateString("sv-SE")}</td>
+                <td role="cell" data-label="Begärd" className="px-4 py-3">{contractDateLabel(t.requestedAt)}</td>
                 <td role="cell" data-label="Slutdatum" className="px-4 py-3 font-medium">
-                  {t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
+                  {t.effectiveEndDate ? contractDateLabel(t.effectiveEndDate) : "–"}{t.status === "REQUESTED" && <span className="block text-xs font-normal text-stone-600">Föreslaget – ej bekräftat</span>}{t.status === "CANCELLED" && <span className="block text-xs font-normal text-stone-600">Återtagen – inte gällande</span>}
                 </td>
                 <td role="cell" data-label="Typ" className="px-4 py-3">
                   {t.isInternalTransfer ? (
-                    <span className="badge bg-brand-700 text-white">Intern flytt</span>
+                    <div className="space-y-2"><span className="badge bg-brand-700 text-white">Intern flytt</span>{t.status !== "CANCELLED" && <p className="max-w-xs text-xs text-stone-600">Samordna tillträde, avflyttning och fakturering för båda avtalen. Kontrollera det nya avtalets status innan du bekräftar slutdatum.</p>}{canReadContract && canReadPeople && t.requestedBy?.protectedIdentity === false && typeof t.requestedByPersonId === "string" && <Link className="inline-flex min-h-11 items-center text-brand-700 underline" href={`/admin/avtal?person=${encodeURIComponent(t.requestedByPersonId)}`}>Granska personens avtal</Link>}</div>
                   ) : (
                     "Ordinarie"
                   )}
@@ -94,7 +96,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                   )}
                   {canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)
                     && ["PENDING", "IN_PROGRESS"].includes(t.moveOut?.status) && (
-                    t.effectiveEndDate && Date.parse(t.effectiveEndDate + (/Z$/.test(t.effectiveEndDate) ? "" : "Z")) <= Date.now()
+                    isTerminationDue(t.effectiveEndDate)
                       ? <MoveChecklistForm id={t.moveOut.id} intent="move_out" version={t.version} />
                       : <p className="mt-1 text-xs text-stone-600">Kan slutföras från slutdatumet.</p>
                   )}

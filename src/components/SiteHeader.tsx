@@ -251,7 +251,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
         aria-modal="true"
         aria-label="Mobilmeny"
         aria-hidden={!mobileOpen}
-        className="fixed inset-y-0 right-0 z-50 w-80 max-w-[90vw] overflow-y-auto overscroll-contain bg-white shadow-xl xl:hidden"
+        className="fixed inset-y-0 right-0 z-50 w-80 min-w-0 max-w-[90vw] overflow-x-hidden overflow-y-auto overscroll-contain bg-white shadow-xl xl:hidden [overflow-wrap:anywhere]"
       >
         <div className="flex items-center justify-between border-b border-stone-200 p-4">
           <span className="text-sm font-semibold text-stone-900">Meny</span>
@@ -267,7 +267,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
             Stäng
           </button>
         </div>
-        <nav aria-label="Mobilmeny" className="p-4">
+        <nav aria-label="Mobilmeny" className="min-w-0 p-4">
           <ul className="space-y-1">
             {publicNav.map((item) => (
               <li key={item.href}>

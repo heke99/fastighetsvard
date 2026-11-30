@@ -144,11 +144,11 @@ export async function redeliver(organizationId: string, deliveryId: string, acto
 
 /** Cron drains a bounded number of independent leases, never an unbounded queue. */
 export async function processWebhookCronBatches():Promise<{delivered:number;failed:number}>{
-  const start=Date.now(), totals={delivered:0,failed:0};
+  const start=performance.now(), totals={delivered:0,failed:0};
   for(let batch=0;batch<3;batch++){
     const result=await processPendingDeliveries();
     totals.delivered+=result.delivered;totals.failed+=result.failed;
-    if(result.delivered+result.failed<MAX_DELIVERIES_PER_RUN||Date.now()-start>=15000)break;
+    if(result.delivered+result.failed<MAX_DELIVERIES_PER_RUN||performance.now()-start>=15000)break;
   }
   return totals;
 }

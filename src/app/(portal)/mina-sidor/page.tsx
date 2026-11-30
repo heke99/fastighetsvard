@@ -25,28 +25,26 @@ export default async function PortalOverviewPage() {
   const user = await getCurrentUser();
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
   const personId = user.personId;
-  const isTenant = Boolean(await getCurrentActiveTenancy());
   const brand = getBranding();
 
-  const [activeContracts, unpaidInvoices, applications, unsignedContracts, counts, upcomingViewings, activeRequests, importantMessages, importantNotifications] =
+  const [tenancy, contracts, unpaidInvoices, applications, counts, upcomingViewings, activeRequests, importantMessages, importantNotifications] =
     await Promise.all([
-      isTenant
-        ? listMyContracts({
-            statuses: ["ACTIVE"],
-            roles: ["TENANT", "CO_TENANT"],
-          }).then((rows) => rows.filter((contract) => contract.isCurrentTenancy))
-        : Promise.resolve([]),
+      getCurrentActiveTenancy(),
+      listMyContracts({ statuses: ["ACTIVE", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED"] }),
       listMyInvoices(personId, 5, { unpaidOnly: true }),
       listMyApplications({ statuses: ["OFFER_SENT"], limit: 5 }),
-      listMyContracts({
-        statuses: ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"],
-      }),
       getMyPortalCounts(personId),
       listMyUpcomingViewings(3),
       listMyActiveMaintenancePreview(personId),
       listMyInboxPage("message", 1, true, { importantOnly: true }, 3),
       listMyInboxPage("notification", 1, true, { importantOnly: true }, 3),
     ]);
+  const isTenant = Boolean(tenancy);
+  const activeContracts = contracts.filter(contract => contract.status === "ACTIVE" && contract.isCurrentTenancy);
+  const unsignedContracts = contracts.filter(contract =>
+    ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status) &&
+    contract.parties?.some((party: { personId: string; signedAt?: string | null; requiredSignature?: boolean }) =>
+      party.personId === personId && !party.signedAt && party.requiredSignature !== false));
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
     (application.offers as Record<string, any>[])
       .filter((offer) => offer.personId === personId && isOpenOffer(offer as {status:string;expiresAt:string}))

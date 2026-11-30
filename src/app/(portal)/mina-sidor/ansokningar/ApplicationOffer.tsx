@@ -1,5 +1,6 @@
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { formatSek } from "@/components/ListingCard";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { OfferResponseForm } from "./OfferResponseForm";
@@ -20,6 +21,7 @@ export function ApplicationOffer({ offer, isInternalTransfer }: {
         {isInternalTransfer &&
           " Om du accepterar förblir ditt nuvarande avtal aktivt tills det nya avtalet är bindande och flytten kan samordnas säkert."}
       </p>
+      {isInternalTransfer && <p className="mt-2 text-sm text-stone-700">Samordna tillträde, utflyttning och eventuell överlappande hyra med uthyraren. <Link href="/mina-sidor/avtal" className="underline">Kontrollera ditt nuvarande avtal</Link> · <Link href="/kontakt" className="underline">Kontakta uthyraren</Link>.</p>}
       {offer.offeredStartDate && offer.offeredRent != null ? (
         <>
           <dl className="mt-3 grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">
