@@ -1,4 +1,5 @@
 import { sha256 } from "@/lib/crypto";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { getAppUrl } from "@/lib/app-url";
 import { authReturnHref, authReturnPath } from "@/lib/auth-return";
 import { claimInvitation, InvitationClaimRejected } from "@/lib/repositories/rental-operations";
@@ -82,7 +83,8 @@ export async function activateInvitation(token: string, password: string, _ip?: 
   if (
     !invitation ||
     invitation.acceptedAt ||
-    new Date(invitation.expiresAt) < new Date()
+    !utcTimestampForClient(invitation.expiresAt) ||
+    Date.parse(utcTimestampForClient(invitation.expiresAt)!) <= Date.now()
   ) {
     throw new Error("Inbjudan är ogiltig eller har gått ut.");
   }

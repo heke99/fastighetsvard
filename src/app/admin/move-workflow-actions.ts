@@ -32,7 +32,7 @@ export async function runMoveWorkflowAction(
     return { status: "error", message: "Bekräfta alla punkter i checklistan." };
   }
   const supabase = await createServerSupabaseClient();
-  const { error } = await supabase.rpc("run_admin_move_workflow", {
+  const { data, error } = await supabase.rpc("run_admin_move_workflow", {
     p_intent: intent, p_entity_id: id, p_version: version,
     p_checklist: Object.fromEntries(keys.map((key) => [key, true])),
   });
@@ -42,6 +42,12 @@ export async function runMoveWorkflowAction(
       : error.message.includes("optimistic_lock_conflict") ? "Ärendet har ändrats. Ladda om sidan och försök igen."
       : "Åtgärden kunde inte genomföras. Kontrollera ärendets status och försök igen.";
     return { status: "error", message };
+  }
+  const receipt = data as Record<string, unknown> | null;
+  const receiptKey = intent === "move_in" ? "moveInId" : intent === "move_out" ? "moveOutId" : "terminationId";
+  const allowedStatuses = intent === "confirm_termination" ? ["CONFIRMED","INSPECTION_BOOKED","COMPLETED"] : ["COMPLETED"];
+  if (!receipt || receipt[receiptKey] !== id || !allowedStatuses.includes(String(receipt.status))) {
+    return { status: "error", message: "Åtgärdens kvittens kunde inte bekräftas. Kontrollera ärendet innan du försöker igen." };
   }
   revalidatePath("/admin/avtal");
   revalidatePath("/admin/uppsagningar");

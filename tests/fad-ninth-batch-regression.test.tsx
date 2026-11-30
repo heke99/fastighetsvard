@@ -23,7 +23,7 @@ it("FAD-062: a catalog create requires a durable identity from the atomic audite
   const input={organizationId:"org",actorUserId:"staff",values:{name:"Test"}};
   await expect(createPropertyRecord(input)).rejects.toThrow("Skapandet kunde inte bekräftas");
   await expect(createPropertyRecord(input)).resolves.toEqual({id:"property"});
-  expect(mocks.rpc).toHaveBeenLastCalledWith("create_audited_admin_catalog_record",{p_organization_id:"org",p_actor_user_id:"staff",p_entity:"property",p_values:{name:"Test"}});
+  expect(mocks.rpc).toHaveBeenLastCalledWith("create_audited_admin_catalog_record",{p_organization_id:"org",p_actor_user_id:"staff",p_entity:"property",p_values:{name:"Test",publiclyListed:false}});
 });
 it("FAD-087: the ordinary person list fails closed if a protected identity is accidentally returned",async()=>{
   const base={roles:[],invitations:[],contractParties:[],externalReferences:[],user:null};

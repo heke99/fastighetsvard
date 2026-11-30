@@ -32,7 +32,7 @@ export async function createPropertyRecord(input: {
   actorUserId: string;
   values: Row;
 }) {
-  const { data, error } = await createAuditedCatalogRecord("property", input);
+  const { data, error } = await createAuditedCatalogRecord("property", { ...input, values: { ...input.values, publiclyListed: input.values.publiclyListed === true } });
   if (error) fail("Skapa fastighet", error);
   return verifiedCatalogReceipt(data);
 }

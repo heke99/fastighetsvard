@@ -91,7 +91,13 @@ export async function POST(
     return NextResponse.json({ received: true, duplicate: event.duplicate }, { status: 200 });
   }
 
-  const result = await processInboundAccountingWebhooks(event.id);
+  let result: Awaited<ReturnType<typeof processInboundAccountingWebhooks>>;
+  try {
+    result = await processInboundAccountingWebhooks(event.id);
+  } catch {
+    // The verified event has already been saved. Do not lose the retry signal.
+    return NextResponse.json({ received: true, processed: false, duplicate: event.duplicate }, { status: 503 });
+  }
   return NextResponse.json(
     { received: true, processed: result.processed > 0, duplicate: event.duplicate },
     { status: result.failed > 0 ? 503 : result.processed + result.discarded > 0 ? 200 : 202 },

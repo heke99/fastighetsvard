@@ -82,7 +82,12 @@ export async function createInvitationRecord(input: {
     if (message) throw new Error(message);
     fail("Skapa inbjudan", error);
   }
-  return data as { id: string; email: string; personId: string; expiresAt: string };
+  const receipt = data as { id: string; email: string; personId: string; expiresAt: string } | null;
+  if (!receipt || typeof receipt.id !== "string" || !receipt.id || receipt.personId !== input.personId ||
+      typeof receipt.email !== "string" || !receipt.email.trim() || typeof receipt.expiresAt !== "string" || !receipt.expiresAt) {
+    throw new Error("Inbjudan kunde inte bekräftas. Kontrollera personens inbjudningar innan du försöker igen.");
+  }
+  return receipt;
 }
 
 export async function previewImportRowsRecord(organizationId: string, actorUserId: string, rows: unknown[]) {
