@@ -4,8 +4,8 @@
   "private": true,
   "description": "FaddeBo – fastighets-, uthyrnings- och hyresgästplattform för Östgöta El Teknik AB.",
   "scripts": {
-    "dev": "next dev",
-    "build": "node scripts/patch-next-react-ping.mjs --check && next build && node scripts/verify-next-react-ping-build.mjs",
+    "dev": "node scripts/prepare-home-photos.mjs && next dev",
+    "build": "node scripts/prepare-home-photos.mjs && node scripts/patch-next-react-ping.mjs --check && next build && node scripts/verify-next-react-ping-build.mjs",
     "start": "next start",
     "lint": "node scripts/lint.mjs && node scripts/verify-function-grants.mjs",
     "typecheck": "tsc --noEmit",

@@ -158,7 +158,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     {r.person?.email && ` · ${r.person.email}`}
                     {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
                   </p>
-                  {r.guest && <div className="mt-3 rounded-lg border border-stone-200 p-3 text-sm"><h3 className="font-semibold">Felanmälan utan konto</h3><p>{r.guest.name} · {r.guest.email} · {r.guest.phone}</p><p>{r.guest.address}, {r.guest.city} · {r.guest.commonArea?"Gemensamt utrymme":r.guest.apartmentNumber}</p>{r.guest.needsLinking&&<p className="font-semibold text-amber-900">Behöver kopplas till rätt fastighet eller objekt.</p>}<p>Huvudnyckel: {r.guest.requestedMasterKey?"Ja enligt anmälaren – tillståndet är inte verifierat. Kontakta anmälaren innan tillträde.":"Nej – boka tid."}</p></div>}
+                  {r.guest && <div className="mt-3 rounded-lg border border-stone-200 p-3 text-sm"><h3 className="font-semibold">Felanmälan utan konto</h3><p>{r.guest.name} · <a className="underline text-brand-700" href={"mailto:"+r.guest.email}>{r.guest.email}</a> · <a className="underline text-brand-700" href={"tel:"+String(r.guest.phone).replace(/[^+0-9]/g,"")}>{r.guest.phone}</a></p><p>{r.guest.address}, {r.guest.city} · {r.guest.commonArea?"Gemensamt utrymme":r.guest.apartmentNumber}</p>{r.guest.needsLinking&&<p className="font-semibold text-amber-900">Behöver kopplas till rätt fastighet eller objekt.</p>}<p>Huvudnyckel: {r.guest.requestedMasterKey?"Ja enligt anmälaren – tillståndet är inte verifierat. Kontakta anmälaren innan tillträde.":"Nej – boka tid."}</p></div>}
                   <p data-maintenance-read={r.personId || r.guest ? "initial" : undefined} className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{r.description}</p>
                   <p className="mt-2 text-sm text-stone-600">Senast uppdaterad {formatViewingDateTime(r.updatedAt)}</p>
                   <p className="mt-2 text-sm text-stone-700">
@@ -184,7 +184,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               <details className="mt-3" open>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
-                  Meddelanden till hyresgästen ({thread?.messageTotal ?? 0})
+                  {r.guest ? "Ärendemeddelanden" : "Meddelanden till hyresgästen"} ({thread?.messageTotal ?? 0})
                 </summary>
                 <ul className="mt-3 space-y-2">
                   {thread?.messages.map((reply) => (
@@ -195,7 +195,8 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   ))}
                 </ul>
                 <AdminPagination documentNavigation pageSize={pageSize} page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
-                {canUpdate && !["CLOSED", "REJECTED"].includes(r.status) && (
+                {r.guest && <p className="text-sm text-stone-600">Anmälaren saknar konto. Kontakta via telefon eller e-post ovan; interna anteckningar kan sparas i ärendet.</p>}
+                {canUpdate && !r.guest && !["CLOSED", "REJECTED"].includes(r.status) && (
                   <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
                     <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
@@ -222,7 +223,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">Statushistorik ({thread?.historyTotal ?? 0})</summary><ol className="mt-3 space-y-3">{thread?.history.map(event => <li key={event.id} className="border-l-2 border-brand-200 pl-4 text-sm"><p className="mb-1 text-stone-600">{formatViewingDateTime(event.createdAt)}</p><MaintenanceStatusBadge status={event.toStatus} />{event.comment && <p className="mt-2 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{event.comment}</p>}</li>)}</ol><AdminPagination documentNavigation pageSize={pageSize} page={historyPage} total={thread?.historyTotal ?? 0} parameter="historiksida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, meddelandesida: String(messagePage), anteckningssida: String(notePage) }} /></details>
 
-              {canCreateWO && canCreateWorkOrderForRequest(r.status, r.workOrders) && (
+              {canCreateWO && !r.guest?.needsLinking && canCreateWorkOrderForRequest(r.status, r.workOrders) && (
                 <details className="mt-3">
                   <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
                     Skapa arbetsorder

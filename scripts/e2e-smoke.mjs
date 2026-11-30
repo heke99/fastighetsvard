@@ -25,4 +25,14 @@ for (const [path, heading] of pages) {
     failed = true;
   }
 }
+for (const name of ["vadstena-vattern","skanninge-skenaan","skanninge-gamla-staden","sommen"]) {
+  for (const size of [800,1600]) {
+    try {
+      const response = await fetch(baseUrl + "/hero/" + name + "-" + size + ".webp");
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!response.ok || !response.headers.get("content-type")?.includes("image/webp") || bytes.subarray(0,4).toString() !== "RIFF" || bytes.subarray(8,12).toString() !== "WEBP") throw Error("invalid photo");
+      console.log("Hero photo OK: " + name + "-" + size);
+    } catch (error) { console.error("Hero photo failed",name,size,error);failed=true; }
+  }
+}
 if (failed) process.exit(1);

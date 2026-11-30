@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Vadstena vid Vättern",
+    "file": "Vadstena_vid_Vättern.jpg",
+    "key": "vadstena-vattern",
+    "author": "Jan Andersson (Janbanananas)",
+    "license": "CC BY 4.0",
+    "licensePath": "by/4.0",
+    "width": 1920,
+    "height": 1280
+  },
+  {
+    "name": "Skenaån i Skänninge",
+    "file": "Skänninge_Sweden_park.jpg",
+    "key": "skanninge-skenaan",
+    "author": "Dvortygirl",
+    "license": "CC BY-SA 3.0",
+    "licensePath": "by-sa/3.0",
+    "width": 3264,
+    "height": 2448
+  },
+  {
+    "name": "Järntorgsgatan i Skänninge",
+    "file": "Järntorgsgatan_i_Skänninge,_norra_delen,_juni_2005.jpg",
+    "key": "skanninge-gamla-staden",
+    "author": "Thuresson",
+    "license": "CC BY-SA 2.5",
+    "licensePath": "by-sa/2.5",
+    "width": 1034,
+    "height": 860
+  },
+  {
+    "name": "Sjön Sommen",
+    "file": "Sommen_(lake)_2.jpg",
+    "key": "sommen",
+    "author": "Fanny Schertzer",
+    "license": "CC BY-SA 3.0",
+    "licensePath": "by-sa/3.0",
+    "width": 5212,
+    "height": 3475
+  }
+]

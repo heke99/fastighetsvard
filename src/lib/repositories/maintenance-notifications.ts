@@ -103,7 +103,7 @@ export function toMaintenanceEmailInput(context: NonNullable<Awaited<ReturnType<
     reporterEmail: context.person?.email ?? context.guest?.email,
     guest: Boolean(context.guest),
     reporterPhone: context.contactPhone?.trim() || context.person?.phone || context.guest?.phone,
-    location: context.unit
+    location: context.guest && !context.guest.commonArea && !context.unit ? [context.guest.address,context.guest.city,context.guest.apartmentNumber].filter(Boolean).join(" · ") : context.unit
       ? `${context.unit.unitNumber} · ${context.unit.address}, ${context.unit.city}`
       : context.property
         ? `Gemensamt utrymme · ${context.property.address}, ${context.property.city}`
