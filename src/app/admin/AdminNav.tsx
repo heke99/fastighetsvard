@@ -146,7 +146,12 @@ export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permiss
       }}>
       <div className="p-3 lg:hidden">
         <button ref={menuButton} type="button" aria-expanded={open} aria-controls="admin-navigation"
-          className="btn-secondary w-full min-h-11 justify-between" onClick={() => setOpen(value => !value)}>
+          className="btn-secondary w-full min-h-11 justify-between" onClick={() => setOpen(value => !value)} onKeyDown={event => {
+            if (event.key !== "ArrowDown") return;
+            event.preventDefault();
+            setOpen(true);
+            requestAnimationFrame(() => menuPanel.current?.querySelector<HTMLElement>("a[href]")?.focus());
+          }}>
           {open ? "Stäng meny" : "Adminmeny"}
           <span aria-hidden="true">{open ? "−" : "+"}</span>
         </button>

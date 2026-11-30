@@ -77,7 +77,8 @@ export function MaintenanceForm({
 
     if (!operation.current) {
       try {
-        operation.current = sessionStorage.getItem(persistenceKey);
+        const stored = sessionStorage.getItem(persistenceKey);
+        operation.current = stored && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored) ? stored : null;
       } catch {
         // The in-memory identifier also covers retries when storage is blocked.
       }

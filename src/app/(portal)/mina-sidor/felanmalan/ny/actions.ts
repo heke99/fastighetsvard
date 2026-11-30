@@ -119,7 +119,10 @@ export async function createMaintenanceAction(
   let uploaded = 0;
   let uploadedSlots: number[] = [];
   let failed = failedUploads;
-  const requestId = String(request.id);
+  if (typeof request.id !== "string" || !request.id.trim() || request.requestNumber == null) {
+    return { status: "error", message: "En sparad kvittens saknas. Försök igen med samma felanmälan." };
+  }
+  const requestId = request.id;
   if (claims.length > 0) {
     try {
       const result = await finalizeMaintenanceUploads({

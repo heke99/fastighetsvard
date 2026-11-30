@@ -198,7 +198,7 @@ export async function createIntegrationConnectionRecord(input: {
 
 export async function toggleWebhookSubscription(organizationId: string, subscriptionId: string, desiredActive: boolean) {
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data, error } = await admin
     .from("WebhookSubscription")
     .update({
       isActive: desiredActive,
@@ -209,9 +209,10 @@ export async function toggleWebhookSubscription(organizationId: string, subscrip
     .eq("organizationId", organizationId)
     .eq("id", subscriptionId)
     .is("retiredAt", null)
-    .neq("isActive", desiredActive);
+    .neq("isActive", desiredActive)
+    .select("id").maybeSingle();
   if (error) fail("Växla webhook-prenumeration", error);
-  return true;
+  return Boolean(data);
 }
 
 export async function webhookSubscriptionState(organizationId: string, subscriptionId: string) {

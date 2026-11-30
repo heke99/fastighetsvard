@@ -4,6 +4,7 @@ import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/component
 import { ActionForm } from "@/components/admin/ActionForm";
 import { purgeMaintenanceDocument, purgeRetiredWebhookPayloads } from "./actions";
 import { getCurrentUser } from "@/lib/auth";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { hasPermission } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -23,6 +24,10 @@ type ReviewItem = {
 };
 
 const dateFormat = new Intl.DateTimeFormat("sv-SE", { dateStyle: "medium", timeZone: "Europe/Stockholm" });
+function reviewDate(value: string | null) {
+  const instant = utcTimestampForClient(value);
+  return instant ? dateFormat.format(new Date(instant)) : value ? "Ogiltigt datum – kontrollera underlaget" : "Ej bedömt";
+}
 
 export default async function RetentionReviewPage({
   searchParams,
@@ -70,7 +75,7 @@ export default async function RetentionReviewPage({
               <tr key={item.id}>
                 <td data-label="Dokumentreferens" className="px-4 py-3 font-mono text-xs">{item.id}</td>
                 <td data-label="Dokumenttyp" className="px-4 py-3">{item.type}<span className="block text-xs text-stone-600">{item.mimeType} · {Math.ceil(item.sizeBytes/1024)} KB · {item.requestStatus ?? "Inget ärende"}</span></td>
-                <td data-label="Bevarandedatum" className="px-4 py-3">{item.retentionUntil ? dateFormat.format(new Date(`${item.retentionUntil}Z`)) : "Ej bedömt"}</td>
+                <td data-label="Bevarandedatum" className="px-4 py-3">{reviewDate(item.retentionUntil)}<span className="block text-xs text-stone-600">Skapat: {reviewDate(item.createdAt)}</span></td>
                 <td data-label="Status" className="px-4 py-3">{item.purgePending ? "Gallring påbörjad" : item.archived ? "Arkiverat" : "Aktivt"}</td>
                 <td data-label="Åtgärd" className="px-4 py-3">
                   {item.canPurge ? (
