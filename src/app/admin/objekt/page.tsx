@@ -23,7 +23,7 @@ const statusLabels: Record<string, string> = {
   DRAFT: "Utkast", NOT_PUBLISHED: "Ej publicerad", UPCOMING: "Kommande",
   PUBLISHED: "Publicerad", APPLICATION_OPEN: "Ansökan öppen", VIEWING: "Visning",
   OFFER_SENT: "Erbjudande skickat", RESERVED: "Reserverad", CONTRACT_SENT: "Avtal skickat",
-  RENTED: "Uthyrd", FOR_SALE: "Till salu", BIDDING: "Budgivning", SOLD: "Såld",
+  RENTED: "Uthyrd",
   RENOVATING: "Renoveras", BLOCKED: "Spärrad", NOT_RENTABLE: "Ej uthyrningsbar", ARCHIVED: "Arkiverad",
 };
 
@@ -74,7 +74,7 @@ export default async function AdminUnitsPage({
                           <EditTextField id={`address-${u.id}`} name="address" label="Adress" value={u.address} required />
                           <EditTextField id={`city-${u.id}`} name="city" label="Ort" value={u.city} required />
                           <EditTextField id={`rent-${u.id}`} name="rent" label="Hyra (kr/mån)" value={u.rent} step="0.01" />
-                          <EditTextField id={`price-${u.id}`} name="price" label="Försäljningspris (kr)" value={u.price} step="0.01" />
+                          <input type="hidden" name="price" value={u.price == null ? "" : String(u.price)} />
                         </AdminEditDetails>
                       )}
                       <details>
@@ -132,7 +132,7 @@ export default async function AdminUnitsPage({
               <th role="columnheader" scope="col" className="px-4 py-3">Typ</th>
               <th role="columnheader" scope="col" className="px-4 py-3">Adress</th>
               <th role="columnheader" scope="col" className="px-4 py-3">Fastighet</th>
-              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Hyra/Pris</th>
+              <th role="columnheader" scope="col" className="px-4 py-3 text-right">Hyra</th>
               <th role="columnheader" scope="col" className="px-4 py-3">Status</th>
               <th role="columnheader" scope="col" className="px-4 py-3">Hyresgäst</th>
               <th role="columnheader" scope="col" className="px-4 py-3">Åtgärder</th>
@@ -157,7 +157,7 @@ export default async function AdminUnitsPage({
                   <td role="cell" data-label="Adress" className="px-4 py-3">{u.address}, {u.city}</td>
                   <td role="cell" data-label="Fastighet" className="px-4 py-3">{u.property?.name ?? "Fastighet saknas"}</td>
                   <td role="cell" data-label="Hyra/Pris" className="px-4 py-3 text-right">
-                    {u.rent ? `${formatSek(u.rent)} kr/mån` : u.price ? `${formatSek(u.price)} kr` : "–"}
+                    {u.rent ? `${formatSek(u.rent)} kr/mån` : "–"}
                   </td>
                   <td role="cell" data-label="Status" className="px-4 py-3">
                     <span className="badge bg-stone-100 text-stone-700">{statusLabels[u.status]}</span>
@@ -180,12 +180,12 @@ export default async function AdminUnitsPage({
 
       </>}
       {detailId && (selected ? <article className="card space-y-5 p-5">
-        <div><h2 className="text-xl font-semibold break-words">{selected.unitNumber} · {selected.address}</h2><p className="text-sm text-stone-600">{selected.city} · {selected.property?.name ?? "Fastighet saknas"}</p><p className="mt-2 text-sm font-semibold">{statusLabels[selected.status] ?? selected.status}</p></div>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm"><div><dt className="text-stone-600">Hyra</dt><dd className="font-semibold">{selected.rent != null ? `${formatSek(selected.rent)} kr/mån` : "–"}</dd></div><div><dt className="text-stone-600">Pris</dt><dd className="font-semibold">{selected.price != null ? `${formatSek(selected.price)} kr` : "–"}</dd></div><div><dt className="text-stone-600">Tillgängligt från</dt><dd>{selected.availableFrom ? new Date(selected.availableFrom).toLocaleDateString("sv-SE") : "–"}</dd></div></dl>
+        <div><h2 className="text-xl font-semibold break-words">{selected.unitNumber} · {selected.address}</h2><p className="text-sm text-stone-600">{selected.city} · {selected.property?.name ?? "Fastighet saknas"}</p><p className="mt-2 text-sm font-semibold">{statusLabels[selected.status] ?? "Historiskt objekt"}</p></div>
+        <dl className="grid gap-3 sm:grid-cols-2 text-sm"><div><dt className="text-stone-600">Hyra</dt><dd className="font-semibold">{selected.rent != null ? `${formatSek(selected.rent)} kr/mån` : "–"}</dd></div><div><dt className="text-stone-600">Tillgängligt från</dt><dd>{selected.availableFrom ? new Date(selected.availableFrom).toLocaleDateString("sv-SE") : "–"}</dd></div></dl>
         <div className="flex flex-wrap gap-2">
           {selected.propertyId && hasPermission(user.permissions, "properties", "read") && <Link href={`/admin/fastigheter?fastighet=${encodeURIComponent(selected.propertyId)}`} className="btn-secondary">Öppna fastighet</Link>}
           {propertyScopeIncludes(listingRead, selected.propertyId) && <Link href={`/admin/annonser?objekt=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
-          {propertyScopeIncludes(listingRead, selected.propertyId) && propertyScopeIncludes(listingCreate, selected.propertyId) && ["NOT_PUBLISHED","UPCOMING","DRAFT","PUBLISHED"].includes(selected.status) && <Link href={`/admin/annonser?vy=ny&objekt=${encodeURIComponent(selected.id)}`} className="btn-primary">Skapa annons</Link>}
+          {["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"].includes(selected.type) && propertyScopeIncludes(listingRead, selected.propertyId) && propertyScopeIncludes(listingCreate, selected.propertyId) && ["NOT_PUBLISHED","UPCOMING","DRAFT","PUBLISHED"].includes(selected.status) && <Link href={`/admin/annonser?vy=ny&objekt=${encodeURIComponent(selected.id)}`} className="btn-primary">Skapa annons</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?objekt=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
         </div>
         {hasPermission(user.permissions, "contracts", "read") && <section className="border-t pt-4"><h3 className="font-semibold">Aktiva avtal</h3>{selected.contracts.length ? <ul className="mt-2 space-y-2">{selected.contracts.map(contract => <li key={contract.id} className="text-sm"><p>{contract.contractNumber}</p>{hasPermission(user.permissions, "persons", "read") && contract.parties.filter(p => p.person && ["TENANT","CO_TENANT"].includes(p.role)).map(p => <p key={p.id}>{p.person.protectedIdentity ? "Skyddad person" : <Link className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline" href={`/admin/hyresgaster/${p.person.id}`}>{p.person.firstName} {p.person.lastName}</Link>}</p>)}</li>)}</ul> : <p className="mt-2 text-sm text-stone-600">Inga aktiva avtal.</p>}</section>}

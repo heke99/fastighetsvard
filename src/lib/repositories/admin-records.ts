@@ -703,6 +703,7 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
     .from("Unit")
     .select("id,propertyId,unitNumber,apartmentNumber,type,status,address,postalCode,city,rent,price,availableFrom,createdAt,updatedAt", {count:"exact"})
     .eq("organizationId", organizationId);
+  if (!filters.unitId) query = query.in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]).not("status","in","(FOR_SALE,BIDDING,SOLD)");
   if (status === "available") query = query.in("status", ["PUBLISHED", "APPLICATION_OPEN"]);
   else if (status === "not_rented") query = query.neq("status", "RENTED");
   else if (status) query = query.eq("status", status);

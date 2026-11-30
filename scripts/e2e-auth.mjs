@@ -104,6 +104,55 @@ await expectRedirect("/mina-sidor", "/admin", owner);
 
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
 
+// Submit the server-rendered React action form as an anonymous browser would.
+// This test uses the disposable loopback database guarded at the top of this file.
+function decodeAttribute(value) {
+  return value.replace(/&(?:amp|quot|apos|lt|gt|#\d+|#x[0-9a-f]+);/gi, entity => {
+    const named = {"&amp;":"&","&quot;":'"',"&apos;":"'","&lt;":"<","&gt;":">"};
+    if (Object.hasOwn(named,entity)) return named[entity];
+    if (entity.startsWith("&#x")) return String.fromCodePoint(parseInt(entity.slice(3,-1),16));
+    if (entity.startsWith("&#")) return String.fromCodePoint(Number(entity.slice(2,-1)));
+    return entity;
+  });
+}
+async function postGuestForm(path, values) {
+  const page = await request(path);
+  assert.equal(page.status,200,path);
+  const html = await page.text();
+  const formHtml = [...html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].map(x=>x[0]).find(x=>x.includes('name="operationId"'));
+  assert.ok(formHtml, "Guest form missing: "+path);
+  const form = new FormData();
+  for(const [tag] of formHtml.matchAll(/<input\b[^>]*>/gi)){
+    const name = tag.match(/\bname="([^"]*)"/i)?.[1];
+    const value = tag.match(/\bvalue="([^"]*)"/i)?.[1] ?? "";
+    if(name&&(name.startsWith("$ACTION_")||name==="operationId"||name==="listingSlug"||name==="website"))form.append(decodeAttribute(name),decodeAttribute(value));
+  }
+  assert.ok([...form.keys()].some(x=>x.startsWith("$ACTION_")),"React server-action binding missing");
+  assert.ok(form.get("operationId"),"Guest operation ID missing");
+  for(const [name,value] of Object.entries(values))form.set(name,value);
+  const response = await fetch(app+path,{method:"POST",body:form,headers:{origin:app},redirect:"manual",signal:AbortSignal.timeout(30000)});
+  const body=await response.text();
+  assert.ok(response.status===200||response.status===303,"Guest form HTTP "+response.status+" "+path);
+  assert.ok(!body.includes("Anmälan kunde inte bekräftas"),"Guest form returned failure: "+path);
+}
+const guestEmail="guest-"+randomUUID()+"@example.invalid";
+const guestFields={name:"Guest CI Test",email:guestEmail,phone:"0701234567",city:"Vadstena"};
+await postGuestForm("/felanmalan",{...guestFields,address:"Okänd testadress",apartmentNumber:"1101",commonArea:"no",masterKey:"yes",description:"Detta är ett test av felanmälan."});
+await postGuestForm("/intresseanmalan",{...guestFields,rooms:"2",maxRent:"9000",moveIn:"Flexibel",householdSize:"2",wishes:"Testönskemål",listingSlug:""});
+const intake = await admin.from("PublicIntake").select("id,kind,maintenanceRequestId,needsLinking,requestedMasterKey,masterKeyVerified").eq("email",guestEmail);
+assert.equal(intake.error,null,"Read guest intake fixtures");
+assert.equal(intake.data.length,2,"Both guest forms were persisted");
+const guestCase=intake.data.find(row=>row.kind==="maintenance");
+assert.ok(guestCase?.maintenanceRequestId && guestCase.needsLinking && guestCase.requestedMasterKey && !guestCase.masterKeyVerified,"Guest address and key controls");
+await expectPage("/admin/felanmalan?arende="+encodeURIComponent(guestCase.maintenanceRequestId),/Guest CI Test/,owner);
+await expectPage("/admin/intresseanmalningar",/Guest CI Test/,owner);
+await expectRedirect("/admin/intresseanmalningar","/mina-sidor",applicant);
+const guestMail=await admin.from("OutboxEvent").select("id").in("aggregateId",[guestCase.maintenanceRequestId,intake.data.find(row=>row.kind==="interest").id]).in("eventType",["maintenance.mail.internal","maintenance.mail.receipt","interest.mail.internal","interest.mail.receipt"]);
+assert.equal(guestMail.error,null);
+assert.equal(guestMail.data.length,4,"All four guest mail jobs persisted");
+console.log("Guest E2E passed: both anonymous forms, owner views and four transactional mail jobs");
+
+
 const recoveryTarget = await createAccount("RecoveryTarget");
 const recoveryVisitor = await createAccount("RecoveryVisitor");
 const targetIdentity = await recoveryTarget.client.auth.getUser();
