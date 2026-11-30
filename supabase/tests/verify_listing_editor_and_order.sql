@@ -29,6 +29,9 @@ BEGIN
     (prefix||'-image1',prefix||'-unit','IMAGE','/api/media/annons/'||prefix||'-image1',0),
     (prefix||'-plan',prefix||'-unit','FLOORPLAN','/api/media/annons/'||prefix||'-plan',1),
     (prefix||'-image2',prefix||'-unit','IMAGE','/api/media/annons/'||prefix||'-image2',2);
+  INSERT INTO public."Property"(id,"organizationId",name,address,city,"photoUrl")
+    VALUES(prefix||'-empty',prefix,'Empty fixture','Testgatan 3','Teststad',
+      '/api/media/fastighet/'||prefix||'-empty/33333333-3333-3333-3333-333333333333');
   PERFORM set_config('ux.fixture',prefix,true);
 END;
 $fixture$;
@@ -107,6 +110,14 @@ BEGIN
   PERFORM public.edit_listing_record_versioned(prefix,prefix||'-actor','property',prefix||'-property',
     jsonb_build_object('name','Replaced photo','address','Testgatan 2','city','Teststad','publiclyListed',false,'expectedUpdatedAt',result->>'updatedAt','photoUrl',NULL));
   IF COALESCE((pg_temp.inspect_media_cleanup('property-photos/'||prefix||'-property/11111111-1111-1111-1111-111111111111')->>'notBefore')::timestamptz<=now(),false) IS NOT TRUE THEN RAISE EXCEPTION 'replaced_photo_not_queued'; END IF;
+  -- FAD-151: deleting an otherwise empty property also queues its selected
+  -- photo, without touching unrelated media. No actual storage is deleted.
+  DELETE FROM public."Property" WHERE id=prefix||'-empty' AND "organizationId"=prefix;
+  IF EXISTS(SELECT 1 FROM public."Property" WHERE id=prefix||'-empty')
+     OR COALESCE((pg_temp.inspect_media_cleanup('property-photos/'||prefix||'-empty/33333333-3333-3333-3333-333333333333')->>'notBefore')::timestamptz<=now(),false) IS NOT TRUE
+     OR EXISTS(SELECT 1 FROM public.claim_listing_media_deletions(1,'property-photos/'||prefix||'-empty/44444444-4444-4444-4444-444444444444')) THEN
+    RAISE EXCEPTION 'deleted_property_photo_cleanup_incorrect';
+  END IF;
   IF has_function_privilege('authenticated','public.reorder_listing_media(text,text,text,text[],text[])','execute')
     OR has_function_privilege('anon','public.edit_listing_record_versioned(text,text,text,text,jsonb)','execute') THEN RAISE EXCEPTION 'rpc_grant_leak'; END IF;
 END;

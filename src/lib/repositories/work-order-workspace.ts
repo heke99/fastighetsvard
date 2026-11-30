@@ -47,7 +47,7 @@ async function hydrate(rows: Row[], organizationId: string, contractor: boolean)
   const unitMap = byId(units.data ?? []), propertyMap = byId(properties.data ?? []), personMap = byId(persons.data ?? []);
   const requestMap = byId(requestRows.map(row => ({
     ...row,
-    contactPhone: row.personId && (!personMap.has(row.personId) || personMap.get(row.personId)?.protectedIdentity) ? null : row.contactPhone,
+    contactPhone: row.personId && (personMap.get(row.personId)?.protectedIdentity !== false) ? null : row.contactPhone,
     unit: unitMap.get(row.unitId) ?? null,
     property: propertyMap.get(row.propertyId) ?? null,
   })));
