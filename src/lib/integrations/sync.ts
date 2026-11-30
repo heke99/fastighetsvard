@@ -146,6 +146,25 @@ export async function matchCustomer(
   };
 }
 
+/** Recheck organization-scoped customer identity before displaying legacy review data. */
+export async function restrictCustomerReviewForDisplay(
+  organizationId: string,
+  item: { entityType: string; externalSystem: string; externalId: string; payload: unknown }
+): Promise<boolean> {
+  if (item.entityType !== "customer") return false;
+  const payload = item.payload && typeof item.payload === "object" && !Array.isArray(item.payload)
+    ? item.payload as Record<string, unknown> : {};
+  const field = (key: string) => typeof payload[key] === "string" ? payload[key] as string : undefined;
+  const match = await matchCustomer(organizationId, item.externalSystem, {
+    externalId: item.externalId,
+    name: "",
+    personalNumber: field("personalNumber"),
+    orgNumber: field("orgNumber"),
+    email: field("email"),
+  });
+  return match.restricted === true;
+}
+
 async function queueForReview(
   organizationId: string,
   syncJobId: string | null,

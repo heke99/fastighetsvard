@@ -14,6 +14,7 @@ import {
 } from "../actions";
 import { listAdminIntegrations } from "@/lib/repositories/admin-records";
 import { ReviewMatchFields } from "./ReviewMatchFields";
+import { restrictCustomerReviewForDisplay } from "@/lib/integrations/sync";
 
 export const metadata = { title: "Admin – Integrationer" };
 
@@ -31,6 +32,22 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
   const pageQuery = {sidstorlek:String(pageSize),connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{}),...(failedOnly ? {jobbstatus:"failed"} : {})};
   const { connections, syncJobs, reviewItems, persons, totals } =
     await listAdminIntegrations(user.organizationId,pages,personSearch,failedOnly,pageSize);
+
+  // Protection may have changed since the review was queued.
+  const restrictedReviewIds = new Set((await Promise.all(reviewItems.map(async item => {
+    if (item.entityType !== "customer") return null;
+    try {
+      return await restrictCustomerReviewForDisplay(user.organizationId!, {
+        entityType: item.entityType,
+        externalSystem: item.externalSystem,
+        externalId: item.externalId,
+        payload: item.payload,
+      }) ? item.id : null;
+    } catch {
+      // Fail closed rather than exposing legacy customer contact data.
+      return item.id;
+    }
+  }))).filter(Boolean));
 
   const canUpdate = hasPermission(user.permissions, "integrations", "update");
   const canCreate = hasPermission(user.permissions, "integrations", "create");
@@ -111,13 +128,19 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                 <p className="text-sm font-medium text-stone-900">
                   {item.entityType} · {item.externalSystem}:{item.externalId}
                 </p>
-                <p className="text-sm text-stone-600">{item.reason}</p>
-                <pre className="mt-2 max-h-32 overflow-auto rounded bg-stone-50 p-2 text-xs text-stone-600">
-                  {JSON.stringify(item.payload, null, 2)}
-                </pre>
+                {restrictedReviewIds.has(item.id) ? (
+                  <p className="text-sm text-stone-600">Kunduppgifterna kan inte visas eftersom identiteten är skyddad eller inte kunde kontrolleras.</p>
+                ) : (
+                  <>
+                    <p className="text-sm text-stone-600">{item.reason}</p>
+                    <pre className="mt-2 max-h-32 overflow-auto rounded bg-stone-50 p-2 text-xs text-stone-600">
+                      {JSON.stringify(item.payload, null, 2)}
+                    </pre>
+                  </>
+                )}
                 {canUpdate && (
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    <ActionForm action={resolveReviewItemAction} submitLabel={["payment","contract"].includes(item.entityType)?"Kör om":"Matcha och kör om"} className="flex flex-wrap items-end gap-2">
+                    {!restrictedReviewIds.has(item.id) && <ActionForm action={resolveReviewItemAction} submitLabel={["payment","contract"].includes(item.entityType)?"Kör om":"Matcha och kör om"} className="flex flex-wrap items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />
                       <ReviewMatchFields
                         reviewId={item.id}
@@ -125,7 +148,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                         invoiceId={typeof item.payload?.externalInvoiceId === "string" ? item.payload.externalInvoiceId : undefined}
                         persons={persons}
                       />
-                    </ActionForm>
+                    </ActionForm>}
                     <ActionForm action={resolveReviewItemAction} submitLabel="Avvisa posten" className="flex items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />
                       <input type="hidden" name="reject" value="1" />

@@ -21,7 +21,7 @@ vi.mock("@/lib/repositories/integration-records", () => ({
 }));
 vi.mock("@/lib/repositories/integration-operations", () => ({ applyExternalPayment: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-import { matchCustomer, resolveReviewItem } from "@/lib/integrations/sync";
+import { matchCustomer, resolveReviewItem, restrictCustomerReviewForDisplay } from "@/lib/integrations/sync";
 import type { ExternalCustomer } from "@/lib/integrations/provider";
 
 beforeEach(() => vi.resetAllMocks());
@@ -61,5 +61,37 @@ describe("FAD-241: failed invoice review does not remap customers", () => {
     expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
     expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();
     expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("FAD-143: legacy customer review visibility", () => {
+  const item = { entityType: "customer", externalSystem: "provider", externalId: "customer",
+    payload: { externalId: "untrusted-other-id", email: "fixture@example.invalid", address: "fixture" } };
+  it("uses the stored scoped mapping, not a payload-supplied external ID", async () => {
+    mocks.findExternalReferenceRecord.mockResolvedValue({ personId: "person" });
+    mocks.findIntegrationPersonMatches.mockResolvedValue([{ id: "person", protectedIdentity: true }]);
+    await expect(restrictCustomerReviewForDisplay("org", item)).resolves.toBe(true);
+    expect(mocks.findExternalReferenceRecord).toHaveBeenCalledWith("org", "provider", "customer", "customer");
+    expect(mocks.findIntegrationPersonMatches).toHaveBeenCalledWith("org", "id", "person");
+  });
+  it("rechecks the old email when no mapping exists", async () => {
+    mocks.findExternalReferenceRecord.mockResolvedValue(null);
+    mocks.findIntegrationPersonMatches.mockResolvedValue([{ id: "person", protectedIdentity: true }]);
+    await expect(restrictCustomerReviewForDisplay("org", item)).resolves.toBe(true);
+    expect(mocks.findIntegrationPersonMatches).toHaveBeenCalledWith("org", "email", "fixture@example.invalid");
+  });
+  it("keeps normal unresolved customer review usable", async () => {
+    mocks.findExternalReferenceRecord.mockResolvedValue(null);
+    mocks.findIntegrationPersonMatches.mockResolvedValue([]);
+    await expect(restrictCustomerReviewForDisplay("org", item)).resolves.toBe(false);
+  });
+  it("does not treat noncustomer records as customer matches", async () => {
+    await expect(restrictCustomerReviewForDisplay("org", { ...item, entityType: "payment" })).resolves.toBe(false);
+    expect(mocks.findExternalReferenceRecord).not.toHaveBeenCalled();
+  });
+  it("propagates lookup failure for the display caller to fail closed", async () => {
+    mocks.findExternalReferenceRecord.mockRejectedValue(new Error("lookup failed"));
+    await expect(restrictCustomerReviewForDisplay("org", item)).rejects.toThrow("lookup failed");
   });
 });
