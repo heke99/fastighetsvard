@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -97,4 +98,14 @@ it("FAD-216: no success for a missing or mismatched cancellation receipt",async(
  expect(mocks.revalidate).not.toHaveBeenCalled();
  expect(await cancelRequestedTerminationAction({status:"idle"},form)).toMatchObject({status:"success"});
  expect(mocks.rpc).toHaveBeenLastCalledWith("cancel_requested_contract_termination",{p_termination_id:"term",p_expected_version:4,p_reason:"test"});
+});
+
+it("FAD-235: the removal confirmation is sent by the media dialog and checked before any delete",()=>{
+ const source=(p:string)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+ const action=source("src/app/admin/actions.ts").split("export async function deleteListingMediaAction")[1].split("export async function")[0];
+ expect(action.indexOf('formData.get("confirmMediaRemoval") !== "1"')).toBeGreaterThan(-1);
+ expect(action.indexOf('formData.get("confirmMediaRemoval")')).toBeLessThan(action.indexOf("await deleteUnitMedia"));
+ const manager=source("src/components/admin/ListingMediaManager.tsx");
+ expect(manager).toContain('confirmMediaRemoval: "1"');
+ expect(manager).toContain("DangerActionForm");
 });

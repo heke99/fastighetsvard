@@ -1,5 +1,7 @@
 # Active FAD completion — 2026-11-30
 
+PR65/main `a011e55d249cc7db811cf57236aa11e8ca9b1b4b` is live on all three aliases at `dpl_8Biu5FSf9UcQQkRwVeoQYiEbzvXf`. All four main CI jobs succeeded in run 46491262166; production migration names/versions equal Git exactly (139/139). The next 15-ID batch is described in `fad-eleventh-batch-15-2026-11-30.md`; require exact-head CI and deployment readback before claiming production. Previous baseline follows.
+
 PR52/main `104127b997b18e5a54dcd7a3ec331b2acfe84e6d` passed all four CI jobs in run46419795492 and is live on the two FaddeBo domains through READY deployment `dpl_6GSYdFUX1aUHEaBcvaN2myW3gXyq`; 15 anonymous smoke checks passed. Production has134 applied migrations, ending `20261130104252 public_intake_service_catalog_reads`.
 
 All252 original findings/closure requirements are recovered privately. FAD001 remains paused; all other findings retain individual acceptance gates. Current implementation batch: resumable tenant imports154, private responsive images150/media recovery189, bounded API telemetry201, durable economic sync246, parsed PDF247/full immutable signing packages248 and complete portal detail relations. Local targeted tests are recorded by domain; combined SQL/Auth/Storage/browser CI and new production migrations remain pending. See the indexed20261130 domain checkpoints.

@@ -1,6 +1,9 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect,it,vi } from "vitest";
+import React from "react";
+import { afterEach,beforeEach,expect,it,vi } from "vitest";
+beforeEach(()=>vi.stubGlobal("React",React));
+afterEach(()=>vi.unstubAllGlobals());
 import ApplicationDetailPage from "@/app/(portal)/mina-sidor/ansokningar/[id]/page";
 const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("server-only",()=>({}));
