@@ -11,24 +11,26 @@ export interface ApplicationFormState {
   fieldErrors?: Record<string, string>;
 }
 
+const shortAnswer = z.string().trim().max(500, "Högst 500 tecken.").optional();
+const longAnswer = z.string().trim().max(4000, "Högst 4 000 tecken.").optional();
 const schema = z.object({
-  listingId: z.string().min(1),
-  slug: z.string().min(1),
+  listingId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/, "Annonsen kunde inte identifieras."),
+  slug: z.string().min(1).max(300),
   idempotencyKey: z.string().uuid("Ogiltig idempotensnyckel."),
-  desiredMoveInDate: z.string().optional(),
+  desiredMoveInDate: z.union([z.literal(""), z.string().date("Ange ett giltigt inflyttningsdatum.")]).optional(),
   isInternalTransfer: z.literal("1").optional(),
-  currentHousing: z.string().optional(),
-  currentLandlord: z.string().optional(),
-  employment: z.string().min(1, "Ange din sysselsättning."),
-  employer: z.string().optional(),
-  employmentType: z.string().optional(),
+  currentHousing: z.enum(["","hyresratt","bostadsratt","villa","inneboende","hos_foraldrar","annat"], {error:"Välj en giltig boendeform."}).optional(),
+  currentLandlord: shortAnswer,
+  employment: z.enum(["anstalld","egen_foretagare","student","pensionar","arbetssokande","annat"], {error:"Ange din sysselsättning."}),
+  employer: shortAnswer,
+  employmentType: z.enum(["","tillsvidare","visstid","provanstallning","timanstallning"], {error:"Välj en giltig anställningsform."}).optional(),
   monthlyIncome: z.string().min(1, "Ange din månadsinkomst."),
-  otherIncome: z.string().optional(),
-  references: z.string().optional(),
-  pets: z.string().optional(),
-  vehicles: z.string().optional(),
-  specialNeeds: z.string().optional(),
-  message: z.string().optional(),
+  otherIncome: shortAnswer,
+  references: longAnswer,
+  pets: shortAnswer,
+  vehicles: shortAnswer,
+  specialNeeds: longAnswer,
+  message: longAnswer,
   consent: z.literal("1", { error: "Bekräfta att du tagit del av integritetsinformationen." }),
 });
 
@@ -53,7 +55,7 @@ export async function submitApplicationAction(
   const data = parsed.data;
   const incomeText = data.monthlyIncome.trim().replace(",", ".");
   const income = /^\d+(?:\.\d{1,2})?$/.test(incomeText) ? Number(incomeText) : NaN;
-  if (!isFinite(income) || income < 0) {
+  if (!Number.isFinite(income) || income < 0 || income > 999_999_999.99) {
     return {
       status: "error",
       message: "Kontrollera fälten nedan.",
@@ -70,10 +72,10 @@ export async function submitApplicationAction(
       desiredMoveInDate: data.desiredMoveInDate ? new Date(data.desiredMoveInDate) : undefined,
       isInternalTransfer: data.isInternalTransfer === "1",
       currentHousing: data.currentHousing || undefined,
-      currentLandlord: data.currentLandlord || undefined,
+      currentLandlord: data.currentHousing === "hyresratt" ? data.currentLandlord || undefined : undefined,
       employment: data.employment,
-      employer: data.employer || undefined,
-      employmentType: data.employmentType || undefined,
+      employer: data.employment === "anstalld" ? data.employer || undefined : undefined,
+      employmentType: data.employment === "anstalld" ? data.employmentType || undefined : undefined,
       monthlyIncome: income,
       otherIncome: data.otherIncome || undefined,
       references: data.references || undefined,

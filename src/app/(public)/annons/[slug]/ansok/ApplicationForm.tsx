@@ -67,6 +67,7 @@ export function ApplicationForm({
       {state.status === "error" && (
         <div ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-800">
           {state.message}
+          {state.fieldErrors && <ul className="mt-2 list-disc space-y-1 pl-5">{Object.entries(state.fieldErrors).map(([field,message]) => <li key={field}>{message}</li>)}</ul>}
         </div>
       )}
 
@@ -148,7 +149,7 @@ export function ApplicationForm({
           </div></>}
           <div>
             <label htmlFor="monthlyIncome" className="label">Månadsinkomst före skatt (kr) <span aria-hidden="true" className="text-red-600">*</span></label>
-            <input id="monthlyIncome" {...answerField("monthlyIncome")} type="number" min="0" required className="input" aria-describedby={state.fieldErrors?.monthlyIncome ? "income-error" : undefined} />
+            <input id="monthlyIncome" {...answerField("monthlyIncome")} type="number" min="0" max="999999999.99" step="0.01" required className="input" aria-describedby={state.fieldErrors?.monthlyIncome ? "income-error" : undefined} />
             {state.fieldErrors?.monthlyIncome && (
               <p id="income-error" className="form-error">{state.fieldErrors.monthlyIncome}</p>
             )}

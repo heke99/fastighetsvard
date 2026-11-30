@@ -429,6 +429,7 @@ export async function deleteListingMediaAction(
   try {
     const user = await requireOperationalPermission("listings", "update");
     const mediaId = String(formData.get("mediaId") ?? "");
+    if (formData.get("confirmMediaRemoval") !== "1") return { status: "error", message: "Bekräfta att filen ska tas bort från alla objektets annonser." };
     if (!mediaId) return { status: "error", message: "Bilden saknas." };
 
     const scope = propertyScopeForPermission(user, "listings", "update");
