@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
+import { BoendeMenu } from "./BoendeMenu";
 
 interface HeaderUser {
   name: string;
@@ -13,13 +14,9 @@ interface HeaderUser {
 }
 
 const publicNav = [
-  { href: "/", label: "Startsida" },
   { href: "/lediga-bostader", label: "Lediga bostäder" },
   { href: "/lokaler", label: "Lokaler" },
-  { href: "/till-salu", label: "Till salu" },
-  { href: "/parkering", label: "Parkering" },
   { href: "/vara-fastigheter", label: "Våra fastigheter" },
-  { href: "/felanmalan", label: "Felanmälan" },
   { href: "/kontakt", label: "Kontakt" },
 ];
 
@@ -68,9 +65,9 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
         closeMobileMenu();
       }
       if (e.key === "Tab" && mobileRef.current) {
-        const focusables = mobileRef.current.querySelectorAll<HTMLElement>(
+        const focusables = Array.from(mobileRef.current.querySelectorAll<HTMLElement>(
           'a, button, [tabindex]:not([tabindex="-1"])'
-        );
+        )).filter(element => !element.closest("[hidden]") && !element.hasAttribute("disabled"));
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
@@ -146,6 +143,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 </Link>
               </li>
             ))}
+            <li><BoendeMenu pathname={pathname} /></li>
           </ul>
         </nav>
 
@@ -283,6 +281,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 </Link>
               </li>
             ))}
+            <li><BoendeMenu pathname={pathname} mobile onNavigate={closeMobileMenu} /></li>
           </ul>
           <div className="mt-4 border-t border-stone-200 pt-4">
             {user ? (

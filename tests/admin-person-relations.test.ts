@@ -16,7 +16,8 @@ function mockRows(relatedRows: Record<string, ({ id: string } & Record<string, u
       select: () => query,
       eq: vi.fn(() => query),
       is: () => query,
-      in: () => query,
+      in: vi.fn(() => query),
+      not: vi.fn(() => query),
       order: () => query,
       range: () => query,
       gt: (_column: string, id: string) => { afterId = id; return query; },
@@ -116,7 +117,7 @@ it("keeps all application members and contract parties at the server row cap", a
 });
 
 it("keeps later contracts and tenant records in the unit list at the server row cap", async () => {
-  mockRows({
+  const from=mockRows({
     Unit: [{ id: "unit" }],
     Contract: [
       { id: "01", unitId: "unit" },
@@ -130,6 +131,9 @@ it("keeps later contracts and tenant records in the unit list at the server row 
   });
 
   const { units } = await listAdminUnits("org");
+  const unitQuery=from.mock.results.find((_,i)=>from.mock.calls[i][0]==="Unit")?.value;
+  expect(unitQuery?.in).toHaveBeenCalledWith("type",["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]);
+  expect(unitQuery?.not).toHaveBeenCalledWith("status","in","(FOR_SALE,BIDDING,SOLD)");
   expect(units[0].contracts).toMatchObject([
     { id: "01", parties: [{ person: { id: "a" } }] },
     { id: "02", parties: [{ person: { id: "b", firstName: "Skyddad" } }] },

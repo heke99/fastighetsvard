@@ -1,3 +1,4 @@
+import { HomeHeroSlideshow } from "@/components/HomeHeroSlideshow";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
@@ -80,21 +81,19 @@ export default async function HomePage() {
   return (
     <>
       {/* Hero med sökfunktion */}
-      <section className="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-950 text-white">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24">
+      <section className="relative isolate bg-brand-950 text-white">
+        <HomeHeroSlideshow />
+        <div className="relative mx-auto max-w-7xl px-4 pb-32 pt-16 sm:px-6 sm:pb-32 sm:pt-24">
           <div className="max-w-2xl">
             <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">
-              Trygga bostäder och lokaler nära dig
+              Hitta hem hos FaddeBo
             </h1>
             <div className="mt-5 space-y-3 text-lg leading-relaxed text-brand-100">
               <p>
                 FaddeBo förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge
                 – alltid med fokus på trygghet, energieffektivitet och personlig service.
               </p>
-              <p>
-                Som hyresgäst hos oss får du tillgång till Mina sidor där du ser ditt avtal,
-                dina fakturor och kan göra felanmälningar dygnet runt.
-              </p>
+
             </div>
           </div>
           <QueryForm
@@ -119,10 +118,10 @@ export default async function HomePage() {
           </QueryForm>
           <div className="mt-6 flex flex-wrap gap-3 text-sm">
             <Link href="/lediga-bostader" className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
-              Till uthyrning
+              Se lediga bostäder
             </Link>
-            <Link href="/lokaler" className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
-              Lokaler
+            <Link href="/intresseanmalan" className="inline-flex min-h-11 items-center rounded-full bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
+              Gör en intresseanmälan
             </Link>
           </div>
         </div>
@@ -137,16 +136,16 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Felanmälan</span>
-              <span className="block text-sm text-stone-500">Anmäl fel i din bostad eller fastighet</span>
+              <span className="block text-sm text-stone-500">Anmäl fel utan konto</span>
             </span>
           </Link>
-          <Link href="/mina-sidor" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
+          <Link href="/intresseanmalan" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
             <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
             </span>
             <span>
-              <span className="block font-semibold text-stone-900">Mina sidor</span>
-              <span className="block text-sm text-stone-500">Avtal, fakturor, ansökningar och ärenden</span>
+              <span className="block font-semibold text-stone-900">Intresseanmälan</span>
+              <span className="block text-sm text-stone-500">Berätta vilken bostad du söker</span>
             </span>
           </Link>
           <Link href="/lediga-bostader" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
@@ -169,9 +168,10 @@ export default async function HomePage() {
         listings={featured}
         favoriteIds={data.favoriteIds}
       />
+      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga publicerade bostäder. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
       <Section
         id="uthyrning"
-        title="Till uthyrning"
+        title="Lediga bostäder"
         moreHref="/lediga-bostader"
         moreLabel="Alla lediga bostäder"
         listings={rentals}
@@ -229,6 +229,8 @@ export default async function HomePage() {
         favoriteIds={data.favoriteIds}
       />
 
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><h2 className="text-2xl font-bold">Våra orter</h2><div className="mt-5 grid gap-4 sm:grid-cols-3">{["Vadstena", "Skänninge", "Boxholm"].map(city => <Link key={city} className="card p-5 font-semibold text-brand-800 hover:underline" href={"/lediga-bostader?city=" + encodeURIComponent(city)}>{city} →</Link>)}</div><Link className="mt-5 inline-flex min-h-11 items-center font-semibold text-brand-700 underline" href="/vara-fastigheter">Se våra fastigheter</Link></section>
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6"><h2 className="text-2xl font-bold">För dig som bor hos oss</h2><div className="mt-5 flex flex-wrap gap-3"><Link className="btn-secondary" href="/boenderegler">Boenderegler</Link><Link className="btn-secondary" href="/felanmalan">Felanmälan</Link><Link className="btn-secondary" href="/mina-sidor">Mina sidor</Link></div></section>
       {/* Om oss + FAQ */}
       <section aria-labelledby="om-oss" className="bg-brand-50">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2">
@@ -244,7 +246,7 @@ export default async function HomePage() {
             <p className="mt-3 leading-relaxed text-stone-600">
               På Mina sidor kan hyresgäster se avtal och fakturor, skicka
               felanmälningar och följa sina ärenden. Bostadssökande kan skapa
-              profil, spara favoriter och följa sina ansökningar.
+              profil, spara favoriter och följa sina ansökningar. Du kan också <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
             </p>
             <Link href="/kontakt" className="btn-primary mt-6">
               Kontakta oss
@@ -258,7 +260,7 @@ export default async function HomePage() {
                 <dd className="mt-1 text-sm text-stone-600">
                   Skapa ett konto, öppna annonsen och klicka på &quot;Ansök&quot;. Du kan
                   ansöka även om du redan hyr en bostad av oss – ange då gärna att
-                  det gäller intern omflyttning.
+                  det gäller intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
                 </dd>
               </div>
               <div className="card p-4">

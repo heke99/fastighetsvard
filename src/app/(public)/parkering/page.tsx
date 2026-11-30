@@ -1,18 +1,3 @@
-import { ListingSearchPage } from "@/components/ListingSearch";
+import { notFound } from "next/navigation";
 
-export const metadata = { title: "Lediga parkeringsplatser" };
-export const dynamic = "force-dynamic";
-
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return ListingSearchPage({
-    title: "Lediga parkeringsplatser",
-    description: "Hitta en ledig parkeringsplats.",
-    category: "PARKING",
-    basePath: "/parkering",
-    searchParams: await searchParams,
-  });
-}
+export default function Page() { notFound(); }

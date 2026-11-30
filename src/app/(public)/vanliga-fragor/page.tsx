@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import type { ReactNode } from "react";
 
@@ -7,7 +8,11 @@ export const metadata = { title: "Vanliga frågor" };
 const faqs: { q: string; a: ReactNode }[] = [
   {
     q: "Hur ansöker jag om en lägenhet?",
-    a: "Skapa ett konto, öppna annonsen och klicka på Ansök. Fyll i uppgifter om hushåll, sysselsättning och inkomst. Du följer sedan ansökans status under Mina sidor.",
+    a: <>Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>, öppna annonsen och skapa ett konto för att skicka en formell ansökan. Du kan följa ansökan på Mina sidor.</>,
+  },
+  {
+    q: "Kan jag anmäla intresse utan konto?",
+    a: <>Ja, fyll i vår <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">intresseanmälan</Link>. Berätta vad du söker. Det är inte en reservation eller en formell ansökan om en specifik bostad.</>,
   },
   {
     q: "Kan jag söka ny lägenhet fast jag redan hyr hos er?",
@@ -23,7 +28,11 @@ const faqs: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Hur gör jag en felanmälan?",
-    a: <>Via Mina sidor → Felanmälan. Vid akuta fel: <EmergencyContact /></>,
+    a: <>Använd vårt <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmälningsformulär</Link> utan konto eller anmäl via Mina sidor för att följa ärendet där. Vid akuta fel, vänta inte på formulärsvar. <EmergencyContact /></>,
+  },
+  {
+    q: "Var hittar jag boendereglerna?",
+    a: <>I vår <Link href="/boenderegler" className="font-medium text-brand-700 underline">boendehandbok</Link> finns råd om trivsel, brandsäkerhet, skötsel, hyra, inflyttning och utflyttning.</>,
   },
   {
     q: "Vad krävs för att bli godkänd som hyresgäst?",
@@ -31,7 +40,7 @@ const faqs: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Hur behandlar ni mina personuppgifter?",
-    a: "Vi behandlar personuppgifter enligt GDPR. Du kan begära registerutdrag, rättelse och radering via Mina sidor → Min profil. Se integritetspolicyn för detaljer.",
+    a: <>Vi behandlar personuppgifter enligt GDPR. Du kan kontakta oss även utan konto för frågor om registerutdrag, rättelse och radering där det är tillämpligt. Läs vår <Link href="/integritetspolicy" className="font-medium text-brand-700 underline">integritetspolicy</Link> för detaljer.</>,
   },
 ];
 
@@ -47,6 +56,7 @@ export default function FaqPage() {
           </div>
         ))}
       </dl>
+      <div className="mt-6"><Link href="/kontakt" className="btn-primary">Kontakta oss</Link></div>
     </div>
   );
 }

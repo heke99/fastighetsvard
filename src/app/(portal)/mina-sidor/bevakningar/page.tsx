@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getMySavedSearch, listMySavedSearchPage } from "@/lib/repositories/portal-records";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
-import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { describeSavedSearch, normalizeSavedSearch, savedSearchHref, isRetiredSavedSearch } from "@/lib/saved-search";
 import { DeleteSavedSearchButton } from "./DeleteSavedSearchButton";
 import { SavedSearchEditor } from "./SavedSearchEditor";
 
@@ -18,7 +18,7 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
   if (params.redigera) {
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(params.redigera)) notFound();
     const search = await getMySavedSearch(user.personId, params.redigera);
-    if (!search) notFound();
+    if (!search || isRetiredSavedSearch(search.criteria ?? {})) notFound();
     return <div className="space-y-6"><Link className="btn-secondary" href={`/mina-sidor/bevakningar?sida=${page}`}>Till sparade sökningar</Link><h1 className="text-2xl font-bold">Ändra sparad sökning</h1><SavedSearchEditor search={{ ...search, criteria: normalizeSavedSearch(search.criteria) }} page={page} /></div>;
   }
   const { items: searches, total } = await listMySavedSearchPage(user.personId, page);
@@ -45,17 +45,18 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
         <ul className="space-y-3">
           {searches.map((s) => {
             const criteria = normalizeSavedSearch(s.criteria ?? {});
+            const retired = isRetiredSavedSearch(criteria);
             const filterText = describeSavedSearch(criteria);
             return (
               <li key={s.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="break-words font-semibold text-stone-900">{s.name}</p>
+                  <p className="break-words font-semibold text-stone-900">{retired ? 'Äldre sökning' : s.name}</p>
                   <p className="break-words text-sm text-stone-500">{filterText}</p>
                   <p className="mt-2 text-xs text-stone-600">Sparad sökning · Automatiska e-postutskick är inte aktiverade.</p>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-start gap-2 sm:w-56 sm:shrink-0">
-                  <Link href={savedSearchHref(criteria)} className="btn-secondary shrink-0">Visa träffar</Link>
-                  <Link href={`?sida=${page}&redigera=${encodeURIComponent(s.id)}`} className="btn-secondary">Ändra namn och filter</Link>
+                  {!retired && <><Link href={savedSearchHref(criteria)} className="btn-secondary shrink-0">Visa träffar</Link>
+                  <Link href={`?sida=${page}&redigera=${encodeURIComponent(s.id)}`} className="btn-secondary">Ändra namn och filter</Link></>}
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
               </li>

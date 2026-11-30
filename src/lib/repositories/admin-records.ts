@@ -297,6 +297,7 @@ export async function listAdminListings(
     .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId),applicationCount:Application!Application_listingId_fkey(count),favoriteCount:Favorite!Favorite_listingId_fkey(count)", { count: "exact" })
     .eq("organizationId", organizationId);
   listingsQuery = listingsQuery.eq("applicationCount.organizationId", organizationId).eq("favoriteCount.organizationId", organizationId);
+  if (!listingId) listingsQuery = listingsQuery.in("category", ["RENTAL","COMMERCIAL"]);
   if (search) listingsQuery = listingsQuery.ilike("title", `%${escapeAdminSearch(search)}%`);
   if (listingId) listingsQuery = listingsQuery.eq("id", listingId);
   if (filters.status) listingsQuery = listingsQuery.eq("status", filters.status);
@@ -309,6 +310,7 @@ export async function listAdminListings(
     .eq("organizationId", organizationId);
   // An explicitly selected, authorized source can be copied as a draft even
   // when its unit is not currently marketable. Publication keeps its state checks.
+  unitOptionsQuery = unitOptionsQuery.in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]);
   if (!filters.choiceUnitId) unitOptionsQuery = unitOptionsQuery.in("status", ["NOT_PUBLISHED", "UPCOMING", "DRAFT", "PUBLISHED"]);
   if (createPropertyIds?.length) unitOptionsQuery = unitOptionsQuery.in("propertyId", createPropertyIds);
   if (filters.choiceUnitId) unitOptionsQuery = unitOptionsQuery.eq("id", filters.choiceUnitId);
@@ -701,6 +703,7 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
     .from("Unit")
     .select("id,propertyId,unitNumber,apartmentNumber,type,status,address,postalCode,city,rent,price,availableFrom,createdAt,updatedAt", {count:"exact"})
     .eq("organizationId", organizationId);
+  if (!filters.unitId) query = query.in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]).not("status","in","(FOR_SALE,BIDDING,SOLD)");
   if (status === "available") query = query.in("status", ["PUBLISHED", "APPLICATION_OPEN"]);
   else if (status === "not_rented") query = query.neq("status", "RENTED");
   else if (status) query = query.eq("status", status);

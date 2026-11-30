@@ -18,3 +18,8 @@ npm-debug.log*
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# Derived local hero photographs (regenerated from licensed originals during build)
+/public/hero/*.webp
+/public/hero/*.tmp
+/public/hero/credits.json

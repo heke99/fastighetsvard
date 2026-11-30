@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getBranding } from "@/lib/branding";
-import { renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, sendEmail, type SendEmailInput } from "@/lib/email";
+import { renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, renderInterestMail, sendEmail, type SendEmailInput } from "@/lib/email";
 import { encryptSecret,decryptSecret } from "@/lib/crypto";
 import {
   getMaintenanceNotificationContext,
@@ -13,7 +13,7 @@ type MaintenanceMailJob = {
   id: string;
   organizationId: string;
   aggregateId: string;
-  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt";
+  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt" | "interest.mail.internal" | "interest.mail.receipt";
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
@@ -29,13 +29,18 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
   }
   // Legacy retries may already have been accepted with an unknown rendered body.
   if(job.attemptCount>1 && !job.payload?.firstAttemptAt) throw new Error("legacy_delivery_requires_review");
-  const context = await getMaintenanceNotificationContext(job.organizationId, job.aggregateId);
-  if (!context) throw new Error("maintenance_context_missing");
-  const input = toMaintenanceEmailInput(context);
   const key = `maintenance-mail/${job.id}`;
-  const rendered=job.eventType==="maintenance.mail.internal"
-    ? renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key)
-    : job.recipient ? renderMaintenanceReceiptEmail(job.recipient,input,key) : null;
+  let rendered:SendEmailInput|null;
+  if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
+    const {data,error}=await createAdminClient().from("PublicIntake").select("id,email").eq("organizationId",job.organizationId).eq("kind","interest").eq("id",job.aggregateId).maybeSingle();
+    if(error||!data)throw new Error("interest_context_missing");
+    rendered=job.eventType==="interest.mail.internal"?renderInterestMail(getBranding().leasingEmail,data.id,true,key):job.recipient&&job.recipient===data.email?renderInterestMail(job.recipient,data.id,false,key):null;
+  }else{
+    const context=await getMaintenanceNotificationContext(job.organizationId,job.aggregateId);
+    if(!context)throw new Error("maintenance_context_missing");
+    const input=toMaintenanceEmailInput(context);
+    rendered=job.eventType==="maintenance.mail.internal"?renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key):job.recipient?renderMaintenanceReceiptEmail(job.recipient,input,key):null;
+  }
   if(!rendered) throw new Error("maintenance_recipient_missing");
   const payload={...job.payload,firstAttemptAt:job.payload?.firstAttemptAt??new Date().toISOString(),frozenEmail:encryptSecret(JSON.stringify(rendered))};
   const saved=await createAdminClient().from("OutboxEvent").update({payload}).eq("id",job.id).eq("organizationId",job.organizationId).eq("status","PROCESSING").eq("claimedBy",workerId).select("id").maybeSingle();

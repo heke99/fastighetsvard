@@ -15,8 +15,6 @@ export function SiteFooter() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-white">Utbud</h2>
           <ul className="space-y-2 text-sm">
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/lediga-bostader">Lediga bostäder</Link></li>
-            <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/till-salu">Till salu</Link></li>
-            <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/parkering">Parkering</Link></li>
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/lokaler">Lediga lokaler</Link></li>
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/vara-fastigheter">Våra fastigheter</Link></li>
           </ul>
@@ -25,6 +23,8 @@ export function SiteFooter() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-white">För hyresgäster</h2>
           <ul className="space-y-2 text-sm">
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/mina-sidor">{brand.portalName}</Link></li>
+            <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/boenderegler">Boenderegler</Link></li>
+            <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/intresseanmalan">Intresseanmälan</Link></li>
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/felanmalan">Felanmälan</Link></li>
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/vanliga-fragor">Vanliga frågor</Link></li>
             <li><Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/kontakt">Kontakt</Link></li>

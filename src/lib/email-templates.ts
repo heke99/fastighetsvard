@@ -21,6 +21,10 @@ export interface EmailTemplateVariables {
   "staff-account": LinkVariables & { roleName: string };
   "password-reset": LinkVariables;
   "signing-code": { code: string };
+  "guest-maintenance-received": {reference:string};
+  "guest-maintenance-status": {reference:string;statusLabel:string};
+  "interest-received": {reference:string};
+  "interest-internal": LinkVariables & {reference:string};
   "maintenance-received": MaintenanceVariables;
   "maintenance-internal": MaintenanceVariables & {
     description: string;
@@ -180,6 +184,22 @@ export function renderFaddeboEmail<K extends EmailTemplateId>(id: K, variables: 
         paragraphs: ["Ange koden på signeringssidan i FaddeBo för att bekräfta den avtalssignering som du har påbörjat.", "Koden gäller i 10 minuter och kan bara användas en gång."], code,
         note: "Dela inte koden med någon. Om du inte har begärt en signeringskod ska du inte använda den. Kontakta oss om du behöver hjälp." });
     }
+    case "guest-maintenance-received": {
+      const v=variables as EmailTemplateVariables["guest-maintenance-received"];
+      return renderLayout({subject:"Felanmälan #"+v.reference+" mottagen",heading:"Vi har tagit emot din felanmälan",preview:"Din anmälan är registrerad.",paragraphs:["Tack för din anmälan. Ansvarig personal återkommer via kontaktuppgifterna du angav."],details:[{label:"Ärendenummer",value:"#"+v.reference}],note:"Vid akut fara, ring 112."});
+    }
+    case "guest-maintenance-status": {
+      const v=variables as EmailTemplateVariables["guest-maintenance-status"];
+      return renderLayout({subject:"Felanmälan #"+v.reference+" har uppdaterats",heading:"Din felanmälan har uppdaterats",preview:"Ny status för ditt ärende.",paragraphs:["Kontakta oss om du har frågor om ärendet."],details:[{label:"Ärendenummer",value:"#"+v.reference},{label:"Status",value:v.statusLabel}]});
+    }
+    case "interest-received": {
+      const v=variables as EmailTemplateVariables["interest-received"];
+      return renderLayout({subject:"Din intresseanmälan är mottagen",heading:"Tack för ditt bostadsintresse",preview:"Din intresseanmälan är registrerad.",paragraphs:["Vi har tagit emot din intresseanmälan och återkommer när vi kan. En intresseanmälan är inte en reservation eller garanti om bostad."],details:[{label:"Referens",value:v.reference}]});
+    }
+    case "interest-internal": {
+      const v=variables as EmailTemplateVariables["interest-internal"];
+      return renderLayout({subject:"Ny intresseanmälan",heading:"En ny intresseanmälan har kommit in",preview:"Öppna administrationen för att hantera intresset.",paragraphs:["En ny intresseanmälan finns i FaddeBo. Kontaktuppgifterna finns i den behörighetsstyrda administrationen."],details:[{label:"Referens",value:v.reference}],action:{url:v.actionUrl,label:"Öppna intresseanmälningar"}});
+    }
     case "maintenance-received": {
       const v = variables as MaintenanceVariables;
       return renderLayout({ subject: `Felanmälan #${v.requestNumber} är mottagen`, heading: "Vi har tagit emot din felanmälan", preview: "Följ ärendet och lämna kompletteringar på Mina sidor.",
@@ -210,6 +230,10 @@ export const EMAIL_TEMPLATE_PREVIEWS: readonly EmailTemplatePreview[] = [
   { id: "staff-account", label: "Personalkonto", variables: { actionUrl: "https://faddebo.se/aterstall-losenord", roleName: "Fastighetsvärd / förvaltare" } },
   { id: "password-reset", label: "Lösenordsåterställning", variables: { actionUrl: "https://faddebo.se/aterstall-losenord" } },
   { id: "signing-code", label: "Signeringskod", variables: { code: "123456" } },
+  { id: "guest-maintenance-received", label: "Felanmälan utan konto mottagen", variables: { reference: "1234" } },
+  { id: "guest-maintenance-status", label: "Felanmälans status utan konto", variables: { reference: "1234", statusLabel: "Pågående" } },
+  { id: "interest-received", label: "Intresseanmälan mottagen", variables: { reference: "EXEMPEL" } },
+  { id: "interest-internal", label: "Intern intresseanmälan", variables: { reference: "EXEMPEL", actionUrl: "https://faddebo.se/admin/intresseanmalningar" } },
   { id: "maintenance-received", label: "Felanmälan mottagen", variables: { actionUrl: "https://faddebo.se/mina-sidor/felanmalan/exempel", requestNumber: "1234", title: "Exempelärende", category: "Övrigt", location: "Gemensamt utrymme", reporterName: "Exempelnamn" } },
   { id: "maintenance-internal", label: "Intern felanmälan", variables: { actionUrl: "https://faddebo.se/admin/felanmalan", requestNumber: "1234", title: "Exempelärende", category: "Övrigt", location: "Gemensamt utrymme", reporterName: "Exempelnamn", description: "Det här är en påhittad ärendebeskrivning för förhandsvisning.", isEmergency: false } },
   { id: "maintenance-status", label: "Felanmälans status", variables: { actionUrl: "https://faddebo.se/mina-sidor/felanmalan/exempel", requestNumber: "1234", statusLabel: "Pågående" } },

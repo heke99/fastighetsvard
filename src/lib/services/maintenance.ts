@@ -38,8 +38,9 @@ export interface MaintenanceRequestInput {
 async function notifyStatus(organizationId: string, requestId: string): Promise<void> {
   try {
     const context = await getMaintenanceNotificationContext(organizationId, requestId);
-    if (!context?.person?.email) return;
-    await sendMaintenanceStatusEmail(context.person.email, toMaintenanceEmailInput(context));
+    const recipient=context?.person?.email ?? context?.guest?.email;
+    if (!context || !recipient) return;
+    await sendMaintenanceStatusEmail(recipient, toMaintenanceEmailInput(context));
   } catch (error) {
     console.error("FaddeBo maintenance status email failed", error);
   }

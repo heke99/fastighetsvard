@@ -1,6 +1,6 @@
 const textFields = ["q", "city", "area"];
 const housingFields = ["rooms","balcony","patio","furnished","pets","student","senior"];
-const commonFlags = ["elevator","accessible","parking","storage","shortTerm"];
+const commonFlags = ["elevator","accessible","storage","shortTerm"];
 const flags = new Set([...commonFlags,...housingFields.filter(f=>f!=="rooms")]);
 const sorts = ["rent_asc","rent_desc","price_asc","price_desc","area_desc","move_in"];
 export function normalizeSavedSearch(values: Record<string, unknown>) {
@@ -22,7 +22,9 @@ export function normalizeSavedSearch(values: Record<string, unknown>) {
   }
   return criteria;
 }
+export function isRetiredSavedSearch(criteria: Record<string, unknown>) { return criteria.basePath === "/till-salu" || criteria.basePath === "/parkering"; }
 export function savedSearchHref(criteria: Record<string, string>) {
+  if (isRetiredSavedSearch(criteria)) return "/lediga-objekt";
   const {basePath,...params}=normalizeSavedSearch(criteria);
   const query=new URLSearchParams(params).toString();
   return query ? `${basePath}?${query}` : basePath;
@@ -49,6 +51,7 @@ export function describeSavedSearchFilter(key: string, value: string) {
 }
 
 export function describeSavedSearch(criteria: Record<string, unknown>) {
+  if (isRetiredSavedSearch(criteria)) return "Sökningen är inte längre tillgänglig";
   const { basePath, sort, ...filters } = normalizeSavedSearch(criteria);
   const parts = [categoryLabels[basePath]];
   for (const [key, value] of Object.entries(filters)) {

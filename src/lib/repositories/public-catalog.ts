@@ -20,6 +20,9 @@ const LISTING_COLUMNS = [
   "yearBuilt", "media", "viewings",
 ].join(",");
 
+const PUBLIC_CATEGORIES = ["RENTAL", "COMMERCIAL"] as const;
+const PUBLIC_UNIT_TYPES = ["APARTMENT", "STUDENT", "SHORT_TERM", "COMMERCIAL", "OFFICE", "RETAIL", "WAREHOUSE"] as const;
+
 const CARD_COLUMNS = "id,slug,title,description,category,publishedAt,moveInDate,rent,price,featured,unitId,unitType,address,city,area,rooms,livingArea,unitRent,unitPrice,media";
 
 export interface PublicListingSearchParams {
@@ -149,7 +152,9 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   let query = supabase
     .from("published_listing_catalog")
     .select(CARD_COLUMNS, params.includeTotal === false ? undefined : { count: "exact" })
-    .eq("brandSlug", brandSlug());
+    .eq("brandSlug", brandSlug())
+    .in("category", [...PUBLIC_CATEGORIES])
+    .in("unitType", [...PUBLIC_UNIT_TYPES]);
 
   if (params.propertyId) query = query.eq("propertyId", params.propertyId);
   if (params.category) query = query.eq("category", params.category);
@@ -171,7 +176,6 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   if (params.furnished) query = query.eq("furnished", true);
   if (params.accessible) query = query.eq("accessible", true);
   if (params.pets) query = query.eq("petsAllowed", true);
-  if (params.parking) query = query.eq("hasParking", true);
   if (params.storage) query = query.eq("hasStorage", true);
   if (params.shortTerm) query = query.eq("shortTermAllowed", true);
   if (params.student) query = query.eq("studentHousing", true);
@@ -214,6 +218,8 @@ export async function getPublicListingBySlug(slug: string) {
     .from("published_listing_catalog")
     .select(LISTING_COLUMNS)
     .eq("brandSlug", brandSlug())
+    .in("category", [...PUBLIC_CATEGORIES])
+    .in("unitType", [...PUBLIC_UNIT_TYPES])
     .eq("slug", slug)
     .maybeSingle();
   if (error) fail("Publik annonsläsning", error);
@@ -226,6 +232,7 @@ export async function listPublishedCities(category?: ListingCategory) {
     .from("published_listing_cities")
     .select("city")
     .eq("brandSlug", brandSlug())
+    .in("category", [...PUBLIC_CATEGORIES])
     .order("city", { ascending: true });
   if (category) query = query.eq("category", category);
   const { data, error } = await query;
@@ -239,6 +246,7 @@ export async function listUpcomingUnits(limit = 4) {
     .from("upcoming_unit_catalog")
     .select("id,unitNumber,unitType,address,postalCode,city,area,rooms,livingArea,availableFrom")
     .eq("brandSlug", brandSlug())
+    .in("unitType", [...PUBLIC_UNIT_TYPES])
     .order("availableFrom", { ascending: true, nullsFirst: false })
     .order("id", { ascending: true })
     .limit(Math.min(12, Math.max(1, limit)));
@@ -291,6 +299,8 @@ export async function listPortalFavorites(personId: string) {
     .from("published_listing_catalog")
     .select(LISTING_COLUMNS)
     .eq("brandSlug", brandSlug())
+    .in("category", [...PUBLIC_CATEGORIES])
+    .in("unitType", [...PUBLIC_UNIT_TYPES])
     .in("id", ids);
   if (error) fail("Favoritannonser", error);
   const byId = new Map(
@@ -342,7 +352,9 @@ export async function listPublicSitemapPaths(): Promise<string[]> {
  for(const entry of [{table:"published_listing_catalog",column:"slug",prefix:"/annons/"},{table:"public_property_catalog",column:"id",prefix:"/vara-fastigheter/"}]){
    const size=500; let offset=0;
    while(true){
-     const {data,error}=await client.from(entry.table).select(entry.column).eq("brandSlug",brandSlug()).order(entry.column).range(offset,offset+size-1);
+     let query=client.from(entry.table).select(entry.column).eq("brandSlug",brandSlug());
+     if(entry.table==="published_listing_catalog") query=query.in("category",[...PUBLIC_CATEGORIES]).in("unitType",[...PUBLIC_UNIT_TYPES]);
+     const {data,error}=await query.order(entry.column).range(offset,offset+size-1);
      if(error?.code==="PGRST103") break;
      if(error) fail("Sitemap",error);
      const rows=(data??[]) as unknown as Record<string,unknown>[];
