@@ -39,12 +39,34 @@ async function renewMaintenanceMailLease(job: MaintenanceMailJob, workerId: stri
   if (renewed.error || !renewed.data) throw new Error("maintenance_mail_lease_lost");
 }
 
+async function verifyReceiptRecipient(job: MaintenanceMailJob) {
+  if (!job.recipient?.trim()) throw new Error("maintenance_recipient_missing");
+  let currentEmail: string | null | undefined;
+  if (job.eventType === "interest.mail.receipt") {
+    const { data, error } = await createAdminClient().from("PublicIntake").select("email")
+      .eq("organizationId", job.organizationId).eq("kind", "interest").eq("id", job.aggregateId).maybeSingle();
+    if (error || !data) throw new Error("interest_context_missing");
+    currentEmail = data.email;
+  } else {
+    const context = await getMaintenanceNotificationContext(job.organizationId, job.aggregateId);
+    if (!context) throw new Error("maintenance_context_missing");
+    currentEmail = context.person?.email ?? context.guest?.email;
+  }
+  if (!currentEmail || currentEmail.trim().toLowerCase() !== job.recipient.trim().toLowerCase()) {
+    throw new Error("maintenance_recipient_changed");
+  }
+}
+
 export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:string) {
   const blocked = maintenanceMailRetryFailure(job);
   if (blocked) throw new Error(blocked);
   if (job.payload?.frozenEmail) {
     const input=JSON.parse(decryptSecret(job.payload.frozenEmail)) as SendEmailInput;
     if(input.idempotencyKey!==`maintenance-mail/${job.id}`) throw new Error("mail_snapshot_mismatch");
+    if (job.eventType.endsWith(".receipt")) {
+      if (input.to !== job.recipient) throw new Error("mail_snapshot_mismatch");
+      await verifyReceiptRecipient(job);
+    }
     await renewMaintenanceMailLease(job, workerId);
     await sendEmail(input);
     return;
@@ -59,7 +81,8 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
     const context=await getMaintenanceNotificationContext(job.organizationId,job.aggregateId);
     if(!context)throw new Error("maintenance_context_missing");
     const input=toMaintenanceEmailInput(context);
-    rendered=job.eventType==="maintenance.mail.internal"?renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key):job.recipient?renderMaintenanceReceiptEmail(job.recipient,input,key):null;
+    const currentEmail = context.person?.email ?? context.guest?.email;
+    rendered=job.eventType==="maintenance.mail.internal"?renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key):job.recipient && currentEmail && job.recipient.trim().toLowerCase() === currentEmail.trim().toLowerCase()?renderMaintenanceReceiptEmail(job.recipient,input,key):null;
   }
   if(!rendered) throw new Error("maintenance_recipient_missing");
   const payload={...job.payload,firstAttemptAt:job.payload?.firstAttemptAt??new Date().toISOString(),frozenEmail:encryptSecret(JSON.stringify(rendered))};
