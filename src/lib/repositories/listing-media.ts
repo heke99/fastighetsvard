@@ -128,9 +128,10 @@ export async function uploadListingMedia(input: {
       const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
       // Register recovery before creating permanent bytes. The adoption RPC
       // locks and removes this same queue row atomically with UnitMedia.
-      const { error: recoveryError } = await admin.from("ListingMediaDeletion").upsert({
-        storageKey, notBefore: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-      }, { onConflict: "storageKey", ignoreDuplicates: true });
+      const { error: recoveryError } = await admin.rpc("register_listing_media_recovery", {
+        p_organization_id: input.organizationId, p_unit_id: input.unitId,
+        p_media_id: file.id, p_kind: kind, p_storage_key: storageKey,
+      });
       if (recoveryError) throw recoveryError;
       const { error: uploadError } = await admin.storage.from(BUCKET)
         .upload(storageKey, buffer, { contentType: detectedType, upsert: false });

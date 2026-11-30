@@ -15,6 +15,18 @@ BEGIN
   INSERT INTO public."Property"(id,"organizationId",name,address,city) VALUES(prefix||'-property',prefix,'Fixture','Testgatan 1','Teststad');
   INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,address,city)
     VALUES(prefix||'-unit',prefix,prefix||'-property','001','APARTMENT','Testgatan 1','Teststad');
+  -- Run the registration using the actual restricted service role.
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM public.register_listing_media_recovery(prefix,prefix||'-unit','fresh','IMAGE',prefix||'/'||prefix||'-unit/image/fresh.png');
+  BEGIN
+    PERFORM public.register_listing_media_recovery(prefix,prefix||'-unit','fresh','IMAGE','foreign/path.png');
+    RAISE EXCEPTION 'foreign_media_key_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  EXECUTE 'RESET ROLE';
+  IF NOT EXISTS(SELECT 1 FROM public."ListingMediaDeletion" WHERE "storageKey"=prefix||'/'||prefix||'-unit/image/fresh.png') THEN
+    RAISE EXCEPTION 'service_recovery_registration_missing';
+  END IF;
+  IF has_table_privilege('service_role','public."ListingMediaDeletion"','SELECT') OR has_function_privilege('authenticated','public.register_listing_media_recovery(text,text,text,public."MediaKind",text)','EXECUTE') THEN RAISE EXCEPTION 'recovery_grants_exposed'; END IF;
   INSERT INTO public."ListingMediaDeletion"("storageKey","notBefore")
     VALUES(bound_key,clock_timestamp()+interval '1 hour'),
       (orphan_key,clock_timestamp()-interval '1 minute'),(claimed_key,clock_timestamp()-interval '1 minute');

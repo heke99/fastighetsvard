@@ -23,7 +23,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         download: operations.permanentDownload,
       },
     },
-    rpc: operations.insert,
+    rpc: (name:string, parameters:unknown) => name==="register_listing_media_recovery" ? operations.recovery(name,parameters) : operations.insert(name,parameters),
     from: (table: string) => {
       const query = {
         select: () => query,
@@ -121,7 +121,7 @@ describe("finalizing listing uploads", () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
     operations.insert.mockResolvedValue({ error: { code: "23503" } });
     expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0 });
-    expect(operations.recovery).toHaveBeenCalledWith(expect.objectContaining({ storageKey: "org-a/unit-a/floorplan/ticket-a.png" }), { onConflict: "storageKey", ignoreDuplicates: true });
+    expect(operations.recovery).toHaveBeenCalledWith("register_listing_media_recovery", expect.objectContaining({ p_storage_key: "org-a/unit-a/floorplan/ticket-a.png",p_organization_id:"org-a",p_unit_id:"unit-a" }));
     expect(operations.recovery.mock.invocationCallOrder[0]).toBeLessThan(operations.upload.mock.invocationCallOrder[0]);
     expect(operations.deletePublic).not.toHaveBeenCalled();
   });
