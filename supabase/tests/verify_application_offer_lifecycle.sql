@@ -157,6 +157,13 @@ BEGIN
   END IF;
 
   v_replacement_contract := public.accept_rental_offer(v_second_offer, v_other_person)->>'contractId';
+  -- FAD-137: a later cleanup must not release the replacement reservation.
+  PERFORM public.expire_unsigned_rental_reservation(v_org, v_unit);
+  IF NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = v_replacement_contract AND status = 'ACTIVE')
+     OR NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = v_contract AND status = 'EXPIRED')
+     OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_contract AND status = 'RESCINDED') THEN
+    RAISE EXCEPTION 'repeat_cleanup_changed_replacement_or_expired_reservation';
+  END IF;
   UPDATE public."Contract" SET status = 'ACTIVE' WHERE id = v_replacement_contract;
   BEGIN
     PERFORM public.change_contract_status(v_replacement_contract, 'ACTIVE', 'RESCINDED', 'fixture');
