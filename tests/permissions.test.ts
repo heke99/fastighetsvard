@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  canAssignStaffRole,
   getPersonRoleLabels,
   getRoleDisplayNames,
   hasPermission,
@@ -89,5 +90,25 @@ describe("RBAC-behörigheter", () => {
     expect(hasApiScope(["invoices:read"], "invoices:write")).toBe(false);
     expect(hasApiScope(["invoices:*"], "invoices:write")).toBe(true);
     expect(hasApiScope(["*"], "customers:write")).toBe(true);
+  });
+});
+
+
+describe("FAD-155 staff delegation", () => {
+  const actor = { roleSlugs: ["org-admin"], permissions: ["users:*", "units:read", "invoices:*"] };
+  it("denies custom wildcard roles independently of their slug", () => {
+    expect(canAssignStaffRole(actor, { slug: "custom-owner", permissions: ["*"] })).toBe(false);
+    expect(canAssignStaffRole({ roleSlugs: ["custom:superadmin"], permissions: ["*"] }, { slug: "custom-owner", permissions: ["*"] })).toBe(false);
+  });
+  it("denies reserved roles and permission escalation", () => {
+    expect(canAssignStaffRole(actor, { slug: "org-admin", permissions: ["units:read"] })).toBe(false);
+    expect(canAssignStaffRole(actor, { slug: "custom", permissions: ["units:*"] })).toBe(false);
+    expect(canAssignStaffRole(actor, { slug: "custom", permissions: ["units:read", "apikeys:read"] })).toBe(false);
+    expect(canAssignStaffRole(actor, { slug: "custom", permissions: ["unknown:*"] })).toBe(false);
+  });
+  it("allows only covered permissions and real owners", () => {
+    expect(canAssignStaffRole(actor, { slug: "custom", permissions: ["units:read", "invoices:read"] })).toBe(true);
+    expect(canAssignStaffRole({ roleSlugs: ["superadmin"], permissions: ["*"] }, { slug: "custom-owner", permissions: ["*"] })).toBe(true);
+    expect(canAssignStaffRole({ roleSlugs: ["superadmin"], permissions: ["*"] }, { slug: "contractor", permissions: [] })).toBe(false);
   });
 });
