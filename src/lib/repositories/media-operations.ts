@@ -1,6 +1,7 @@
 import "server-only";
 import { removeQueuedListingMedia } from "@/lib/repositories/listing-media-deletion";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 
 export interface UnitMediaRecord {
   id: string;
@@ -56,16 +57,15 @@ export async function listUnitMedia(input: {
   if (unitError) throw new Error(`Objektet kunde inte verifieras (${unitError.code}).`);
   if (!unit) return [];
 
-  const { data, error } = await admin
-    .from("UnitMedia")
-    .select("id,unitId,kind,url,caption,sortOrder,storageKey")
-    .eq("unitId", input.unitId)
-    .order("sortOrder", { ascending: true })
-    .order("createdAt", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(200);
+  const { data, error } = await readAllRelationRows(afterId => {
+    let query = admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder,storageKey,createdAt")
+      .eq("unitId", input.unitId).order("id").limit(RELATION_PAGE_SIZE);
+    if (afterId !== null) query = query.gt("id", afterId);
+    return query;
+  });
   if (error) throw new Error(`Objektets media kunde inte läsas (${error.code}).`);
-  return (data ?? []) as UnitMediaRecord[];
+  return (data ?? []).sort((a,b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    .map(({createdAt: _createdAt, ...media}) => media);
 }
 
 /**

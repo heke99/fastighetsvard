@@ -113,7 +113,7 @@ export function changeMaintenanceStatusCommand(input: {
   });
 }
 
-export function createWorkOrderCommand(input: {
+export async function createWorkOrderCommand(input: {
   organizationId: string;
   requestId?: string;
   supplierId?: string;
@@ -125,7 +125,7 @@ export function createWorkOrderCommand(input: {
   scheduledAt?: Date;
   actorUserId?: string;
 }) {
-  return command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
+  const receipt = await command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
     p_organization_id: input.organizationId,
     p_request_id: input.requestId ?? null,
     p_supplier_id: input.supplierId ?? null,
@@ -137,9 +137,13 @@ export function createWorkOrderCommand(input: {
     p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
     p_actor_user_id: input.actorUserId ?? null,
   });
+  if (!receipt || typeof receipt.id !== "string" || !receipt.id || !Number.isSafeInteger(receipt.orderNumber) || receipt.orderNumber < 1 || typeof receipt.status !== "string") {
+    throw new Error("Arbetsorderns skapande kunde inte bekräftas. Kontrollera felanmälan innan du försöker igen.");
+  }
+  return receipt;
 }
 
-export function changeWorkOrderStatusCommand(input: {
+export async function changeWorkOrderStatusCommand(input: {
   organizationId: string;
   workOrderId: string;
   expectedStatus?: WorkOrderStatus;
@@ -154,11 +158,15 @@ export function changeWorkOrderStatusCommand(input: {
   scheduledAt?: Date;
   expectedScheduledAt?: string;
 }) {
+  if (input.toStatus === "BOOKED" && (!input.scheduledAt || !Number.isFinite(input.scheduledAt.getTime()) || input.scheduledAt.getTime() <= Date.now())) {
+    throw new Error(messages.work_order_schedule_required);
+  }
   if (input.toStatus === "BOOKED" && !input.expectedStatus) {
     throw new Error(messages.optimistic_lock_conflict);
   }
+  let receipt: Record<string, any>;
   if (input.expectedStatus === "BOOKED" && input.toStatus === "BOOKED") {
-    return command<Record<string, any>>("rebook_work_order", {
+    receipt = await command<Record<string, any>>("rebook_work_order", {
       p_organization_id: input.organizationId,
       p_work_order_id: input.workOrderId,
       p_actor_user_id: input.actorUserId ?? null,
@@ -166,8 +174,8 @@ export function changeWorkOrderStatusCommand(input: {
       p_expected_scheduled_at: input.expectedScheduledAt || null,
       p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
     });
-  }
-  return command<Record<string, any>>("change_work_order_status", {
+  } else {
+    receipt = await command<Record<string, any>>("change_work_order_status", {
     p_organization_id: input.organizationId,
     p_work_order_id: input.workOrderId,
     p_expected_status: input.expectedStatus ?? null,
@@ -180,5 +188,10 @@ export function changeWorkOrderStatusCommand(input: {
     p_notes: input.notes ?? null,
     p_offered_supplier_id: input.offeredSupplierId ?? null,
     p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
-  });
+    });
+  }
+  if (!receipt || receipt.id !== input.workOrderId || receipt.status !== input.toStatus) {
+    throw new Error("Arbetsorderns status kunde inte bekräftas. Kontrollera aktuell status innan du försöker igen.");
+  }
+  return receipt;
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
+import { parseMaintenanceDueDate } from "@/lib/maintenance-staff-state";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AdminFormState } from "@/app/admin/actions";
@@ -41,13 +42,14 @@ export async function purgeRetiredWebhookPayloads(_previous: AdminFormState, for
   const before = form.get("before");
   if (!user?.organizationId || !user.roleSlugs.includes("superadmin") ||
       !hasPermission(user.permissions, "persons", "read") || form.get("confirm") !== "1" ||
-      typeof before !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(before)) {
+      typeof before !== "string" || parseMaintenanceDueDate(before) !== before) {
     return { status: "error", message: "Välj ett brytdatum och bekräfta gallringen." };
   }
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("purge_retired_webhook_payloads", { p_before: before });
-  if (error || typeof data !== "number") {
+  if (error || typeof data !== "number" || !Number.isSafeInteger(data) || data < 0 || data > 500) {
     return { status: "error", message: "Gallringen kunde inte köras. Kontrollera datumet och försök igen." };
   }
+  revalidatePath("/admin/hyresgaster/gallring");
   return { status: "success", message: `Innehållet gallrades i ${data} slutbehandlade leveranser.${data === 500 ? " Kör igen för att hantera fler." : ""}` };
 }

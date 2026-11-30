@@ -134,6 +134,7 @@ async function fetchInvoiceLines(ids: string[]) {
   const lines = new Map<string, Record<string, any>[]>();
   const pageSize = 500;
   let offset = 0;
+  const seen = new Set<string>();
   while (true) {
     const { data, error, count } = await admin
       .from("InvoiceLine")
@@ -143,14 +144,21 @@ async function fetchInvoiceLines(ids: string[]) {
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) databaseError("Fakturarader", error);
-    const page = data ?? [];
+    if (!Array.isArray(data)) databaseError("Fakturarader saknar kvittens", null);
+    const page = data;
     for (const line of page) {
+      if (!ids.includes(line.invoiceId) || typeof line.id !== "string" || !line.id || seen.has(line.id)) databaseError("Fakturarader innehåller en ogiltig eller upprepad rad", null);
+      seen.add(line.id);
       const existing = lines.get(line.invoiceId);
       if (existing) existing.push(line);
       else lines.set(line.invoiceId, [line]);
     }
     offset += page.length;
-    if (page.length === 0 || offset >= (count ?? offset)) return lines;
+    if (page.length === 0) {
+      if (count != null && offset < count) databaseError("Fakturarader ofullständiga", null);
+      return lines;
+    }
+    if (count != null && offset >= count) return lines;
   }
 }
 
