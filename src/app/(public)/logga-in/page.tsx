@@ -50,7 +50,7 @@ export default async function LoginPage({
       <ResendConfirmationForm next={next} />
       <div className="mt-6 space-y-2 text-sm">
         <p>
-          <Link href="/glomt-losenord" className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
+          <Link href={authReturnHref("/glomt-losenord", next)} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
             Glömt lösenord?
           </Link>
         </p>

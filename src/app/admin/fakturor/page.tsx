@@ -36,8 +36,7 @@ export default async function AdminInvoicesPage({
         <div>
           <h1 className="text-2xl font-bold text-stone-900">Fakturor</h1>
           <p className="mt-1 text-sm text-stone-500">
-            Fakturor synkroniseras från bokföringssystemet (master). Status kan inte
-            ändras manuellt här – rätta i källsystemet eller via granskningskön.
+            Här visas registrerade fakturor från ekonomisystemet. Automatisk synk kräver en verifierad integration. Status ändras i källsystemet eller via granskningskön.
           </p>
         </div>
         <QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />

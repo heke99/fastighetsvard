@@ -17,7 +17,7 @@ export function RegisterForm({ next }: { next?: string }) {
   const [consent,setConsent] = useState(false);
   useEffect(() => {
     if (state.status === "error") {
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"]'))?.focus();
     }
   }, [state]);
 
@@ -26,7 +26,7 @@ export function RegisterForm({ next }: { next?: string }) {
     <form ref={attachForm} aria-busy={pending} action={formAction} className="card mt-6 space-y-4 p-6" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
       {state.status === "error" && (
-        <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
+        <div role="alert" tabIndex={-1} className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
         </div>
       )}
@@ -54,7 +54,7 @@ export function RegisterForm({ next }: { next?: string }) {
       </div>
       <PasswordFields errors={state.fieldErrors} disabled={pending} />
       <label className="flex items-start gap-2 text-sm text-stone-700">
-        <input type="checkbox" name="consent" checked={consent} onChange={e=>setConsent(e.target.checked)} aria-invalid={Boolean(state.fieldErrors?.consent)} aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} value="1" required className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
+        <input type="checkbox" name="consent" checked={consent} onChange={e=>setConsent(e.target.checked)} aria-invalid={Boolean(state.fieldErrors?.consent)} aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} value="1" required className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-500 text-brand-700" />
         <span>
           Jag godkänner att Östgöta El Teknik AB, som driver FaddeBo, behandlar mina personuppgifter enligt{" "}
           <a href="/integritetspolicy" className="text-brand-700 underline">integritetspolicyn</a>.

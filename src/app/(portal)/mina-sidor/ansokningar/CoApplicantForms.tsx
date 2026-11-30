@@ -23,9 +23,9 @@ export function CreateCoApplicantInviteForm({ applicationId }: { applicationId: 
       <h2 className="font-semibold">Bjud in en medsökande</h2>
       <label className="block text-sm">
         Medsökandens e-postadress
-        <input className="input mt-1" type="email" name="email" value={email} onChange={event => setEmail(event.target.value)} disabled={pending} autoComplete="email" maxLength={254} required />
+        <input className="input mt-1" type="email" name="email" value={email} onChange={event => setEmail(event.target.value)} disabled={pending} aria-invalid={state.status === "error"} aria-describedby={state.message ? "coapplicant-create-feedback" : undefined} autoComplete="email" maxLength={254} required />
       </label>
-      {state.message && <p role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "form-error" : "text-sm text-brand-800"}>{state.message}</p>}
+      {state.message && <p id="coapplicant-create-feedback" role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "form-error" : "text-sm text-brand-800"}>{state.message}</p>}
       {state.code && <CopyValue value={state.code} label="Inbjudningskod" />}
       {state.code && (
         <label className="block text-sm">

@@ -83,7 +83,7 @@ export function ApplicationForm({
         </div>
         {hasActiveContract && (
           <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
-            <input type="checkbox" name="isInternalTransfer" value="1" checked={internalTransfer} onChange={(event) => setInternalTransfer(event.currentTarget.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
+            <input type="checkbox" name="isInternalTransfer" value="1" checked={internalTransfer} onChange={(event) => setInternalTransfer(event.currentTarget.checked)} className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-500 text-brand-700" />
             <span>
               Detta är en intern omflyttning – jag vill att mitt nuvarande avtal
               sägs upp i samband med att jag flyttar in i den nya bostaden.
@@ -189,7 +189,7 @@ export function ApplicationForm({
       <fieldset disabled={pending}>
         <legend className="sr-only">Integritetsinformation</legend>
         <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
-          <input type="checkbox" name="consent" value="1" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} required className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} />
+          <input type="checkbox" name="consent" value="1" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} required className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-500 text-brand-700" aria-invalid={Boolean(state.fieldErrors?.consent)} aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} />
           <span>
             {applicationPrivacyPrefix}<a href="/integritetspolicy" className="text-brand-700 underline" target="_blank" rel="noreferrer">{applicationPrivacyLinkLabel}</a>.
             <span aria-hidden="true" className="text-red-600"> *</span>

@@ -1,3 +1,4 @@
+import { authReturnPath } from "@/lib/auth-return";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
 
 export const metadata = { title: "Glömt lösenord" };
@@ -5,9 +6,9 @@ export const metadata = { title: "Glömt lösenord" };
 export default async function ForgotPasswordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ utgangen?: string }>;
+  searchParams: Promise<{ utgangen?: string; next?: string }>;
 }) {
-  const { utgangen } = await searchParams;
+  const { utgangen, next } = await searchParams;
   return (
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-bold text-stone-900">Glömt lösenord</h1>
@@ -19,7 +20,7 @@ export default async function ForgotPasswordPage({
           Återställningslänken saknas eller har gått ut. Begär en ny länk nedan.
         </div>
       )}
-      <ForgotPasswordForm />
+      <ForgotPasswordForm next={authReturnPath(next)} />
     </div>
   );
 }

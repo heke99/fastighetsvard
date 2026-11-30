@@ -14,3 +14,5 @@ it("groups the same published address and locality while keeping each property's
   expect(groupPropertiesByAddress(properties).map((group) => group.properties.map(({ id }) => id)))
     .toEqual([["a", "b"], ["c"], ["d"], ["e"], ["f"]]);
 });
+
+it("FAD-126: equal-address records keep their own building years and names without merging identity",()=>{const a={id:"a",address:"Gatan 1",city:"Motala",name:"A",yearBuilt:1900};const b={...a,id:"b",name:"B",yearBuilt:1980};const groups=groupPropertiesByAddress([a,b]);expect(groups).toHaveLength(1);expect(groups[0].properties).toEqual([a,b]);});

@@ -96,13 +96,17 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
   // Klick utanför stänger användarmenyn.
   useEffect(() => {
     if (!userMenuOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if(e.key === "Escape"){ setUserMenuOpen(false); userMenuButtonRef.current?.focus(); }
+    }
     function onClick(e: MouseEvent) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
     }
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onClick); document.removeEventListener("keydown",onKey); };
   }, [userMenuOpen]);
 
   const isActive = (href: string) =>
