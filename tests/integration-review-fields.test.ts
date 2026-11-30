@@ -19,3 +19,9 @@ it.each(["invoice", "customer"])("requires person matching for %s", (entityType)
   expect(html).toMatch(/<select[^>]*name="personId"[^>]*required/);
   expect(html).toContain('value="p1"');
 });
+
+it("FAD-207: contract reference review explains immutable identity without a person selection",()=>{
+ const html=renderToStaticMarkup(createElement(ReviewMatchFields,{reviewId:"contract-review",entityType:"contract",persons}));
+ expect(html).toContain("redan bunden");
+ expect(html).not.toContain('name="personId"');
+});

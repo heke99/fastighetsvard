@@ -67,6 +67,18 @@ BEGIN
       AND "eventType" = 'viewing_waitlist_promoted') <> 1
   THEN RAISE EXCEPTION 'closed_listing_promoted_waitlist'; END IF;
 
+  -- FAD-213: an ended listing neither promotes an existing waitlisted
+  -- attendee nor accepts a new booking after cancellation.
+  PERFORM public.cancel_viewing_booking(replacement_booking->>'bookingId', person_id);
+  BEGIN
+    PERFORM public.create_viewing_booking(viewing_id, person_id);
+    RAISE EXCEPTION 'closed_listing_accepted_new_booking';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'viewing_closed' THEN RAISE; END IF;
+  END;
+  IF EXISTS (SELECT 1 FROM public."ViewingAttendee" WHERE "viewingId" = viewing_id AND status IN ('BOOKED','WAITLISTED'))
+  THEN RAISE EXCEPTION 'closed_listing_retained_cancelled_booking'; END IF;
+
   UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = unit_id;
   INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",status,"startDate",rent)
   VALUES (contract_id, org_id, unit_id, 'Test', 'ACTIVE', CURRENT_DATE - 60, 5000);

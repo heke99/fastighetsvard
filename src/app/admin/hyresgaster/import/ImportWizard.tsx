@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { ImportJobProgress, ImportResultTable as ResultTable } from "./ImportJobProgress";
 import type { TenantImportProgress } from "@/lib/tenant-import-progress";
 import { previewImportAction, runImportAction, type AdminFormState } from "../../actions";
@@ -31,6 +31,8 @@ function recover(action: typeof previewImportAction) {
 }
 
 export function ImportWizard() {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [sourceText, setSourceText] = useState("");
   const [fileError, setFileError] = useState("");
   const [manualMapping, setManualMapping] = useState<Record<string, string>>({});
@@ -51,10 +53,10 @@ export function ImportWizard() {
   const currentRunStatus = runState.data?.previewProof === previewProof ? runState.status : "idle";
 
   return (
-    <div className="space-y-5"><UnsavedChangesGuard dirty={Boolean(sourceText.trim()) && currentRunStatus !== "success"} busy={previewPending || runPending}/>
+    <div className="space-y-5" data-import-hydrated={hydrated ? "true" : "false"}><UnsavedChangesGuard dirty={Boolean(sourceText.trim()) && currentRunStatus !== "success"} busy={previewPending || runPending}/>
       <form ref={preserveControlledForm} action={previewAction} className="card space-y-4 p-5" noValidate aria-busy={previewPending || runPending}>
         <h2 className="text-lg font-semibold">1. Välj fil och koppla kolumner</h2>
-        <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="csv-file" className="label">CSV-fil (högst 750 kB)</label><input id="csv-file" type="file" accept=".csv,text/csv" disabled={previewPending || runPending} className="input" onChange={async event => {
+        <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="csv-file" className="label">CSV-fil (högst 750 kB)</label><input id="csv-file" type="file" accept=".csv,text/csv" disabled={!hydrated || previewPending || runPending} className="input" onChange={async event => {
           const file = event.target.files?.[0]; if (!file) return;
           if (file.size > MAX_IMPORT_BYTES) { setFileError("Filen är för stor. Dela upp den i filer mindre än 750 kB."); return; }
           try { setSource(await file.text()); } catch { setFileError("Filen kunde inte läsas. Välj den igen."); }
@@ -69,7 +71,7 @@ export function ImportWizard() {
             rows={8}
             value={sourceText}
             onChange={(e) => setSource(e.target.value)}
-            disabled={previewPending || runPending}
+            disabled={!hydrated || previewPending || runPending}
             aria-describedby="csv-help"
             className="input font-mono text-sm"
             placeholder="Klistra in CSV med rubrikrad, eller välj en fil ovan."
@@ -81,14 +83,14 @@ export function ImportWizard() {
         </div>
         <SessionRecoveryNotice message={previewState.message}/>
         {source.error && <p role="alert" className="text-sm text-red-800">{source.error}</p>}
-        {source.headers.length > 0 && <fieldset disabled={previewPending || runPending} className="grid gap-3 sm:grid-cols-2"><legend className="mb-2 font-semibold">Koppla dina kolumner ({source.rows.length} datarader)</legend>{TENANT_IMPORT_FIELDS.map(([key,label,required]) => <div key={key}><label htmlFor={`map-${key}`} className="label">{label}{required ? " (obligatoriskt)" : ""}</label><select id={`map-${key}`} className="input" value={mapping[key]} onChange={event => setManualMapping(current => ({ ...current, [key]: event.target.value }))}><option value="">{required ? "Välj kolumn …" : "Importera inte detta fält"}</option>{source.headers.map(header => <option key={header} value={header}>{header}</option>)}</select></div>)}</fieldset>}
+        {source.headers.length > 0 && <fieldset disabled={!hydrated || previewPending || runPending} className="grid gap-3 sm:grid-cols-2"><legend className="mb-2 font-semibold">Koppla dina kolumner ({source.rows.length} datarader)</legend>{TENANT_IMPORT_FIELDS.map(([key,label,required]) => <div key={key}><label htmlFor={`map-${key}`} className="label">{label}{required ? " (obligatoriskt)" : ""}</label><select id={`map-${key}`} className="input" value={mapping[key]} onChange={event => setManualMapping(current => ({ ...current, [key]: event.target.value }))}><option value="">{required ? "Välj kolumn …" : "Importera inte detta fält"}</option>{source.headers.map(header => <option key={header} value={header}>{header}</option>)}</select></div>)}</fieldset>}
         {mapped.error && <p role="status" className="text-sm text-stone-700">{mapped.error}</p>}
         {previewState.status === "error" && (
           <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
             {previewState.message}
           </div>
         )}
-        <button type="submit" disabled={previewPending || runPending || !csv.trim()} className="btn-secondary">
+        <button type="submit" disabled={!hydrated || previewPending || runPending || !csv.trim()} className="btn-secondary">
           {previewPending ? "Granskar …" : "2. Förhandsgranska"}
         </button>
         {previewStale && (
@@ -118,7 +120,7 @@ export function ImportWizard() {
               {runState.message}
             </div>
           )}
-          <button type="submit" disabled={previewPending || runPending} className="btn-primary">
+          <button type="submit" disabled={!hydrated || previewPending || runPending} className="btn-primary">
             {runPending ? "Importerar …" : "3. Kör import"}
           </button>
         </form>

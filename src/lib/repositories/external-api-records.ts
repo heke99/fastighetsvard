@@ -167,16 +167,25 @@ export async function getApiInvoice(organizationId: string, invoiceId: string) {
 }
 
 export async function listApiTenants(input: PageInput & { activeOnly: boolean }) {
-  let query = createAdminClient()
-    .from("api_tenant_catalog")
-    .select("id,organizationId,firstName,lastName,email,phone,isCompany,companyName,address,postalCode,city,country,createdAt,updatedAt", { count: "exact" })
+  const admin = createAdminClient();
+  const build = (head = false) => {
+    let query = admin.from("api_tenant_catalog")
+    .select("id,organizationId,firstName,lastName,email,phone,isCompany,companyName,address,postalCode,city,country,createdAt,updatedAt", { count: "exact", ...(head ? {head:true} : {}) })
     .eq("organizationId", input.organizationId);
-  if (input.activeOnly) query = query.eq("hasActiveContract", true);
-  const { data, error, count } = await query
+    if (input.activeOnly) query = query.eq("hasActiveContract", true);
+    return query;
+  };
+  const { data, error, count } = await build()
     .order("lastName", { ascending: true })
     .order("id", { ascending: true })
     .range(input.skip, input.skip + input.take - 1);
-  if (error) databaseError("Hyresgästlista", error);
+  if (error && error.code !== "PGRST103") databaseError("Hyresgästlista", error);
+  let total = count ?? 0;
+  if (error?.code === "PGRST103") {
+    const counted = await build(true);
+    if (counted.error) databaseError("Räkna hyresgäster", counted.error);
+    total = counted.count ?? 0;
+  }
   const rows = (data ?? []) as unknown as Record<string, any>[];
   const refs = await externalReferences(
     input.organizationId,
@@ -186,7 +195,7 @@ export async function listApiTenants(input: PageInput & { activeOnly: boolean })
   );
   return {
     items: rows.map((row) => ({ ...row, externalReferences: refs.get(String(row.id)) ?? [] })),
-    total: count ?? 0,
+    total,
   };
 }
 

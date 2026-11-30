@@ -29,6 +29,8 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
   const [state, dispatch, pending] = useActionState(recover, {
     status: "success", message: tenantImportMessage(initialJob), data: { job: initialJob },
   } satisfies AdminFormState);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [automatic, setAutomatic] = useState(autoStart);
   const job = state.data?.job as TenantImportProgress ?? initialJob;
 
@@ -41,7 +43,7 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
   }
 
   useEffect(() => {
-    if (!automatic || pending || job.complete || state.status === "error") return;
+    if (!hydrated || !automatic || pending || job.complete || state.status === "error") return;
     const timer = window.setTimeout(() => {
       const form = new FormData();
       form.set("jobId", job.id);
@@ -49,7 +51,7 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
       startTransition(() => dispatch(form));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [automatic, pending, job.id, job.processedRows, job.complete, state.status, dispatch]);
+  }, [hydrated, automatic, pending, job.id, job.processedRows, job.complete, state.status, dispatch]);
 
   function downloadErrors() {
     const url = URL.createObjectURL(new Blob([importErrorCsv(sourceCsv, job.rowResults)], { type: "text/csv;charset=utf-8" }));
@@ -57,16 +59,16 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <section className="card space-y-4 p-5" aria-label="Importens förlopp" aria-busy={pending}>
+  return <section className="card space-y-4 p-5" aria-label="Importens förlopp" data-import-progress-hydrated={hydrated ? "true" : "false"} aria-busy={pending}>
     <h2 className="text-lg font-semibold">Importens förlopp</h2>
     <p role="status" aria-live="polite" className="text-sm font-medium text-stone-700">{tenantImportMessage(job)}</p>
     <progress aria-label="Behandlade importrader" className="w-full" max={job.totalRows} value={job.processedRows} />
     {state.status === "error" && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{state.message}</p>}
     <ImportResultTable results={job.rowResults} />
     <div className="flex flex-wrap gap-3">
-      {!job.complete && (!automatic || state.status === "error") && <button type="button" disabled={pending} className="btn-primary" onClick={() => { setAutomatic(true); command(); }}>Fortsätt importen</button>}
+      {!job.complete && (!automatic || state.status === "error") && <button type="button" disabled={!hydrated || pending} className="btn-primary" onClick={() => { setAutomatic(true); command(); }}>Fortsätt importen</button>}
       {!job.complete && automatic && state.status !== "error" && <button type="button" className="btn-secondary" onClick={() => setAutomatic(false)}>Pausa efter pågående del</button>}
-      {!job.complete && <button type="button" disabled={pending} className="btn-secondary" onClick={() => { setAutomatic(false); command("cancel"); }}>Avsluta och radera underlaget</button>}
+      {!job.complete && <button type="button" disabled={!hydrated || pending} className="btn-secondary" onClick={() => { setAutomatic(false); command("cancel"); }}>Avsluta och radera underlaget</button>}
       {job.errorRows > 0 && <button type="button" className="btn-secondary" onClick={downloadErrors}>Ladda ner felrapport</button>}
       <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>Visa sparat resultat</a>
     </div>

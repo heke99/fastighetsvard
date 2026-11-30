@@ -33,3 +33,8 @@ export function isTerminationDue(value: unknown, now = Date.now()): boolean {
   const instant = value.length === 10 ? value + "T00:00:00Z" : utcTimestampForClient(value);
   return Boolean(instant && Date.parse(instant) <= now);
 }
+
+const terminationLabels: Readonly<Record<string, string>> = { REQUESTED: "Begärd – väntar på bekräftelse", CONFIRMED: "Bekräftad", INSPECTION_BOOKED: "Besiktning bokad", COMPLETED: "Slutförd", CANCELLED: "Återtagen" };
+export function terminationStatusLabel(status: unknown) {
+  return typeof status === "string" && Object.hasOwn(terminationLabels, status) ? terminationLabels[status] : "Okänd status – kontrollera med uthyraren";
+}

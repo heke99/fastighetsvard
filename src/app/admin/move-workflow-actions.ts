@@ -63,8 +63,10 @@ export async function cancelRequestedTerminationAction(_previous:AdminFormState,
     if(!parsed.success)return {status:"error",message:"Ange en anledning och bekräfta att begäran ska återtas."};
     const {id,version,reason}=parsed.data;
     const client=await createServerSupabaseClient();
-    const {error}=await client.rpc("cancel_requested_contract_termination",{p_termination_id:id,p_expected_version:version,p_reason:reason});
+    const {data,error}=await client.rpc("cancel_requested_contract_termination",{p_termination_id:id,p_expected_version:version,p_reason:reason});
     if(error)return {status:"error",message:"Begäran har ändrats eller kan inte återtas säkert. Kontrollera ärendet."};
+    const receipt = data as { terminationId?: string; status?: string } | null;
+    if (!receipt || receipt.terminationId !== id || receipt.status !== "CANCELLED") return {status:"error",message:"Återtagandet kunde inte bekräftas. Kontrollera aktuell uppsägning innan du försöker igen."};
     revalidatePath("/admin/uppsagningar");
     revalidatePath("/admin/avtal");
     revalidatePath("/admin/objekt");

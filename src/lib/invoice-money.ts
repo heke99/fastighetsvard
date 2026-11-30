@@ -1,5 +1,12 @@
 function invoiceMinorUnits(amount: number | string): number {
-  return Math.round(Number(amount) * 100);
+  if (typeof amount !== "number" && typeof amount !== "string") return NaN;
+  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2}0*)?$/.test(amount.trim())) return NaN;
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return NaN;
+  // Database currency values have two fractional digits. Round symmetrically
+  // and refuse values outside the safe integer range.
+  const minor = Math.sign(value) * Math.round(Math.abs(value) * 100);
+  return Number.isSafeInteger(minor) ? minor : NaN;
 }
 
 export function invoiceBalance(total: number | string, paid: number | string): number {
@@ -7,9 +14,10 @@ export function invoiceBalance(total: number | string, paid: number | string): n
 }
 
 export function formatInvoiceAmount(amount: number | string, currency: string): string {
-  if (typeof amount === "string" && !amount.trim()) return "–";
+  if (typeof amount !== "number" && typeof amount !== "string") return "–";
+  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2}0*)?$/.test(amount.trim())) return "–";
   const value = Number(amount);
-  if (!Number.isFinite(value) || !/^[A-Za-z]{3}$/.test(currency)) return "–";
+  if (!Number.isFinite(value) || !Number.isSafeInteger(invoiceMinorUnits(amount)) || typeof currency !== "string" || !/^[A-Za-z]{3}$/.test(currency)) return "–";
 
   return new Intl.NumberFormat("sv-SE", {
     style: "currency",
@@ -29,7 +37,9 @@ export function unpaidInvoiceTotals(invoices: Array<{
   for (const invoice of invoices) {
     const currency = invoice.currency.toUpperCase();
     const remaining = invoiceMinorUnits(invoice.totalAmount) - invoiceMinorUnits(invoice.paidAmount);
-    totals.set(currency, (totals.get(currency) ?? 0) + remaining);
+    const next = (totals.get(currency) ?? 0) + remaining;
+    if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(next)) throw new Error("Fakturans belopp eller valuta kan inte summeras säkert.");
+    totals.set(currency, next);
   }
   return new Map([...totals].map(([currency, minorUnits]) => [currency, minorUnits / 100]));
 }

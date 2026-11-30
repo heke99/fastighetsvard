@@ -82,7 +82,7 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
         <DangerActionForm action={deleteListingMediaAction} label="Ta bort"
           confirmTitle="Ta bort filen permanent?"
           confirmDescription="Filen tillhör objektet och kan användas i flera annonser. Den tas bort från samtliga. Åtgärden går inte att ångra."
-          fields={{ mediaId: media.id }} />
+          fields={{ mediaId: media.id, confirmMediaRemoval: "1" }} />
       </div>
       {message && (
         <p ref={coverFeedback} tabIndex={-1} role="alert" className="text-xs text-red-700">{message}</p>

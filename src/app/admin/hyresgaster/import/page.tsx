@@ -2,8 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { ImportWizard } from "./ImportWizard";
-import { ImportJobProgress } from "./ImportJobProgress";
+import { ImportInteractive } from "./ImportInteractive";
 import { tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
 import { listAdminImportJobs } from "@/lib/repositories/admin-records";
 
@@ -53,8 +52,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       </header>
 
       {jobError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{jobError}</p>}
-      {selectedJob && <ImportJobProgress key={selectedJob.id} initialJob={selectedJob} />}
-      <ImportWizard />
+      <ImportInteractive selectedJob={selectedJob} />
 
       {recentJobs.length > 0 && (
         <section aria-labelledby="importlogg" className="card p-5">

@@ -7,17 +7,11 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
 import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
 import { listAdminTerminations } from "@/lib/repositories/admin-records";
-import { contractDateLabel, isTerminationDue } from "@/lib/contract-presentation";
+import { contractDateLabel, isTerminationDue, terminationStatusLabel } from "@/lib/contract-presentation";
 
 export const metadata = { title: "Admin – Uppsägningar" };
 
-const statusLabels: Record<string, string> = {
-  REQUESTED: "Begärd",
-  CONFIRMED: "Bekräftad",
-  INSPECTION_BOOKED: "Besiktning bokad",
-  COMPLETED: "Slutförd",
-  CANCELLED: "Avbruten",
-};
+
 
 export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{ sidstorlek?: string | string[];sida?:string|string[];period?:string|string[]}>}) {
   const user = await getCurrentUser();
@@ -76,7 +70,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                   )}
                 </td>
                 <td role="cell" data-label="Status" className="px-4 py-3">
-                  <span className="badge bg-stone-100 text-stone-700">{statusLabels[t.status]}</span>
+                  <span className="badge bg-stone-100 text-stone-700">{terminationStatusLabel(t.status)}</span>
                   {t.status !== "CANCELLED" && <ol className="my-3 space-y-1 text-xs text-stone-600" aria-label="Från uppsägning till ny annonsering"><li>1. Uppsägning: {t.status === "REQUESTED" ? "väntar på bekräftelse" : "bekräftad"}</li><li>2. Avflyttning: {t.moveOut?.status === "COMPLETED" ? "slutförd" : "checklista återstår"}</li><li>3. Ny annonsering: granska objekt och annons efter avflyttningen</li></ol>}
                   {canUpdate && t.status === "REQUESTED" && (
                     <ActionForm action={runMoveWorkflowAction} submitLabel="Bekräfta uppsägning"
