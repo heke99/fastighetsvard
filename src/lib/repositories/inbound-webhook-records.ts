@@ -79,7 +79,12 @@ export async function claimInboundAccountingWebhooks(eventId: string | null, lim
     p_limit: limit,
   });
   if (error) fail("Hämta inkommande webhooks", error);
-  return (data ?? []) as InboundAccountingJob[];
+  if (!Array.isArray(data) || data.some(job => !job || typeof job.id !== "string" || !job.id ||
+    typeof job.organizationId !== "string" || !job.organizationId || typeof job.provider !== "string" || !job.provider ||
+    typeof job.leaseId !== "string" || !job.leaseId)) {
+    throw new Error("Inkommande webhookkö saknar verifierbar reservation.");
+  }
+  return data as InboundAccountingJob[];
 }
 
 export async function finishInboundWebhookEvent(

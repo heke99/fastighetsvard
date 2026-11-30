@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 function failure(operation: string, code?: string): never {
   throw new Error(`${operation} misslyckades${code ? ` (${code})` : ""}.`);
@@ -9,24 +10,27 @@ export async function getInvitationPreview(tokenHash: string) {
   const admin = createAdminClient();
   const { data: invitation, error } = await admin
     .from("Invitation")
-    .select("personId,acceptedAt,expiresAt")
+    .select("personId,organizationId,email,acceptedAt,expiresAt")
     .eq("tokenHash", tokenHash)
     .is("revokedAt", null)
     .maybeSingle();
   if (error) failure("Inbjudningskontroll", error.code);
-  if (!invitation) return null;
+  const expiresAt = utcTimestampForClient(invitation?.expiresAt);
+  if (!invitation || invitation.acceptedAt || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
 
   const { data: person, error: personError } = await admin
     .from("Person")
-    .select("firstName")
+    .select("firstName,email")
     .eq("id", invitation.personId)
+    .eq("organizationId", invitation.organizationId)
     .maybeSingle();
   if (personError) failure("Inbjudningsperson", personError.code);
-  if (!person) return null;
+  if (!person || typeof person.email !== "string" || typeof invitation.email !== "string" ||
+      person.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) return null;
 
   return {
     acceptedAt: invitation.acceptedAt as string | null,
-    expiresAt: String(invitation.expiresAt),
+    expiresAt,
     firstName: String(person.firstName),
   };
 }
@@ -83,24 +87,27 @@ export async function getInvitationClaimDetails(tokenHash: string) {
   const admin = createAdminClient();
   const { data: invitation, error } = await admin
     .from("Invitation")
-    .select("id,personId,email,acceptedAt,expiresAt")
+    .select("id,personId,organizationId,email,acceptedAt,expiresAt")
     .eq("tokenHash", tokenHash)
     .is("revokedAt", null)
     .maybeSingle();
   if (error) failure("Inbjudningsclaim", error.code);
-  if (!invitation) return null;
+  const expiresAt = utcTimestampForClient(invitation?.expiresAt);
+  if (!invitation || invitation.acceptedAt || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
   const { data: person, error: personError } = await admin
     .from("Person")
-    .select("firstName,lastName")
+    .select("firstName,lastName,email")
     .eq("id", invitation.personId)
+    .eq("organizationId", invitation.organizationId)
     .maybeSingle();
   if (personError) failure("Inbjudningsperson", personError.code);
-  if (!person) return null;
+  if (!person || typeof person.email !== "string" || typeof invitation.email !== "string" ||
+      person.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) return null;
   return {
     id: String(invitation.id),
     email: String(invitation.email),
     acceptedAt: invitation.acceptedAt as string | null,
-    expiresAt: String(invitation.expiresAt),
+    expiresAt,
     person: {
       firstName: String(person.firstName),
       lastName: String(person.lastName),

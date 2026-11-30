@@ -24,7 +24,7 @@ export async function processInboundAccountingWebhooks(eventId: string | null = 
     } catch (error) {
       permanent = error instanceof InvalidAccountingEvent;
       processingError = permanent ? "invalid_or_disabled_accounting_event" : "accounting_processing_failed";
-      if (!permanent) console.error("FaddeBo accounting webhook failed", { eventId: job.id, error });
+      if (!permanent) console.error("FaddeBo accounting webhook failed", { eventId: job.id, code: processingError });
     }
     const resultSaved = await finishInboundWebhookEvent(job, processingError, permanent);
     if (!resultSaved || (processingError && !permanent)) return "failed";

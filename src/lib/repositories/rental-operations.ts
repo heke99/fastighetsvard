@@ -127,11 +127,21 @@ export async function sendRentalOffer(input: {
   expectedApplicationVersion?: number;
 }) {
   const client = await createServerSupabaseClient();
-  return rpc<Record<string, unknown>>(client, "send_rental_offer", {
+  if (!Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
+    throw new Error("Erbjudandets svarstid måste ligga i framtiden.");
+  }
+  const receipt = await rpc<Record<string, unknown>>(client, "send_rental_offer", {
     p_application_id: input.applicationId,
     p_expires_at: input.expiresAt.toISOString(),
     p_expected_application_version: input.expectedApplicationVersion ?? null,
   });
+  const expiresAt = typeof receipt?.expiresAt === "string" ? utcTimestampForClient(receipt.expiresAt) : undefined;
+  if (!receipt || receipt.applicationId !== input.applicationId || receipt.status !== "SENT" ||
+      typeof receipt.offerId !== "string" || !receipt.offerId || !expiresAt ||
+      Math.abs(Date.parse(expiresAt) - input.expiresAt.getTime()) > 1) {
+    throw new Error("Erbjudandet kunde inte bekräftas. Kontrollera ansökan innan du försöker igen.");
+  }
+  return receipt;
 }
 
 export interface AcceptedOfferResult {
@@ -224,7 +234,7 @@ export async function confirmSigningChallengeDelivery(challengeId: string) {
   const delivered = await rpc<boolean>(createAdminClient(), "confirm_signing_challenge_delivery", {
     p_challenge_id: challengeId,
   });
-  if (!delivered) throw new Error("Signeringskoden hann bli inaktuell. Begär en ny kod.");
+  if (delivered !== true) throw new Error("Signeringskoden hann bli inaktuell. Begär en ny kod.");
 }
 
 export async function createEmailSigningChallenge(input: {
@@ -295,8 +305,10 @@ export async function claimInvitation(input: { tokenHash: string; authUserId: st
     p_token_hash: input.tokenHash,
     p_auth_user_id: input.authUserId,
   });
-  if (!result.ok) {
-    const message = result.error ? DOMAIN_ERROR_MESSAGES[result.error] : undefined;
+  if (!result || typeof result.ok !== "boolean") throw new Error("Aktiveringen kunde inte bekräftas.");
+  if (result.ok === false) {
+    if (!result.error || !Object.hasOwn(DOMAIN_ERROR_MESSAGES, result.error)) throw new Error("Aktiveringen kunde inte bekräftas.");
+    const message = DOMAIN_ERROR_MESSAGES[result.error];
     throw new InvitationClaimRejected(message ?? "Inbjudan kunde inte aktiveras.");
   }
   if (!result.userId || !result.personId || !result.organizationId || !result.invitationId) {
