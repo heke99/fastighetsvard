@@ -28,9 +28,11 @@ export default async function PublicMaintenancePage() {
           </p>
         )}
         <p className="mt-1 text-sm text-stone-600"><EmergencyContact /></p>
+        <p className="mt-2 text-sm text-stone-700">Vid ett fel som snabbt kan orsaka omfattande skada, vänta inte på svar från webbformuläret.</p>
       </div>
 
       <PublicIntakeForm kind="maintenance" operationId={randomUUID()} />
+      <p className="mt-4 text-sm text-stone-600">Behöver du hjälp med formuläret? <Link href="/kontakt#felanmalan" className="font-medium text-brand-700 underline">Se kontaktvägar för felanmälan</Link>.</p>
       <div className="card mt-4 p-5">
         <h2 className="font-semibold text-stone-900">Anmäl via Mina sidor</h2>
         <p className="mt-1 text-sm text-stone-600">

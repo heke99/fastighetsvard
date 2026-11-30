@@ -136,7 +136,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Felanmälan</span>
-              <span className="block text-sm text-stone-500">Anmäl fel i din bostad eller fastighet</span>
+              <span className="block text-sm text-stone-500">Anmäl fel utan konto</span>
             </span>
           </Link>
           <Link href="/intresseanmalan" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
@@ -246,7 +246,7 @@ export default async function HomePage() {
             <p className="mt-3 leading-relaxed text-stone-600">
               På Mina sidor kan hyresgäster se avtal och fakturor, skicka
               felanmälningar och följa sina ärenden. Bostadssökande kan skapa
-              profil, spara favoriter och följa sina ansökningar.
+              profil, spara favoriter och följa sina ansökningar. Du kan också <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
             </p>
             <Link href="/kontakt" className="btn-primary mt-6">
               Kontakta oss
@@ -260,7 +260,7 @@ export default async function HomePage() {
                 <dd className="mt-1 text-sm text-stone-600">
                   Skapa ett konto, öppna annonsen och klicka på &quot;Ansök&quot;. Du kan
                   ansöka även om du redan hyr en bostad av oss – ange då gärna att
-                  det gäller intern omflyttning.
+                  det gäller intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
                 </dd>
               </div>
               <div className="card p-4">

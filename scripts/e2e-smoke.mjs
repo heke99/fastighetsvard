@@ -4,6 +4,7 @@ const pages = [
   ["/lediga-bostader", "Lediga bostäder"],
   ["/felanmalan", "Felanmälan"],
   ["/kontakt", "Kontakta oss"],
+  ["/vanliga-fragor", "Vanliga frågor"],
   ["/boenderegler", "Boenderegler och praktiska råd"],
   ["/intresseanmalan", "Intresseanmälan"],
   ["/logga-in", "Logga in"],
@@ -17,13 +18,13 @@ for (const [path, heading] of pages) {
     const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
       .map((match) => match[1].replace(/<[^>]*>/g, "").trim());
     if (path === "/kontakt") {
-      const cards = [...html.matchAll(/<div class="card p-5">([\s\S]*?)(?=<div class="card p-5">|$)/g)].map(match => match[1]);
-      const leasing = cards.find(card => card.includes(">Uthyrning</h2>"));
-      const maintenance = cards.find(card => card.includes(">Felanmälan</h2>"));
-      if (!leasing || !["/intresseanmalan","/lediga-bostader","/lokaler"].every(href => leasing.includes('href="' + href + '"')) || !maintenance || !["/felanmalan","/boenderegler"].every(href => maintenance.includes('href="' + href + '"'))) {
+      const leasing = html.match(/<section id="uthyrning"[^>]*>[\s\S]*?<\/section>/)?.[0];
+      const maintenance = html.match(/<section id="felanmalan"[^>]*>[\s\S]*?<\/section>/)?.[0];
+      if (!leasing || !["/intresseanmalan","/lediga-bostader","/lokaler"].every(href => leasing.includes('href="' + href + '"')) || !html.includes("tel:112") || !maintenance || !["/felanmalan","/boenderegler","/mina-sidor/felanmalan"].every(href => maintenance.includes('href="' + href + '"'))) {
         console.error("Kontaktsidans direkta länkar saknas"); failed = true;
       }
     }
+    if (path === "/vanliga-fragor" && !["/intresseanmalan","/felanmalan","/boenderegler"].every(href=>html.includes('href="' + href + '"'))) { console.error("Vanliga frågor saknar nya kontaktvägar"); failed = true; }
     if (path === "/boenderegler" && ([...html.matchAll(/<details\b/g)].length < 21 || !html.includes("Sök i boendehandboken") || !html.includes("tel:112"))) { console.error("Boendehandbokens innehåll eller kontaktvägar saknas"); failed = true; }
     if (response.status !== 200 || !headings.includes(heading)) {
       console.error(`${path}: expected HTTP 200 and heading "${heading}", received HTTP ${response.status}`);
