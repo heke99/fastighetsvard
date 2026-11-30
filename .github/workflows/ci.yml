@@ -66,11 +66,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          failed=0
           for suite in supabase/tests/*.sql; do
             echo "::group::$suite"
-            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$suite"
+            if ! psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$suite"; then
+              failed=1
+            fi
             echo "::endgroup::"
           done
+          exit "$failed"
       - name: Stop Supabase
         if: always()
         run: supabase stop --no-backup

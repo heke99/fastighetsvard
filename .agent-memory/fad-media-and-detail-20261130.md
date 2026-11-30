@@ -47,3 +47,9 @@ refer to list access and operational parent relations respectively.
 Sharp limits and resizing behavior were checked against the primary
 documentation: https://sharp.pixelplumbing.com/api-constructor/ and
 https://sharp.pixelplumbing.com/api-resize/ . No production data was changed.
+
+## Combined checkpoint and first CI (2026-11-30)
+
+The integrated batch passed119unit files/1005tests, lint/grants, typecheck and static concurrency checks. Next production compilation and emitted renderer verification passed. The local unchanged Wikimedia photo prehook could not fetch its external files; full prebuild/build did pass in PR53 CI. Signing page NFT contains all four parser files, and an isolated copy of only those traced files parsed a real one-page fixture with the exact restricted Node22flags.
+
+PR53 first head `21c6f1b1d0fa6e09cb638f76d4b16a10803d3aba`, CI46432681155: verify and security passed. Database reached signing acceptance and stopped because the newer Storage SQL deletion protection rejects before the application guard with a different exact error. The test now accepts that precise lower-layer refusal and asserts the object remains unchanged; Storage API immutability still requires E2E. Independent SQL suites now all run and retain an overall failure result. No new production migration applied yet.

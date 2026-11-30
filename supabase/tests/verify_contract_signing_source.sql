@@ -222,7 +222,15 @@ BEGIN
     RAISE EXCEPTION 'attested_archive_can_disappear';
   EXCEPTION WHEN object_not_in_prerequisite_state THEN
     IF SQLERRM <> 'signing_object_is_immutable' THEN RAISE; END IF;
+  WHEN raise_exception THEN
+    -- Newer local Storage refuses every direct SQL deletion before the
+    -- application trigger. Actual Storage API deletion is tested in E2E.
+    IF SQLERRM <> 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' THEN RAISE; END IF;
   END;
+  IF NOT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id='signed-contracts'
+      AND name=package_assets->1->>'key' AND (metadata->>'size')::integer=500) THEN
+    RAISE EXCEPTION 'refused_archive_delete_changed_object';
+  END IF;
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
   IF public.finalize_contract_signing_source(contract_id,replacement->>'versionId')->>'isReplay' IS DISTINCT FROM 'true' THEN
