@@ -29,5 +29,30 @@ export async function listAdminAuditWorkspace(organizationId: string, filters: A
   }
   const events = result.data ?? [];
   const labels = await readWorkspaceUserLabels(organizationId, events.map(event => event.userId).filter((id): id is string => Boolean(id)));
-  return { events: events.map(event => ({ ...event, actorName: event.userId ? labels.get(event.userId)?.name ?? "Tidigare användare" : event.actorType === "system" ? "System" : event.actorType === "api_key" ? "API-nyckel" : "Annan aktör" })), total };
+  const directPersonIds = events.filter(event => event.entityType === "person").map(event => event.entityId).filter((id): id is string => Boolean(id));
+  const targetUserIds = [...new Set(events.filter(event => event.entityType === "user").map(event => event.entityId).filter((id): id is string => Boolean(id)))];
+  const admin = createAdminClient();
+  const targetUsers = targetUserIds.length
+    ? await admin.from("User").select("id,personId").eq("organizationId", organizationId).in("id", targetUserIds)
+    : { data: [], error: null };
+  if (targetUsers.error) throw new Error("Revisionsloggens personkopplingar kunde inte kontrolleras.");
+  const users = new Map((targetUsers.data ?? []).map(row => [row.id, row.personId]));
+  const personIds = [...new Set([...directPersonIds, ...[...users.values()].filter((id): id is string => Boolean(id))])];
+  // At most one target per event; a page is capped at 100.
+  const persons = personIds.length
+    ? await admin.from("Person").select("id,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
+    : { data: [], error: null };
+  if (persons.error) throw new Error("Revisionsloggens skyddade uppgifter kunde inte kontrolleras.");
+  const protection = new Map((persons.data ?? []).map(row => [row.id, row.protectedIdentity]));
+  return { events: events.map(event => {
+    const directIdentity = event.entityType === "person" || event.entityType === "user";
+    const personId = event.entityType === "person" ? event.entityId : event.entityId ? users.get(event.entityId) : null;
+    // Historical snapshots remain private even if protection was later removed.
+    const historicallyProtected = [event.before, event.after].some(value =>
+      value !== null && typeof value === "object" && !Array.isArray(value) &&
+      (value as Record<string, unknown>).protectedIdentity === true);
+    // Keep event metadata, never return private snapshots through the generic log.
+    // Even owners must use the dedicated protected person view with its own audit.
+    const protectedDetails = directIdentity && (historicallyProtected || !personId || protection.get(personId) !== false);
+    return { ...event, ...(protectedDetails ? { before: null, after: null } : {}), protectedDetails, actorName: event.userId ? labels.get(event.userId)?.name ?? "Tidigare användare" : event.actorType === "system" ? "System" : event.actorType === "api_key" ? "API-nyckel" : "Annan aktör" }; }), total };
 }

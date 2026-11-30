@@ -47,6 +47,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: P
     <ol className="space-y-4">{events.map(event => <li key={event.id} className="card min-w-0 space-y-3 p-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-start justify-between gap-2"><h2 className="font-semibold text-stone-900">{AUDIT_ACTION_LABELS[event.action] ?? event.action} · {AUDIT_ENTITY_LABELS[event.entityType] ?? event.entityType}</h2><time dateTime={event.createdAt} className="text-sm text-stone-600">{formatViewingDateTime(event.createdAt)}</time></div>
       <dl className="grid gap-2 text-sm sm:grid-cols-2"><div><dt className="font-medium">Utförd av</dt><dd>{event.actorName}</dd></div><div><dt className="font-medium">Berörd funktion</dt><dd>{AUDIT_ENTITY_LABELS[event.entityType] ?? event.entityType}</dd></div>{event.entityId && <div className="sm:col-span-2"><dt className="font-medium">Post</dt><dd className="font-mono text-xs">{event.entityId}</dd></div>}</dl>
+      {event.protectedDetails && <p className="text-sm text-stone-600">Ändrade uppgifter är skyddade eller kan inte verifieras. Händelsens metadata finns kvar.</p>}
       {(event.before || event.after) && <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-brand-700">Visa ändrade uppgifter</summary><ChangedValues before={event.before} after={event.after} /></details>}
     </li>)}</ol>
     <AdminPagination page={page} total={total} query={query} pageSize={pageSize} />
