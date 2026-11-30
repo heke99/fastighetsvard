@@ -29,11 +29,13 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
       p_request_hash: hash(JSON.stringify(payload)),
     });
     if (error || !data?.id) {
+      console.error("Public intake RPC failed", { kind, code: error?.code ?? "missing_receipt" });
       return { status:"error", message: error?.code==="PT409" ? "Detta inskick har redan behandlats med andra uppgifter. Ladda om sidan för en ny anmälan." : "Anmälan kunde inte bekräftas. Försök igen med samma uppgifter eller kontakta oss." };
     }
     const reference = kind==="maintenance" ? String(data.requestNumber) : String(data.id);
     return { status:"saved", reference, message: kind==="maintenance" ? "Din felanmälan är registrerad." : "Din intresseanmälan är registrerad." };
-  } catch {
+  } catch (error) {
+    console.error("Public intake failed", {kind, errorType: error instanceof Error ? error.name : "unknown"});
     return { status:"error", message:"Anmälan kunde inte bekräftas. Försök igen eller kontakta oss." };
   }
 }

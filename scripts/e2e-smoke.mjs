@@ -3,6 +3,7 @@ const pages = [
   ["/", "Hitta hem hos FaddeBo"],
   ["/lediga-bostader", "Lediga bostäder"],
   ["/felanmalan", "Felanmälan"],
+  ["/boenderegler", "Boenderegler och praktiska råd"],
   ["/intresseanmalan", "Intresseanmälan"],
   ["/logga-in", "Logga in"],
   ["/skapa-konto", "Skapa konto"],
@@ -14,6 +15,7 @@ for (const [path, heading] of pages) {
     const html = await response.text();
     const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
       .map((match) => match[1].replace(/<[^>]*>/g, "").trim());
+    if (path === "/boenderegler" && ([...html.matchAll(/<details\b/g)].length < 21 || !html.includes("Sök i boendehandboken") || !html.includes("tel:112"))) { console.error("Boendehandbokens innehåll eller kontaktvägar saknas"); failed = true; }
     if (response.status !== 200 || !headings.includes(heading)) {
       console.error(`${path}: expected HTTP 200 and heading "${heading}", received HTTP ${response.status}`);
       failed = true;
