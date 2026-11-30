@@ -47,7 +47,14 @@ const sortLabels: Record<string, string> = {
 };
 
 export function describeSavedSearchFilter(key: string, value: string) {
-  return flags.has(key) ? labels[key] : `${labels[key]}: ${value}`;
+  if (flags.has(key)) return labels[key];
+  if (["rentMin","rentMax","priceMin","priceMax"].includes(key) && Number.isFinite(Number(value))) {
+    return `${labels[key]}: ${Number(value).toLocaleString("sv-SE", { maximumFractionDigits: 2 })} kr`;
+  }
+  if (key === "areaMin" && Number.isFinite(Number(value))) {
+    return `${labels[key]}: ${Number(value).toLocaleString("sv-SE")} m²`;
+  }
+  return `${labels[key]}: ${value}`;
 }
 
 export function describeSavedSearch(criteria: Record<string, unknown>) {
