@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { createMaintenanceRequest } from "@/lib/services/maintenance";
 import { listMyRentalUnits } from "@/lib/repositories/portal-records";
+import { resolveMaintenanceRentalLocation } from "@/lib/maintenance-location-label";
 import { finalizeMaintenanceUploads, prepareMaintenanceUploads } from "@/lib/repositories/maintenance-files";
 import { maintenanceUploadFile, MAX_MAINTENANCE_FILES } from "@/lib/maintenance-upload";
 
@@ -39,13 +40,7 @@ const uploadPreparation = z.object({
 
 async function resolveRentalLocation(locationId: string) {
   const units = await listMyRentalUnits();
-  const rentedUnit = units.find((unit) => locationId === `unit:${unit.id}`);
-  const commonAreaUnit = units.find((unit) =>
-    unit.propertyId && locationId === `property:${unit.propertyId}`
-  );
-  const unitId = rentedUnit?.id;
-  const propertyId = rentedUnit?.propertyId ?? commonAreaUnit?.propertyId;
-  return { unitId, propertyId };
+  return resolveMaintenanceRentalLocation(units, locationId);
 }
 
 export async function prepareMaintenanceUploadAction(input: unknown) {

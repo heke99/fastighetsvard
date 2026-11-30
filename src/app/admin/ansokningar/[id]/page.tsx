@@ -11,6 +11,7 @@ import { changeApplicationStatusFormAction, sendApplicationOfferFormAction } fro
 import { getAdminApplicationDetail } from "@/lib/repositories/admin-records";
 import { ApplicationProgress } from "@/components/admin/ApplicationProgress";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { isOpenOffer } from "@/lib/offer-availability";
 import { hasPermission } from "@/lib/permissions";
 
 export const metadata = { title: "Admin – Ansökningsdetaljer" };
@@ -38,7 +39,9 @@ function formatAnswer(value: string | null) {
 }
 
 function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleDateString("sv-SE", { timeZone: "UTC" }) : null;
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleDateString("sv-SE", { timeZone: "UTC" }) : null;
 }
 
 export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string; sidstorlek?: string; person?: string }> }) {
@@ -60,7 +63,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const status = application.status as ApplicationStatus;
   const nextStatuses = (applicationTransitions[status] ?? []).filter(next => !["SUBMITTED","OFFER_SENT","ACCEPTED","DECLINED","CONTRACT_SENT","CONTRACT_SIGNED","WITHDRAWN","VIEWING_BOOKED"].includes(next));
   const sentOffer = offers.find(offer => offer.status === "SENT");
-  const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || new Date(sentOffer.expiresAt).getTime() <= Date.now());
+  const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || !isOpenOffer(sentOffer));
   const canSendOffer = canOffer && ((status === "OFFER_SENT" && canRenewOffer) || (["QUALIFIED","UNDER_REVIEW","VIEWING_BOOKED","VIEWING_OFFERED"].includes(status) && !sentOffer));
   const acceptedCoApplicants = members.filter((member) => member.role === "CO_APPLICANT");
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
@@ -117,7 +120,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
             {person.email && <p className="break-words"><a href={`mailto:${person.email}`} className="inline-flex min-h-11 min-w-11 max-w-full items-center break-all text-brand-700 underline">{person.email}</a></p>}
             {person.phone && <p><a href={`tel:${person.phone}`} className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline">{person.phone}</a></p>}
             {canOpenPerson && !person.protectedIdentity && application.mainApplicantPersonId && (
-              <Link href={`/admin/hyresgaster/${application.mainApplicantPersonId}`} className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline">Öppna personkort</Link>
+              <Link href={`/admin/hyresgaster/${encodeURIComponent(application.mainApplicantPersonId)}`} className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline">Öppna personkort</Link>
             )}
           </address>
         ) : <p className="text-sm text-stone-600">Uppgift saknas.</p>}

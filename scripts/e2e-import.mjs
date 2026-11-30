@@ -32,7 +32,16 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
   await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
     if (route.request().method() !== "POST" || failureMode === "none") return route.continue();
     actionPosts += 1;
-    if (actionPosts !== 2) return route.continue();
+    // Target the second durable batch, not a transport request's ordinal.
+    // Next may replay or preflight an action; only intercept once the first
+    // fifty source rows have been committed for this exact synthetic fixture.
+    if (faultInjected) return route.continue();
+    const checkpoint = await admin.from("ImportJob").select("id,rowResults,sourceRows")
+      .eq("organizationId", org).eq("importType", "tenants").eq("status", "RUNNING");
+    assert.equal(checkpoint.error, null);
+    const matching = (checkpoint.data ?? []).find(job =>
+      Array.isArray(job.sourceRows) && JSON.stringify(job.sourceRows[0] ?? {}).includes(prefix));
+    if (matching?.rowResults?.length !== 50) return route.continue();
     if (failureMode === "lose-committed-response") {
       const result = await route.fetch();
       assert.equal(result.status(), 200, "The second batch reaches the server before its response is lost");
@@ -44,7 +53,14 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
 
   const progress = () => page.getByRole("progressbar", { name: "Behandlade importrader" });
   async function assertProgress(value) {
-    await page.waitForFunction(expected => document.querySelector('progress[aria-label="Behandlade importrader"]')?.value === expected, value, { timeout: 120000 });
+    try {
+      await page.waitForFunction(expected => document.querySelector('progress[aria-label="Behandlade importrader"]')?.value === expected, value, { timeout: 120000 });
+    } catch (error) {
+      const shown = await progress().getAttribute("value", { timeout: 2000 }).catch(() => null);
+      const statuses = await page.getByRole("alert").allTextContents();
+      console.error("FAD154 progress checkpoint mismatch", { expected: value, shown, actionPosts, faultInjected, failureMode, alertCount: statuses.length });
+      throw error;
+    }
     assert.equal(await progress().getAttribute("value"), String(value));
   }
   async function enterPreview(source, count) {
@@ -69,6 +85,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     await page.getByRole("alert").filter({ hasText: "Svaret kunde inte bekräftas" }).waitFor({ timeout: 120000 });
     assert.equal(faultInjected, true);
     await assertProgress(50);
+    console.log("FAD154: lost committed second batch leaves first acknowledged offset");
     const jobId = await jobFromPage();
     const checkpoint = await admin.from("ImportJob").select("rowResults,sourceRows,status").eq("organizationId", org).eq("id", jobId).single();
     assert.equal(checkpoint.error, null);
@@ -81,10 +98,12 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     failureMode = "none";
     await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
     await assertProgress(100);
+    console.log("FAD154: fresh page restored database offset");
     assert.equal(await page.getByLabel("CSV-innehåll", { exact: true }).inputValue(), "");
     await page.getByRole("button", { name: "Fortsätt importen", exact: true }).click();
     await page.getByText("Import klar: 500 skapade, 0 överhoppade, 0 fel.", { exact: true }).waitFor({ timeout: 120000 });
     await assertProgress(500);
+    console.log("FAD154: all durable batches completed");
     const terminal = await admin.from("ImportJob").select("rowResults,sourceRows,sourceExpiresAt,status").eq("organizationId", org).eq("id", jobId).single();
     assert.equal(terminal.error, null);
     assert.equal(terminal.data.status, "COMPLETED");

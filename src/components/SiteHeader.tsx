@@ -67,7 +67,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
       if (e.key === "Tab" && mobileRef.current) {
         const focusables = Array.from(mobileRef.current.querySelectorAll<HTMLElement>(
           'a, button, [tabindex]:not([tabindex="-1"])'
-        )).filter(element => !element.closest("[hidden]") && !element.hasAttribute("disabled"));
+        )).filter(element => !element.closest("[hidden], [inert]") && !element.hasAttribute("disabled") && element.getClientRects().length > 0);
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];

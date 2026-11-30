@@ -1,3 +1,4 @@
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { randomUUID } from "node:crypto";
 import { formatSek } from "@/components/ListingCard";
 import { formatViewingDateTime } from "@/lib/viewing-time";
@@ -15,7 +16,7 @@ export function ApplicationOffer({ offer, isInternalTransfer }: {
         Du har fått ett erbjudande om denna bostad!
       </p>
       <p className="mt-1 text-sm text-stone-600">
-        Svara senast <time dateTime={offer.expiresAt}>{formatViewingDateTime(offer.expiresAt)}</time> (svensk tid).
+        Svara senast <time dateTime={utcTimestampForClient(offer.expiresAt)}>{formatViewingDateTime(offer.expiresAt)}</time> (svensk tid).
         {isInternalTransfer &&
           " Om du accepterar förblir ditt nuvarande avtal aktivt tills det nya avtalet är bindande och flytten kan samordnas säkert."}
       </p>

@@ -41,13 +41,17 @@ export async function POST(req: NextRequest) {
       { status: 422 }
     );
   }
-  const { id, created } = await createMySavedSearch({
-    organizationId: user.organizationId,
-    personId: user.personId,
-    name: parsed.data.name,
-    criteria: normalizeSavedSearch(parsed.data.criteria),
-  });
-  return NextResponse.json({ data: { id } }, { status: created ? 201 : 200 });
+  try {
+    const { id, created } = await createMySavedSearch({
+      organizationId: user.organizationId,
+      personId: user.personId,
+      name: parsed.data.name,
+      criteria: normalizeSavedSearch(parsed.data.criteria),
+    });
+    return NextResponse.json({ data: { id } }, { status: created ? 201 : 200, headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return NextResponse.json({ error: { code: "saved_search_create_failed", message: "Sökningen kunde inte sparas. Försök igen." } }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+  }
 }
 
 export async function DELETE(req: NextRequest) {
