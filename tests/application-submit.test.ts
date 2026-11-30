@@ -41,3 +41,15 @@ describe("rental application form submission", () => {
     expect(submit).toHaveBeenCalledWith("test-org", expect.objectContaining({ isInternalTransfer: expected }));
   });
 });
+
+it.each([["employment","unknown"],["desiredMoveInDate","2026-02-31"],["message","x".repeat(4001)],["monthlyIncome","1000000000"],["currentHousing","unknown"]])("FAD-238: rejects invalid %s before any write",async(field,value)=>{
+ submit.mockReset();const form=validForm();form.set(field,value);
+ expect(await submitApplicationAction({status:"idle"},form)).toMatchObject({status:"error",fieldErrors:{[field]:expect.any(String)}});
+ expect(submit).not.toHaveBeenCalled();
+});
+it("FAD-238: irrelevant conditional fields are not submitted",async()=>{
+ submit.mockReset();submit.mockResolvedValue({applicationId:"saved-app"});
+ const form=validForm();form.set("employment","student");form.set("employer","old employer");form.set("employmentType","visstid");form.set("currentHousing","villa");form.set("currentLandlord","old landlord");
+ await expect(submitApplicationAction({status:"idle"},form)).rejects.toThrow("skickad=saved-app");
+ expect(submit).toHaveBeenCalledWith("test-org",expect.objectContaining({employer:undefined,employmentType:undefined,currentLandlord:undefined}));
+});

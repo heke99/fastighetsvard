@@ -18,3 +18,12 @@ describe("invoice amounts", () => {
 });
 
 it("FAD-048/078: missing values are not a zero balance and currencies remain distinct",()=>{expect(formatInvoiceAmount("","SEK")).toBe("–");expect(formatInvoiceAmount("123.49","eur")).toMatch(/123,49\s+EUR/);expect([...unpaidInvoiceTotals([{currency:"SEK",totalAmount:"100.49",paidAmount:"0.49"},{currency:"EUR",totalAmount:"100.49",paidAmount:"0.50"}])]).toEqual([["SEK",100],["EUR",99.99]]);});
+
+it("FAD-142: preserves valid trailing zero precision and fails closed on malformed or unsafe amounts",()=>{
+ expect(formatInvoiceAmount("123.4900","SEK")).toMatch(/123,49\s+SEK/);
+ expect(formatInvoiceAmount("123.491","SEK")).toBe("–");
+ expect(formatInvoiceAmount("1e3","SEK")).toBe("–");
+ expect(formatInvoiceAmount("9007199254740991","SEK")).toBe("–");
+ expect(Number.isNaN(invoiceBalance("","0"))).toBe(true);
+ expect(()=>unpaidInvoiceTotals([{currency:"SEK",totalAmount:"broken",paidAmount:"0"}])).toThrow("summeras säkert");
+});

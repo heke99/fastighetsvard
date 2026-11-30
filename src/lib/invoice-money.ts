@@ -1,6 +1,6 @@
 function invoiceMinorUnits(amount: number | string): number {
   if (typeof amount !== "number" && typeof amount !== "string") return NaN;
-  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2})?$/.test(amount.trim())) return NaN;
+  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2}0*)?$/.test(amount.trim())) return NaN;
   const value = Number(amount);
   if (!Number.isFinite(value)) return NaN;
   // Database currency values have two fractional digits. Round symmetrically
@@ -15,7 +15,7 @@ export function invoiceBalance(total: number | string, paid: number | string): n
 
 export function formatInvoiceAmount(amount: number | string, currency: string): string {
   if (typeof amount !== "number" && typeof amount !== "string") return "–";
-  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2})?$/.test(amount.trim())) return "–";
+  if (typeof amount === "string" && !/^-?\d+(?:\.\d{1,2}0*)?$/.test(amount.trim())) return "–";
   const value = Number(amount);
   if (!Number.isFinite(value) || !Number.isSafeInteger(invoiceMinorUnits(amount)) || typeof currency !== "string" || !/^[A-Za-z]{3}$/.test(currency)) return "–";
 

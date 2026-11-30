@@ -141,3 +141,21 @@ describe("FAD-143: direct customer review resolution", () => {
 it("FAD-046: a missing payment invoice leaves the review open",async()=>{mocks.getPendingSyncReview.mockResolvedValue({id:"review",entityType:"payment",externalSystem:"provider",externalId:"payment",payload:{externalId:"payment",externalInvoiceId:"missing",amount:100,paidAt:"2026-11-30T00:00:00Z",currency:"SEK"}});mocks.applyExternalPayment.mockResolvedValue({status:"review",reason:"invoice_not_found"});await expect(resolveReviewItem("org","review",{actorUserId:"staff"})).rejects.toThrow("Betalningen kräver fortfarande granskning");expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();});
 
 it("FAD-199: existing invoice with a changed external customer is reviewed without altering any money or contract",async()=>{mocks.findExternalReferenceRecord.mockImplementation(async(_org,_provider,type)=>type==="invoice"?{invoiceId:"invoice-local"}:type==="customer"?{personId:"other"}:null);mocks.getIntegrationInvoice.mockResolvedValue({id:"invoice-local",personId:"original",contractId:"contract",unitId:"unit",currency:"SEK"});const invoice={externalId:"invoice",invoiceNumber:"100",externalCustomerId:"customer",invoiceDate:"2026-11-30",dueDate:"2026-12-30",totalAmount:123,status:"sent" as const};await expect(upsertExternalInvoice("org","provider",invoice)).resolves.toBe("review");expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({entityType:"invoice",reason:expect.stringContaining("externa kund har ändrats")}));expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();});
+
+it("FAD-205: an existing credit note cannot silently change its original invoice",async()=>{
+ mocks.findExternalReferenceRecord.mockImplementation(async(_org,_system,type)=>type==="credit_note"?{invoiceId:"credit-local"}:type==="customer"?{personId:"person"}:type==="invoice"?{invoiceId:"different-origin"}:null);
+ mocks.getIntegrationInvoice.mockResolvedValue({id:"credit-local",personId:"person",contractId:null,unitId:null,currency:"SEK",creditsInvoiceId:"saved-origin",isCreditNote:true});
+ const inv={externalId:"credit",invoiceNumber:"100",externalCustomerId:"customer",invoiceDate:"2026-11-30",dueDate:"2026-12-30",totalAmount:-123,status:"sent" as const,isCreditNote:true,creditsExternalInvoiceId:"different"};
+ expect(await upsertExternalInvoice("org","provider",inv)).toBe("review");
+ expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();
+ expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({reason:expect.stringContaining("ursprungsfaktura har ändrats")}));
+});
+it("FAD-198: a fallback invoice match is scoped to its billing period and never chooses between two eligible contracts",async()=>{
+ mocks.findExternalReferenceRecord.mockImplementation(async(_org,_system,type)=>type==="customer"?{personId:"person"}:null);
+ mocks.findActiveContractsForPerson.mockResolvedValue([{id:"first"},{id:"second"}]);
+ mocks.persistExternalInvoiceRecord.mockResolvedValue({status:"created"});
+ const inv={externalId:"invoice",invoiceNumber:"100",externalCustomerId:"customer",invoiceDate:"2026-11-30",dueDate:"2026-12-30",periodStart:"2026-12-01",totalAmount:123,status:"sent" as const};
+ expect(await upsertExternalInvoice("org","provider",inv)).toBe("created");
+ expect(mocks.findActiveContractsForPerson).toHaveBeenCalledWith("org","person","2026-12-01");
+ expect(mocks.persistExternalInvoiceRecord).toHaveBeenCalledWith(expect.objectContaining({contractId:null,unitId:null}));
+});

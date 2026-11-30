@@ -170,7 +170,7 @@ export async function listApiTenants(input: PageInput & { activeOnly: boolean })
   const admin = createAdminClient();
   const build = (head = false) => {
     let query = admin.from("api_tenant_catalog")
-    .select("id,organizationId,firstName,lastName,email,phone,isCompany,companyName,address,postalCode,city,country,createdAt,updatedAt", { count: "exact", head })
+    .select("id,organizationId,firstName,lastName,email,phone,isCompany,companyName,address,postalCode,city,country,createdAt,updatedAt", { count: "exact", ...(head ? {head:true} : {}) })
     .eq("organizationId", input.organizationId);
     if (input.activeOnly) query = query.eq("hasActiveContract", true);
     return query;
