@@ -112,7 +112,7 @@ async function attemptClaimedDelivery(deliveryId: string): Promise<boolean> {
 export async function processPendingDeliveries(limit = MAX_DELIVERIES_PER_RUN): Promise<{ delivered: number; failed: number }> {
   const boundedLimit = Number.isSafeInteger(limit) ? Math.min(MAX_DELIVERIES_PER_RUN, Math.max(0,limit)) : MAX_DELIVERIES_PER_RUN;
   if (!boundedLimit) return {delivered:0,failed:0};
-  const due = [...new Set(await claimWebhookDeliveries(boundedLimit))];
+  const due = [...new Set<string>(await claimWebhookDeliveries(boundedLimit))];
   const results = await Promise.allSettled(due.map(attemptDelivery));
   let delivered = 0;
   for (const [index, result] of results.entries()) {

@@ -85,7 +85,7 @@ export async function recordWebhookDeliveryAttempt(input: {
   return data as { status: "delivered" | "failed" | "dead_letter" | "stale" };
 }
 
-export async function claimWebhookDeliveries(limit: number) {
+export async function claimWebhookDeliveries(limit: number): Promise<string[]> {
   const { data, error } = await createAdminClient().rpc("claim_webhook_deliveries", {
     p_limit: limit,
   });
