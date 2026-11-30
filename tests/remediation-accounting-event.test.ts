@@ -68,3 +68,5 @@ it("discards an invalid event and reschedules a temporary write error", async ()
     log.mockRestore();
   }
 });
+
+it("FAD-047: webhook invoice source timestamp requires an offset",()=>{expect(parseAccountingEvent({type:"invoice.updated",data:{...invoice,sourceUpdatedAt:"2026-11-30T12:00:00"}})).toBeNull();expect(parseAccountingEvent({type:"invoice.updated",data:{...invoice,sourceUpdatedAt:"2026-11-30T12:00:00Z"}})?.kind).toBe("invoice");});

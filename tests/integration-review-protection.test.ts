@@ -22,7 +22,7 @@ vi.mock("@/lib/repositories/integration-records", () => ({
 }));
 vi.mock("@/lib/repositories/integration-operations", () => ({ applyExternalPayment: mocks.applyExternalPayment }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-import { matchCustomer, resolveReviewItem, restrictCustomerReviewForDisplay } from "@/lib/integrations/sync";
+import { matchCustomer, resolveReviewItem, restrictCustomerReviewForDisplay, upsertExternalInvoice } from "@/lib/integrations/sync";
 import type { ExternalCustomer } from "@/lib/integrations/provider";
 
 beforeEach(() => vi.resetAllMocks());
@@ -139,3 +139,5 @@ describe("FAD-143: direct customer review resolution", () => {
 });
 
 it("FAD-046: a missing payment invoice leaves the review open",async()=>{mocks.getPendingSyncReview.mockResolvedValue({id:"review",entityType:"payment",externalSystem:"provider",externalId:"payment",payload:{externalId:"payment",externalInvoiceId:"missing",amount:100,paidAt:"2026-11-30T00:00:00Z",currency:"SEK"}});mocks.applyExternalPayment.mockResolvedValue({status:"review",reason:"invoice_not_found"});await expect(resolveReviewItem("org","review",{actorUserId:"staff"})).rejects.toThrow("Betalningen kräver fortfarande granskning");expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();});
+
+it("FAD-199: existing invoice with a changed external customer is reviewed without altering any money or contract",async()=>{mocks.findExternalReferenceRecord.mockImplementation(async(_org,_provider,type)=>type==="invoice"?{invoiceId:"invoice-local"}:type==="customer"?{personId:"other"}:null);mocks.getIntegrationInvoice.mockResolvedValue({id:"invoice-local",personId:"original",contractId:"contract",unitId:"unit",currency:"SEK"});const invoice={externalId:"invoice",invoiceNumber:"100",externalCustomerId:"customer",invoiceDate:"2026-11-30",dueDate:"2026-12-30",totalAmount:123,status:"sent" as const};await expect(upsertExternalInvoice("org","provider",invoice)).resolves.toBe("review");expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({entityType:"invoice",reason:expect.stringContaining("externa kund har ändrats")}));expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();});

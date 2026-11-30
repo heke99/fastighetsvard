@@ -27,3 +27,5 @@ describe("accounting push validation before any domain write", () => {
     expect(paymentSyncSchema.safeParse({payments:[payment,{...payment,paid_at:"wrong"}]}).success).toBe(false);
   });
 });
+
+it("FAD-047: invoice source ordering timestamps are unambiguous in every runtime zone",()=>{for(const source_updated_at of ["2026-11-30","2026-11-30T12:00:00"])expect(invoiceSyncSchema.safeParse({invoices:[{...invoice,source_updated_at}]}).success).toBe(false);expect(invoiceSyncSchema.parse({invoices:[{...invoice,source_updated_at:"2026-11-30T12:00:00+01:00"}]}).invoices[0].source_updated_at).toBe("2026-11-30T12:00:00+01:00");});
