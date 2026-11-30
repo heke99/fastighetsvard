@@ -66,11 +66,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          failed=0
           for suite in supabase/tests/*.sql; do
             echo "::group::$suite"
-            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$suite"
+            if ! psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "$suite"; then
+              failed=1
+            fi
             echo "::endgroup::"
           done
+          exit "$failed"
       - name: Stop Supabase
         if: always()
         run: supabase stop --no-backup
@@ -125,6 +129,8 @@ jobs:
           done
           cat "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log"
           exit 1
+      - name: Install browser for authenticated and responsive acceptance
+        run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: node scripts/e2e-auth.mjs
       - name: Print application log on failure

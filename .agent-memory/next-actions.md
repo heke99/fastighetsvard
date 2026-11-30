@@ -1,3 +1,12 @@
+# Active FAD next actions — 2026-11-30
+
+1. Integrate the completion batch and246 follow-up, run lint/types/unit/build, inspect signing parser tracing, then exact-head CI including real SQL/Auth/Storage/browser acceptance.
+2. After all required gates pass, apply only reviewed pending forward migrations, merge with expected head, require final main CI and matching READY production build, promote and read back domains. Delivery is already authorized.
+3. Continue actual remaining original acceptance gaps:196 planned internal transfer,157 measured RLS/query performance,173 portal overview,066 atomic webhook replay,143 noncustomer protected review paths and238 trusted application validation. Record precise per-ID evidence, not blanket closure from CI.
+4. FAD146 requires GitHub repository administration/sign-in; preserve the prepared concrete branch-protection work. FAD001 and external email/DNS remain deferred.
+
+## Historical next actions
+
 # Next actions
 
 ## Active email delivery

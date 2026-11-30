@@ -6,7 +6,7 @@ import { formatSek } from "@/components/ListingCard";
 import { ContractStatusBadge } from "@/components/StatusBadges";
 import { calculateEarliestEndDate } from "@/lib/services/contracts";
 import { SignContractForm, TerminateContractForm } from "./forms";
-import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
+import { getCurrentSigningSource, getMySigningEvidence } from "@/lib/repositories/contract-signing-source";
 import { getMyContract } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 
@@ -23,6 +23,8 @@ export default async function ContractDetailPage({
 
   const [contract, signingSource] = await Promise.all([getMyContract(id), getCurrentSigningSource(id)]);
   if (!contract) notFound();
+  const signingEvidence = signingSource && user.organizationId
+    ? await getMySigningEvidence(user.organizationId, id, signingSource.versionId) : null;
 
   const myParty = contract.parties.find((p) => p.personId === user.personId);
   const pendingSign =
@@ -175,6 +177,10 @@ export default async function ContractDetailPage({
               </li>
             ))}
           </ul>
+          {signingEvidence && signingSource && <a className="mt-3 inline-flex min-h-11 items-center font-medium text-brand-700 underline"
+            href={`/mina-sidor/avtal/${contract.id}/signeringsbevis/${signingSource.versionId}`}>
+            Ladda ner signeringsbevis
+          </a>}
         </section>
       )}
 

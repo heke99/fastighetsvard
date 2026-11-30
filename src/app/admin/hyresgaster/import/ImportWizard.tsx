@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { ImportJobProgress, ImportResultTable as ResultTable } from "./ImportJobProgress";
+import type { TenantImportProgress } from "@/lib/tenant-import-progress";
 import { previewImportAction, runImportAction, type AdminFormState } from "../../actions";
 
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
@@ -24,45 +26,8 @@ function downloadCsv(value: string, filename: string) {
 function recover(action: typeof previewImportAction) {
   return async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
     try { return await action(previous, data); }
-    catch { return { status: "error", message: "Svaret kunde inte bekräftas. Innehållet finns kvar. Försök igen; redan importerade rader kontrolleras på nytt." }; }
+    catch { return { status: "error", message: "Svaret kunde inte bekräftas. Innehållet finns kvar. Försök igen; det beständiga importjobbet fortsätter från sparade kvittenser." }; }
   };
-}
-
-function ResultTable({ results }: { results: RowResult[] }) {
-  return (
-    <div className="max-h-80 overflow-y-auto rounded-lg border border-stone-200">
-      <table className="admin-responsive-table w-full text-sm">
-        <thead className="sticky top-0 bg-stone-50">
-          <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
-            <th scope="col" className="px-3 py-2">Rad</th>
-            <th scope="col" className="px-3 py-2">Status</th>
-            <th scope="col" className="px-3 py-2">Meddelande</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-stone-100">
-          {results.map((r) => (
-            <tr key={r.row}>
-              <td data-label="Datarad" className="px-3 py-1.5">{r.row}</td>
-              <td data-label="Status" className="px-3 py-1.5">
-                <span
-                  className={`badge ${
-                    r.status === "created"
-                      ? "bg-brand-100 text-brand-800"
-                      : r.status === "skipped"
-                        ? "bg-accent-500/20 text-accent-600"
-                        : "bg-red-100 text-red-800"
-                  }`}
-                >
-                  {r.status === "created" ? "OK" : r.status === "skipped" ? "Hoppas över" : "Fel"}
-                </span>
-              </td>
-              <td data-label="Meddelande" className="break-words px-3 py-1.5 text-stone-600">{r.message}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 export function ImportWizard() {
@@ -80,7 +45,7 @@ export function ImportWizard() {
   const previewCsv = typeof previewState.data?.csv === "string" ? previewState.data.csv : "";
   const previewProof = typeof previewState.data?.previewProof === "string" ? previewState.data.previewProof : "";
   const previewResults = (previewState.data?.results as RowResult[] | undefined) ?? [];
-  const runResults = (runState.data?.results as RowResult[] | undefined) ?? [];
+  const runJob = runState.data?.job as TenantImportProgress | undefined;
   const previewStale = previewState.status === "success" && previewCsv !== csv;
   const previewOk = previewState.status === "success" && Boolean(previewProof) && !previewStale && !previewPending;
   const currentRunStatus = runState.data?.previewProof === previewProof ? runState.status : "idle";
@@ -139,13 +104,13 @@ export function ImportWizard() {
         )}
       </form>
 
-      {previewOk && (
+      {previewOk && currentRunStatus !== "success" && (
         <form ref={preserveControlledForm} action={runAction} className="card space-y-4 p-5" noValidate aria-busy={runPending}>
           <input type="hidden" name="csv" value={previewCsv} />
           <input type="hidden" name="previewProof" value={previewProof} />
           <p className="text-sm text-stone-600">
             Kör importen för raderna ovan. Rader med fel hoppas över och redovisas i
-            felrapporten – övriga skapas. Varje rad importeras transaktionssäkert.
+            felrapporten – övriga skapas. Importen sparar resultatet i begränsade delar och kan fortsätta efter ett avbrott.
           </p>
           <SessionRecoveryNotice message={runState.message}/>
           {currentRunStatus === "error" && (
@@ -153,21 +118,12 @@ export function ImportWizard() {
               {runState.message}
             </div>
           )}
-          {currentRunStatus === "success" && (
-            <>
-              <div role="status" className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800">
-                {runState.message}
-              </div>
-              <ResultTable results={runResults} />{runResults.some(row => row.status === "error") && <button type="button" className="btn-secondary" onClick={() => downloadCsv(importErrorCsv(previewCsv,runResults), "import-felrapport.csv")}>Ladda ner felaktiga rader</button>}
-            </>
-          )}
-          {currentRunStatus !== "success" && (
-            <button type="submit" disabled={previewPending || runPending} className="btn-primary">
-              {runPending ? "Importerar …" : "3. Kör import"}
-            </button>
-          )}
+          <button type="submit" disabled={previewPending || runPending} className="btn-primary">
+            {runPending ? "Importerar …" : "3. Kör import"}
+          </button>
         </form>
       )}
+      {previewOk && currentRunStatus === "success" && runJob && <ImportJobProgress key={runJob.id} initialJob={runJob} autoStart sourceCsv={previewCsv} />}
     </div>
   );
 }

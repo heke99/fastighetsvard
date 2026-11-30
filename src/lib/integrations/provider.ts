@@ -69,6 +69,10 @@ export interface AccountingProvider {
   fetchCustomers(since?: Date): Promise<ExternalCustomer[]>;
   fetchInvoices(since?: Date): Promise<ExternalInvoice[]>;
   fetchPayments(since?: Date): Promise<ExternalPayment[]>;
+  /** Cursor must stay stable for the source snapshot; limit is at most 100. */
+  fetchSyncPage?(domain: "customers" | "invoices" | "payments", cursor: string | null, limit: number): Promise<{
+    items: (ExternalCustomer | ExternalInvoice | ExternalPayment)[]; nextCursor: string | null;
+  }>;
   fetchInvoicePdf(externalInvoiceId: string): Promise<Buffer | null>;
   pushCustomerUpdate(customer: ExternalCustomer): Promise<void>;
   pushContractReference(externalCustomerId: string, contractNumber: string): Promise<void>;

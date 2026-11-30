@@ -90,9 +90,25 @@ export async function uploadListingMedia(input: {
   for (const file of input.media) {
     try {
       const { data: existing, error: existingError } = await admin.from("UnitMedia")
-        .select("id").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
+        .select("id,kind,storageKey").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
       if (existingError) throw existingError;
       if (existing) {
+        const expectedKey = `${input.organizationId}/${input.unitId}/${file.kind.toLowerCase()}/${file.id}.${extensionFor(file.type)}`;
+        if (existing.storageKey !== expectedKey || existing.kind !== file.kind) throw new Error("Media identity differs from the upload");
+        const stored = await admin.storage.from(BUCKET).download(expectedKey);
+        if (stored.error || !stored.data || stored.data.size !== file.size || stored.data.size > LISTING_MEDIA_MAX_BYTES) {
+          throw new Error("The saved media file is unavailable");
+        }
+        const storedBytes = Buffer.from(await stored.data.arrayBuffer());
+        if (detectImageMimeType(storedBytes) !== file.type) throw new Error("The saved media file has changed");
+        // A retained stage is the exact operation's retry evidence. A stage may
+        // already be absent after an earlier acknowledged success.
+        const staged = await staging.download(file.id);
+        if (staged.error && Number(staged.error.status) !== 404
+            && !["404", "NoSuchKey"].includes(String(staged.error.statusCode))) throw staged.error;
+        if (staged.data && !Buffer.from(await staged.data.arrayBuffer()).equals(storedBytes)) {
+          throw new Error("The retried media file differs from the saved file");
+        }
         uploadedIds.push(file.id);
         await clearStage(file.id);
         continue;
@@ -110,6 +126,13 @@ export async function uploadListingMedia(input: {
 
       const { kind } = file;
       const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
+      // Register recovery before creating permanent bytes. The adoption RPC
+      // locks and removes this same queue row atomically with UnitMedia.
+      const { error: recoveryError } = await admin.rpc("register_listing_media_recovery", {
+        p_organization_id: input.organizationId, p_unit_id: input.unitId,
+        p_media_id: file.id, p_kind: kind, p_storage_key: storageKey,
+      });
+      if (recoveryError) throw recoveryError;
       const { error: uploadError } = await admin.storage.from(BUCKET)
         .upload(storageKey, buffer, { contentType: detectedType, upsert: false });
       if (uploadError) {

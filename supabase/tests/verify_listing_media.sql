@@ -1,5 +1,6 @@
 -- Validates ordering, owned edits, and the durable deletion queue in an isolated database.
 BEGIN;
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 
 ALTER TABLE public."AuditEvent" ADD CHECK ("after"->>'name' <> 'Reject audit');
 

@@ -1,3 +1,13 @@
+# Active FAD boundaries — 2026-11-30
+
+The original requirements for all252 IDs are recovered privately; missing-source language below is historical. FAD001 is paused. This continuation has no local Docker/PostgreSQL executable, so authored database and full browser/Storage acceptance require the existing isolated CI jobs. They are not passed merely by being written. Production fixture writes are prohibited.
+
+GitHub repository administration is not provided by the connector and the available browser is signed out; FAD146 protection and its intentional-red enforcement proof remain open. The real staging economic-provider adapter/credentials and actual property photograph assets must be identified before those external acceptance boundaries can close. Resend DNS and real external email are explicitly deferred.
+
+The working production Supabase project is `dmigdfbvudzexvdnbvrj`, under the existing kundexa connection, with134 applied migrations. No new batch migration is applied yet.
+
+## Historical boundaries
+
 # Open blockers and evidence boundaries
 
 ## Active email delivery, 2026-11-29

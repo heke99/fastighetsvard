@@ -16,6 +16,7 @@ DECLARE
   challenge jsonb;
   first_signature jsonb;
   replayed_signature jsonb;
+  package_assets jsonb;
   assets jsonb := jsonb_build_array(jsonb_build_object(
     'name', 'avtal.pdf', 'sha256', repeat('a', 64),
     'key', org || '/' || contract_id || '/' || gen_random_uuid()::text || '.pdf'),
@@ -172,17 +173,76 @@ BEGIN
   VALUES (gen_random_uuid(), 'contract-drafts', assets->0->>'key', '{"size":500}');
   BEGIN
     PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
-    RAISE EXCEPTION 'missing_attachment_accepted';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'contract_signing_source_missing' THEN RAISE; END IF;
+    RAISE EXCEPTION 'unverified_package_accepted';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'verified_signing_package_required' THEN RAISE; END IF;
   END;
+  IF (SELECT "landlordCountersignedAt" FROM public."Contract" WHERE id=contract_id) IS NOT NULL OR
+      (SELECT count(*) FROM public."ContractSignature" WHERE "contractId"=contract_id) <> 2 THEN
+    RAISE EXCEPTION 'failed_package_verification_changed_signatures';
+  END IF;
   INSERT INTO storage.objects (id, bucket_id, name, metadata)
   VALUES (gen_random_uuid(), 'contract-drafts', assets->1->>'key', '{"size":500}');
+  package_assets := jsonb_build_array(
+    jsonb_build_object('name','avtal.pdf','key',final_key,'sha256',repeat('a',64),'sizeBytes',500),
+    jsonb_build_object('name','bilaga.pdf','key',org||'/'||contract_id||'/'||(replacement->>'versionId')||'-1.pdf','sha256',repeat('c',64),'sizeBytes',500));
+  BEGIN
+    PERFORM public.prepare_contract_signing_package(org,contract_id,replacement->>'versionId',replacement->>'documentHash',package_assets);
+    RAISE EXCEPTION 'authenticated_could_attest_package';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  BEGIN
+    PERFORM public.prepare_contract_signing_package(org,contract_id,replacement->>'versionId',replacement->>'documentHash',package_assets);
+    RAISE EXCEPTION 'missing_archive_attachment_accepted';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'signing_package_file_missing' THEN RAISE; END IF;
+  END;
+  INSERT INTO storage.objects(id,bucket_id,name,metadata)
+  VALUES(gen_random_uuid(),'signed-contracts',package_assets->1->>'key','{"size":500}');
+  BEGIN
+    PERFORM public.prepare_contract_signing_package(org,contract_id,replacement->>'versionId',replacement->>'documentHash',
+      jsonb_set(package_assets,'{1,sha256}',to_jsonb(repeat('d',64))));
+    RAISE EXCEPTION 'wrong_attachment_hash_attested';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'signing_package_invalid' THEN RAISE; END IF;
+  END;
+  PERFORM public.prepare_contract_signing_package(org,contract_id,replacement->>'versionId',replacement->>'documentHash',package_assets);
+  IF public.prepare_contract_signing_package(org,contract_id,replacement->>'versionId',replacement->>'documentHash',package_assets)->>'isReplay' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'package_retry_not_idempotent';
+  END IF;
+  BEGIN
+    UPDATE storage.objects SET metadata='{"size":501}' WHERE bucket_id='contract-drafts' AND name=assets->1->>'key';
+    RAISE EXCEPTION 'bound_source_bytes_mutable';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'signing_object_is_immutable' THEN RAISE; END IF;
+  END;
+  BEGIN
+    DELETE FROM storage.objects WHERE bucket_id='signed-contracts' AND name=package_assets->1->>'key';
+    RAISE EXCEPTION 'attested_archive_can_disappear';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    IF SQLERRM <> 'signing_object_is_immutable' THEN RAISE; END IF;
+  WHEN OTHERS THEN
+    -- Storage versions use different SQLSTATEs for the direct deletion guard.
+    -- Accept only its exact diagnostic; all unexpected failures still fail.
+    -- The real Storage API deletion is independently tested in E2E.
+    IF SQLERRM <> 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' THEN RAISE; END IF;
+  END;
+  IF NOT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id='signed-contracts'
+      AND name=package_assets->1->>'key' AND (metadata->>'size')::integer=500) THEN
+    RAISE EXCEPTION 'refused_archive_delete_changed_object';
+  END IF;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM public.finalize_contract_signing_source(contract_id, replacement->>'versionId');
+  IF public.finalize_contract_signing_source(contract_id,replacement->>'versionId')->>'isReplay' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'countersign_retry_not_idempotent';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM public."EvidenceReport" WHERE "contractId" = contract_id
-       AND "documentHash" = replacement->>'documentHash' AND "finalPdfHash" = repeat('a', 64))
+       AND "documentHash" = replacement->>'documentHash' AND "finalPdfHash" = repeat('a', 64)
+       AND jsonb_array_length(report->'verifiedAssets')=2)
     OR NOT EXISTS (SELECT 1 FROM public."Document" WHERE "contractId" = contract_id
-       AND "storageBucket" = 'signed-contracts' AND "storageKey" = final_key) THEN
+       AND "storageBucket" = 'signed-contracts' AND "storageKey" = final_key)
+    OR (SELECT count(*) FROM public."Document" WHERE "contractId"=contract_id AND "storageBucket"='signed-contracts') <> 2 THEN
     RAISE EXCEPTION 'evidence_or_archived_document_missing';
   END IF;
   PERFORM public.activate_signed_contract(contract_id, 'activate-test', 'request-hash');

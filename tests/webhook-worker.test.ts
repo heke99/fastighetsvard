@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
   inboundAccounting: vi.fn(),
   maintenanceMail: vi.fn(),
   portalMail: vi.fn(),
+  integrationSync: vi.fn(),
   retryListingMediaDeletions: vi.fn(),
   cleanupMaintenanceStaging: vi.fn(),
+  purgeExpiredTenantImportSources: vi.fn(),
   getCurrentUser: vi.fn(),
   getDelivery: vi.fn(),
   recordAttempt: vi.fn(),
@@ -18,9 +20,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
+vi.mock("@/lib/repositories/tenant-import-records", () => ({ purgeExpiredTenantImportSources: mocks.purgeExpiredTenantImportSources }));
 vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
 vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
 vi.mock("@/lib/services/portal-mail", () => ({ processPortalMailQueue: mocks.portalMail }));
+vi.mock("@/lib/integrations/sync-worker", () => ({ processIntegrationSyncQueue: mocks.integrationSync }));
 vi.mock("@/lib/services/inbound-accounting", () => ({ processInboundAccountingWebhooks: mocks.inboundAccounting }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
@@ -43,8 +47,10 @@ beforeEach(() => {
   mocks.claim.mockResolvedValue([]);
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
   mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 0 });
+  mocks.purgeExpiredTenantImportSources.mockResolvedValue(0);
   mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
   mocks.portalMail.mockResolvedValue({ enabled: false, sent: 0, skipped: 0, failed: 0 });
+  mocks.integrationSync.mockResolvedValue({ claimed: 0, completed: 0, pending: 0, failed: 0, processed: 0 });
   mocks.inboundAccounting.mockResolvedValue({ processed: 0, discarded: 0, failed: 0 });
   mocks.dispatchOutbox.mockResolvedValue({ processed: 2, deliveries: 3, failed: 0 });
 });
@@ -76,8 +82,9 @@ describe("webhook queue routes", () => {
         accounting: { processed: 0, discarded: 0, failed: 0 },
         maintenanceMail: { sent: 0, failed: 0 },
         portalMail: { enabled: false, sent: 0, skipped: 0, failed: 0 },
+        integrationSync: { claimed: 0, completed: 0, pending: 0, failed: 0, processed: 0 },
       },
-      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 } },
+      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 }, importSourcesRemoved: 0 },
     });
     expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
     expect(mocks.claim).toHaveBeenCalledWith(5);
@@ -134,7 +141,8 @@ describe("webhook queue routes", () => {
       accountingProcessed: 2, accountingDiscarded: 1, accountingFailed: 0,
       maintenanceMailSent: 4, maintenanceMailFailed: 1,
       portalMailEnabled: false, portalMailSent: 0, portalMailSkipped: 0, portalMailFailed: 0,
-      listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, maintenanceStagingRemoved: 5,
+      integrationSyncProcessed: 0, integrationSyncFailed: 0,
+      listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, maintenanceStagingRemoved: 5, importSourcesRemoved: 0,
     });
     expect(Number.isSafeInteger(entry.durationMs)).toBe(true);
     expect(entry.durationMs).toBeGreaterThanOrEqual(0);
@@ -156,6 +164,18 @@ it("reports a failed cleanup as 503", async () => {
     },
     cleanup: { listing: { checked: 0, removed: 0 }, maintenance: null },
   });
+});
+
+it("surfaces a paused integration worker without suppressing independent queues", async () => {
+  mocks.integrationSync.mockResolvedValue({ claimed: 1, completed: 0, pending: 0, failed: 1, processed: 3 });
+  const response = await GET(new NextRequest(url, { headers: { authorization: "Bearer test-cron-secret" } }));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({ data: {
+    integrationSync: { failed: 1, processed: 3 }, outbox: { processed: 2, deliveries: 3, failed: 0 },
+  } });
+  expect(mocks.inboundAccounting).toHaveBeenCalledOnce();
+  expect(mocks.portalMail).toHaveBeenCalledOnce();
+  expect(JSON.parse(vi.mocked(console.info).mock.calls[0][0])).toMatchObject({ integrationSyncFailed: 1, integrationSyncProcessed: 3 });
 });
 
 describe("webhook queue processing", () => {

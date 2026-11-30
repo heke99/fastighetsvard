@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
+import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
+import { verifySigningPackage } from "./e2e-signing-package.mjs";
+import { verifyListingMediaRuntime } from "./e2e-listing-media.mjs";
+import { verifyImportBrowser } from "./e2e-import.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -312,7 +317,7 @@ const expiredObject = `${randomUUID()}.pdf`;
 const freshObject = `${randomUUID()}.pdf`;
 const staging = admin.storage.from("maintenance-staging");
 const finalFiles = admin.storage.from("maintenance-files");
-const fixturePdf = new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" });
+const fixturePdf = new Blob([createSigningPdfFixture()], { type: "application/pdf" });
 for (const [bucket, path] of [[staging, expiredObject], [staging, freshObject], [finalFiles, expiredObject]]) {
   const { error } = await bucket.upload(path, fixturePdf);
   assert.equal(error, null, "Upload a disposable cleanup fixture");
@@ -668,9 +673,9 @@ runFixtureSql(`
   VALUES (${quoteSql(signingOrg)}, 'Literal', 'CI', ${quoteSql(emailFixturePrefix + "Xperson@example.invalid")});
   COMMIT;
 `);
-execFileSync("npm", ["exec", "--", "vitest", "run", "scripts/fad-backend-acceptance.test.ts"], {
+execFileSync("npm", ["exec", "--", "vitest", "run", "scripts/fad-backend-acceptance.test.ts", "scripts/fad-import-acceptance.test.ts", "scripts/fad-sync-recovery.test.ts"], {
   stdio: "inherit",
-  timeout: 90000,
+  timeout: 240000,
   env: {
     ...process.env,
     FAD_FIXTURE_ORG: signingOrg,
@@ -708,3 +713,224 @@ assert.equal(rebookingResults[1 - winner].error?.message, "optimistic_lock_confl
 assert.equal(runFixtureSql(`SELECT to_char("scheduledAt", 'YYYY-MM-DD"T"HH24:MI:SS')
   FROM public."WorkOrder" WHERE id = ${quoteSql(rebookingOrder)}`), proposedBookings[winner]);
 console.log("Work order rebooking E2E passed: one accepted change and one stale booking conflict");
+
+
+// FAD-201: actual HTTP → authentication → atomic quota → optional telemetry →
+// repository reads, against this file's already guarded disposable database.
+// The freshness target is 60 seconds during successful, admitted traffic.
+async function verifyApiTelemetry() {
+  const schema = `fad201_${randomUUID().replaceAll("-", "")}`;
+  const trigger = `${schema}_usage`;
+  const fixtureIds = [];
+  const measurements = [];
+  const execAsync = promisify(execFile);
+  const fixtureSqlAsync = async sql => (await execAsync("docker", [
+    "exec", `supabase_db_${projectId}`, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1", "-c", sql,
+  ], { encoding: "utf8", timeout: 10000 })).stdout.trim();
+
+  runFixtureSql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA extensions");
+  const statisticsSchema = runFixtureSql("SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname = 'pg_stat_statements'");
+  assert.match(statisticsSchema, /^[a-z_][a-z0-9_]*$/, "Resolve the installed statement statistics extension");
+  runFixtureSql(`
+    CREATE SCHEMA ${schema};
+    REVOKE ALL ON SCHEMA ${schema} FROM PUBLIC;
+    CREATE TABLE ${schema}.usage (id text PRIMARY KEY, writes integer NOT NULL DEFAULT 0, fail boolean NOT NULL DEFAULT false);
+    CREATE FUNCTION ${schema}.count_usage() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+    BEGIN
+      IF NEW."lastUsedAt" IS DISTINCT FROM OLD."lastUsedAt" THEN
+        IF (SELECT fail FROM ${schema}.usage WHERE id = NEW.id) THEN
+          RAISE EXCEPTION 'fad201_injected_telemetry_error' USING ERRCODE = '57014';
+        END IF;
+        UPDATE ${schema}.usage SET writes = writes + 1 WHERE id = NEW.id;
+      END IF;
+      RETURN NEW;
+    END;
+    $$;
+    REVOKE ALL ON FUNCTION ${schema}.count_usage() FROM PUBLIC, anon, authenticated, service_role;
+    CREATE TRIGGER ${trigger} AFTER UPDATE OF "lastUsedAt" ON public."ApiKey"
+      FOR EACH ROW EXECUTE FUNCTION ${schema}.count_usage();
+  `);
+
+  function statementCounts() {
+    // These are measured logical database statements from the actual service
+    // role, excluding the postgres fixture/observer and PostgREST SET/COMMIT.
+    return JSON.parse(runFixtureSql(`
+      WITH measured AS (
+        SELECT query, calls FROM ${statisticsSchema}.pg_stat_statements
+        WHERE toplevel AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+          AND userid IN (SELECT oid FROM pg_roles WHERE rolname IN ('service_role', 'authenticator'))
+      )
+      SELECT json_build_object(
+        'keyReads', COALESCE(sum(calls) FILTER (WHERE query LIKE '%"ApiKey"%' AND query NOT LIKE '%UPDATE %'), 0),
+        'keyUpdateAttempts', COALESCE(sum(calls) FILTER (WHERE query LIKE '%"ApiKey"%' AND query LIKE '%UPDATE %'), 0),
+        'quotaCalls', COALESCE(sum(calls) FILTER (WHERE query LIKE '%consume_rate_limit%'), 0)
+      ) FROM measured
+    `));
+  }
+
+  async function createMeasuredKey() {
+    const credential = randomUUID();
+    const id = randomUUID();
+    const { error } = await admin.from("ApiKey").insert({
+      id, organizationId: signingOrg, name: "CI usage telemetry",
+      keyPrefix: credential.slice(0, 8), keyHash: createHash("sha256").update(credential).digest("hex"),
+      scopes: ["units:read"],
+    });
+    assert.equal(error, null, "Create a disposable telemetry key");
+    fixtureIds.push(id);
+    runFixtureSql(`INSERT INTO ${schema}.usage (id) VALUES (${quoteSql(id)})`);
+    return { id, credential };
+  }
+
+  async function callUnits(credential) {
+    const started = performance.now();
+    const response = await fetch(app + "/api/v1/units?per_page=1", {
+      headers: { Authorization: `Bearer ${credential}` },
+      signal: AbortSignal.timeout(20000),
+    });
+    const payload = await response.json();
+    if (response.status === 200) assert.ok(Array.isArray(payload.data), "The admitted request executes its repository read");
+    return { status: response.status, code: payload.error?.code, milliseconds: performance.now() - started };
+  }
+
+  async function measure(label, concurrency, keys, requestCount) {
+    const before = statementCounts();
+    const latencies = [];
+    const statuses = [];
+    let observing = true;
+    let observerError;
+    let lockSamples = 0;
+    let peakLockWaiters = 0;
+    let sampledLockBackendMs = 0;
+    let lastSample = performance.now();
+    const observer = (async () => {
+      try {
+        while (observing) {
+          const waiting = Number(await fixtureSqlAsync(`SELECT count(*) FROM pg_stat_activity
+            WHERE backend_type = 'client backend' AND wait_event_type = 'Lock'
+              AND (query LIKE '%"ApiKey"%' OR query LIKE '%consume_rate_limit%')`));
+          const sampledAt = performance.now();
+          sampledLockBackendMs += waiting * (sampledAt - lastSample);
+          lastSample = sampledAt;
+          peakLockWaiters = Math.max(peakLockWaiters, waiting);
+          lockSamples += 1;
+          if (observing) await delay(25);
+        }
+      } catch (error) { observerError = error; }
+    })();
+    const started = performance.now();
+    try {
+      await Promise.all(Array.from({ length: concurrency }, async (_, client) => {
+        for (let index = client; index < requestCount; index += concurrency) {
+          const result = await callUnits(keys[client % keys.length].credential);
+          latencies.push(result.milliseconds);
+          statuses.push(result.status);
+        }
+      }));
+    } finally {
+      observing = false;
+      await observer;
+    }
+    assert.equal(observerError, undefined, "Collect actual PostgreSQL lock-wait samples");
+    assert.ok(lockSamples > 0, "Collect at least one lock-wait observation");
+    const elapsedMs = performance.now() - started;
+    const after = statementCounts();
+    const database = Object.fromEntries(Object.keys(before).map(name => [name, after[name] - before[name]]));
+    assert.equal(database.keyReads, requestCount, "Every request independently verifies its current key");
+    assert.equal(database.quotaCalls, requestCount, "Every valid key consumes the shared atomic quota");
+    const writes = JSON.parse(runFixtureSql(`SELECT json_agg(writes ORDER BY id) FROM ${schema}.usage
+      WHERE id IN (${keys.map(key => quoteSql(key.id)).join(",")})`));
+    latencies.sort((a, b) => a - b);
+    measurements.push({
+      label, clients: concurrency, keys: keys.length, requests: requestCount,
+      admitted: statuses.filter(status => status === 200).length,
+      limited: statuses.filter(status => status === 429).length,
+      elapsedMs: Math.round(elapsedMs), p95Ms: Math.round(latencies[Math.ceil(latencies.length * 0.95) - 1] * 100) / 100,
+      database, actualKeyWrites: writes.reduce((sum, count) => sum + count, 0),
+      maximumWritesPerKey: Math.max(...writes), freshnessTargetMs: 60000,
+      lockSamples, peakLockWaiters, sampledLockBackendMs: Math.round(sampledLockBackendMs),
+    });
+    return { statuses, database, writes, elapsedMs };
+  }
+
+  try {
+    for (const concurrency of [1, 5, 20]) {
+      for (const mode of ["same-key", "different-keys"]) {
+        const keys = [];
+        for (let index = 0; index < (mode === "same-key" ? 1 : concurrency); index++) keys.push(await createMeasuredKey());
+        const ids = keys.map(key => quoteSql(key.id)).join(",");
+        const accepted = await measure(`${mode}:valid`, concurrency, keys, 100);
+        assert.ok(accepted.statuses.every(status => status === 200), "Valid traffic stays admitted");
+        // Report actual elapsed time; this is a write-frequency bound, not an
+        // invented production latency SLO. A slow runner may span two windows.
+        const writeBound = Math.floor(accepted.elapsedMs / 60000) + 1;
+        assert.ok(accepted.writes.every(writes => writes >= 1 && writes <= writeBound), "Usage writes stay bounded per key and freshness interval");
+        assert.ok(accepted.database.keyUpdateAttempts < 100, "Repeated traffic avoids per-request telemetry round trips");
+
+        // Put every disposable key exactly two requests below its shared quota.
+        // Stale telemetry ensures rejection cannot be masked by the fast path.
+        runFixtureSql(`
+          UPDATE public."RateLimitBucket" SET "requestCount" = 298, "bucketStartedAt" = clock_timestamp()
+            WHERE scope = 'api_key' AND subject IN (${ids});
+          UPDATE public."ApiKey" SET "lastUsedAt" = clock_timestamp() - interval '2 minutes' WHERE id IN (${ids});
+          UPDATE ${schema}.usage SET writes = 0 WHERE id IN (${ids});
+        `);
+        const limited = await measure(`${mode}:quota-boundary`, concurrency, keys, concurrency * 5);
+        assert.equal(limited.statuses.filter(status => status === 200).length, keys.length * 2, "Exactly the remaining two requests per key are admitted");
+        assert.equal(limited.statuses.filter(status => status === 429).length, concurrency * 5 - keys.length * 2);
+        assert.deepEqual(limited.writes, Array(keys.length).fill(1), "Only the admitted requests refresh telemetry, once per key");
+
+        runFixtureSql(`
+          UPDATE public."ApiKey" SET "lastUsedAt" = clock_timestamp() - interval '2 minutes' WHERE id IN (${ids});
+          UPDATE ${schema}.usage SET writes = 0 WHERE id IN (${ids});
+        `);
+        const rejected = await measure(`${mode}:quota-exhausted`, concurrency, keys, concurrency);
+        assert.ok(rejected.statuses.every(status => status === 429));
+        assert.equal(rejected.database.keyUpdateAttempts, 0, "Rejected requests issue no telemetry UPDATE statement");
+        assert.deepEqual(rejected.writes, Array(keys.length).fill(0));
+      }
+    }
+
+    const recoverable = await createMeasuredKey();
+    const id = quoteSql(recoverable.id);
+    const initial = await callUnits(recoverable.credential);
+    assert.equal(initial.status, 200);
+    runFixtureSql(`
+      UPDATE public."ApiKey" SET "lastUsedAt" = clock_timestamp() - interval '2 minutes' WHERE id = ${id};
+      UPDATE ${schema}.usage SET fail = true, writes = 0 WHERE id = ${id};
+    `);
+    const staleTimestamp = runFixtureSql(`SELECT "lastUsedAt" FROM public."ApiKey" WHERE id = ${id}`);
+    assert.equal((await callUnits(recoverable.credential)).status, 200, "A real telemetry database error must not fail the authenticated domain read");
+    assert.equal(runFixtureSql(`SELECT "lastUsedAt" FROM public."ApiKey" WHERE id = ${id}`), staleTimestamp, "The failing telemetry transaction did not commit");
+    assert.equal(runFixtureSql(`SELECT writes FROM ${schema}.usage WHERE id = ${id}`), "0");
+    runFixtureSql(`UPDATE ${schema}.usage SET fail = false WHERE id = ${id}`);
+    assert.equal((await callUnits(recoverable.credential)).status, 200);
+    assert.equal(runFixtureSql(`SELECT "lastUsedAt" > clock_timestamp() - interval '60 seconds' FROM public."ApiKey" WHERE id = ${id}`), "t", "The next successful request recovers freshness");
+
+    runFixtureSql(`UPDATE public."ApiKey" SET "revokedAt" = clock_timestamp() WHERE id = ${id}`);
+    const revoked = await callUnits(recoverable.credential);
+    assert.equal(revoked.status, 401);
+    assert.equal(revoked.code, "invalid_api_key", "Revocation is enforced on the very next request");
+    runFixtureSql(`UPDATE public."ApiKey" SET "revokedAt" = NULL, "expiresAt" = clock_timestamp() - interval '1 second' WHERE id = ${id}`);
+    const expired = await callUnits(recoverable.credential);
+    assert.equal(expired.status, 401);
+    assert.equal(expired.code, "expired_api_key");
+    console.log("FAD201 API telemetry measurements " + JSON.stringify(measurements));
+    console.log("FAD201 API telemetry E2E passed: 1/5/20 clients, same/different keys, bounded writes, strict quota, revocation/expiry, injected failure and recovery");
+  } finally {
+    // Remove every observer/fault injection object even when a scenario fails.
+    runFixtureSql(`
+      DROP TRIGGER ${trigger} ON public."ApiKey";
+      DROP SCHEMA ${schema} CASCADE;
+      DELETE FROM public."RateLimitBucket" WHERE scope = 'api_key' AND subject IN (${fixtureIds.map(quoteSql).join(",") || "NULL"});
+      DELETE FROM public."ApiKey" WHERE id IN (${fixtureIds.map(quoteSql).join(",") || "NULL"});
+    `);
+  }
+}
+
+await verifyApiTelemetry();
+await verifySigningPackage({ admin, app, organizationId: signingOrg, tenant: attachmentOwner.id,
+  tenantCookies: applicant, publisherUserId: signingActor.id, createAccount, request, runFixtureSql, quoteSql });
+await verifyListingMediaRuntime({ app, admin, runFixtureSql });
+
+await verifyImportBrowser({ app, admin, createAccount, runFixtureSql });

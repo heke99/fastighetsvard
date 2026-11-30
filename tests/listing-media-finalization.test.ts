@@ -8,6 +8,8 @@ const operations = vi.hoisted(() => ({
   deletePublic: vi.fn(),
   insert: vi.fn(),
   readMedia: vi.fn(),
+  permanentDownload: vi.fn(),
+  recovery: vi.fn(),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -18,9 +20,10 @@ vi.mock("@/lib/supabase/admin", () => ({
       } : {
         upload: operations.upload,
         remove: operations.deletePublic,
+        download: operations.permanentDownload,
       },
     },
-    rpc: operations.insert,
+    rpc: (name:string, parameters:unknown) => name==="register_listing_media_recovery" ? operations.recovery(name,parameters) : operations.insert(name,parameters),
     from: (table: string) => {
       const query = {
         select: () => query,
@@ -29,6 +32,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         limit: () => ({ maybeSingle: () => ({ data: null, error: null }) }),
         maybeSingle: () => table === "Unit" ? ({ data: { id: "unit-a" }, error: null }) : operations.readMedia(),
         insert: operations.insert,
+        upsert: operations.recovery,
       };
       return query;
     },
@@ -50,6 +54,8 @@ describe("finalizing listing uploads", () => {
     operations.insert.mockResolvedValue({ error: null });
     operations.deletePublic.mockResolvedValue({ error: null });
     operations.readMedia.mockResolvedValue({data:null,error:null});
+    operations.recovery.mockResolvedValue({ error: null });
+    operations.permanentDownload.mockResolvedValue({ data: new Blob([png]), error: null });
   });
 
   it("checks staged bytes independently of the advertised type", async () => {
@@ -89,11 +95,41 @@ describe("finalizing listing uploads", () => {
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
   });
   it("replays an existing stable media ID without uploading or appending again", async () => {
-    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a" }, error: null });
+    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" }, error: null });
+    operations.download.mockResolvedValue({ data: null, error: { status: 404 } });
     expect(await uploadListingMedia(input)).toEqual({ uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] });
     expect(operations.upload).not.toHaveBeenCalled();
     expect(operations.insert).not.toHaveBeenCalled();
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+    expect(operations.permanentDownload).toHaveBeenCalledWith("org-a/unit-a/floorplan/ticket-a.png");
+  });
+  it.each([null, new Blob(["badbytes"])])("never acknowledges a row whose permanent file is missing or changed", async data => {
+    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" }, error: null });
+    operations.permanentDownload.mockResolvedValue({ data, error: data ? null : { status: 404 } });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: ["ticket-a"] });
+    expect(operations.clearStage).not.toHaveBeenCalled();
+    expect(operations.deletePublic).not.toHaveBeenCalled();
+  });
+  it("retains a differing retry stage and preserves the original permanent file", async () => {
+    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" }, error: null });
+    operations.download.mockResolvedValue({ data: new Blob(["different"]), error: null });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: ["ticket-a"] });
+    expect(operations.clearStage).not.toHaveBeenCalled();
+    expect(operations.upload).not.toHaveBeenCalled();
+  });
+  it("registers cleanup before permanent upload and keeps it on a rolled-back commit", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.insert.mockResolvedValue({ error: { code: "23503" } });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0 });
+    expect(operations.recovery).toHaveBeenCalledWith("register_listing_media_recovery", expect.objectContaining({ p_storage_key: "org-a/unit-a/floorplan/ticket-a.png",p_organization_id:"org-a",p_unit_id:"unit-a" }));
+    expect(operations.recovery.mock.invocationCallOrder[0]).toBeLessThan(operations.upload.mock.invocationCallOrder[0]);
+    expect(operations.deletePublic).not.toHaveBeenCalled();
+  });
+  it("creates no permanent file when durable recovery registration fails", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.recovery.mockResolvedValue({ error: { code: "57014" } });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0 });
+    expect(operations.upload).not.toHaveBeenCalled();
   });
   it("continues after one transport failure and returns exact partial file IDs", async () => {
     operations.download.mockRejectedValueOnce(new Error("connection interrupted"))

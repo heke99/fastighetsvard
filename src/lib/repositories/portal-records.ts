@@ -4,6 +4,7 @@ import { sha256 } from "@/lib/crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { invoiceDateRange, type PortalInvoiceFilters } from "@/lib/portal-invoice-filters";
+import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 
 function fail(operation: string, error: PostgrestError): never {
   throw new Error(`${operation} misslyckades (${error.code}).`);
@@ -274,42 +275,48 @@ export async function getMyInvoice(
   const invoiceRow = invoice as unknown as Record<string, any>;
 
   const [linesResult, allocationsResult, creditNotesResult, historyResult] = await Promise.all([
-    supabase
-      .from("InvoiceLine")
-      .select("id,description,quantity,unitPrice,vatRate,amount,sortOrder")
-      .eq("invoiceId", invoiceId)
-      .order("sortOrder", { ascending: true })
-      .order("id", { ascending: true }),
-    supabase
-      .from("PaymentAllocation")
-      .select("id,paymentId,amount,createdAt")
-      .eq("invoiceId", invoiceId)
-      .order("createdAt", { ascending: false }),
-    supabase
-      .from("Invoice")
-      .select("id,invoiceNumber,totalAmount,currency")
-      .eq("creditsInvoiceId", invoiceId)
-      .eq("personId", personId)
-      .order("invoiceDate", { ascending: false }),
-    supabase
-      .from("InvoiceStatusEvent")
-      .select("id,fromStatus,toStatus,source,comment,createdAt")
-      .eq("invoiceId", invoiceId)
-      .order("createdAt", { ascending: false }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("InvoiceLine")
+        .select("id,description,quantity,unitPrice,vatRate,amount,sortOrder")
+        .eq("invoiceId", invoiceId).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("PaymentAllocation")
+        .select("id,paymentId,amount,createdAt")
+        .eq("invoiceId", invoiceId).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("Invoice")
+        .select("id,invoiceNumber,totalAmount,currency,invoiceDate")
+        .eq("creditsInvoiceId", invoiceId).eq("personId", personId)
+        .order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("InvoiceStatusEvent")
+        .select("id,fromStatus,toStatus,source,comment,createdAt")
+        .eq("invoiceId", invoiceId).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
   ]);
   if (linesResult.error) fail("Fakturarader", linesResult.error);
   if (allocationsResult.error) fail("Betalningsallokeringar", allocationsResult.error);
   if (creditNotesResult.error) fail("Kreditfakturor", creditNotesResult.error);
   if (historyResult.error) fail("Fakturastatushistorik", historyResult.error);
 
-  const allocations = (allocationsResult.data ?? []) as Record<string, any>[];
+  const allocations = (allocationsResult.data ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   const paymentIds = [...new Set(allocations.map((allocation) => allocation.paymentId).filter(Boolean))];
   const paymentById = new Map<string, Record<string, any>>();
-  if (paymentIds.length > 0) {
-    const { data: payments, error: paymentError } = await supabase
-      .from("Payment")
-      .select("id,amount,currency,paidAt,method,reference")
-      .in("id", paymentIds);
+  for (let offset = 0; offset < paymentIds.length; offset += 100) {
+    const ids = paymentIds.slice(offset, offset + 100);
+    const { data: payments, error: paymentError } = await readAllRelationRows((afterId) => {
+      const page = supabase.from("Payment")
+        .select("id,amount,currency,paidAt,method,reference")
+        .in("id", ids).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    });
     if (paymentError) fail("Betalningar", paymentError);
     for (const payment of payments ?? []) paymentById.set(String(payment.id), payment);
   }
@@ -320,13 +327,13 @@ export async function getMyInvoice(
   return {
     ...invoiceRow,
     contract,
-    lines: linesResult.data ?? [],
+    lines: (linesResult.data ?? []).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
     paymentAllocations: allocations.map((allocation) => ({
       ...allocation,
       payment: paymentById.get(String(allocation.paymentId)) ?? null,
     })).filter((allocation) => allocation.payment),
-    creditNotes: creditNotesResult.data ?? [],
-    statusHistory: historyResult.data ?? [],
+    creditNotes: (creditNotesResult.data ?? []).sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || a.id.localeCompare(b.id)),
+    statusHistory: (historyResult.data ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)),
   };
 }
 
@@ -345,36 +352,38 @@ export async function getMyMaintenanceRequest(
   if (!request) return null;
 
   const [commentsResult, historyResult, documentResult, locations] = await Promise.all([
-    supabase
-      .from("MaintenanceComment")
-      .select("id,authorName,body,createdAt")
-      .eq("requestId", requestId)
-      .eq("isInternal", false)
-      .order("createdAt", { ascending: true }),
-    supabase
-      .from("MaintenanceStatusEvent")
-      .select("id,fromStatus,toStatus,comment,createdAt")
-      .eq("requestId", requestId)
-      .order("createdAt", { ascending: true }),
-    supabase
-      .from("Document")
-      .select("id,title,fileName,mimeType,sizeBytes,storageKey,createdAt")
-      .eq("maintenanceRequestId", requestId)
-      .eq("personId", personId)
-      .is("archivedAt", null)
-      .order("createdAt", { ascending: true }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("MaintenanceComment")
+        .select("id,authorName,body,createdAt")
+        .eq("requestId", requestId).eq("isInternal", false)
+        .order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("MaintenanceStatusEvent")
+        .select("id,fromStatus,toStatus,comment,createdAt")
+        .eq("requestId", requestId).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows((afterId) => {
+      const page = supabase.from("Document")
+        .select("id,title,fileName,mimeType,sizeBytes,storageKey,createdAt")
+        .eq("maintenanceRequestId", requestId).eq("personId", personId)
+        .is("archivedAt", null).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
     attachMaintenanceLocations([request]),
   ]);
   if (commentsResult.error) fail("Felanmälanskommentarer", commentsResult.error);
   if (historyResult.error) fail("Felanmälanshistorik", historyResult.error);
   if (documentResult.error) fail("Felanmälansbilagor", documentResult.error);
-  const attachments = (documentResult.data ?? []) as unknown as Record<string, any>[];
+  const attachments = (documentResult.data ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   return {
     ...(request as unknown as Record<string, any>),
     unit: locations[0].unit,
     property: locations[0].property,
-    comments: commentsResult.data ?? [],
-    statusHistory: historyResult.data ?? [],
+    comments: (commentsResult.data ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+    statusHistory: (historyResult.data ?? []).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
     attachments,
   };
 }

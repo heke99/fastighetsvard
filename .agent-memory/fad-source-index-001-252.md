@@ -1,266 +1,263 @@
 # FAD source index 001–252 (2026-11-30)
 
-This is an index to recovered original evidence, not a new acceptance run. The source reports remain in the user's Library; no reproduction data or sensitive details are copied into this public repository. The canonical status register remains authoritative for status. For FAD-001–134 the original plan contains an explicit acceptance column; for FAD-135–201 consult the original report's detailed section. Later IDs with issue #10 have recovered descriptions and proposed criteria, not necessarily the original acceptance. Other later IDs require source recovery; do not infer closure. File line numbers refer to the recovered Library version.
+All 252 original entries and their closure requirements have now been recovered from the complete master plan. Earlier missing-source notes are superseded by this index; source recovery alone changes no acceptance status. Original reports remain private. This public index contains only identifiers and line anchors.
 
-Sources:
-- A: `FaddeBo_atgardsplan_Engineering_Startkit_3.1_2026-11-27.md`
-- B: `Fastighetsvard_samlad_granskningsrapport_FAD_01_196_2026-11-28.md`
-- C: `Fastighetsvard_nya_oppna_fynd_FAD_197-201.md`
-- D: [Issue #10](https://github.com/heke99/fastighetsvard/issues/10)
+Source: `Fastighetsvard_huvudplan_alla_fynd_FAD_01-252.md`.
+Source SHA-256: `263a34b05262b83c05b44e0161facc2191e0b8bef4c68ec30d634d6a648a3166`.
 
-| ID | Status at PR50 baseline | Original report index | Original acceptance index |
-|---|---|---|---|
-| FAD-001 | P | B:92 | A:217 |
-| FAD-002 | O | B:93 | A:161 |
-| FAD-003 | K | B:94 | A:194 |
-| FAD-004 | V | B:95 | A:84 |
-| FAD-005 | O | B:96 | A:96 |
-| FAD-006 | D | B:97 | A:97 |
-| FAD-007 | D | B:98 | A:181 |
-| FAD-008 | K | B:99 | A:116 |
-| FAD-009 | V | B:100 | A:206 |
-| FAD-010 | V | B:101 | A:207 |
-| FAD-011 | K | B:102 | A:195 |
-| FAD-012 | D | B:103 | A:141 |
-| FAD-013 | V | B:104 | A:182 |
-| FAD-014 | D | B:105 | A:196 |
-| FAD-015 | D | B:106 | A:162 |
-| FAD-016 | V | B:107 | A:142 |
-| FAD-017 | O | B:108 | A:143 |
-| FAD-018 | K | B:109 | A:197 |
-| FAD-019 | V | B:110 | A:198 |
-| FAD-020 | K | B:111 | A:117 |
-| FAD-021 | K | B:112 | A:118 |
-| FAD-022 | K | B:113 | A:119 |
-| FAD-023 | D | B:114 | A:86 |
-| FAD-024 | D | B:115 | A:144 |
-| FAD-025 | K | B:116 | A:208 |
-| FAD-026 | K | B:117 | A:120 |
-| FAD-027 | D | B:118 | A:145 |
-| FAD-028 | K | B:119 | A:146 |
-| FAD-029 | K | B:120 | A:147 |
-| FAD-030 | O | B:121 | A:209 |
-| FAD-031 | O | B:122 | A:98 |
-| FAD-032 | D | B:123 | A:210 |
-| FAD-033 | K | B:124 | A:163 |
-| FAD-034 | K | B:125 | A:148 |
-| FAD-035 | O | B:126 | A:149 |
-| FAD-036 | D | B:127 | A:150 |
-| FAD-037 | V | B:128 | A:121 |
-| FAD-038 | K | B:129 | A:99 |
-| FAD-039 | K | B:130 | A:151 |
-| FAD-040 | O | B:131 | A:100 |
-| FAD-041 | D | B:132 | A:122 |
-| FAD-042 | V | B:133 | A:176 |
-| FAD-043 | V | B:134 | A:87 |
-| FAD-044 | O | B:135 | A:177 |
-| FAD-045 | O | B:136 | A:178 |
-| FAD-046 | O | B:137 | A:183 |
-| FAD-047 | D | B:138 | A:184 |
-| FAD-048 | D | B:139 | A:185 |
-| FAD-049 | O | B:140 | A:101 |
-| FAD-050 | K | B:141 | A:211 |
-| FAD-051 | K | B:142 | A:102 |
-| FAD-052 | K | B:143 | A:88 |
-| FAD-053 | K | B:144 | A:89 |
-| FAD-054 | D | B:145 | A:103 |
-| FAD-055 | K | B:146 | A:104 |
-| FAD-056 | V | B:147 | A:186 |
-| FAD-057 | O | B:148 | A:187 |
-| FAD-058 | D | B:149 | A:188 |
-| FAD-059 | K | B:150 | A:164 |
-| FAD-060 | O | B:151 | A:165 |
-| FAD-061 | K | B:152 | A:123 |
-| FAD-062 | D | B:153 | A:199 |
-| FAD-063 | V | B:154 | A:166 |
-| FAD-064 | V | B:155 | A:167 |
-| FAD-065 | V | B:156 | A:168 |
-| FAD-066 | D | B:157 | A:200 |
-| FAD-067 | D | B:158 | A:189 |
-| FAD-068 | V | B:159 | A:105 |
-| FAD-069 | V | B:160 | A:201 |
-| FAD-070 | D | B:161 | A:202 |
-| FAD-071 | O | B:162 | A:212 |
-| FAD-072 | O | B:163 | A:213 |
-| FAD-073 | O | B:164 | A:169 |
-| FAD-074 | O | B:165 | A:152 |
-| FAD-075 | K | B:166 | A:179 |
-| FAD-076 | K | B:167 | A:170 |
-| FAD-077 | K | B:168 | A:171 |
-| FAD-078 | D | B:169 | A:190 |
-| FAD-079 | K | B:170 | A:90 |
-| FAD-080 | V | B:171 | A:91 |
-| FAD-081 | O | B:172 | A:124 |
-| FAD-082 | K | B:173 | A:125 |
-| FAD-083 | D | B:174 | A:126 |
-| FAD-084 | K | B:175 | A:127 |
-| FAD-085 | D | B:176 | A:128 |
-| FAD-086 | O | B:177 | A:214 |
-| FAD-087 | D | B:178 | A:92 |
-| FAD-088 | D | B:179 | A:215 |
-| FAD-089 | K | B:180 | A:191 |
-| FAD-090 | O | B:181 | A:106 |
-| FAD-091 | O | B:182 | A:153 |
-| FAD-092 | O | B:183 | A:154 |
-| FAD-093 | K | B:184 | A:155 |
-| FAD-094 | O | B:185 | A:156 |
-| FAD-095 | V | B:186 | A:157 |
-| FAD-096 | O | B:187 | A:93 |
-| FAD-097 | V | B:188 | A:85 |
-| FAD-098 | K | B:189 | A:107 |
-| FAD-099 | O | B:190 | A:94 |
-| FAD-100 | V | B:191 | A:108 |
-| FAD-101 | O | B:192 | A:109 |
-| FAD-102 | K | B:193 | A:129 |
-| FAD-103 | K | B:194 | A:130 |
-| FAD-104 | V | B:195 | A:95 |
-| FAD-105 | V | B:196 | A:110 |
-| FAD-106 | K | B:197 | A:131 |
-| FAD-107 | V | B:198 | A:132 |
-| FAD-108 | O | B:199 | A:203 |
-| FAD-109 | K | B:200 | A:133 |
-| FAD-110 | D | B:201 | A:134 |
-| FAD-111 | K | B:202 | A:135 |
-| FAD-112 | V | B:203 | A:136 |
-| FAD-113 | D | B:204 | A:180 |
-| FAD-114 | V | B:205 | A:158 |
-| FAD-115 | D | B:206 | A:111 |
-| FAD-116 | V | B:207 | A:137 |
-| FAD-117 | K | B:208 | A:112 |
-| FAD-118 | K | B:209 | A:138 |
-| FAD-119 | D | B:210 | A:159 |
-| FAD-120 | V | B:211 | A:192 |
-| FAD-121 | K | B:212 | A:139 |
-| FAD-122 | K | B:213 | A:172 |
-| FAD-123 | D | B:214 | A:140 |
-| FAD-124 | K | B:215 | A:216 |
-| FAD-125 | K | B:216 | A:193 |
-| FAD-126 | D | B:217 | A:113 |
-| FAD-127 | K | B:218 | A:114 |
-| FAD-128 | K | B:219 | A:204 |
-| FAD-129 | V | B:220 | A:160 |
-| FAD-130 | K | B:221 | A:173 |
-| FAD-131 | O | B:222 | A:205 |
-| FAD-132 | V | B:223 | A:115 |
-| FAD-133 | K | B:224 | A:174 |
-| FAD-134 | K | B:225 | A:175 |
-| FAD-135 | V | B:226 | Detailed report, same ID |
-| FAD-136 | K | B:227 | Detailed report, same ID |
-| FAD-137 | D | B:228 | Detailed report, same ID |
-| FAD-138 | V | B:229 | Detailed report, same ID |
-| FAD-139 | V | B:230 | Detailed report, same ID |
-| FAD-140 | V | B:231 | Detailed report, same ID |
-| FAD-141 | V | B:232 | Detailed report, same ID |
-| FAD-142 | K | B:233 | Detailed report, same ID |
-| FAD-143 | D | B:234 | Detailed report, same ID |
-| FAD-144 | V | B:235 | Detailed report, same ID |
-| FAD-145 | V | B:236 | Detailed report, same ID |
-| FAD-146 | D | B:237 | Detailed report, same ID |
-| FAD-147 | D | B:238 | Detailed report, same ID |
-| FAD-148 | D | B:239 | Detailed report, same ID |
-| FAD-149 | V | B:240 | Detailed report, same ID |
-| FAD-150 | U | B:241 | Detailed report, same ID |
-| FAD-151 | U | B:242 | Detailed report, same ID |
-| FAD-152 | K | B:243 | Detailed report, same ID |
-| FAD-153 | V | B:244 | Detailed report, same ID |
-| FAD-154 | U | B:245 | Detailed report, same ID |
-| FAD-155 | D | B:246 | Detailed report, same ID |
-| FAD-156 | K | B:247 | Detailed report, same ID |
-| FAD-157 | U | B:248 | Detailed report, same ID |
-| FAD-158 | K | B:249 | Detailed report, same ID |
-| FAD-159 | K | B:250 | Detailed report, same ID |
-| FAD-160 | K | B:251 | Detailed report, same ID |
-| FAD-161 | D | B:252 | Detailed report, same ID |
-| FAD-162 | U | B:253 | Detailed report, same ID |
-| FAD-163 | U | B:254 | Detailed report, same ID |
-| FAD-164 | D | B:255 | Detailed report, same ID |
-| FAD-165 | K | B:256 | Detailed report, same ID |
-| FAD-166 | D | B:257 | Detailed report, same ID |
-| FAD-167 | V | B:258 | Detailed report, same ID |
-| FAD-168 | D | B:259 | Detailed report, same ID |
-| FAD-169 | K | B:260 | Detailed report, same ID |
-| FAD-170 | K | B:261 | Detailed report, same ID |
-| FAD-171 | U | B:262 | Detailed report, same ID |
-| FAD-172 | U | B:263 | Detailed report, same ID |
-| FAD-173 | U | B:264 | Detailed report, same ID |
-| FAD-174 | D | B:265 | Detailed report, same ID |
-| FAD-175 | K | B:266 | Detailed report, same ID |
-| FAD-176 | K | B:267 | Detailed report, same ID |
-| FAD-177 | U | B:268 | Detailed report, same ID |
-| FAD-178 | K | B:269 | Detailed report, same ID |
-| FAD-179 | K | B:270 | Detailed report, same ID |
-| FAD-180 | K | B:271 | Detailed report, same ID |
-| FAD-181 | K | B:272 | Detailed report, same ID |
-| FAD-182 | K | B:273 | Detailed report, same ID |
-| FAD-183 | K | B:274 | Detailed report, same ID |
-| FAD-184 | K | B:275 | Detailed report, same ID |
-| FAD-185 | D | B:276 | Detailed report, same ID |
-| FAD-186 | D | B:277 | Detailed report, same ID |
-| FAD-187 | K | B:278 | Detailed report, same ID |
-| FAD-188 | K | B:279 | Detailed report, same ID |
-| FAD-189 | U | B:280 | Detailed report, same ID |
-| FAD-190 | V | B:281 | Detailed report, same ID |
-| FAD-191 | V | B:282 | Detailed report, same ID |
-| FAD-192 | V | B:283 | Detailed report, same ID |
-| FAD-193 | V | B:284 | Detailed report, same ID |
-| FAD-194 | V | B:285 | Detailed report, same ID |
-| FAD-195 | V | B:286 | Detailed report, same ID |
-| FAD-196 | U | B:287 | Detailed report, same ID |
-| FAD-197 | D | C:13 | Detailed report, same ID |
-| FAD-198 | K | C:14 | Detailed report, same ID |
-| FAD-199 | K | C:15 | Detailed report, same ID |
-| FAD-200 | K | C:16 | Detailed report, same ID |
-| FAD-201 | D | C:17 | Detailed report, same ID |
-| FAD-202 | V | Not recovered in this session | Not recovered |
-| FAD-203 | V | D (recovered description) | D (proposed; not original) |
-| FAD-204 | V | D (recovered description) | D (proposed; not original) |
-| FAD-205 | D | Not recovered in this session | Not recovered |
-| FAD-206 | V | D (recovered description) | D (proposed; not original) |
-| FAD-207 | K | D (recovered description) | D (proposed; not original) |
-| FAD-208 | D | D (recovered description) | D (proposed; not original) |
-| FAD-209 | V | Not recovered in this session | Not recovered |
-| FAD-210 | V | D (recovered description) | D (proposed; not original) |
-| FAD-211 | V | Not recovered in this session | Not recovered |
-| FAD-212 | K | Not recovered in this session | Not recovered |
-| FAD-213 | K | Not recovered in this session | Not recovered |
-| FAD-214 | K | Not recovered in this session | Not recovered |
-| FAD-215 | K | Not recovered in this session | Not recovered |
-| FAD-216 | K | Not recovered in this session | Not recovered |
-| FAD-217 | D | Not recovered in this session | Not recovered |
-| FAD-218 | V | D (recovered description) | D (proposed; not original) |
-| FAD-219 | V | D (recovered description) | D (proposed; not original) |
-| FAD-220 | D | Not recovered in this session | Not recovered |
-| FAD-221 | U | D (recovered description) | D (proposed; not original) |
-| FAD-222 | V | Not recovered in this session | Not recovered |
-| FAD-223 | D | Not recovered in this session | Not recovered |
-| FAD-224 | D | D (recovered description) | D (proposed; not original) |
-| FAD-225 | D | D (recovered description) | D (proposed; not original) |
-| FAD-226 | U | D (recovered description) | D (proposed; not original) |
-| FAD-227 | D | Not recovered in this session | Not recovered |
-| FAD-228 | D | Not recovered in this session | Not recovered |
-| FAD-229 | D | Not recovered in this session | Not recovered |
-| FAD-230 | U | D (recovered description) | D (proposed; not original) |
-| FAD-231 | D | Not recovered in this session | Not recovered |
-| FAD-232 | V | Not recovered in this session | Not recovered |
-| FAD-233 | V | Not recovered in this session | Not recovered |
-| FAD-234 | U | D (recovered description) | D (proposed; not original) |
-| FAD-235 | K | Not recovered in this session | Not recovered |
-| FAD-236 | U | Not recovered in this session | Not recovered |
-| FAD-237 | K | Not recovered in this session | Not recovered |
-| FAD-238 | U | Not recovered in this session | Not recovered |
-| FAD-239 | V | Not recovered in this session | Not recovered |
-| FAD-240 | V | Not recovered in this session | Not recovered |
-| FAD-241 | V | Not recovered in this session | Not recovered |
-| FAD-242 | V | Not recovered in this session | Not recovered |
-| FAD-243 | V | Not recovered in this session | Not recovered |
-| FAD-244 | V | Not recovered in this session | Not recovered |
-| FAD-245 | V | Not recovered in this session | Not recovered |
-| FAD-246 | U | Not recovered in this session | Not recovered |
-| FAD-247 | D | Not recovered in this session | Not recovered |
-| FAD-248 | D | Not recovered in this session | Not recovered |
-| FAD-249 | V | Not recovered in this session | Not recovered |
-| FAD-250 | V | Not recovered in this session | Not recovered |
-| FAD-251 | V | Not recovered in this session | Not recovered |
-| FAD-252 | V | Not recovered in this session | Not recovered |
+Each line points to the original entry heading and its following closure requirements. The master plan links to the corresponding detailed report. FAD-001 remains explicitly paused.
 
-201 original report entries recovered; 134 explicit original plan rows indexed. Issue #10 supplies 14 later descriptions. Remaining original source entries are still unresolved; earlier reports mention a complete plan but the source bytes were not available in this session. No status changed merely because the source was recovered.
+| ID | Register status before this continuation | Original master-plan line |
+|---|---|---|
+| FAD-001 | P | 1741 |
+| FAD-002 | O | 1529 |
+| FAD-003 | K | 161 |
+| FAD-004 | V | 173 |
+| FAD-005 | O | 1541 |
+| FAD-006 | D | 1553 |
+| FAD-007 | D | 497 |
+| FAD-008 | K | 2305 |
+| FAD-009 | V | 509 |
+| FAD-010 | V | 521 |
+| FAD-011 | K | 2317 |
+| FAD-012 | D | 951 |
+| FAD-013 | V | 2009 |
+| FAD-014 | D | 2021 |
+| FAD-015 | D | 2033 |
+| FAD-016 | V | 963 |
+| FAD-017 | O | 975 |
+| FAD-018 | K | 2045 |
+| FAD-019 | V | 2057 |
+| FAD-020 | K | 2329 |
+| FAD-021 | K | 2341 |
+| FAD-022 | K | 2353 |
+| FAD-023 | D | 259 |
+| FAD-024 | D | 987 |
+| FAD-025 | K | 2365 |
+| FAD-026 | K | 2377 |
+| FAD-027 | D | 271 |
+| FAD-028 | K | 999 |
+| FAD-029 | K | 1565 |
+| FAD-030 | O | 1577 |
+| FAD-031 | O | 2389 |
+| FAD-032 | D | 2401 |
+| FAD-033 | K | 1753 |
+| FAD-034 | K | 1011 |
+| FAD-035 | O | 1023 |
+| FAD-036 | D | 1035 |
+| FAD-037 | V | 2413 |
+| FAD-038 | K | 1047 |
+| FAD-039 | K | 1059 |
+| FAD-040 | O | 2425 |
+| FAD-041 | D | 2437 |
+| FAD-042 | V | 533 |
+| FAD-043 | V | 283 |
+| FAD-044 | O | 545 |
+| FAD-045 | O | 557 |
+| FAD-046 | O | 569 |
+| FAD-047 | D | 581 |
+| FAD-048 | D | 593 |
+| FAD-049 | O | 2449 |
+| FAD-050 | K | 2461 |
+| FAD-051 | K | 2473 |
+| FAD-052 | K | 295 |
+| FAD-053 | K | 307 |
+| FAD-054 | D | 2485 |
+| FAD-055 | K | 2497 |
+| FAD-056 | V | 605 |
+| FAD-057 | O | 617 |
+| FAD-058 | D | 629 |
+| FAD-059 | K | 1765 |
+| FAD-060 | O | 1777 |
+| FAD-061 | K | 2509 |
+| FAD-062 | D | 2069 |
+| FAD-063 | V | 1789 |
+| FAD-064 | V | 1801 |
+| FAD-065 | V | 1813 |
+| FAD-066 | D | 2081 |
+| FAD-067 | D | 641 |
+| FAD-068 | V | 1589 |
+| FAD-069 | V | 2093 |
+| FAD-070 | D | 2105 |
+| FAD-071 | O | 653 |
+| FAD-072 | O | 665 |
+| FAD-073 | O | 1825 |
+| FAD-074 | O | 1071 |
+| FAD-075 | K | 2521 |
+| FAD-076 | K | 1837 |
+| FAD-077 | K | 319 |
+| FAD-078 | D | 677 |
+| FAD-079 | K | 331 |
+| FAD-080 | V | 343 |
+| FAD-081 | O | 1083 |
+| FAD-082 | K | 1095 |
+| FAD-083 | D | 1107 |
+| FAD-084 | K | 1119 |
+| FAD-085 | D | 1131 |
+| FAD-086 | O | 1143 |
+| FAD-087 | D | 355 |
+| FAD-088 | D | 1601 |
+| FAD-089 | K | 689 |
+| FAD-090 | O | 1155 |
+| FAD-091 | O | 1167 |
+| FAD-092 | O | 1179 |
+| FAD-093 | K | 1191 |
+| FAD-094 | O | 1203 |
+| FAD-095 | V | 1215 |
+| FAD-096 | O | 367 |
+| FAD-097 | V | 185 |
+| FAD-098 | K | 2533 |
+| FAD-099 | O | 379 |
+| FAD-100 | V | 1613 |
+| FAD-101 | O | 2545 |
+| FAD-102 | K | 2557 |
+| FAD-103 | K | 2569 |
+| FAD-104 | V | 391 |
+| FAD-105 | V | 1227 |
+| FAD-106 | K | 2581 |
+| FAD-107 | V | 1239 |
+| FAD-108 | O | 2117 |
+| FAD-109 | K | 2593 |
+| FAD-110 | D | 2605 |
+| FAD-111 | K | 2617 |
+| FAD-112 | V | 2629 |
+| FAD-113 | D | 701 |
+| FAD-114 | V | 1251 |
+| FAD-115 | D | 1625 |
+| FAD-116 | V | 2641 |
+| FAD-117 | K | 1637 |
+| FAD-118 | K | 2653 |
+| FAD-119 | D | 1263 |
+| FAD-120 | V | 2665 |
+| FAD-121 | K | 2677 |
+| FAD-122 | K | 1849 |
+| FAD-123 | D | 2689 |
+| FAD-124 | K | 2701 |
+| FAD-125 | K | 2713 |
+| FAD-126 | D | 2725 |
+| FAD-127 | K | 2737 |
+| FAD-128 | K | 2129 |
+| FAD-129 | V | 1275 |
+| FAD-130 | K | 1861 |
+| FAD-131 | O | 2141 |
+| FAD-132 | V | 2749 |
+| FAD-133 | K | 1873 |
+| FAD-134 | K | 1885 |
+| FAD-135 | V | 403 |
+| FAD-136 | K | 1287 |
+| FAD-137 | D | 1297 |
+| FAD-138 | V | 1307 |
+| FAD-139 | V | 713 |
+| FAD-140 | V | 723 |
+| FAD-141 | V | 733 |
+| FAD-142 | K | 743 |
+| FAD-143 | D | 415 |
+| FAD-144 | V | 197 |
+| FAD-145 | V | 207 |
+| FAD-146 | D | 217 |
+| FAD-147 | D | 227 |
+| FAD-148 | D | 2761 |
+| FAD-149 | V | 2153 |
+| FAD-150 | U | 1649 |
+| FAD-151 | U | 1659 |
+| FAD-152 | K | 2163 |
+| FAD-153 | V | 237 |
+| FAD-154 | U | 753 |
+| FAD-155 | D | 425 |
+| FAD-156 | K | 2173 |
+| FAD-157 | U | 247 |
+| FAD-158 | K | 2771 |
+| FAD-159 | K | 2781 |
+| FAD-160 | K | 435 |
+| FAD-161 | D | 445 |
+| FAD-162 | U | 2791 |
+| FAD-163 | U | 1317 |
+| FAD-164 | D | 2801 |
+| FAD-165 | K | 2811 |
+| FAD-166 | D | 2821 |
+| FAD-167 | V | 2831 |
+| FAD-168 | D | 1327 |
+| FAD-169 | K | 1337 |
+| FAD-170 | K | 1347 |
+| FAD-171 | U | 1669 |
+| FAD-172 | U | 2841 |
+| FAD-173 | U | 2851 |
+| FAD-174 | D | 1897 |
+| FAD-175 | K | 1907 |
+| FAD-176 | K | 1917 |
+| FAD-177 | U | 455 |
+| FAD-178 | K | 1679 |
+| FAD-179 | K | 1357 |
+| FAD-180 | K | 2183 |
+| FAD-181 | K | 2861 |
+| FAD-182 | K | 2193 |
+| FAD-183 | K | 2203 |
+| FAD-184 | K | 1927 |
+| FAD-185 | D | 2871 |
+| FAD-186 | D | 1937 |
+| FAD-187 | K | 2213 |
+| FAD-188 | K | 2223 |
+| FAD-189 | U | 1689 |
+| FAD-190 | V | 763 |
+| FAD-191 | V | 2233 |
+| FAD-192 | V | 1367 |
+| FAD-193 | V | 1947 |
+| FAD-194 | V | 1957 |
+| FAD-195 | V | 1377 |
+| FAD-196 | U | 1387 |
+| FAD-197 | D | 773 |
+| FAD-198 | K | 783 |
+| FAD-199 | K | 793 |
+| FAD-200 | K | 803 |
+| FAD-201 | D | 2243 |
+| FAD-202 | V | 465 |
+| FAD-203 | V | 2253 |
+| FAD-204 | V | 2263 |
+| FAD-205 | D | 813 |
+| FAD-206 | V | 823 |
+| FAD-207 | K | 833 |
+| FAD-208 | D | 843 |
+| FAD-209 | V | 2273 |
+| FAD-210 | V | 2283 |
+| FAD-211 | V | 475 |
+| FAD-212 | K | 1397 |
+| FAD-213 | K | 1407 |
+| FAD-214 | K | 1417 |
+| FAD-215 | K | 1427 |
+| FAD-216 | K | 1437 |
+| FAD-217 | D | 1699 |
+| FAD-218 | V | 1709 |
+| FAD-219 | V | 1719 |
+| FAD-220 | D | 853 |
+| FAD-221 | U | 2881 |
+| FAD-222 | V | 2293 |
+| FAD-223 | D | 2891 |
+| FAD-224 | D | 2901 |
+| FAD-225 | D | 2911 |
+| FAD-226 | U | 2921 |
+| FAD-227 | D | 2931 |
+| FAD-228 | D | 2941 |
+| FAD-229 | D | 2951 |
+| FAD-230 | U | 2961 |
+| FAD-231 | D | 1967 |
+| FAD-232 | V | 485 |
+| FAD-233 | V | 1447 |
+| FAD-234 | U | 2971 |
+| FAD-235 | K | 1729 |
+| FAD-236 | U | 1457 |
+| FAD-237 | K | 1467 |
+| FAD-238 | U | 1477 |
+| FAD-239 | V | 1977 |
+| FAD-240 | V | 1987 |
+| FAD-241 | V | 863 |
+| FAD-242 | V | 873 |
+| FAD-243 | V | 888 |
+| FAD-244 | V | 903 |
+| FAD-245 | V | 913 |
+| FAD-246 | U | 923 |
+| FAD-247 | D | 1487 |
+| FAD-248 | D | 1497 |
+| FAD-249 | V | 1507 |
+| FAD-250 | V | 1517 |
+| FAD-251 | V | 939 |
+| FAD-252 | V | 1997 |

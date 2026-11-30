@@ -38,6 +38,16 @@ class MockProvider implements AccountingProvider {
     return this.data.payments ?? [];
   }
 
+  async fetchSyncPage(domain: "customers" | "invoices" | "payments", cursor: string | null, limit: number) {
+    if (this.data.failFetch) throw new Error("Extern tjänst svarar inte (simulerat avbrott).");
+    const offset = cursor === null ? 0 : Number(cursor);
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new Error("invalid_sync_cursor");
+    }
+    const rows = this.data[domain] ?? [];
+    return { items: rows.slice(offset, offset + limit), nextCursor: offset + limit < rows.length ? String(offset + limit) : null };
+  }
+
   async fetchInvoicePdf(): Promise<Buffer | null> {
     return null;
   }
