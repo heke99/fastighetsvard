@@ -55,7 +55,9 @@ BEGIN
          (allowed_role,org_id,'Limited','limited',false);
   INSERT INTO public."RolePermission" ("roleId",permission)
   VALUES (target_role,'*'), (allowed_role,'roles:create');
-  INSERT INTO auth.users (id,email,email_confirmed_at) VALUES (target_auth,target_email,now());
+  -- The real staff invitation starts unconfirmed and must not trigger self-service account creation.
+  INSERT INTO auth.users (id,email,raw_user_meta_data)
+  VALUES (target_auth,target_email,'{"claim_mode":"staff_invitation"}');
   BEGIN
     PERFORM public.provision_staff_user(target_auth,org_id,target_email,'Test','Staff',target_role,actor_id);
     RAISE EXCEPTION 'custom_wildcard_assignment_accepted';
