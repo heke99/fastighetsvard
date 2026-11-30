@@ -162,3 +162,15 @@ it("FAD-247: rejects an embedded file even when the PDF is readable and the hash
   expect(f.upload).not.toHaveBeenCalled();
   expect(f.finalize).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("FAD-247: rejects file-attachment annotations outside the catalog, hidden=%s", async hiddenAttachment => {
+  const f = fixture();
+  const bytes = createSigningPdfFixture("with annotation attachment", { fileAttachment: true, hiddenAttachment });
+  expect(bytes.toString()).not.toContain("/EmbeddedFiles");
+  f.assets[1].sha256 = hash(bytes);
+  f.sources.set(f.assets[1].key, new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
+  await expect(finalizeSigningSource(org, contract, version)).rejects.toThrow("bilaga-1.pdf: filen måste vara en läsbar PDF");
+  expect(f.upload).not.toHaveBeenCalled();
+  expect(f.prepare).not.toHaveBeenCalled();
+  expect(f.finalize).not.toHaveBeenCalled();
+});

@@ -57,6 +57,10 @@ try {
     }
     const actions = await page.getJSActions();
     if (actions && (actions.size ?? Object.keys(actions).length) > 0) throw new Error("active_content");
+    // getAttachments only covers the catalog name tree. A page may carry its
+    // own embedded file, including a hidden annotation outside that tree.
+    const annotations = await page.getAnnotations({ intent: "any" });
+    if (annotations.some(annotation => annotation.subtype === "FileAttachment")) throw new Error("active_content");
     const ops = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
     operators += ops.fnArray.length;
     if (operators > MAX_OPERATORS) throw new Error("resource_limit");

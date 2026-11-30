@@ -17,3 +17,5 @@ Base: merged PR #67, 544048122338583074f66e40482dfd140e3d9a6b. Actual follow-up 
 No new migration, no DNS change. Run all four CI gates on exact head and merged main before promoting. FAD-146, 196, 220 and 237 remain pending; do not mark any broader acceptance as passed from this work alone.
 
 First CI run: 1227 passed, 3 failed. Corrected two pre-existing synthetic image fixtures to provide canonical id/URL fields and account for PDF.js Map-based attachment results. Re-run all gates; do not infer acceptance from the patch alone.
+
+Independent review reproduced a remaining FAD-247 bypass on exact Node 22.16.0 and PDF.js 6.5.438: a readable PDF with a page FileAttachment annotation, without the catalog EmbeddedFiles name tree, was accepted. Both visible and hidden variants failed the new rejection tests before the fix. The bounded parser now inspects every page's annotations with intent `any` and rejects FileAttachment before archive or attestation. All 28 signing source/package tests passed after this fix. Exact-head and merged-main hosted gates still need their own results; this focused result does not close broader acceptance.
