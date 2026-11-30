@@ -96,6 +96,12 @@ BEGIN
     RAISE EXCEPTION 'ambiguous_payment_modified_financial_state';
   END IF;
 
+  -- FAD-057: additional partial history must not replace the authoritative snapshot.
+  result := public.apply_external_payment(org_id, 'test', 'payment-second', 'invoice', 100, 'EUR', source_time, NULL, NULL, source_time);
+  IF result->>'status' IS DISTINCT FROM 'created' OR (SELECT "paidAmount" FROM public."Invoice" WHERE id = invoice_id) <> 800 THEN
+    RAISE EXCEPTION 'partial_payment_history_overwrote_invoice_snapshot';
+  END IF;
+
   INSERT INTO public."Invoice" ("organizationId", "personId", "invoiceNumber", "invoiceDate", "dueDate",
       status, currency, "totalAmount", "paidAmount", "isCreditNote")
   VALUES

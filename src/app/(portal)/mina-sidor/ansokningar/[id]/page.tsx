@@ -55,7 +55,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
     const now = new Date().toISOString();
     const [offerResult, applicationResult] = await Promise.all([
       client.from("Offer")
-        .select("id,expiresAt,offeredStartDate,offeredRent,offeredDeposit,offeredNoticePeriodMonths")
+        .select("id,status,expiresAt,offeredStartDate,offeredRent,offeredDeposit,offeredNoticePeriodMonths")
         .eq("applicationId", id).eq("personId", user.personId).eq("status", "SENT")
         .gt("expiresAt", now).order("expiresAt", { ascending: false }).order("id").limit(1).maybeSingle(),
       client.from("Application").select("isInternalTransfer").eq("id", id).maybeSingle(),

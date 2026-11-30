@@ -9,7 +9,7 @@ import { listMyInboxPage } from "@/lib/repositories/portal-inbox";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import { getBranding } from "@/lib/branding";
-import { utcTimestampForClient } from "@/lib/utc-timestamp";
+import { isOpenOffer } from "@/lib/offer-availability";
 import {
   getMyPortalCounts,
   listMyApplications,
@@ -49,7 +49,7 @@ export default async function PortalOverviewPage() {
     ]);
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
     (application.offers as Record<string, any>[])
-      .filter((offer) => offer.status === "SENT" && new Date(utcTimestampForClient(offer.expiresAt) ?? "") >= new Date())
+      .filter((offer) => offer.personId === personId && isOpenOffer(offer as {status:string;expiresAt:string}))
       .map((offer) => ({ ...offer, applicationId: application.id, listing: application.listing } as Record<string, any>))
   );
   const unsignedForPerson=(await Promise.all(unsignedContracts.map(async contract=>(await getCurrentSigningSource(contract.id))?.canSign?contract:null))).filter((contract):contract is Record<string,any>=>Boolean(contract));

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  applyExternalPayment: vi.fn(),
   findExternalReferenceRecord: vi.fn(),
   findIntegrationPersonMatches: vi.fn(),
   getPendingSyncReview: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("@/lib/repositories/integration-records", () => ({
   finishIntegrationSyncJob: vi.fn(), getIntegrationConnectionRecord: vi.fn(),
   startIntegrationSyncJob: vi.fn(),
 }));
-vi.mock("@/lib/repositories/integration-operations", () => ({ applyExternalPayment: vi.fn() }));
+vi.mock("@/lib/repositories/integration-operations", () => ({ applyExternalPayment: mocks.applyExternalPayment }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 import { matchCustomer, resolveReviewItem, restrictCustomerReviewForDisplay } from "@/lib/integrations/sync";
 import type { ExternalCustomer } from "@/lib/integrations/provider";
@@ -136,3 +137,5 @@ describe("FAD-143: direct customer review resolution", () => {
     expect(mocks.upsertExternalReferenceRecord).toHaveBeenCalledWith(expect.objectContaining({ personId: "selected", organizationId: "org" }));
   });
 });
+
+it("FAD-046: a missing payment invoice leaves the review open",async()=>{mocks.getPendingSyncReview.mockResolvedValue({id:"review",entityType:"payment",externalSystem:"provider",externalId:"payment",payload:{externalId:"payment",externalInvoiceId:"missing",amount:100,paidAt:"2026-11-30T00:00:00Z",currency:"SEK"}});mocks.applyExternalPayment.mockResolvedValue({status:"review",reason:"invoice_not_found"});await expect(resolveReviewItem("org","review",{actorUserId:"staff"})).rejects.toThrow("Betalningen kräver fortfarande granskning");expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();});

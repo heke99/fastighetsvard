@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { maintenanceUploadFile,MAX_MAINTENANCE_FILE_BYTES } from "@/lib/maintenance-upload";
 import {
   listingUploadRequest,
   prepareListingMediaUploads,
@@ -97,3 +98,5 @@ describe("direct listing media staging", () => {
     expect(storage.createSignedUploadUrl).toHaveBeenCalledTimes(1);
   });
 });
+
+it("FAD-002: maintenance metadata accepts the exact ten MiB limit and rejects larger files",()=>{const f={name:"photo.png",type:"image/png",size:MAX_MAINTENANCE_FILE_BYTES};expect(maintenanceUploadFile.safeParse(f).success).toBe(true);expect(maintenanceUploadFile.safeParse({...f,size:f.size+1}).success).toBe(false);expect(maintenanceUploadFile.safeParse({...f,type:"image/svg+xml"}).success).toBe(false);});

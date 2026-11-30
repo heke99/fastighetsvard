@@ -6,11 +6,12 @@ import { ApplicationOffer } from "@/app/(portal)/mina-sidor/ansokningar/Applicat
 vi.mock("@/app/(portal)/mina-sidor/ansokningar/OfferResponseForm", () => ({
   OfferResponseForm: ({ offerId }: { offerId: string }) => offerId,
 }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {vi.unstubAllGlobals();vi.useRealTimers();});
 
 it("shows the Swedish deadline and exposes the response action for complete terms", () => {
   vi.stubGlobal("React", React);
-  const offer = { id: "offer-action", expiresAt: "2026-12-01T13:30:00Z" };
+  vi.useFakeTimers();vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  const offer = { id: "offer-action", status: "SENT", expiresAt: "2026-12-01T13:30:00Z" };
   const render = (terms: object) => renderToStaticMarkup(React.createElement(ApplicationOffer, {
     offer: { ...offer, ...terms },
   }));
@@ -20,3 +21,6 @@ it("shows the Swedish deadline and exposes the response action for complete term
   expect(html).toContain("14:30");
   expect(html).toContain("offer-action");
 });
+
+it.each(["ACCEPTED","DECLINED","WITHDRAWN","EXPIRED","CANCELLED","REVOKED"])("FAD-017: %s offer never exposes response form",status=>{vi.stubGlobal("React",React);vi.useFakeTimers();vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));expect(renderToStaticMarkup(React.createElement(ApplicationOffer,{offer:{id:"closed",status,expiresAt:"2026-12-01T13:30:00Z",offeredRent:5000,offeredStartDate:"2027-01-01"}}))).toBe("");});
+it("FAD-017: expiry at the exact boundary is not actionable",()=>{vi.stubGlobal("React",React);vi.useFakeTimers();vi.setSystemTime(new Date("2026-12-01T13:30:00Z"));expect(renderToStaticMarkup(React.createElement(ApplicationOffer,{offer:{id:"expired",status:"SENT",expiresAt:"2026-12-01T13:30:00Z",offeredRent:5000,offeredStartDate:"2027-01-01"}}))).toBe("");});

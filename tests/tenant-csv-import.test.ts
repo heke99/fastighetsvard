@@ -108,3 +108,6 @@ describe("bevis för importförhandsgranskning", () => {
     expect(verifyTenantImportPreview(proof, "org", "staff", simpleCsv)).toBe(false);
   });
 });
+
+it("FAD-044: changing the delimiter, row order or quoted content invalidates the signed preview",()=>{vi.stubEnv("SUPABASE_SECRET_KEY","tenant-import-test-key");const csv=simpleCsv+"\nBo;Berg;1102;2026-03-01;8000";const proof=signTenantImportPreview("org","staff",csv);for(const altered of [csv.replaceAll(";",","),csv.replace("Anna","Anne"),csv+"\n",csv.split("\n").slice(1).reverse().join("\n")])expect(verifyTenantImportPreview(proof,"org","staff",altered)).toBe(false);});
+it("FAD-045: quoted line breaks and malformed numeric content never turn into a partial valid amount",()=>{const csv=headers+'\nAnna;"Berg\nÅker";1101;2026-03-01;"8500 kr"';const parsed=parseTenantCsv(csv);expect(parsed.errors).toEqual([]);expect(parsed.rows[0].lastName).toBe("Berg\nÅker");expect(parseTenantRent(parsed.rows[0].rent)).toBeUndefined();});
