@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getBranding } from "@/lib/branding";
 
 export const metadata = { title: "Kontakt" };
@@ -31,9 +32,27 @@ export default function ContactPage() {
         </div>}
         <div className="card p-5">
           <h2 className="font-semibold text-stone-900">Uthyrning</h2>
+          <p className="mt-2 text-sm text-stone-600">Söker du en bostad eller lokal? Se vårt lediga utbud eller berätta vad du söker.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/intresseanmalan" className="btn-primary min-h-11">Gör en intresseanmälan</Link>
+            <Link href="/lediga-bostader" className="btn-secondary min-h-11">Lediga bostäder</Link>
+            <Link href="/lokaler" className="btn-secondary min-h-11">Lediga lokaler</Link>
+          </div>
           <p className="mt-2 text-sm">
             <a href={`mailto:${brand.leasingEmail}`} className="inline-flex min-h-11 items-center font-medium text-brand-700">{brand.leasingEmail}</a>
           </p>
+        </div>
+        <div className="card p-5">
+          <h2 className="font-semibold text-stone-900">Felanmälan</h2>
+          <p className="mt-2 text-sm text-stone-600">Anmäl fel i din bostad, lokal eller fastighet direkt på webbplatsen. Du behöver inte ha ett konto.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/felanmalan" className="btn-primary min-h-11">Gör en felanmälan</Link>
+            <Link href="/boenderegler" className="btn-secondary min-h-11">Boenderegler</Link>
+          </div>
+          <p className="mt-2 text-sm">
+            <a href={`mailto:${brand.faultReportEmail}`} className="inline-flex min-h-11 items-center break-all font-medium text-brand-700">{brand.faultReportEmail}</a>
+          </p>
+          <p className="mt-1 text-sm text-stone-600">Vid akuta fastighetsfel, använd jouruppgifterna för din fastighet. Vid omedelbar fara, ring <a href="tel:112" className="font-semibold underline">112</a>.</p>
         </div>
         <div className="card p-5">
           <h2 className="font-semibold text-stone-900">Besöksadress</h2>
