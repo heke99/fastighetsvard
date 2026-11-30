@@ -9,7 +9,7 @@ import { SignContractForm, TerminateContractForm } from "./forms";
 import { getCurrentSigningSource, getMySigningEvidence } from "@/lib/repositories/contract-signing-source";
 import { getMyContract } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
-import { contractTypeLabel, contractDateLabel, contractPeriodNotice } from "@/lib/contract-presentation";
+import { contractTypeLabel, contractDateLabel, contractPeriodNotice, terminationStatusLabel } from "@/lib/contract-presentation";
 
 export const metadata = { title: "Avtal" };
 
@@ -210,6 +210,7 @@ export default async function ContractDetailPage({
           <h2 id="uppsagningsinfo" className="font-semibold text-stone-900">Uppsägning</h2>
           {contract.terminations.map((t) => (
             <dl key={t.id} className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+              <div className="flex justify-between border-b border-stone-100 py-1.5 sm:col-span-2"><dt className="text-stone-500">Status</dt><dd className="font-medium">{terminationStatusLabel(t.status)}</dd></div>
               <div className="flex justify-between border-b border-stone-100 py-1.5">
                 <dt className="text-stone-500">Begärd</dt>
                 <dd className="font-medium">{formatViewingDateTime(t.requestedAt)}</dd>

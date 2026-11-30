@@ -15,7 +15,7 @@ export async function viewingBookingAction(
   if (!user?.personId) return { status: "error", message: "Logga in för att hantera en visning." };
   const parsed = z.object({
     intent: z.enum(["book", "cancel"]),
-    id: z.string().min(1).max(100),
+    id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: "Visningen kunde inte identifieras." };
   const { intent, id } = parsed.data;
@@ -31,6 +31,12 @@ export async function viewingBookingAction(
       : "Bokningen kunde inte uppdateras. Försök igen.",
   };
 
+  const receipt = data as { bookingId?: unknown; status?: unknown } | null;
+  if (!receipt || typeof receipt.bookingId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(receipt.bookingId) ||
+      (intent === "cancel" ? receipt.bookingId !== id || receipt.status !== "CANCELLED" :
+        !["BOOKED","WAITLISTED"].includes(String(receipt.status)))) {
+    return { status: "error", message: "Visningens kvittens kunde inte bekräftas. Kontrollera Mina visningar innan du försöker igen." };
+  }
   revalidatePath("/annons/[slug]", "page");
   revalidatePath("/mina-sidor");
   revalidatePath("/mina-sidor/visningar");
