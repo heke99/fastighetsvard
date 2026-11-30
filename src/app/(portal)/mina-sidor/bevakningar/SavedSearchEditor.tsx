@@ -7,7 +7,7 @@ import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import { describeSavedSearch, normalizeSavedSearch } from "@/lib/saved-search";
 
 const categories = { "/lediga-bostader": "Hyresbostäder", "/lokaler": "Lokaler", "/lediga-objekt": "Bostäder och lokaler" };
-const flags = { elevator: "Hiss", accessible: "Tillgänglighetsanpassat", storage: "Förråd", shortTerm: "Korttidsavtal", balcony: "Balkong", patio: "Uteplats", furnished: "Möblerat", pets: "Husdjur tillåtna", student: "Studentbostad", senior: "Seniorboende" };
+const flags = { elevator: "Hiss", accessible: "Tillgänglighetsanpassat", storage: "Förråd", shortTerm: "Korttidsavtal", balcony: "Balkong", patio: "Uteplats", furnished: "Möblerat", pets: "Husdjur tillåtna", student: "Studentbostad", senior: "Seniorboende", featured: "Endast utvalda objekt" };
 
 export function SavedSearchEditor({ search, page }: { search: { id: string; name: string; criteria: Record<string, string>; updatedAt: string }; page: number }) {
   const router = useRouter();
@@ -59,7 +59,7 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
           {input("moveIn", "Tillträde senast", "date")}
           <div><label htmlFor="saved-sort" className="label">Sortering</label><select id="saved-sort" value={normalized.sort ?? ""} onChange={event => set("sort", event.target.value)} className="input"><option value="">Senast publicerade</option><option value={sale ? "price_asc" : "rent_asc"}>{sale ? "Lägsta pris" : "Lägsta hyra"} först</option><option value={sale ? "price_desc" : "rent_desc"}>{sale ? "Högsta pris" : "Högsta hyra"} först</option>{!parking && <option value="area_desc">Största yta först</option>}<option value="move_in">Tidigaste tillträde först</option></select></div>
         </div>
-        <fieldset><legend className="label">Önskemål</legend><div className="grid gap-2 sm:grid-cols-2">{Object.entries(flags).filter(([key]) => parking ? ["accessible", "shortTerm"].includes(key) : housing || ["elevator", "accessible", "storage", "shortTerm"].includes(key)).map(([key, label]) => <label key={key} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={criteria[key] === "1"} onChange={event => set(key, event.target.checked ? "1" : "")} className="h-5 w-5" />{label}</label>)}</div></fieldset>
+        <fieldset><legend className="label">Önskemål</legend><div className="grid gap-2 sm:grid-cols-2">{Object.entries(flags).filter(([key]) => parking ? ["accessible", "shortTerm"].includes(key) : housing || ["elevator", "accessible", "storage", "shortTerm", "featured"].includes(key)).map(([key, label]) => <label key={key} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={criteria[key] === "1"} onChange={event => set(key, event.target.checked ? "1" : "")} className="h-5 w-5" />{label}</label>)}</div></fieldset>
         <p className="rounded-lg bg-stone-50 p-3 text-sm text-stone-700">{describeSavedSearch(normalized)}</p>
         <p className="text-sm text-stone-600">Det här sparar dina filter. Automatisk e-postbevakning är inte aktiverad.</p>
         <button type="submit" className="btn-primary" disabled={pending}>{pending ? "Sparar …" : "Spara sökning"}</button>

@@ -83,7 +83,7 @@ export function ActionForm({
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
         : null}
-      <button type="submit" disabled={pending} className={`min-h-11 ${submitClassName}`}>
+      <button type="submit" disabled={pending} className={`min-h-11 min-w-11 max-w-full whitespace-normal [overflow-wrap:anywhere] ${submitClassName}`}>
         {pending ? "Arbetar …" : submitLabel}
       </button>
     </form>

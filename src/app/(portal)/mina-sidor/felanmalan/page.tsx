@@ -5,6 +5,7 @@ import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { listMyMaintenanceHistoryPage } from "@/lib/repositories/portal-records";
+import { maintenanceRequestLocationLabel } from "@/lib/maintenance-location-label";
 
 export const metadata = { title: "Mina felanmälningar" };
 
@@ -41,7 +42,7 @@ export default async function MyMaintenancePage({ searchParams }: { searchParams
                     {r.isEmergency && <span className="badge ml-2 bg-red-100 text-red-800">Akut</span>}
                   </p>
                   <p className="text-sm text-stone-500">
-                    {r.unit?.address ?? (r.unitId ? "Tidigare objekt" : r.property?.address ? `${r.property.address} · allmänt utrymme` : "Allmänt utrymme")} · {r.category} ·{" "}
+                    {maintenanceRequestLocationLabel(r)} · {r.category} ·{" "}
                     {new Date(r.createdAt).toLocaleDateString("sv-SE")}
                   </p>
                 </div>

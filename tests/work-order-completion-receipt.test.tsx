@@ -31,3 +31,17 @@ describe("canonical contractor completion receipts", () => {
     expect(html).not.toContain("Begär fortsatt arbete");
   });
 });
+
+it("FAD-186: internal work order exposes the same full report and confirmation as a contractor", () => {
+  const action = async () => ({status:"idle" as const});
+  for (const contractor of [false,true]) {
+    const html = renderToStaticMarkup(<WorkOrderActions id="internal" status="IN_PROGRESS" action={action} contractor={contractor}/>);
+    for (const field of ["timeReported","cost","materialsUsed","notes","confirmReport"]) expect(html).toContain(`name="${field}"`);
+    expect(html).toContain("Granska före färdigrapportering");
+  }
+});
+it("FAD-227: rebooking submits the authoritative existing booking as a separate concurrency snapshot", () => {
+  const html = renderToStaticMarkup(<WorkOrderActions id="booked" status="BOOKED" scheduledAt="2026-12-01T13:30:00Z" action={async()=>({status:"idle" as const})}/>);
+  expect(html).toMatch(/name="expectedScheduledAt"[^>]*value="2026-12-01T13:30:00Z"/);
+  expect(html).toContain('name="expectedStatus"');
+});

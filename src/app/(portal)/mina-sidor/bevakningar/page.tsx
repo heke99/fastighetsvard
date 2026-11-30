@@ -48,15 +48,15 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
             const retired = isRetiredSavedSearch(criteria);
             const filterText = describeSavedSearch(criteria);
             return (
-              <li key={s.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <li key={s.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="break-words font-semibold text-stone-900">{retired ? 'Äldre sökning' : s.name}</p>
                   <p className="break-words text-sm text-stone-500">{filterText}</p>
                   <p className="mt-2 text-xs text-stone-600">Sparad sökning · Automatiska e-postutskick är inte aktiverade.</p>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-start gap-2 sm:w-56 sm:shrink-0">
-                  {!retired && <><Link href={savedSearchHref(criteria)} className="btn-secondary shrink-0">Visa träffar</Link>
-                  <Link href={`?sida=${page}&redigera=${encodeURIComponent(s.id)}`} className="btn-secondary">Ändra namn och filter</Link></>}
+                <div className="grid min-w-0 grid-cols-1 gap-2 sm:w-56 sm:shrink-0">
+                  {!retired && <><Link href={savedSearchHref(criteria)} className="btn-secondary w-full">Visa träffar</Link>
+                  <Link href={`?sida=${page}&redigera=${encodeURIComponent(s.id)}`} className="btn-secondary w-full">Ändra namn och filter</Link></>}
                   <DeleteSavedSearchButton id={s.id} />
                 </div>
               </li>
