@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import photos from "@/lib/home-photos.json";
 
@@ -29,7 +30,6 @@ export function HomeHeroSlideshow() {
     }), 6500);
     return () => window.clearInterval(timer);
   }, [paused, reduced, visible, failed, loaded]);
-  const photo = current === undefined ? undefined : photos[current];
   const navigate = (step:number) => {
     const next = available.filter(index => loaded.includes(index));
     if (!next.length) return;
@@ -50,7 +50,7 @@ export function HomeHeroSlideshow() {
       <div className="absolute inset-0 bg-gradient-to-r from-stone-950/85 via-stone-950/65 to-stone-950/30" />
     </div>
     <div className="absolute bottom-3 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-2 text-xs text-white sm:left-6 sm:right-6">
-      {photo && <span className="rounded bg-stone-950/85 px-2 py-1">{photo.name} · Foto: <a className="underline" href={"https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(photo.file)}>{photo.author}</a> · <a className="underline" href={"https://creativecommons.org/licenses/" + photo.licensePath + "/"}>{photo.license}</a> · <a className="underline" href={"/hero/"+photo.key+"-1600.webp"}>Bearbetad bild</a> · beskärning och WebP</span>}
+      <Link href="/bildkallor" className="inline-flex min-h-11 items-center rounded-full bg-stone-950/65 px-3 text-xs text-white underline decoration-white/60 underline-offset-2 hover:bg-stone-950/90" aria-label="Bildkällor och fotografers licenser">Bildkällor</Link>
       {available.length>1 && <div className="flex flex-wrap gap-2">
         <button type="button" aria-label="Föregående bild" disabled={loaded.length<2} className="min-h-11 rounded-full border border-white/70 bg-stone-950/80 px-3" onClick={()=>navigate(-1)}>‹</button>
         {!reduced && <button type="button" className="min-h-11 rounded-full border border-white/70 bg-stone-950/80 px-4 font-medium" onClick={() => setPaused(value => !value)}>{paused ? "Spela bildspel" : "Pausa bildspel"}</button>}
