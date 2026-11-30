@@ -1,0 +1,18 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { TenantImportProgress } from "@/lib/tenant-import-progress";
+import { ImportWizard } from "./ImportWizard";
+import { ImportJobProgress } from "./ImportJobProgress";
+
+/** The import is an interactive client workflow. Keep its action-state forms out
+ * of the initial HTML; mount them only after the stable shell has hydrated. */
+export function ImportInteractive({ selectedJob }: { selectedJob?: TenantImportProgress }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return <p className="card p-5 text-sm text-stone-600" role="status">Importverktyget laddas…</p>;
+  return <>
+    {selectedJob && <ImportJobProgress key={selectedJob.id} initialJob={selectedJob} />}
+    <ImportWizard />
+  </>;
+}

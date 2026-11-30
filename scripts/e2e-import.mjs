@@ -25,12 +25,13 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
   await context.addCookies([...account.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: origin.origin })));
   const page = await context.newPage();
   let failureMode = "none";
+  let stage = "initial navigation";
   let actionPosts = 0;
   let faultInjected = false;
   const unexpectedErrors = [];
   page.on("pageerror", error => {
     if (failureMode === "none" || /hydration|Minified React error #418/i.test(error.message)) {
-      unexpectedErrors.push(`${new URL(page.url()).pathname}: ${error.message}`);
+      unexpectedErrors.push(`${stage} (${new URL(page.url()).pathname}): ${error.message}`);
     }
   });
   await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
@@ -84,6 +85,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     await page.goto(app + "/admin/hyresgaster/import");
     await page.getByRole("heading", { name: "Importera befintliga hyresgäster", exact: true }).waitFor();
     await enterPreview(csv, 500);
+    stage = "first import";
     failureMode = "lose-committed-response";
     actionPosts = 0;
     await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
@@ -100,6 +102,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
 
     // A new document load has neither the original textarea nor the stale
     // client receipt. The saved job must supply the confirmed database offset.
+    stage = "resume navigation";
     failureMode = "none";
     await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
     await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
@@ -122,10 +125,12 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
 
     // Cancelling an incomplete source must purge it without changing contracts
     // from the completed import. This second source deliberately has row errors.
+    stage = "second import navigation";
     await page.goto(app + "/admin/hyresgaster/import");
     const invalidCsv = [header, ...Array.from({ length: 70 }, (_, index) =>
       `Synthetic;Cancelled;missing-${prefix}-${index};;2026-11-30;8500;`)].join("\n");
     await enterPreview(invalidCsv, 70);
+    stage = "cancel import";
     failureMode = "reject-before-next-batch";
     actionPosts = 0;
     faultInjected = false;
