@@ -1,3 +1,18 @@
+# Active FAD completion — 2026-11-30
+
+PR52/main `104127b997b18e5a54dcd7a3ec331b2acfe84e6d` passed all four CI jobs in run46419795492 and is live on the two FaddeBo domains through READY deployment `dpl_6GSYdFUX1aUHEaBcvaN2myW3gXyq`; 15 anonymous smoke checks passed. Production has134 applied migrations, ending `20261130104252 public_intake_service_catalog_reads`.
+
+All252 original findings/closure requirements are recovered privately. FAD001 remains paused; all other findings retain individual acceptance gates. Current implementation batch: resumable tenant imports154, private responsive images150/media recovery189, bounded API telemetry201, durable economic sync246, parsed PDF247/full immutable signing packages248 and complete portal detail relations. Local targeted tests are recorded by domain; combined SQL/Auth/Storage/browser CI and new production migrations remain pending. See the indexed20261130 domain checkpoints.
+
+## Previous checkpoints
+## 2026-11-30 — FAD246 durable sync implementation
+
+See `fad-246-durable-sync-20261130.md` for new job leases, transactional command
+receipts, bounded worker/resume and precise verification boundaries. Local
+typecheck/lint/targeted unit tests pass. Real SQL and local PostgREST volume/
+concurrency acceptance are prepared for the combined PR CI and remain unverified
+until that run. External accounting-provider staging acceptance is separate.
+
 ## 2026-11-29 — FaddeBo email templates and connections
 
 PR33 is merged as `809ff6ec7ed997d3ba327039519eb29967eefdaf` and is included in

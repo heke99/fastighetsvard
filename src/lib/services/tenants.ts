@@ -1,5 +1,4 @@
 import { parse, CsvError } from "csv-parse/sync";
-import { audit } from "@/lib/audit";
 import { generateToken, hmacSha256, safeEqual, sha256 } from "@/lib/crypto";
 import type { Person } from "@/lib/database-types";
 import { sendInvitationEmail } from "@/lib/email";
@@ -7,12 +6,10 @@ import { getAppUrl } from "@/lib/app-url";
 import { getSupabaseSecretKey } from "@/lib/supabase/env";
 import { registerExistingTenantCommand } from "@/lib/repositories/tenant-operations";
 import {
-  createImportJobRecord,
   createInvitationRecord,
   findTenantPerson,
-  finishImportJobRecord,
-  getImportUnitState,
-  TenantIdentityConflictError,
+  previewImportRowsRecord,
+  tenantImportJobCommand,
 } from "@/lib/repositories/tenant-import-records";
 
 /**
@@ -106,13 +103,8 @@ export interface TenantImportRow {
   externalSystem?: string;
 }
 
-export interface ImportRowResult {
-  row: number;
-  status: "created" | "skipped" | "error";
-  message: string;
-  contractId?: string;
-  personId?: string;
-}
+export type { ImportRowResult } from "@/lib/tenant-import-progress";
+import type { ImportRowResult } from "@/lib/tenant-import-progress";
 
 const previewValidityMs = 30 * 60 * 1000;
 
@@ -143,6 +135,7 @@ export function verifyTenantImportPreview(
 
 /** Tolka CSV-innehåll (kommaseparerat eller semikolon) med rubrikrad. */
 export function parseTenantCsv(content: string): { rows: TenantImportRow[]; errors: string[] } {
+  if (Buffer.byteLength(content, "utf8") > 750_000) return { rows: [], errors: ["Filen är för stor. Dela upp den i filer mindre än 750 kB."] };
   const required = ["firstName", "lastName", "unitNumber", "contractStartDate", "rent"];
   const options = { bom: true, skip_empty_lines: true, trim: true };
   const candidates: { delimiter: string; headers: string[]; missing: string[] }[] = [];
@@ -170,6 +163,7 @@ export function parseTenantCsv(content: string): { rows: TenantImportRow[]; erro
   try {
     const [, ...records] = parse(content, { ...options, delimiter: header.delimiter });
     if (records.length === 0) return { rows: [], errors: ["Filen saknar datarader."] };
+    if (records.length > 2000) return { rows: [], errors: ["Importera högst 2 000 datarader åt gången."] };
     const rows = records.map((values) => Object.fromEntries(
       header.headers.map((field, index) => [field, values[index].trim()]),
     ) as unknown as TenantImportRow);
@@ -196,137 +190,53 @@ function validateImportRow(row: TenantImportRow) {
   const rent = parseTenantRent(row.rent);
   if (rent === undefined) return { status: "error", message: "Ogiltig hyra. Använd exempelvis 8 500,50." } as const;
   const startDate = new Date(row.contractStartDate);
-  if (Number.isNaN(startDate.getTime())) return { status: "error", message: "Ogiltigt startdatum." } as const;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.contractStartDate) || Number.isNaN(startDate.getTime()) || startDate.toISOString().slice(0, 10) !== row.contractStartDate) return { status: "error", message: "Ogiltigt startdatum." } as const;
   return { status: "valid", rent, startDate } as const;
 }
 
-/** Validera importrader utan att skriva något (förhandsgranskning). */
-export async function previewTenantImport(
-  organizationId: string,
-  rows: TenantImportRow[]
-): Promise<ImportRowResult[]> {
-  const results: ImportRowResult[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const rowNo = i + 1;
+/** Fixed field order and normalized values make identical source retries stable. */
+export function prepareTenantImportRows(rows: TenantImportRow[]) {
+  if (rows.length < 1 || rows.length > 2000) throw new Error("Importera mellan 1 och 2 000 datarader åt gången.");
+  return rows.map(row => {
     const validation = validateImportRow(row);
-    if (validation.status === "error") {
-      results.push({ row: rowNo, ...validation });
-      continue;
-    }
-    const { unit, hasActiveContract } = await getImportUnitState(organizationId, row.unitNumber);
-    if (!unit) {
-      results.push({ row: rowNo, status: "error", message: `Objekt ${row.unitNumber} finns inte.` });
-      continue;
-    }
-    if (hasActiveContract) {
-      results.push({ row: rowNo, status: "skipped", message: `Objekt ${row.unitNumber} har redan aktivt avtal.` });
-      continue;
-    }
-    let match: PersonMatch | null;
-    try {
-      match = await findExistingPerson(organizationId, row);
-    } catch (error) {
-      if (!(error instanceof TenantIdentityConflictError)) throw error;
-      results.push({ row: rowNo, status: "error", message: error.message });
-      continue;
-    }
-    results.push({
-      row: rowNo,
-      status: "created",
-      message: match
-        ? `OK – matchar befintlig person ${match.person.firstName} ${match.person.lastName} (${match.matchedBy}).`
-        : "OK – ny person skapas.",
-    });
-  }
-  return results;
+    return {
+      firstName: row.firstName.trim(), lastName: row.lastName.trim(),
+      email: row.email?.trim().toLowerCase() ?? "", phone: row.phone?.trim() ?? "",
+      personalNumber: row.personalNumber?.trim() ?? "", unitNumber: row.unitNumber.trim(),
+      contractNumber: row.contractNumber?.trim() ?? "", contractStartDate: row.contractStartDate,
+      rent: validation.status === "valid" ? validation.rent : null,
+      externalCustomerId: row.externalCustomerId?.trim() ?? "", externalSystem: row.externalSystem?.trim() ?? "",
+      inputError: validation.status === "error" ? validation.message : null,
+    };
+  });
 }
 
-/** Kör importen på riktigt. Varje rad i egen transaktion så att en felrad inte fäller övriga. */
+/** One scoped database request previews the complete bounded source. */
+export async function previewTenantImport(
+  organizationId: string, rows: TenantImportRow[], actorUserId: string,
+): Promise<ImportRowResult[]> {
+  return previewImportRowsRecord(organizationId, actorUserId, prepareTenantImportRows(rows));
+}
+
+/** Persist the source once and execute at most one fifty-row transaction. */
 export async function runTenantImport(
-  organizationId: string,
-  rows: TenantImportRow[],
-  actorUserId?: string,
-  fileName?: string
+  organizationId: string, rows: TenantImportRow[], actorUserId: string, _fileName?: string,
 ) {
-  const job = await createImportJobRecord({
-    organizationId,
-    totalRows: rows.length,
-    actorUserId,
-    fileName,
+  const prepared = await tenantImportJobCommand({
+    organizationId, actorUserId, command: "prepare", rows: prepareTenantImportRows(rows),
   });
-
-  const results: ImportRowResult[] = [];
-  let success = 0, errors = 0, skipped = 0;
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const rowNo = i + 1;
-    try {
-      const validation = validateImportRow(row);
-      if (validation.status === "error") {
-        results.push({ row: rowNo, ...validation });
-        errors++;
-        continue;
-      }
-      const { unit, hasActiveContract } = await getImportUnitState(organizationId, row.unitNumber);
-      if (!unit) {
-        results.push({ row: rowNo, status: "error", message: `Objekt ${row.unitNumber} finns inte.` });
-        errors++;
-        continue;
-      }
-      if (hasActiveContract) {
-        results.push({ row: rowNo, status: "skipped", message: "Objektet har redan aktivt avtal." });
-        skipped++;
-        continue;
-      }
-      const { person, contract } = await registerExistingTenant(
-        organizationId,
-        {
-          firstName: row.firstName,
-          lastName: row.lastName,
-          email: row.email || undefined,
-          phone: row.phone || undefined,
-          personalNumber: row.personalNumber || undefined,
-          unitId: unit.id,
-          contractNumber: row.contractNumber || undefined,
-          contractStartDate: validation.startDate,
-          rent: validation.rent,
-          externalSystem: row.externalSystem || undefined,
-          externalCustomerId: row.externalCustomerId || undefined,
-        },
-        actorUserId
-      );
-      results.push({
-        row: rowNo,
-        status: "created",
-        message: `Avtal ${contract.contractNumber} skapat.`,
-        contractId: contract.id,
-        personId: person.id,
-      });
-      success++;
-    } catch (e) {
-      results.push({ row: rowNo, status: "error", message: e instanceof Error ? e.message : "Okänt fel." });
-      errors++;
-    }
-  }
-
-  const updated = await finishImportJobRecord(organizationId, job.id, {
-    status: errors > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED",
-    successRows: success,
-    errorRows: errors,
-    skippedRows: skipped,
-    rowResults: results,
+  // Do not silently advance after a lost initial response: the existing durable
+  // offset is returned first, and the next confirmed request continues from it.
+  const job = prepared.processedRows > 0 || prepared.complete ? prepared : await tenantImportJobCommand({
+    organizationId, actorUserId, command: "batch", jobId: prepared.id, expectedOffset: 0,
   });
+  return { job, results: job.rowResults };
+}
 
-  await audit({
-    organizationId,
-    userId: actorUserId,
-    action: "tenant_import",
-    entityType: "import_job",
-    entityId: job.id,
-    after: { total: rows.length, success, errors, skipped },
-  });
-
-  return { job: updated, results };
+export async function continueTenantImport(
+  organizationId: string, actorUserId: string, jobId: string, expectedOffset: number,
+) {
+  if (!jobId || !Number.isSafeInteger(expectedOffset) || expectedOffset < 0) throw new Error("Ogiltig importfortsättning.");
+  const job = await tenantImportJobCommand({ organizationId, actorUserId, command: "batch", jobId, expectedOffset });
+  return { job, results: job.rowResults };
 }

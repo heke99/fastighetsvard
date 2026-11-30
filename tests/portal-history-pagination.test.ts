@@ -62,7 +62,8 @@ it("keeps the historical unit address and resolves the property for common areas
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
-    order: vi.fn().mockResolvedValue({ data: [] }),
+    order: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue({ data: [], error: null }),
   };
   from.mockImplementation((table) => table === "MaintenanceRequest" ? requestQuery : relatedQuery);
   adminFrom.mockImplementation((table) => ({

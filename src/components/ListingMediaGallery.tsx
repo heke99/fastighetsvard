@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ListingPhoto } from "@/components/ListingPhoto";
+import { privateListingImageSources } from "@/lib/listing-image";
 
 type GalleryImage = { id: string; url: string; caption?: string | null };
 
@@ -64,7 +65,7 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
             if (!start || images.length < 2 || event.changedTouches.length !== 1 || event.touches.length > 0) return;
             const dx = event.changedTouches[0].clientX - start.x, dy = event.changedTouches[0].clientY - start.y;
             if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
-          }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} src={current.url} alt={current.caption?.trim() || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
+          }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} {...(privateListingImageSources(current.url) ?? { src: current.url })} sizes="(min-width: 1152px) 1104px, 100vw" alt={current.caption?.trim() || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
         )}
         {images.length > 1 && <p className="mt-2 text-center text-sm text-stone-600">Svep i sidled eller använd bildknapparna.</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">

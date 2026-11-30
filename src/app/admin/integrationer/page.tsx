@@ -10,6 +10,7 @@ import { hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import {
   runSyncAction,
+  resumeIntegrationSyncAction,
   resolveReviewItemAction,
 } from "../actions";
 import { listAdminIntegrations } from "@/lib/repositories/admin-records";
@@ -198,6 +199,9 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                     {SYNC_STATUS_LABELS[job.status] ?? job.status}
                   </span>
                   {integrationFailureHelp(job.status,job.error) && <p className="mt-2 max-w-md text-xs text-red-700">{integrationFailureHelp(job.status,job.error)}</p>}{job.error && <details className="mt-2 text-xs"><summary className="min-h-11 cursor-pointer py-2">Teknisk felbeskrivning</summary><p className="max-w-md whitespace-pre-wrap [overflow-wrap:anywhere]">{job.error}</p></details>}
+                  {job.managed && ["PENDING","RUNNING"].includes(job.status) && <p className="mt-2 max-w-md text-xs text-stone-600">{job.itemsProcessed} av {job.itemsTotal} hämtade poster behandlade. Fler poster kan återstå att hämta. Arbetet fortsätter automatiskt.</p>}
+                  {job.managed && job.log?.phases && <ul className="mt-2 space-y-1 text-xs text-stone-600">{Object.entries(job.log.phases as Record<string,{state?:string;failures?:number}>).map(([domain,phase]) => <li key={domain}>{SYNC_JOB_LABELS[domain] ?? domain}: {phase.state === "FAILED" ? "hämtningen behöver återupptas" : phase.state === "LOADED" ? "hämtningen klar" : "hämtning pågår"}{phase.failures ? ` (${phase.failures} misslyckade försök)` : ""}</li>)}</ul>}
+                  {canUpdate && job.managed && (job.status === "FAILED" || (job.status === "COMPLETED_WITH_ERRORS" && job.itemsFailed > 0)) && <ActionForm action={resumeIntegrationSyncAction} submitLabel="Återuppta kvarvarande poster" submitClassName="btn-secondary" className="mt-3 space-y-2"><input type="hidden" name="jobId" value={job.id}/></ActionForm>}
                 </td>
                 <td className="py-2 pr-4 text-right">{job.itemsProcessed}</td>
                 <td className="py-2 pr-4 text-right">{job.itemsCreated}</td>

@@ -6,6 +6,8 @@ import { processInboundAccountingWebhooks } from "@/lib/services/inbound-account
 import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
 import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files";
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
+import { purgeExpiredTenantImportSources } from "@/lib/repositories/tenant-import-records";
+import { processIntegrationSyncQueue } from "@/lib/integrations/sync-worker";
 
 function isCronRequest(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
@@ -34,7 +36,7 @@ async function processWebhookQueue(cron=false) {
     return { ...await (cron?processWebhookCronBatches():processPendingDeliveries()), outbox };
   };
 
-  const [result, accounting, maintenanceMail, portalMail] = await Promise.all([
+  const [result, accounting, maintenanceMail, portalMail, integrationSync] = await Promise.all([
     outbound(),
     processInboundAccountingWebhooks(),
     processMaintenanceMailQueue().catch((error) => {
@@ -45,25 +47,30 @@ async function processWebhookQueue(cron=false) {
       console.error("FaddeBo portal email queue could not be processed");
       return null;
     }),
+    processIntegrationSyncQueue().catch(() => {
+      console.error("FaddeBo integration sync queue could not be processed");
+      return null;
+    }),
   ]);
   return NextResponse.json(
-    { data: { ...result, accounting, maintenanceMail, portalMail } },
-    { status: result.outbox && maintenanceMail && portalMail ? 200 : 503 },
+    { data: { ...result, accounting, maintenanceMail, portalMail, integrationSync } },
+    { status: result.outbox && maintenanceMail && portalMail && integrationSync && integrationSync.failed === 0 ? 200 : 503 },
   );
 }
 
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
   const startedAt = performance.now();
-  const [response, listingCleanup, maintenanceCleanup] = await Promise.all([
+  const [response, listingCleanup, maintenanceCleanup, importCleanup] = await Promise.all([
     processWebhookQueue(true),
     retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
     cleanupMaintenanceStaging().catch((error) => { console.error("FaddeBo maintenance staging cleanup failed", error); return null; }),
+    purgeExpiredTenantImportSources().catch(() => { console.error("FaddeBo expired import source cleanup failed"); return null; }),
   ]);
   const payload = await response.json();
-  const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null;
+  const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null && importCleanup !== null;
   const status = response.ok && cleanupOk ? 200 : 503;
-  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup } }, { status });
+  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup } }, { status });
   console.info(JSON.stringify({
     event: "faddebo.cron.completed",
     status,
@@ -84,9 +91,12 @@ export async function GET(req: NextRequest) {
     portalMailSent: logCount(payload.data?.portalMail?.sent),
     portalMailSkipped: logCount(payload.data?.portalMail?.skipped),
     portalMailFailed: logCount(payload.data?.portalMail?.failed),
+    integrationSyncProcessed: logCount(payload.data?.integrationSync?.processed),
+    integrationSyncFailed: logCount(payload.data?.integrationSync?.failed),
     listingChecked: logCount(listingCleanup?.checked),
     listingRemoved: logCount(listingCleanup?.removed),
     maintenanceStagingRemoved: logCount(maintenanceCleanup?.removed),
+    importSourcesRemoved: logCount(importCleanup),
   }));
   return result;
 }

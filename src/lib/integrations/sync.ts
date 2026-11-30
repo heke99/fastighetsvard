@@ -15,7 +15,6 @@ import {
   findContractByReference,
   findExternalReferenceRecord,
   findIntegrationPersonMatches,
-  finishIntegrationSyncJob,
   getIntegrationConnectionRecord,
   getIntegrationContract,
   getIntegrationInvoice,
@@ -24,9 +23,9 @@ import {
   persistExternalInvoiceRecord,
   queueSyncReviewRecord,
   resolveSyncReviewRecord,
-  startIntegrationSyncJob,
   upsertExternalReferenceRecord,
 } from "@/lib/repositories/integration-records";
+import { enqueueSyncJob, readSyncJob } from "@/lib/repositories/sync-jobs";
 
 /**
  * Synkronisering mot bokföringssystem.
@@ -185,6 +184,21 @@ async function queueForReview(
   });
 }
 
+/** One canonical customer-mapping operation, shared by legacy and durable sync. */
+export async function syncCustomerRecord(organizationId: string, externalSystem: string, customer: ExternalCustomer, syncJobId?: string) {
+  const match = await matchCustomer(organizationId, externalSystem, customer);
+  if (!match.certain || !match.personId) {
+    await queueForReview(organizationId, syncJobId ?? null, "customer", externalSystem, customer.externalId,
+      match.restricted ? { externalId: customer.externalId } : customer, match.reason ?? "Osäker matchning.");
+    return "review" as const;
+  }
+  await upsertExternalReferenceRecord({ organizationId, externalSystem, entityType: "customer", externalId: customer.externalId,
+    personId: match.personId, syncStatus: "synced", sourceVersion: customer.sourceVersion ?? null,
+    sourceUpdatedAt: customer.sourceUpdatedAt ? new Date(customer.sourceUpdatedAt) : null,
+    metadata: { customerNumber: customer.customerNumber ?? null } });
+  return "updated" as const;
+}
+
 /** Synka kunder från externt system. Idempotent. */
 export async function syncCustomers(
   organizationId: string,
@@ -198,37 +212,9 @@ export async function syncCustomers(
   for (const customer of customers) {
     counters.processed++;
     try {
-      const match = await matchCustomer(organizationId, connection.provider, customer);
-      if (!match.certain) {
-        await queueForReview(
-          organizationId,
-          opts.syncJobId ?? null,
-          "customer",
-          connection.provider,
-          customer.externalId,
-          match.restricted ? { externalId: customer.externalId } : customer,
-          match.reason ?? "Osäker matchning."
-        );
-        counters.skipped++;
-        continue;
-      }
-      let personId = match.personId;
-      if (!personId) {
-        counters.skipped++;
-        continue;
-      }
-      await upsertExternalReferenceRecord({
-        organizationId,
-        externalSystem: connection.provider,
-        entityType: "customer",
-        externalId: customer.externalId,
-        personId,
-        syncStatus: "synced",
-        sourceVersion: customer.sourceVersion ?? null,
-        sourceUpdatedAt: customer.sourceUpdatedAt ? new Date(customer.sourceUpdatedAt) : null,
-        metadata: { customerNumber: customer.customerNumber ?? null },
-      });
-      counters.updated++;
+      const result = await syncCustomerRecord(organizationId, connection.provider, customer, opts.syncJobId);
+      if (result === "updated") counters.updated++;
+      else counters.skipped++;
     } catch {
       counters.failed++;
     }
@@ -488,7 +474,7 @@ export async function upsertExternalPayment(
   return result.status;
 }
 
-/** Kör fullt synkjobb med loggning. */
+/** Persist first, then perform bounded work; cron can resume after interruption. */
 export async function runSyncJob(
   organizationId: string,
   connectionId: string,
@@ -499,71 +485,10 @@ export async function runSyncJob(
     throw new Error("Ogiltig synkjobbtyp.");
   }
   await getProviderForConnection(connectionId, organizationId);
-  const job = await startIntegrationSyncJob({
-    organizationId,
-    connectionId,
-    jobType,
-  });
-
-  const totals: SyncCounters = { processed: 0, created: 0, updated: 0, skipped: 0, failed: 0 };
-  const log: Record<string, SyncCounters> = {};
-  let error: string | null = null;
-
-  try {
-    if (jobType === "customers" || jobType === "full") {
-      const c = await syncCustomers(organizationId, connectionId, { syncJobId: job.id });
-      log.customers = c;
-      addCounters(totals, c);
-    }
-    if (jobType === "invoices" || jobType === "full") {
-      const c = await syncInvoices(organizationId, connectionId, { syncJobId: job.id });
-      log.invoices = c;
-      addCounters(totals, c);
-    }
-    if (jobType === "payments" || jobType === "full") {
-      const c = await syncPayments(organizationId, connectionId, { syncJobId: job.id });
-      log.payments = c;
-      addCounters(totals, c);
-    }
-  } catch (e) {
-    error = e instanceof Error ? e.message : "Okänt fel";
-  }
-
-  const finished = await finishIntegrationSyncJob({
-    organizationId,
-    jobId: job.id,
-    connectionId,
-    values: {
-      status: error ? "FAILED" : totals.failed > 0 ? "COMPLETED_WITH_ERRORS" : "COMPLETED",
-      itemsProcessed: totals.processed,
-      itemsCreated: totals.created,
-      itemsUpdated: totals.updated,
-      itemsSkipped: totals.skipped,
-      itemsFailed: totals.failed,
-      log,
-      error,
-    },
-  });
-
-  await audit({
-    organizationId,
-    userId: actorUserId,
-    actorType: actorUserId ? "user" : "system",
-    action: "integration_sync",
-    entityType: "integration_sync_job",
-    entityId: job.id,
-    after: { jobType, ...totals, error },
-  });
-
-  return finished;
-}
-
-function addCounters(target: SyncCounters, source: SyncCounters) {
-  target.processed += source.processed;
-  target.created += source.created;
-  target.updated += source.updated;
-  target.skipped += source.skipped;
-  target.failed += source.failed;
+  const job = await enqueueSyncJob(organizationId, connectionId, jobType, actorUserId);
+  const { processIntegrationSyncQueue } = await import("@/lib/integrations/sync-worker");
+  await processIntegrationSyncQueue({ organizationId, jobId: job.id, maxJobs: 1, budgetMs: 5000 });
+  return { ...await readSyncJob(organizationId, job.id), alreadyQueued: job.alreadyQueued };
 }
 
 /** Manuell rättning av granskningspost: koppla till person och kör om. */

@@ -1,6 +1,6 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { ImportRowResult, TenantImportProgress } from "@/lib/tenant-import-progress";
 
 type Row = Record<string, any>;
 
@@ -85,48 +85,42 @@ export async function createInvitationRecord(input: {
   return data as { id: string; email: string; personId: string; expiresAt: string };
 }
 
-export async function createImportJobRecord(input: {
-  organizationId: string;
-  totalRows: number;
-  actorUserId?: string;
-  fileName?: string;
-}) {
-  const { data, error } = await createAdminClient()
-    .from("ImportJob")
-    .insert({
-      id: randomUUID(),
-      organizationId: input.organizationId,
-      importType: "tenants",
-      fileName: input.fileName ?? null,
-      status: "RUNNING",
-      totalRows: input.totalRows,
-      createdByUserId: input.actorUserId ?? null,
-      startedAt: new Date().toISOString(),
-    })
-    .select("id,status,totalRows,successRows,errorRows,skippedRows,createdAt")
-    .single();
-  if (error) fail("Starta importjobb", error);
-  return data as unknown as Row;
+export async function previewImportRowsRecord(organizationId: string, actorUserId: string, rows: unknown[]) {
+  const { data, error } = await createAdminClient().rpc("preview_tenant_import_rows", {
+    p_organization_id: organizationId, p_actor_user_id: actorUserId, p_rows: rows,
+  });
+  if (error) fail("Förhandsgranska import", error);
+  return data as ImportRowResult[];
 }
 
-export async function finishImportJobRecord(
-  organizationId: string,
-  jobId: string,
-  input: {
-    status: string;
-    successRows: number;
-    errorRows: number;
-    skippedRows: number;
-    rowResults: unknown;
+export async function tenantImportJobCommand(input: {
+  organizationId: string;
+  actorUserId: string;
+  command: "prepare" | "batch" | "read" | "cancel";
+  jobId?: string;
+  rows?: unknown[];
+  expectedOffset?: number;
+}): Promise<TenantImportProgress> {
+  const { data, error } = await createAdminClient().rpc("tenant_import_job_command", {
+    p_organization_id: input.organizationId,
+    p_actor_user_id: input.actorUserId,
+    p_command: input.command,
+    p_job_id: input.jobId ?? null,
+    p_rows: input.rows ?? null,
+    p_expected_offset: input.expectedOffset ?? 0,
+  });
+  if (error) {
+    if (error.message?.includes("import_job_not_found")) throw new Error("Importjobbet hittades inte.");
+    if (error.message?.includes("import_permission_denied")) throw new Error("Du saknar behörighet till importen.");
+    if (error.message?.includes("import_offset_changed")) throw new Error("Importen har ändrats. Hämta det sparade resultatet och fortsätt därifrån.");
+    fail("Behandla importjobb", error);
   }
-) {
-  const { data, error } = await createAdminClient()
-    .from("ImportJob")
-    .update({ ...input, finishedAt: new Date().toISOString() })
-    .eq("organizationId", organizationId)
-    .eq("id", jobId)
-    .select("id,status,totalRows,successRows,errorRows,skippedRows,createdAt")
-    .single();
-  if (error) fail("Slutför importjobb", error);
-  return data as unknown as Row;
+  return data as TenantImportProgress;
+}
+
+export async function purgeExpiredTenantImportSources(): Promise<number> {
+  const { data, error } = await createAdminClient().rpc("purge_expired_tenant_import_sources", { p_limit: 100 });
+  if (error) fail("Rensa utgångna importunderlag", error);
+  if (!Number.isSafeInteger(data) || data < 0) throw new Error("Rensningen av importunderlag kunde inte bekräftas.");
+  return data as number;
 }

@@ -1,0 +1,87 @@
+import "server-only";
+import sharp from "sharp";
+import { LISTING_MEDIA_MAX_BYTES } from "@/lib/listing-upload";
+
+const CACHE_MAX_BYTES = 32 * 1024 * 1024;
+const CACHE_MAX_ENTRIES = 128;
+const CACHE_TTL_MS = 5 * 60_000;
+const variants = new Map<string, { bytes: Buffer; expiresAt: number }>();
+const pending = new Map<string, Promise<Buffer>>();
+const waiting: (() => void)[] = [];
+let cachedBytes = 0;
+let running = 0;
+
+export class ListingImageBusyError extends Error {}
+
+async function transformSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= 4) {
+    if (waiting.length >= 32) throw new ListingImageBusyError("Image processing capacity reached");
+    await new Promise<void>(resolve => waiting.push(resolve));
+  } else running += 1;
+  try { return await work(); }
+  finally {
+    const next = waiting.shift();
+    if (next) next(); else running -= 1;
+  }
+}
+
+export async function readListingImageBytes(response: Response): Promise<Buffer> {
+  const size = Number(response.headers.get("content-length"));
+  if (!response.body || size > LISTING_MEDIA_MAX_BYTES) throw new Error("Image exceeds size limit");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > LISTING_MEDIA_MAX_BYTES) throw new Error("Image exceeds size limit");
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally { reader.releaseLock(); }
+  if (!received) throw new Error("Empty image");
+  return Buffer.concat(chunks, received);
+}
+
+/** Call only after a fresh publication/property-scope check. Never HTTP-cache its output. */
+export async function listingImageVariant(storageKey: string, width: number, load: () => Promise<Buffer>): Promise<Buffer> {
+  const key = `${storageKey}:${width}:webp-v1`;
+  const existing = variants.get(key);
+  if (existing) {
+    variants.delete(key);
+    if (existing.expiresAt > Date.now()) {
+      variants.set(key, existing);
+      return existing.bytes;
+    }
+    cachedBytes -= existing.bytes.length;
+  }
+  const active = pending.get(key);
+  if (active) return active;
+  const processing = transformSlot(async () => {
+    const source = await load();
+    const image = sharp(source, { failOn: "warning", limitInputPixels: 40_000_000, pages: 1 });
+    const metadata = await image.metadata();
+    if (!metadata.width || !metadata.height || !["jpeg", "png", "webp", "avif", "heif"].includes(metadata.format ?? "")) {
+      throw new Error("Unsupported image");
+    }
+    const bytes = await image.rotate().resize({ width, withoutEnlargement: true })
+      .webp({ quality: 80, effort: 3 }).timeout({ seconds: 5 }).toBuffer();
+    while (variants.size && (cachedBytes + bytes.length > CACHE_MAX_BYTES || variants.size >= CACHE_MAX_ENTRIES)) {
+      const oldestKey = variants.keys().next().value!;
+      cachedBytes -= variants.get(oldestKey)!.bytes.length;
+      variants.delete(oldestKey);
+    }
+    if (bytes.length <= CACHE_MAX_BYTES) {
+      variants.set(key, { bytes, expiresAt: Date.now() + CACHE_TTL_MS });
+      cachedBytes += bytes.length;
+    }
+    return bytes;
+  });
+  pending.set(key, processing);
+  try { return await processing; }
+  finally { pending.delete(key); }
+}

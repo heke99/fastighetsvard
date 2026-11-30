@@ -71,7 +71,7 @@ export async function listAdminApiKeys(organizationId: string) {
 export async function listAdminImportJobs(organizationId: string, importType: string) {
   const { data, error } = await createAdminClient()
     .from("ImportJob")
-    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt")
+    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash")
     .eq("organizationId", organizationId)
     .eq("importType", importType)
     .order("createdAt", { ascending: false })
@@ -1222,7 +1222,7 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
   let personQuery = admin.from("Person").select("id,firstName,lastName,email", {count:"exact"}).eq("organizationId", organizationId).eq("protectedIdentity",false);
   if (personSearch) personQuery = personSearch.includes("@") ? personQuery.eq("email", personSearch.toLowerCase()) : personQuery.ilike("lastName", `%${escapeAdminSearch(personSearch)}%`);
   let jobQuery = admin.from("IntegrationSyncJob")
-    .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt,connection:IntegrationConnection!IntegrationSyncJob_connectionId_fkey(name,organizationId)",{count:"exact"})
+    .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt,managed,itemsTotal,nextAttemptAt,log,connection:IntegrationConnection!IntegrationSyncJob_connectionId_fkey(name,organizationId)",{count:"exact"})
     .eq("organizationId", organizationId);
   if (failedOnly) jobQuery = jobQuery.eq("status", "FAILED");
   const [connectionResult, jobResult, reviewResult, personResult] = await Promise.all([

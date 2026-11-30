@@ -5,17 +5,11 @@ point. It is navigation and decision history, not runtime source of truth.
 
 ## Active task
 
-The active task is the 2026-11-29 FaddeBo email template and connection delivery.
-Start with `email-rollout-20261129.md` and `docs/FADDEBO_EMAILS.md`. The user asks
-for the templates to be created and connected, including the correct Supabase
-sender. Hosted Auth configuration and real inbox delivery remain separate
-evidence boundaries; do not infer them from a successful code build.
+Complete the FAD-001–252 remediation and original acceptance register, with FAD-001 explicitly paused. Merge and production delivery are authorized after all release gates pass. Do not restart the separate original280 UI/UX delivery or the completed Hosted Auth template setup.
 
-The preceding original280 UI/UX delivery is preserved in
-`uiux-release-current-state.md`, `uiux-final-completion.md`,
-`uiux-completion-matrix.json` and the four `uiux-final-*` owner reports.
-Its historical task list must not restart during the email task. Final hosted
-UI/UX evidence remains in its canonical PR20 journal and release PR.
+All 252 original entries and closure requirements are now recovered. See `fad-source-index-001-252.md`, the canonical `fad-status-001-252.md` register and the 2026-11-30 domain checkpoints. Original source recovery is not verification. Keep the original reports and reproduction data private.
+
+Resend DNS and external email delivery remain deferred under the existing user decision. Preserve current Strato/Auth configuration. Production business data must not be changed by fixtures.
 
 ## Required read order
 
@@ -43,3 +37,13 @@ file/function/command resume point.
 Never store credentials, `.env` contents, tokens, private keys, personal
 numbers, tenant documents, customer data, production rows, full conversations,
 chain of thought, large terminal logs or source-file copies here.
+
+## Current completion batch (2026-11-30)
+
+- `fad-media-and-detail-20261130.md`: private image variants, durable media recovery and full detail histories.
+- `fad-154-20261130.md`: resumable tenant import and bounded retention.
+- `fad-201-20261130.md`: API key telemetry contention and actual database measurement.
+- `fad-signing-package-20261130.md`: PDF validation and complete immutable signing packages.
+- `fad-246-durable-sync-20261130.md`: fenced synchronization, checkpoints and atomic command receipts.
+
+New SQL, Storage and browser acceptance must pass the exact-head CI before any finding is recorded as fully verified.

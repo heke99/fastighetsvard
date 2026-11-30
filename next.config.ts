@@ -38,6 +38,10 @@ const listingImagePattern = listingImageRemotePattern();
 // emit the pre-patch renderer even after postinstall verifies the actual files.
 const reactPingCacheVersion = `|faddebo-react-ping-${createHash("sha256").update(JSON.stringify(reactPingPatch)).digest("hex")}`;
 const nextConfig: NextConfig = {
+  // The isolated PDF parser executes as a child process in the signing routes.
+  outputFileTracingIncludes: {
+    "/admin/avtal/*/signering": ["./scripts/validate-signing-pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.mjs", "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/pdfjs-dist/package.json"],
+  },
   experimental: { cpus: 2, serverActions: { bodySizeLimit: "5mb" } },
   images: { remotePatterns: listingImagePattern ? [listingImagePattern] : [] },
   poweredByHeader: false,

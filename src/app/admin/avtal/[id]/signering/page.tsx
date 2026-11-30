@@ -102,7 +102,7 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
         <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">
           <input type="hidden" name="contractId" value={data.id} />
           <input type="hidden" name="versionId" value={versionId ?? ""} />
-          <p className="text-sm text-stone-600">Kontrasigneringen verifierar samtliga avtalsfiler och sparar huvudavtalet med ett separat signeringsbevis.</p>
+          <p className="text-sm text-stone-600">Kontrasigneringen verifierar och låser avtalsfilen och samtliga bilagor. Hela dokumentpaketet och ett separat signeringsbevis sparas.</p>
           <label className="flex items-start gap-2">
             <input type="checkbox" name="confirm" value="1" required className="mt-1" />
             <span>Jag har granskat den signerade avtalsversionen och kontrasignerar för hyresvärden.</span>

@@ -1,0 +1,74 @@
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+import { createClient } from "@supabase/supabase-js";
+import { afterEach, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ loseResponse: false, rollback: false }));
+vi.mock("@/lib/supabase/admin", async importOriginal => {
+  const original = await importOriginal<typeof import("@/lib/supabase/admin")>();
+  return { createAdminClient: () => {
+    const client = original.createAdminClient();
+    return {
+      from: client.from.bind(client), storage: client.storage,
+      rpc: async (name: string, parameters: Record<string, unknown>) => {
+        const response = await client.rpc(name as never, (state.rollback && name === "append_listing_media"
+          ? { ...parameters, p_unit_id: "missing-fixture-unit" } : parameters) as never);
+        if (state.loseResponse && name === "append_listing_media" && !response.error) {
+          state.loseResponse = false;
+          return { data: null, error: { code: "fetch_error" } };
+        }
+        return response;
+      },
+    };
+  } };
+});
+import { uploadListingMedia } from "@/lib/repositories/listing-media";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const local = url && new URL(url).hostname === "127.0.0.1";
+const { FAD_MEDIA_ORG, FAD_MEDIA_UNIT, SUPABASE_SECRET_KEY } = process.env;
+const acceptance = it.runIf(Boolean(local && FAD_MEDIA_ORG && FAD_MEDIA_UNIT && SUPABASE_SECRET_KEY));
+const staged: string[] = [];
+afterEach(async () => {
+  state.loseResponse = false; state.rollback = false;
+  if (staged.length && url && SUPABASE_SECRET_KEY) {
+    const client = createClient(url, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+    expect((await client.storage.from("listing-media-staging").remove(staged.splice(0))).error).toBeNull();
+  }
+});
+
+async function fixture() {
+  const admin = createClient(url!, SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const id = randomUUID(); staged.push(id);
+  const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background: "blue" } }).png().toBuffer();
+  expect((await admin.storage.from("listing-media-staging").upload(id, bytes, { contentType: "image/png" })).error).toBeNull();
+  const key = `${FAD_MEDIA_ORG}/${FAD_MEDIA_UNIT}/image/${id}.png`;
+  return { admin, id, bytes, key, input: { organizationId: FAD_MEDIA_ORG!, unitId: FAD_MEDIA_UNIT!, media: [{ id, name: "fixture.png", kind: "IMAGE" as const, type: "image/png", size: bytes.length }] } };
+}
+
+acceptance("reconciles an actual commit after its response is lost and never acknowledges missing target bytes", async () => {
+  const { admin, id, bytes, key, input } = await fixture();
+  state.loseResponse = true;
+  expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 1, uploadedIds: [id] });
+  const row = await admin.from("UnitMedia").select("id,storageKey").eq("id", id).single();
+  expect(row.error).toBeNull(); expect(row.data?.storageKey).toBe(key);
+  const file = await admin.storage.from("listing-media").download(key);
+  expect(file.error).toBeNull(); expect(Buffer.from(await file.data!.arrayBuffer()).equals(bytes)).toBe(true);
+  expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 1, uploadedIds: [id] });
+  expect((await admin.storage.from("listing-media").remove([key])).error).toBeNull();
+  expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: [id] });
+  expect((await admin.from("UnitMedia").select("id").eq("id", id).single()).error).toBeNull();
+});
+
+acceptance("preserves retry bytes and a permanent object after an actual rolled-back SQL operation", async () => {
+  const { admin, id, bytes, key, input } = await fixture();
+  state.rollback = true;
+  expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: [id] });
+  expect((await admin.from("UnitMedia").select("id").eq("id", id).maybeSingle()).data).toBeNull();
+  const failedFile = await admin.storage.from("listing-media").download(key);
+  expect(failedFile.error).toBeNull(); expect(Buffer.from(await failedFile.data!.arrayBuffer()).equals(bytes)).toBe(true);
+  expect((await admin.storage.from("listing-media-staging").download(id)).error).toBeNull();
+  state.rollback = false;
+  expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 1, uploadedIds: [id] });
+  expect((await admin.from("UnitMedia").select("id").eq("id", id)).data).toHaveLength(1);
+});

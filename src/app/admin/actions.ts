@@ -42,9 +42,12 @@ import {
   parseTenantCsv,
   previewTenantImport,
   runTenantImport,
+  continueTenantImport,
   signTenantImportPreview,
   verifyTenantImportPreview,
 } from "@/lib/services/tenants";
+import { tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
+import { tenantImportMessage } from "@/lib/tenant-import-progress";
 import { changeListingStatus, slugify } from "@/lib/services/listings";
 import { changeApplicationStatus, sendOffer } from "@/lib/services/applications";
 import { changeContractStatus } from "@/lib/services/contracts";
@@ -52,6 +55,7 @@ import { addSharedMaintenanceReply } from "@/lib/repositories/maintenance-commen
 import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { changeMaintenanceStatus, createWorkOrder, changeWorkOrderStatus } from "@/lib/services/maintenance";
 import { runSyncJob, resolveReviewItem } from "@/lib/integrations/sync";
+import { resumeSyncJob } from "@/lib/repositories/sync-jobs";
 import { integrationFailureHelp } from "@/lib/integration-feedback";
 import { redeliver } from "@/lib/services/webhooks";
 import { generateApiKey, generateToken } from "@/lib/crypto";
@@ -773,7 +777,7 @@ export async function previewImportAction(
     if (!csv.trim()) return { status: "error", message: "Klistra in CSV-innehåll." };
     const { rows, errors } = parseTenantCsv(csv);
     if (errors.length) return { status: "error", message: errors.join(" ") };
-    const results = await previewTenantImport(user.organizationId!, rows);
+    const results = await previewTenantImport(user.organizationId!, rows, user.id);
     return {
       status: "success",
       message: `Förhandsgranskning klar: ${results.length} rader.`,
@@ -785,31 +789,37 @@ export async function previewImportAction(
 }
 
 export async function runImportAction(
-  _prev: AdminFormState,
+  previous: AdminFormState,
   formData: FormData
 ): Promise<AdminFormState> {
   const previewProof = String(formData.get("previewProof") ?? "");
   try {
     const user = await requirePermission("imports", "create");
-    const csv = String(formData.get("csv") ?? "");
-    if (!verifyTenantImportPreview(previewProof, user.organizationId!, user.id, csv)) {
-      return {
-        status: "error",
-        message: "Förhandsgranskningen gäller inte längre. Förhandsgranska innehållet igen.",
-        data: { previewProof },
-      };
+    const jobId = String(formData.get("jobId") ?? "");
+    let result;
+    if (jobId) {
+      if (String(formData.get("command") ?? "") === "cancel") {
+        const job = await tenantImportJobCommand({ organizationId: user.organizationId!, actorUserId: user.id, jobId, command: "cancel" });
+        result = { job, results: job.rowResults };
+      } else {
+        result = await continueTenantImport(user.organizationId!, user.id, jobId, Number(formData.get("expectedOffset")));
+      }
+    } else {
+      const csv = String(formData.get("csv") ?? "");
+      if (!verifyTenantImportPreview(previewProof, user.organizationId!, user.id, csv)) {
+        return { status: "error", message: "Förhandsgranskningen gäller inte längre. Förhandsgranska innehållet igen.", data: { previewProof } };
+      }
+      const { rows, errors } = parseTenantCsv(csv);
+      if (errors.length) return { status: "error", message: errors.join(" "), data: { previewProof } };
+      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv");
     }
-    const { rows, errors } = parseTenantCsv(csv);
-    if (errors.length) return { status: "error", message: errors.join(" "), data: { previewProof } };
-    const { job, results } = await runTenantImport(user.organizationId!, rows, user.id, "import.csv");
-    revalidatePath("/admin/hyresgaster");
+    if (result.job.complete) revalidatePath("/admin/hyresgaster");
     return {
-      status: "success",
-      message: `Import klar: ${job.successRows} skapade, ${job.skippedRows} överhoppade, ${job.errorRows} fel.`,
-      data: { results, previewProof },
+      status: "success", message: tenantImportMessage(result.job),
+      data: { results: result.results, job: result.job, previewProof },
     };
   } catch (e) {
-    return { ...errState(e), data: { previewProof } };
+    return { ...errState(e), data: { ...previous.data, previewProof } };
   }
 }
 
@@ -1105,8 +1115,32 @@ export async function runSyncAction(_previous: AdminFormState, formData: FormDat
     revalidatePath("/admin/integrationer");
     const help = integrationFailureHelp(String(result.status), typeof result.error === "string" ? result.error : null);
     if (help) return { status: "error", message: help };
+    if (result.status === "PENDING" || result.status === "RUNNING") return { status: "success",
+      message: `${result.alreadyQueued ? "En synkronisering pågår redan för anslutningen." : "Synkroniseringen är sparad i kön."} ${Number(result.itemsProcessed)} av ${Number(result.itemsTotal)} hämtade poster är behandlade. Arbetet fortsätter automatiskt; följ Synkjobb nedan.` };
     return { status: "success", message: `Synkroniseringen är klar. ${Number(result.itemsProcessed)} poster behandlades, ${Number(result.itemsCreated)} skapades och ${Number(result.itemsUpdated)} uppdaterades.` };
   } catch (error) { return error instanceof AuthError || error instanceof z.ZodError ? errState(error) : { status: "error", message: integrationFailureHelp("FAILED", error instanceof Error ? error.message : null) ?? "Synkroniseringen kunde inte startas." }; }
+}
+
+export async function resumeIntegrationSyncAction(_previous: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  try {
+    const user = await requirePermission("integrations", "update");
+    const jobId = z.string().min(1).max(200).parse(formData.get("jobId"));
+    await resumeSyncJob(user.organizationId!, jobId, user.id);
+    revalidatePath("/admin/integrationer");
+    return { status: "success", message: "Synkroniseringen återupptas automatiskt från de kvarvarande posterna. Redan sparade resultat bevaras." };
+  } catch (error) {
+    if (error instanceof AuthError || error instanceof z.ZodError) return errState(error);
+    const reason = error instanceof Error ? error.message : "";
+    return { status: "error", message: reason.includes("source_changed")
+      ? "Anslutningens datakälla har ändrats. Starta en ny synkronisering för att hämta ett aktuellt underlag."
+      : reason.includes("recovery_expired")
+        ? "Det sparade underlaget för återupptagning har löpt ut efter 30 dagar. Starta en ny synkronisering."
+        : reason.includes("already_active")
+          ? "En synkronisering pågår redan för anslutningen. Följ det aktuella jobbet nedan."
+          : reason.includes("integration_unavailable")
+            ? "Anslutningen är inaktiv eller otillgänglig. Kontrollera anslutningen före återupptagning."
+            : "Synkjobbet kunde inte återupptas. Uppdatera sidan och kontrollera jobbets aktuella status." };
+  }
 }
 
 export async function resolveReviewItemAction(
