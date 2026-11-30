@@ -1,4 +1,9 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import React from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import AdminReportsPage from "@/app/admin/rapporter/page";
+vi.mock("@/app/admin/rapporter/ReportPropertyPicker",()=>({ReportPropertyPicker:()=>null}));
+afterEach(()=>vi.unstubAllGlobals());
 const mocks = vi.hoisted(() => ({ user: vi.fn(), snapshot: vi.fn(), units: vi.fn(), audit: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/report-workspace", () => ({ getReportWorkspace: mocks.snapshot }));
@@ -72,3 +77,5 @@ it("returns a Swedish recoverable error for invalid filters without reading a re
   const response = await GET(new Request("https://app.example.invalid/admin/rapporter/export?fran=2026-03-30&till=2026-03-29"));
   expect(response.status).toBe(400); expect(await response.text()).toContain("Från-datum"); expect(mocks.snapshot).not.toHaveBeenCalled();
 });
+
+it("FAD-072: the rendered report hides the export link for read-only staff and exposes it for permitted staff",async()=>{vi.stubGlobal("React",React);const params={searchParams:Promise.resolve({fran:"2026-03-29",till:"2026-03-29"})};mocks.user.mockResolvedValue({id:"actor",organizationId:"org",permissions:["reports:read"]});expect(renderToStaticMarkup(await AdminReportsPage(params))).not.toContain("Exportera rapportöversikt CSV");mocks.user.mockResolvedValue({id:"actor",organizationId:"org",permissions:["reports:read","reports:export"]});expect(renderToStaticMarkup(await AdminReportsPage(params))).toContain("Exportera rapportöversikt CSV");});

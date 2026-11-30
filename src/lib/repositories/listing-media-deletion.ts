@@ -65,7 +65,8 @@ export async function retryListingMediaDeletions() {
   const claims = await claimDeletions();
   let removed = 0;
   for (const claim of claims) {
-    if (await removeClaimedMedia(claim)) removed += 1;
+    try { if (await removeClaimedMedia(claim)) removed += 1; }
+    catch (error) { console.error("FaddeBo media cleanup acknowledgement deferred", error); }
   }
   return { checked: claims.length, removed };
 }

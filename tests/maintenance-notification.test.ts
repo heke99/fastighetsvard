@@ -115,3 +115,5 @@ it("uses the first delivery attempt rather than an old queue date for the retry 
   expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "DEAD_LETTER", lastError: "retry_window_expired" }));
   expect(sendAlert).toHaveBeenCalledTimes(previousSendCount);
 });
+
+it("FAD-060: whitespace-only phone fields do not suppress a valid guest fallback",async()=>{notificationContext.mockResolvedValueOnce({contactPhone:"  ",person:null,guest:{name:"Guest",phone:" 0701234567 ",email:"guest@example.invalid"},unit:null,property:null});await deliverMaintenanceMail({id:"guest-fallback",organizationId:"organization",aggregateId:"request",eventType:"maintenance.mail.internal",recipient:null,attemptCount:1,createdAt:"2026-11-27T10:00:00Z"},"worker");expect(JSON.parse(sendAlert.mock.calls.at(-1)![0].text)).toMatchObject({reporterPhone:"0701234567"});});

@@ -90,3 +90,5 @@ describe("fenced listing media deletion", () => {
     expect(mock.finish).toHaveBeenLastCalledWith({ p_storage_key: other.storageKey, p_claim_token: other.claimToken, p_absent: false });
   });
 });
+
+it("FAD-005: a lost acknowledgement cannot prevent later independently claimed files from being cleaned",async()=>{const other={storageKey:"other/file",claimToken:"second",attempts:0};mock.claim.mockResolvedValue({data:[claim,other],error:null});mock.finish.mockRejectedValueOnce(new Error("lost acknowledgement")).mockResolvedValueOnce({data:true,error:null});expect(await retryListingMediaDeletions()).toEqual({checked:2,removed:1});expect(mock.remove).toHaveBeenNthCalledWith(2,[other.storageKey]);expect(mock.finish).toHaveBeenLastCalledWith({p_storage_key:other.storageKey,p_claim_token:other.claimToken,p_absent:true});});

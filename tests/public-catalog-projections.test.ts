@@ -66,3 +66,5 @@ it("FAD-166: cards and favorites retain only the cover and never request detail 
     expect(options).toBeUndefined();
   }
 });
+
+it("FAD-031: catalog rent filtering, sorting and returned amount use the same effective column",async()=>{const q={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),in:vi.fn().mockReturnThis(),gte:vi.fn().mockReturnThis(),lte:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),range:vi.fn().mockResolvedValue({data:[{id:"effective",rent:5000,unitRent:5000,media:[]}],count:1,error:null})};from.mockReturnValue(q);const result=await searchPublicListings({rentMin:5000,rentMax:5000,sort:"rent_asc"});expect(q.gte).toHaveBeenCalledWith("rent",5000);expect(q.lte).toHaveBeenCalledWith("rent",5000);expect(q.order).toHaveBeenCalledWith("rent",expect.objectContaining({ascending:true}));expect(result.items[0].rent).toBe(5000);});
