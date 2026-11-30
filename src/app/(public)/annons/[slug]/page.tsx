@@ -32,8 +32,8 @@ export async function generateMetadata({ params }: ListingPageProps): Promise<Me
   const listing = await loadListing(slug);
   if (!listing) return { robots: { index: false } };
 
-  const title = String(listing.seoTitle ?? "").trim() || String(listing.title);
-  const description = String(listing.seoDescription ?? "").trim()
+  const title = String(listing.seoTitle ?? "").trim() || String(listing.title ?? "").trim() || "Annons";
+  const description = String(listing.seoDescription ?? "").replace(/\s+/g, " ").trim()
     || String(listing.description ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
   return {
     title,
