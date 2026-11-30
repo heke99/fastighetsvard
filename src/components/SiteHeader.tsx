@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
+import { BoendeMenu } from "./BoendeMenu";
 
 interface HeaderUser {
   name: string;
@@ -13,13 +14,9 @@ interface HeaderUser {
 }
 
 const publicNav = [
-  { href: "/", label: "Startsida" },
   { href: "/lediga-bostader", label: "Lediga bostäder" },
   { href: "/lokaler", label: "Lokaler" },
-  { href: "/till-salu", label: "Till salu" },
-  { href: "/parkering", label: "Parkering" },
   { href: "/vara-fastigheter", label: "Våra fastigheter" },
-  { href: "/felanmalan", label: "Felanmälan" },
   { href: "/kontakt", label: "Kontakt" },
 ];
 
@@ -146,6 +143,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
                 </Link>
               </li>
             ))}
+            <li><BoendeMenu pathname={pathname} /></li>
           </ul>
         </nav>
 

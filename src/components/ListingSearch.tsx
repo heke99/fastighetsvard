@@ -82,7 +82,6 @@ export async function ListingSearchPage({
     furnished: bool(criteria.furnished),
     accessible: bool(criteria.accessible),
     pets: bool(criteria.pets),
-    parking: bool(criteria.parking),
     storage: bool(criteria.storage),
     shortTerm: bool(criteria.shortTerm),
     student: bool(criteria.student),
@@ -118,7 +117,6 @@ export async function ListingSearchPage({
   const commonCheckboxes = [
     { name: "elevator", label: "Hiss" },
     { name: "accessible", label: "Tillgänglighetsanpassad" },
-    { name: "parking", label: "Parkering" },
     { name: "storage", label: "Förråd" },
     { name: "shortTerm", label: "Korttidsavtal" },
   ];

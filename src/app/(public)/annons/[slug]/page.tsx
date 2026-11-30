@@ -100,7 +100,6 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
     unit.hasBalcony && "Balkong",
     unit.hasPatio && "Uteplats",
     unit.hasStorage && "Förråd ingår",
-    unit.hasParking && "Parkering finns",
     unit.furnished && "Möblerad",
     unit.accessible && "Tillgänglighetsanpassad",
     unit.petsAllowed && "Husdjur tillåtna",
