@@ -1,3 +1,5 @@
+> Active update, 2026-12-01: FAD-196/220/237 now have integrated source and targeted tests; exact SQL/browser/release gates are recorded in `fad-completion-20261201.md` and the completion PR. FAD-237 specifically concerns the effective application flag, including explicit false, not generic transfer audit. FAD-146 has a prepared ruleset but no activated protection. The row counts below remain the dated historical evidence snapshot and must not override those newer per-domain records. No broader closure is claimed.
+
 # FAD-001–252 — avstämt statusregister
 
 **Avstämning:** 2026-11-30 (17-ID evidence batch; PR #53/#55 are not treated as released). **Verifierad produktionsbas:** e49c5f8c254015ab7e0b5d7f8c963f6a7399b9e2 (PR #5–19). Produktionsdatabasens 110 migrationsversioner matchar repot.

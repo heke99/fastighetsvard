@@ -8,6 +8,8 @@ import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 import { verifySigningPackage } from "./e2e-signing-package.mjs";
 import { verifyListingMediaRuntime } from "./e2e-listing-media.mjs";
 import { verifyImportBrowser } from "./e2e-import.mjs";
+import { verifyRentalOccupancyBrowser } from "./e2e-rental-occupancy.mjs";
+import { verifyInternalTransferBrowser } from "./e2e-internal-transfer.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -934,3 +936,5 @@ await verifySigningPackage({ admin, app, organizationId: signingOrg, tenant: att
 await verifyListingMediaRuntime({ app, admin, runFixtureSql });
 
 await verifyImportBrowser({ app, admin, createAccount, runFixtureSql });
+await verifyRentalOccupancyBrowser({ app, admin, createAccount, runFixtureSql });
+await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql });

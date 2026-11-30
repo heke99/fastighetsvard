@@ -9,12 +9,17 @@ vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/report-workspace", () => ({ getReportWorkspace: mocks.snapshot }));
 vi.mock("@/lib/repositories/admin-report-export", () => ({ listAdminUnitReportRows: mocks.units }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
+import { RENTAL_OCCUPANCY_DEFINITION } from "@/lib/rental-occupancy";
+import { RentalOccupancy } from "@/components/admin/RentalOccupancy";
 import { buildReportMeasures, parseReportFilters, reportDay, reportQuery, reportStatusLabel, shiftReportDay, type ReportGroup, type ReportSnapshot } from "@/lib/report-workspace";
 import { GET } from "@/app/admin/rapporter/export/route";
 
 const group = (changes: Partial<ReportGroup>): ReportGroup => ({ period: "current", kind: "applications", status: "SUBMITTED", currency: null, count: 1, amount: 0, paid: 0, ordinary_count: 1, overdue_count: 0, overdue_balance: 0, ...changes });
-const snapshot: ReportSnapshot = { from: "2026-03-29", to: "2026-03-29", previousFrom: "2026-03-28", previousTo: "2026-03-28", days: 1, asOf: "2026-03-30T12:00:00Z", property: { id: "property", name: "Testfastighet" }, total: 0, rows: [], groups: [
+const snapshot: ReportSnapshot = { from: "2026-03-29", to: "2026-03-29", previousFrom: "2026-03-28", previousTo: "2026-03-28", days: 1, asOf: "2026-03-30T12:00:00Z", occupancyReferenceDay: "2026-03-30", property: { id: "property", name: "Testfastighet" }, total: 0, rows: [], groups: [
   group({ period: "snapshot", kind: "units", status: "RENTED", count: 3, currency: "SEK" }), group({ period: "snapshot", kind: "units", status: "PUBLISHED", count: 1, currency: "SEK" }),
+  group({ period: "snapshot", kind: "occupancy", status: "OCCUPIED", count: 2, currency: "SEK" }),
+  group({ period: "snapshot", kind: "occupancy", status: "AVAILABLE", count: 1, currency: "SEK" }),
+  group({ period: "snapshot", kind: "occupancy", status: "VACANT", count: 1, currency: "SEK" }),
   group({ count: 2 }), group({ period: "previous", count: 1 }),
   group({ kind: "invoices", status: "SENT", currency: "SEK", count: 1, amount: 1000, paid: 200, overdue_count: 1, overdue_balance: 800 }),
   group({ kind: "invoices", status: "CREDITED", currency: "SEK", count: 1, ordinary_count: 0, amount: -200, paid: -50 }),
@@ -79,3 +84,46 @@ it("returns a Swedish recoverable error for invalid filters without reading a re
 });
 
 it("FAD-072: the rendered report hides the export link for read-only staff and exposes it for permitted staff",async()=>{vi.stubGlobal("React",React);const params={searchParams:Promise.resolve({fran:"2026-03-29",till:"2026-03-29"})};mocks.user.mockResolvedValue({id:"actor",organizationId:"org",permissions:["reports:read"]});expect(renderToStaticMarkup(await AdminReportsPage(params))).not.toContain("Exportera rapportöversikt CSV");mocks.user.mockResolvedValue({id:"actor",organizationId:"org",permissions:["reports:read","reports:export"]});expect(renderToStaticMarkup(await AdminReportsPage(params))).toContain("Exportera rapportöversikt CSV");});
+
+
+it("FAD-220: separates current contractual occupancy from operational status, with one snapshot definition", async () => {
+  vi.stubGlobal("React", React);
+  const measures = buildReportMeasures(snapshot);
+  expect(measures.find(m => m.key === "occupancy-share")).toMatchObject({ current: 50, previous: null, status: "OCCUPIED", metric: "occupancy" });
+  expect(measures.find(m => m.key === "units-rented-share")).toMatchObject({ current: 75, previous: null });
+  expect(measures.find(m => m.label === "Hyresbeståndets objekt")).toMatchObject({ current: 4, previous: null });
+  expect(measures.find(m => m.label === "Tillgängliga utan aktuellt avtal")).toMatchObject({ current: 1, status: "AVAILABLE" });
+  const report = renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({ fran: snapshot.from, till: snapshot.to }) }));
+  const dashboard = renderToStaticMarkup(React.createElement(RentalOccupancy, { summary: { referenceDay: snapshot.occupancyReferenceDay, eligible: 4, occupied: 2, available: 1, vacant: 1, property: snapshot.property, unitType: null } }));
+  for (const html of [report, dashboard]) {
+    expect(html).toContain("50 %");
+    expect(html).toContain("2026-03-30");
+    expect(html).toContain(RENTAL_OCCUPANCY_DEFINITION);
+    expect(html).toContain("matt=occupancy");
+    expect(html).toContain("period=snapshot");
+    expect(html).toContain("status=OCCUPIED");
+  }
+  expect(dashboard).toContain("fastighet=property");
+  const response = await GET(new Request("https://app.example.invalid/admin/rapporter/export?fran=2026-03-29&till=2026-03-29"));
+  const csv = await response.text();
+  expect(csv).toContain("Aktuell avtalsbeläggning;Aktuell avtalsbeläggning;50;%");
+  expect(csv).toContain("Andel med status Uthyrd;75;%");
+  expect(csv).toContain("2026-03-30;Testfastighet;Alla objektstyper;");
+  expect(csv).toContain(RENTAL_OCCUPANCY_DEFINITION);
+});
+
+it("FAD-220: occupancy drill-through and complete export retain the property/category snapshot", async () => {
+  const { filters, errors } = parseReportFilters({ matt: "occupancy", status: "AVAILABLE", period: "previous", fastighet: "property", typ: "APARTMENT", fran: "2020-01-01", till: "2020-01-02" });
+  expect(errors).toEqual([]);
+  expect(filters.period).toBe("snapshot");
+  expect(reportQuery(filters)).toMatchObject({ matt: "occupancy", status: "AVAILABLE", period: "snapshot", fastighet: "property", typ: "APARTMENT" });
+  mocks.snapshot.mockResolvedValue({ ...snapshot, total: 1, rows: [{ kind: "occupancy", id: "unit", number: "1", unit_number: "1", unit_type: "APARTMENT", status: "AVAILABLE", day: "2026-03-30", amount: 7500, paid: 0, currency: "SEK", credit: false, overdue_balance: 0, property_name: "Testfastighet" }] });
+  const response = await GET(new Request(`https://app.example.invalid/admin/rapporter/export?${new URLSearchParams(reportQuery(filters))}`));
+  expect(response.status).toBe(200);
+  expect(mocks.snapshot).toHaveBeenCalledWith(expect.objectContaining({ metric: "occupancy", status: "AVAILABLE", period: "snapshot", propertyId: "property", unitType: "APARTMENT" }), true);
+  const csv = await response.text();
+  expect(csv).toContain("Avtalsbeläggning;1;Tillgänglig utan aktuellt avtal;2026-03-30;Testfastighet");
+  expect(csv).toContain(RENTAL_OCCUPANCY_DEFINITION);
+  expect(mocks.units).not.toHaveBeenCalled();
+  expect(buildReportMeasures({ ...snapshot, groups: [] }).find(m => m.key === "occupancy-share")).toMatchObject({ current: 0, previous: null });
+});

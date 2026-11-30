@@ -38,7 +38,12 @@ Never store credentials, `.env` contents, tokens, private keys, personal
 numbers, tenant documents, customer data, production rows, full conversations,
 chain of thought, large terminal logs or source-file copies here.
 
-## Current completion batch (2026-11-30)
+## Current completion batch (2026-12-01)
+
+- `fad-completion-20261201.md`: integrated 196/220/237 work and exact verification boundaries.
+- `fad-146-enforcement-2026-12-01.md`: prepared main ruleset and remaining administration/enforcement requirements.
+
+## Earlier domain checkpoints (2026-11-30)
 
 - `fad-media-and-detail-20261130.md`: private image variants, durable media recovery and full detail histories.
 - `fad-154-20261130.md`: resumable tenant import and bounded retention.

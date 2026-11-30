@@ -57,6 +57,8 @@ const postLockAuthenticatedRpcNames = new Set([
   "current_person_application_detail",
   "current_person_viewing_bookings",
   "run_admin_move_workflow",
+  "run_admin_internal_transfer",
+  "current_admin_internal_transfers",
   "schedule_listing_viewing",
   "current_person_document_catalog",
   "current_person_document_catalog_page",
@@ -107,6 +109,9 @@ const authenticatedRpcNames = new Set([
 ]);
 const serviceOnlyRpcNames = new Set([
   "prepare_contract_signing_package",
+  "queue_internal_transfer",
+  "queue_accepted_internal_transfer",
+  "complete_internal_transfer",
   "guard_signing_package_immutable",
   "guard_signing_storage_immutable",
   "contract_type_for_unit",
@@ -177,6 +182,8 @@ const serviceOnlyRpcNames = new Set([
   "register_contractor_work_order_photo",
   "sync_verified_auth_email_change",
   "report_workspace",
+  "rental_occupancy_units",
+  "rental_occupancy_summary",
   "queue_sync_review",
   "enqueue_integration_sync_job",
   "claim_integration_sync_job",

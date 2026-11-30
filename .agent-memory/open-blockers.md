@@ -4,7 +4,7 @@ The original requirements for all252 IDs are recovered privately; missing-source
 
 GitHub repository administration is not provided by the connector and the available browser is signed out; FAD146 protection and its intentional-red enforcement proof remain open. The real staging economic-provider adapter/credentials and actual property photograph assets must be identified before those external acceptance boundaries can close. Resend DNS and real external email are explicitly deferred.
 
-The working production Supabase project is `dmigdfbvudzexvdnbvrj`, under the existing kundexa connection, with134 applied migrations. No new batch migration is applied yet.
+The working production Supabase project is `dmigdfbvudzexvdnbvrj`, under the existing kundexa connection, with 139 applied migrations, compared exactly by version and name on 2026-12-01. The two completion migrations are not applied at this source checkpoint.
 
 ## Historical boundaries
 

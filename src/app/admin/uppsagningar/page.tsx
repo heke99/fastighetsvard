@@ -34,6 +34,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Uppsägningar</h1>
+      {canReadContract && <p><Link href="/admin/omflyttningar" className="btn-secondary">Interna omflyttningar</Link></p>}
       <nav aria-label="Filtrera uppsägningar" className="flex flex-wrap gap-2"><Link href="/admin/uppsagningar" aria-current={!upcoming ? "page" : undefined} className={!upcoming ? "btn-primary" : "btn-secondary"}>Alla</Link><Link href="/admin/uppsagningar?period=30" aria-current={upcoming ? "page" : undefined} className={upcoming ? "btn-primary" : "btn-secondary"}>Utflyttning inom 30 dagar</Link></nav>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[800px] text-sm">
