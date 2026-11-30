@@ -19,12 +19,14 @@ it("writes an explicit webhook state only to eligible subscriptions in the organ
     update: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
-    neq: vi.fn().mockResolvedValue({ error: null }),
+    neq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValueOnce({ data: { id: "hook-1" }, error: null }).mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: { id: "hook-1" }, error: null }),
   };
   from.mockReturnValue(query);
-  await toggleWebhookSubscription("org-1", "hook-1", false);
-  await toggleWebhookSubscription("org-1", "hook-1", false);
-  await toggleWebhookSubscription("org-1", "hook-1", true);
+  expect(await toggleWebhookSubscription("org-1", "hook-1", false)).toBe(true);
+  expect(await toggleWebhookSubscription("org-1", "hook-1", false)).toBe(false);
+  expect(await toggleWebhookSubscription("org-1", "hook-1", true)).toBe(true);
   expect(query.update.mock.calls.map(([values]) => values.isActive)).toEqual([false, false, true]);
   expect(query.neq.mock.calls).toEqual([["isActive", false], ["isActive", false], ["isActive", true]]);
   expect(query.is.mock.calls).toEqual(Array(3).fill(["retiredAt", null]));
