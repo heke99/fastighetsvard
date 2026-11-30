@@ -36,14 +36,14 @@ export async function listAdminAuditWorkspace(organizationId: string, filters: A
     ? await admin.from("User").select("id,personId").eq("organizationId", organizationId).in("id", targetUserIds)
     : { data: [], error: null };
   if (targetUsers.error) throw new Error("Revisionsloggens personkopplingar kunde inte kontrolleras.");
-  const users = new Map((targetUsers.data ?? []).map(row => [row.id, row.personId]));
+  const users = new Map<string, string | null>((targetUsers.data ?? []).map(row => [String(row.id), typeof row.personId === "string" ? row.personId : null] as const));
   const personIds = [...new Set([...directPersonIds, ...[...users.values()].filter((id): id is string => Boolean(id))])];
   // At most one target per event; a page is capped at 100.
   const persons = personIds.length
     ? await admin.from("Person").select("id,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
     : { data: [], error: null };
   if (persons.error) throw new Error("Revisionsloggens skyddade uppgifter kunde inte kontrolleras.");
-  const protection = new Map((persons.data ?? []).map(row => [row.id, row.protectedIdentity]));
+  const protection = new Map<string, boolean>((persons.data ?? []).map(row => [String(row.id), row.protectedIdentity !== false] as const));
   return { events: events.map(event => {
     const directIdentity = event.entityType === "person" || event.entityType === "user";
     const personId = event.entityType === "person" ? event.entityId : event.entityId ? users.get(event.entityId) : null;
