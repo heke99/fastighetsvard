@@ -14,11 +14,14 @@ export interface Pagination {
 
 export function parsePagination(req: NextRequest): Pagination {
   const url = new URL(req.url);
-  const page = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
-  const perPage = Math.min(
-    100,
-    Math.max(1, parseInt(url.searchParams.get("per_page") ?? "25", 10) || 25)
-  );
+  const rawPage = url.searchParams.get("page") ?? "1";
+  const rawSize = url.searchParams.get("per_page") ?? "25";
+  if (!/^\d+$/.test(rawPage) || !/^\d+$/.test(rawSize)) throw new ApiError(400, "invalid_pagination", "Ange heltal för page och per_page.");
+  const page = Number(rawPage);
+  const size = Number(rawSize);
+  const perPage = Math.min(100, size);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(size) || size < 1 ||
+      page * perPage > 2_147_483_647) throw new ApiError(400, "invalid_pagination", "Sidnumret eller sidstorleken är utanför tillåtet intervall.");
   return { page, perPage, skip: (page - 1) * perPage, take: perPage };
 }
 
