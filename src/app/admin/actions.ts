@@ -9,7 +9,7 @@ import { listingDeadline } from "@/lib/listing-deadline";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { parseWorkReport } from "@/lib/work-report";
-import { isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
+import { canAssignStaffRole, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
 import {
   deleteDraftListing,
@@ -1255,8 +1255,8 @@ export async function createStaffUserAction(
     const data = staffUserSchema.parse(Object.fromEntries(formData.entries()));
     const email = data.email.toLowerCase();
     const role = await getStaffRoleForAssignment(data.roleId, user.organizationId!);
-    if (["superadmin", "org-admin"].includes(role.slug) && !user.roleSlugs.includes("superadmin")) {
-      return { status: "error", message: "Endast ägarkontot kan tilldela ägar- eller bolagsadminroll." };
+    if (!canAssignStaffRole(user, role)) {
+      return { status: "error", message: "Du får inte tilldela den valda rollen eller behörigheter som du själv saknar." };
     }
     const authUser = await inviteManagedAuthUser({
       email,

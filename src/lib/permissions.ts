@@ -63,6 +63,19 @@ export function hasPermission(
   );
 }
 
+/** Match the database's provision_staff_user delegation rule before creating Auth invitations. */
+export function canAssignStaffRole(
+  actor: { roleSlugs: string[]; permissions: string[] },
+  role: { slug: string; permissions: string[] },
+): boolean {
+  if (role.slug === "contractor") return false;
+  if (actor.roleSlugs.includes("superadmin")) return true;
+  if (["superadmin", "org-admin"].includes(role.slug) || role.permissions.includes("*")) return false;
+  return role.permissions.every(permission => isValidPermission(permission) &&
+    (actor.permissions.includes("*") || actor.permissions.includes(permission) ||
+     actor.permissions.includes(permission.split(":")[0] + ":*")));
+}
+
 export interface PropertyPermissionScope {
   propertyId: string;
   permissions: string[];

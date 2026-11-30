@@ -118,6 +118,14 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   PERFORM set_config('request.jwt.claim.sub', approver::text, true);
+  -- FAD-137 original acceptance: closing partial signing restores the actual public catalog
+  -- only when no other business restriction remains.
+  INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,rent)
+  VALUES (org||'-listing',org,org||'-unit','Fixture',org||'-listing','Fixture','RENTAL','PUBLISHED',5000);
+  UPDATE public."Unit" SET status='CONTRACT_SENT' WHERE id=org||'-unit';
+  IF EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id=org||'-listing') THEN
+    RAISE EXCEPTION 'partially_signed_listing_visible';
+  END IF;
   BEGIN
     PERFORM public.close_partial_contract_signing(contract_id, replacement->>'versionId', 'Test av kontrollerat avslut');
     IF (SELECT status FROM public."Contract" c WHERE c.id = contract_id) <> 'RESCINDED'
@@ -125,6 +133,20 @@ BEGIN
       OR (SELECT status FROM public."Reservation" WHERE "contractId" = contract_id) <> 'RELEASED'
       OR (SELECT count(*) FROM public."ContractSignature" WHERE "signingSessionId" = session_id) <> 1
     THEN RAISE EXCEPTION 'partial_signing_close_failed'; END IF;
+    IF (SELECT status FROM public."Unit" WHERE id=org||'-unit') IS DISTINCT FROM 'PUBLISHED'::public."UnitStatus"
+       OR NOT EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id=org||'-listing') THEN
+      RAISE EXCEPTION 'closed_partial_signing_did_not_restore_public_listing';
+    END IF;
+    RAISE EXCEPTION 'close_fixture_restore' USING ERRCODE = 'P9999';
+  EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
+  END;
+  BEGIN
+    UPDATE public."Unit" SET status='BLOCKED' WHERE id=org||'-unit';
+    PERFORM public.close_partial_contract_signing(contract_id, replacement->>'versionId', 'Test av manuell spärr');
+    IF (SELECT status FROM public."Unit" WHERE id=org||'-unit') IS DISTINCT FROM 'BLOCKED'::public."UnitStatus"
+       OR EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id=org||'-listing') THEN
+      RAISE EXCEPTION 'partial_signing_close_overrode_manual_hold';
+    END IF;
     RAISE EXCEPTION 'close_fixture_restore' USING ERRCODE = 'P9999';
   EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
   END;

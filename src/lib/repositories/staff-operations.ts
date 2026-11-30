@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 
 export async function getStaffRoleForAssignment(roleId: string, organizationId: string) {
   const { data, error } = await createAdminClient()
@@ -12,7 +13,14 @@ export async function getStaffRoleForAssignment(roleId: string, organizationId: 
   if (data.organizationId && String(data.organizationId) !== organizationId) {
     throw new Error("Rollen tillhör en annan organisation.");
   }
+  const permissions = await readAllRelationRows(afterId => {
+    const query = createAdminClient().from("RolePermission").select("id,permission")
+      .eq("roleId", roleId).order("id").limit(RELATION_PAGE_SIZE);
+    return afterId === null ? query : query.gt("id", afterId);
+  });
+  if (permissions.error) throw new Error("Rollens behörigheter kunde inte verifieras.");
   return {
+    permissions: (permissions.data ?? []).map(row => String(row.permission)),
     id: String(data.id),
     organizationId: data.organizationId ? String(data.organizationId) : null,
     name: String(data.name),

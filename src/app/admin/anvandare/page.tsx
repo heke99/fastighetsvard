@@ -4,7 +4,7 @@ import { resendStaffActivationAction } from "./invitation-actions";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
+import { canAssignStaffRole, getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { RoleSelect } from "@/components/admin/RoleSelect";
@@ -37,7 +37,10 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
   const { users, roles, total } = await listAdminUsersAndRoles(user.organizationId, { pageSize, page: detailId ? 1 : page, search: detailId ? undefined : search, userId: detailId, active: detailId ? "all" : active });
   if (detailId && !users.length) notFound();
   const propertyLabels = await staffPropertyLabels(user.organizationId, users.flatMap(account => account.userRoles.map((assignment: { propertyId?: string }) => assignment.propertyId).filter(Boolean)));
-  const assignableRoles = roles.filter(role => role.slug !== "contractor" && (canAssignAdminRoles || !["superadmin", "org-admin"].includes(role.slug)));
+  const assignableRoles = roles.filter(role => canAssignStaffRole(user, {
+    slug: String(role.slug),
+    permissions: role.permissions.map((entry: { permission: string }) => entry.permission),
+  }));
   const roleOptions = assignableRoles.map(role => ({ id: String(role.id), name: String(role.name), description: String(role.description ?? ""), permissions: role.permissions.map((entry: { permission: string }) => entry.permission) }));
   const query = { sidstorlek: String(pageSize), status: active, ...(search ? { q: search } : {}) };
   const listHref = `/admin/anvandare?${new URLSearchParams({ ...query, sida: String(page) })}`;
