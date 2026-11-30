@@ -76,13 +76,13 @@ CREATE FUNCTION public.register_listing_media_recovery(
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
 AS $function$
 DECLARE pending public."ListingMediaDeletion"%ROWTYPE;
-DECLARE expected_prefix text;
+  expected_prefix text;
 BEGIN
  PERFORM public.assert_service_role();
  PERFORM 1 FROM public."Unit" WHERE id=p_unit_id AND "organizationId"=p_organization_id FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'unit_not_found' USING ERRCODE='P0002'; END IF;
  expected_prefix:=p_organization_id||'/'||p_unit_id||'/'||lower(p_kind::text)||'/'||p_media_id||'.';
- IF p_media_id !~ '^[A-Za-z0-9_-]{1,128}
+ IF p_media_id IS NULL OR p_media_id !~ '^[A-Za-z0-9_-]{1,128}$' OR p_kind IS NULL
  OR p_storage_key IS NULL
  OR left(p_storage_key,length(expected_prefix))<>expected_prefix
  OR substring(p_storage_key from length(expected_prefix)+1) NOT IN ('jpg','png','webp','avif')
