@@ -29,6 +29,9 @@ BEGIN
     (prefix||'-image1',prefix||'-unit','IMAGE','/api/media/annons/'||prefix||'-image1',0),
     (prefix||'-plan',prefix||'-unit','FLOORPLAN','/api/media/annons/'||prefix||'-plan',1),
     (prefix||'-image2',prefix||'-unit','IMAGE','/api/media/annons/'||prefix||'-image2',2);
+  INSERT INTO public."Property"(id,"organizationId",name,address,city,"photoUrl")
+    VALUES(prefix||'-empty',prefix,'Empty fixture','Testgatan 3','Teststad',
+      '/api/media/fastighet/'||prefix||'-empty/33333333-3333-3333-3333-333333333333');
   PERFORM set_config('ux.fixture',prefix,true);
 END;
 $fixture$;
@@ -109,9 +112,6 @@ BEGIN
   IF COALESCE((pg_temp.inspect_media_cleanup('property-photos/'||prefix||'-property/11111111-1111-1111-1111-111111111111')->>'notBefore')::timestamptz<=now(),false) IS NOT TRUE THEN RAISE EXCEPTION 'replaced_photo_not_queued'; END IF;
   -- FAD-151: deleting an otherwise empty property also queues its selected
   -- photo, without touching unrelated media. No actual storage is deleted.
-  INSERT INTO public."Property"(id,"organizationId",name,address,city,"photoUrl")
-    VALUES(prefix||'-empty',prefix,'Empty fixture','Testgatan 3','Teststad',
-      '/api/media/fastighet/'||prefix||'-empty/33333333-3333-3333-3333-333333333333');
   DELETE FROM public."Property" WHERE id=prefix||'-empty' AND "organizationId"=prefix;
   IF EXISTS(SELECT 1 FROM public."Property" WHERE id=prefix||'-empty')
      OR COALESCE((pg_temp.inspect_media_cleanup('property-photos/'||prefix||'-empty/33333333-3333-3333-3333-333333333333')->>'notBefore')::timestamptz<=now(),false) IS NOT TRUE
