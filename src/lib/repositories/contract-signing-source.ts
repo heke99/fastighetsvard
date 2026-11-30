@@ -174,16 +174,18 @@ export async function publishSigningSource(input: {
 export async function finalizeSigningSource(organizationId: string, contractId: string, expectedVersionId: string) {
   if (!safeId.test(organizationId) || !safeId.test(contractId)) throw new Error("Avtalet hittades inte.");
   const admin = createAdminClient();
-  const { data: contract } = await admin.from("Contract").select("id,status,landlordCountersignedAt")
+  const { data: contract, error: contractError } = await admin.from("Contract").select("id,status,landlordCountersignedAt")
     .eq("organizationId", organizationId).eq("id", contractId).maybeSingle();
-  if (!contract || (contract.status !== "SIGNED" && !contract.landlordCountersignedAt)) {
+  if (contractError || !contract || (contract.status !== "SIGNED" && !contract.landlordCountersignedAt)) {
     throw new Error("Avtalet kan inte kontrasigneras i sitt nuvarande läge.");
   }
-  const { data: version } = await admin.from("ContractVersion").select("id,documentHash,sourceAssets")
+  const { data: version, error: versionError } = await admin.from("ContractVersion").select("id,documentHash,sourceAssets")
     .eq("contractId", contractId).order("versionNumber", { ascending: false }).limit(1).maybeSingle();
   const assets = version?.sourceAssets as SigningAsset[] | null;
-  if (!version || version.id !== expectedVersionId || !safeId.test(version.id) ||
-      !Array.isArray(assets) || assets.length < 1 || assets.length > 5) {
+  if (versionError || !version || version.id !== expectedVersionId || !safeId.test(version.id) ||
+      typeof version.documentHash !== "string" || !/^[a-f0-9]{64}$/i.test(version.documentHash) ||
+      !Array.isArray(assets) || assets.length < 1 || assets.length > 5 ||
+      assets.some(asset => !asset || typeof asset.key !== "string") || new Set(assets.map(asset => asset.key)).size !== assets.length) {
     throw new Error("Avtalsversionen har ändrats eller saknar verifierbart signeringsunderlag. Ladda om sidan.");
   }
   const verified: Array<{ name: string; file: Blob }> = [];

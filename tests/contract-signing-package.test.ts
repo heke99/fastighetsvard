@@ -142,3 +142,23 @@ it("rejects a stale version before reading any files", async () => {
   expect(f.upload).not.toHaveBeenCalled();
   expect(f.finalize).not.toHaveBeenCalled();
 });
+
+it("FAD-248: rejects duplicate source identities before reading or writing package bytes", async () => {
+  const f = fixture();
+  f.assets[1] = { ...f.assets[0], name: "duplicate.pdf" };
+  await expect(finalizeSigningSource(org, contract, version)).rejects.toThrow("Avtalsversionen har ändrats");
+  expect(f.sourceRead).not.toHaveBeenCalled();
+  expect(f.upload).not.toHaveBeenCalled();
+  expect(f.prepare).not.toHaveBeenCalled();
+  expect(f.finalize).not.toHaveBeenCalled();
+});
+
+it("FAD-247: rejects an embedded file even when the PDF is readable and the hash matches", async () => {
+  const f = fixture();
+  const bytes = createSigningPdfFixture("with attachment", { embedded: true });
+  f.assets[1].sha256 = hash(bytes);
+  f.sources.set(f.assets[1].key, new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
+  await expect(finalizeSigningSource(org, contract, version)).rejects.toThrow("bilaga-1.pdf: filen måste vara en läsbar PDF");
+  expect(f.upload).not.toHaveBeenCalled();
+  expect(f.finalize).not.toHaveBeenCalled();
+});

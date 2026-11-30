@@ -12,6 +12,7 @@ import { ViewingBookingForm } from "@/components/ViewingBookingForm";
 import { listMyViewingBookings } from "@/lib/repositories/portal-records";
 import { ShareListing } from "@/components/ShareListing";
 import { ListingMediaGallery } from "@/components/ListingMediaGallery";
+import { listingMediaOfKind } from "@/lib/listing-image";
 import {
   hasCurrentActiveApplication,
   getCurrentActiveTenancy,
@@ -71,8 +72,8 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
     PARKING: { href: "/parkering", label: "Parkering" },
   }[listing.category];
   const isSale = listing.category === "SALE";
-  const images = unit.media.filter((m) => m.kind === "IMAGE");
-  const floorplans = unit.media.filter((m) => m.kind === "FLOORPLAN");
+  const images = listingMediaOfKind(unit.media, "IMAGE");
+  const floorplans = listingMediaOfKind(unit.media, "FLOORPLAN");
   const [cover, ...otherPhotos] = images;
 
   const facts: [string, string][] = [

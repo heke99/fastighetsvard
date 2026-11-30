@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { renderToStaticMarkup } from "react-dom/server";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { LISTING_IMAGE_WIDTHS, privateListingImageSources } from "@/lib/listing-image";
+import { LISTING_IMAGE_WIDTHS, listingMediaOfKind, privateListingImageSources } from "@/lib/listing-image";
 import { listingImageVariant, readListingImageBytes } from "@/lib/listing-image-variants";
 import { LISTING_MEDIA_MAX_BYTES } from "@/lib/listing-upload";
 import { ListingPhoto } from "@/components/ListingPhoto";
@@ -62,4 +62,18 @@ describe("authorized responsive listing images", () => {
     await expect(readListingImageBytes(response)).rejects.toThrow("size limit");
     await expect(readListingImageBytes(new Response(null))).rejects.toThrow();
   });
+});
+
+it("FAD-006/115: all catalog views select the same first usable photo; floor plans stay separate",()=>{
+ const media=[{id:"plan",kind:"FLOORPLAN",url:"/plan"},{id:"empty",kind:"IMAGE",url:" "},{id:"first",kind:"IMAGE",url:"/first"},{id:"second",kind:"IMAGE",url:"/second"}];
+ expect(listingMediaOfKind(media,"IMAGE").map(item=>item.id)).toEqual(["first","second"]);
+ expect(listingMediaOfKind(media,"FLOORPLAN").map(item=>item.id)).toEqual(["plan"]);
+ expect(listingMediaOfKind(undefined,"IMAGE")).toEqual([]);
+});
+it("FAD-115: private list images are lazy while the detail cover is prioritized",()=>{
+ vi.stubGlobal("React",React);
+ const props={src:"/api/media/annons/photo-1",alt:"Objektet",sizes:"100vw",className:"object-cover"};
+ expect(renderToStaticMarkup(<ListingPhoto {...props}/>)).toContain('loading="lazy"');
+ const hero=renderToStaticMarkup(<ListingPhoto {...props} priority/>);
+ expect(hero).toContain('loading="eager"'); expect(hero).toContain('fetchPriority="high"');
 });

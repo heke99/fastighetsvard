@@ -1,0 +1,13 @@
+# FAD stage 13 — 2026-12-01
+
+Base: merged PR #67, 544048122338583074f66e40482dfd140e3d9a6b. Actual follow-up changes, not a blanket claim of closure.
+
+- FAD-236: exact submission receipt, valid saved identity and owned, non-draft, timestamped success banner. Tests for malformed/mismatched receipts.
+- FAD-160: ambiguous duplicate and empty recovery fragments fail closed. External mail acceptance remains deferred.
+- FAD-217: scoped preparation key, explicit reconciliation and exact null completion acknowledgement. No deletion of production records by this change or its tests; full retention policy/acceptance remains separate.
+- FAD-006/115: consistent usable photo selection across card, detail and catalog; explicit eager/lazy regression. Actual property photography and hosted performance remain separate.
+- FAD-051: smoke checks for the three intended rental/commercial catalogs. Preserve the deliberate rental-only policy from migration 20261130092813; do not reopen disabled sale/parking routes.
+- FAD-247: reject embedded files even in otherwise readable PDF; static synthetic test.
+- FAD-248: reject malformed manifest hash, read errors and duplicate source identities before copying. Existing immutable byte verification retained.
+
+No new migration, no DNS change. Run all four CI gates on exact head and merged main before promoting. Do not mark the remaining seven planned FAD IDs complete from this work alone.

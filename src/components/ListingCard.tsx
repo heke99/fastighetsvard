@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Listing, Unit, UnitMedia } from "@/lib/database-types";
 import { FavoriteButton } from "./FavoriteButton";
 import { ListingPhoto } from "./ListingPhoto";
+import { listingMediaOfKind } from "@/lib/listing-image";
 
 export type ListingWithUnit = Listing & {
   unit: Unit & { media?: UnitMedia[] };
@@ -44,7 +45,7 @@ export function ListingCard({
   showFavorite?: boolean;
 }) {
   const { unit } = listing;
-  const image = unit.media?.find((media) => media.kind === "IMAGE");
+  const image = listingMediaOfKind(unit.media, "IMAGE")[0];
   const isSale = listing.category === "SALE";
   const listingHref = `/annons/${encodeURIComponent(listing.slug)}`;
 

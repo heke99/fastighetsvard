@@ -46,3 +46,8 @@ export function listingImageRemotePattern() {
     ? { protocol: "https" as const, hostname: origin.hostname, port: origin.port, pathname: `${listingMediaPath}**`, search: "" }
     : undefined;
 }
+
+/** Keep the canonical catalog order; never use a floor plan or an empty source as a photo cover. */
+export function listingMediaOfKind<T extends Record<string, unknown>>(media: readonly T[] | null | undefined, kind: "IMAGE" | "FLOORPLAN"): T[] {
+  return (media ?? []).filter(item => item.kind === kind && typeof item.url === "string" && item.url.trim().length > 0);
+}
