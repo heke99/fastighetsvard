@@ -6,9 +6,10 @@ import { isWorkOrderScheduleOverdue, WORK_ORDER_PRIORITIES } from "@/lib/work-or
 type Row = Record<string, any>;
 export function WorkOrderSummary({ order, contractor = false, canReadMaintenance = false }: { order: Row; contractor?: boolean; canReadMaintenance?: boolean }) {
   const request = order.request;
-  const address = request?.unit ?? request?.property;
+  const address = [request?.unit, request?.property].find(location => typeof location?.address === "string" && location.address.trim() && typeof location.city === "string" && location.city.trim()) ?? [request?.unit, request?.property].find(location => location?.address?.trim());
+  const addressLabel = [address?.address?.trim(), address?.city?.trim()].filter(Boolean).join(", ");
   return <section className="card min-w-0 space-y-4 p-5 [overflow-wrap:anywhere]" aria-labelledby="work-order-heading">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="text-sm text-stone-600">Arbetsorder #{order.orderNumber}</p><h2 id="work-order-heading" className="mt-1 break-words text-xl font-semibold">{order.title}</h2><p className="mt-1 text-sm text-stone-600">{address ? `${address.address}, ${address.city}` : "Platsen framgår av arbetsbeskrivningen"}</p></div><WorkOrderStatusBadge status={order.status} /></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="text-sm text-stone-600">Arbetsorder #{order.orderNumber}</p><h2 id="work-order-heading" className="mt-1 break-words text-xl font-semibold">{order.title}</h2><p className="mt-1 text-sm text-stone-600">{addressLabel || "Platsen framgår av arbetsbeskrivningen"}</p></div><WorkOrderStatusBadge status={order.status} /></div>
     <p className="break-words whitespace-pre-wrap text-stone-700">{order.description}</p>
     {address?.address && address?.city && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${address.address}, ${address.city}, Sverige`)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">Visa vägbeskrivning <span className="sr-only">i Google Maps, öppnas i ny flik</span></a>}
     <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">

@@ -1169,10 +1169,10 @@ export async function toggleSubscriptionFormAction(_previous: AdminFormState, fo
     const desired = data.isActive === "true";
     const before = await webhookSubscriptionState(user.organizationId!, data.subscriptionId);
     if (!before || before.retiredAt) return { status: "error", message: "Prenumerationen är avslutad eller kunde inte hittas." };
-    await toggleWebhookSubscription(user.organizationId!, data.subscriptionId, desired);
+    const changed = await toggleWebhookSubscription(user.organizationId!, data.subscriptionId, desired);
     const after = await webhookSubscriptionState(user.organizationId!, data.subscriptionId);
     if (!after || after.retiredAt || after.isActive !== desired) return { status: "error", message: "Prenumerationen har ändrats. Kontrollera dess aktuella status innan du försöker igen." };
-    if (before.isActive !== after.isActive) await audit({ organizationId: user.organizationId, userId: user.id, action: "update", entityType: "webhook_subscription", entityId: data.subscriptionId, before: { isActive: before.isActive }, after: { isActive: after.isActive } });
+    if (changed) await audit({ organizationId: user.organizationId, userId: user.id, action: "update", entityType: "webhook_subscription", entityId: data.subscriptionId, before: { isActive: before.isActive }, after: { isActive: after.isActive } });
     revalidatePath("/admin/webhooks");
     return { status: "success", message: desired ? "Prenumerationen är aktiverad." : "Prenumerationen är avstängd. Inga nya leveranser skickas medan den är avstängd." };
   } catch (error) { return errState(error); }

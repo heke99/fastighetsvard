@@ -129,6 +129,11 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
         </ol>
       </nav>
 
+      <div className="mb-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
+        <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
+        {listing.applicationDeadline && <p className="mb-3 text-sm text-stone-600">Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}</p>}
+        {(!applicationClosed || existingApplication) && <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? applicationLabel : "Logga in för att ansöka"}</Link>}
+      </div>
       <div className="relative aspect-[16/8] overflow-hidden rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200">
         {cover ? (
           <ListingMediaGallery images={images} title={String(listing.title)} mode="cover" />
@@ -147,11 +152,6 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
       {existingApplication && <p className="mt-4 rounded-lg bg-brand-50 p-3 text-brand-900">Du har redan en aktiv ansökan till detta objekt. <Link href="/mina-sidor/ansokningar" className="inline-flex min-h-11 items-center font-semibold underline">Följ din ansökan</Link></p>}
       {applicationClosed && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">Ansökningstiden har gått ut. Redan inskickade ansökningar går att följa på Mina sidor.</p>}
       <div className="mt-4"><ShareListing title={String(listing.title)} path={`/annons/${encodeURIComponent(listing.slug)}`} /></div>
-      <div className="mt-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
-        <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
-        {listing.applicationDeadline && <p className="mb-3 text-sm text-stone-600">Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}</p>}
-        {(!applicationClosed || existingApplication) && <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? applicationLabel : "Logga in för att ansöka"}</Link>}
-      </div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
         <div>
           <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">{listing.title}</h1>

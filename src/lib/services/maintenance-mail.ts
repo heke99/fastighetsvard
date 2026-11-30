@@ -20,15 +20,35 @@ type MaintenanceMailJob = {
   payload?: { firstAttemptAt?: string; frozenEmail?: string };
 };
 
+export function maintenanceMailRetryFailure(job: Pick<MaintenanceMailJob, "attemptCount" | "payload">, now = Date.now()) {
+  const first = job.payload?.firstAttemptAt;
+  if (job.attemptCount > 1 && (!first || !job.payload?.frozenEmail)) return "legacy_delivery_requires_review";
+  if (first) {
+    const instant = Date.parse(first);
+    if (!Number.isFinite(instant) || instant > now + 300_000 || now - instant >= 23 * 3_600_000) return "retry_window_expired";
+  }
+  return null;
+}
+
+async function renewMaintenanceMailLease(job: MaintenanceMailJob, workerId: string) {
+  const now = Date.now();
+  const renewed = await createAdminClient().from("OutboxEvent")
+    .update({ leaseExpiresAt: new Date(now + 120_000).toISOString() })
+    .eq("id", job.id).eq("organizationId", job.organizationId).eq("status", "PROCESSING")
+    .eq("claimedBy", workerId).gt("leaseExpiresAt", new Date(now).toISOString()).select("id").maybeSingle();
+  if (renewed.error || !renewed.data) throw new Error("maintenance_mail_lease_lost");
+}
+
 export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:string) {
+  const blocked = maintenanceMailRetryFailure(job);
+  if (blocked) throw new Error(blocked);
   if (job.payload?.frozenEmail) {
     const input=JSON.parse(decryptSecret(job.payload.frozenEmail)) as SendEmailInput;
     if(input.idempotencyKey!==`maintenance-mail/${job.id}`) throw new Error("mail_snapshot_mismatch");
+    await renewMaintenanceMailLease(job, workerId);
     await sendEmail(input);
     return;
   }
-  // Legacy retries may already have been accepted with an unknown rendered body.
-  if(job.attemptCount>1 && !job.payload?.firstAttemptAt) throw new Error("legacy_delivery_requires_review");
   const key = `maintenance-mail/${job.id}`;
   let rendered:SendEmailInput|null;
   if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
@@ -46,6 +66,7 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
   const saved=await createAdminClient().from("OutboxEvent").update({payload}).eq("id",job.id).eq("organizationId",job.organizationId).eq("status","PROCESSING").eq("claimedBy",workerId).select("id").maybeSingle();
   if(saved.error||!saved.data)throw new Error("mail_snapshot_not_saved");
   job.payload=payload;
+  await renewMaintenanceMailLease(job, workerId);
   await sendEmail(rendered);
 }
 
@@ -62,13 +83,10 @@ export async function processMaintenanceMailQueue() {
     try {
       // Resend keeps an idempotency key for 24 hours. Do not retry an uncertain
       // delivery after that window, even if the worker was offline.
-      const firstAttemptAt=job.payload?.firstAttemptAt;
-      if (job.attemptCount>1 && !firstAttemptAt) {
-        status="DEAD_LETTER";
-        lastError="legacy_delivery_requires_review";
-      } else if (firstAttemptAt && (!Number.isFinite(Date.parse(firstAttemptAt)) || now - Date.parse(firstAttemptAt) >= 23 * 3_600_000)) {
+      const retryFailure = maintenanceMailRetryFailure(job, now);
+      if (retryFailure) {
         status = "DEAD_LETTER";
-        lastError = "retry_window_expired";
+        lastError = retryFailure;
       } else {
         await deliverMaintenanceMail(job,workerId);
       }

@@ -52,7 +52,7 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
                 <div className="min-w-0">
                   <p className="break-words font-semibold text-stone-900">{retired ? 'Äldre sökning' : s.name}</p>
                   <p className="break-words text-sm text-stone-500">{filterText}</p>
-                  <p className="mt-2 text-xs text-stone-600">Sparad sökning · Automatiska e-postutskick är inte aktiverade.</p>
+                  <p className="mt-2 text-xs text-stone-600">Sparad sökning · Inga automatiska e-post- eller SMS-aviseringar skickas.</p>
                 </div>
                 <div className="grid min-w-0 grid-cols-1 gap-2 sm:w-56 sm:shrink-0">
                   {!retired && <><Link href={savedSearchHref(criteria)} className="btn-secondary w-full">Visa träffar</Link>
