@@ -4,6 +4,29 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { auditDateBoundary, type AuditFilters } from "@/lib/admin-audit";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
 
+// Audit snapshots are untrusted historical JSON, including nested relations.
+function snapshotPersonReferences(...snapshots: unknown[]) {
+  const ids = new Set<string>();
+  let unsafe = false, historical = false, nodes = 0;
+  function visit(value: unknown, depth: number) {
+    if (unsafe) return;
+    if (++nodes > 2048 || depth > 16) { unsafe = true; return; }
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
+    for (const [key, item] of Object.entries(value)) {
+      if (/personId$/i.test(key) && item != null) {
+        if (typeof item !== "string" || !item.trim() || item.length > 200) { unsafe = true; return; }
+        ids.add(item);
+        if (ids.size > 50) { unsafe = true; return; }
+      }
+      if (key === "protectedIdentity" && item !== false && item != null) historical = true;
+      visit(item, depth + 1);
+    }
+  }
+  for (const snapshot of snapshots) visit(snapshot, 0);
+  return { ids, unsafe, historical };
+}
+
 export async function listAdminAuditWorkspace(organizationId: string, filters: AuditFilters, page = 1, pageSize = 50) {
   const actor = await requirePermission("audit", "read");
   if (actor.organizationId !== organizationId) throw new Error("Behörighet saknas för organisationen.");
@@ -37,22 +60,23 @@ export async function listAdminAuditWorkspace(organizationId: string, filters: A
     : { data: [], error: null };
   if (targetUsers.error) throw new Error("Revisionsloggens personkopplingar kunde inte kontrolleras.");
   const users = new Map<string, string | null>((targetUsers.data ?? []).map(row => [String(row.id), typeof row.personId === "string" ? row.personId : null] as const));
-  const personIds = [...new Set([...directPersonIds, ...[...users.values()].filter((id): id is string => Boolean(id))])];
-  // At most one target per event; a page is capped at 100.
-  const persons = personIds.length
-    ? await admin.from("Person").select("id,protectedIdentity").eq("organizationId", organizationId).in("id", personIds)
-    : { data: [], error: null };
-  if (persons.error) throw new Error("Revisionsloggens skyddade uppgifter kunde inte kontrolleras.");
-  const protection = new Map<string, boolean>((persons.data ?? []).map(row => [String(row.id), row.protectedIdentity !== false] as const));
-  return { events: events.map(event => {
+  const references = events.map(event => snapshotPersonReferences(event.before, event.after));
+  const personIds = [...new Set([...directPersonIds, ...[...users.values()].filter((id): id is string => Boolean(id)),
+    ...references.flatMap(ref => ref.unsafe || ref.historical ? [] : [...ref.ids])])];
+  // Bounded queries keep the protection check scoped even for multi-party snapshots.
+  const protection = new Map<string, boolean>();
+  for (let offset = 0; offset < personIds.length; offset += 50) {
+    const persons = await admin.from("Person").select("id,protectedIdentity").eq("organizationId", organizationId).in("id", personIds.slice(offset, offset + 50));
+    if (persons.error) throw new Error("Revisionsloggens skyddade uppgifter kunde inte kontrolleras.");
+    for (const row of persons.data ?? []) protection.set(String(row.id), row.protectedIdentity !== false);
+  }
+  return { events: events.map((event, index) => {
     const directIdentity = event.entityType === "person" || event.entityType === "user";
     const personId = event.entityType === "person" ? event.entityId : event.entityId ? users.get(event.entityId) : null;
-    // Historical snapshots remain private even if protection was later removed.
-    const historicallyProtected = [event.before, event.after].some(value =>
-      value !== null && typeof value === "object" && !Array.isArray(value) &&
-      (value as Record<string, unknown>).protectedIdentity === true);
     // Keep event metadata, never return private snapshots through the generic log.
-    // Even owners must use the dedicated protected person view with its own audit.
-    const protectedDetails = directIdentity && (historicallyProtected || !personId || protection.get(personId) !== false);
+    // Historical protection and unresolved references fail closed for every entity type.
+    const ref = references[index];
+    const protectedDetails = ref.unsafe || ref.historical || [...ref.ids].some(id => protection.get(id) !== false) ||
+      (directIdentity && (!personId || protection.get(personId) !== false));
     return { ...event, ...(protectedDetails ? { before: null, after: null } : {}), protectedDetails, actorName: event.userId ? labels.get(event.userId)?.name ?? "Tidigare användare" : event.actorType === "system" ? "System" : event.actorType === "api_key" ? "API-nyckel" : "Annan aktör" }; }), total };
 }

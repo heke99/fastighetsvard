@@ -50,3 +50,14 @@ it("rejects foreign organization before reading any audit event", async () => {
   await expect(listAdminAuditWorkspace("foreign", filters)).rejects.toThrow("Behörighet");
   expect(mocks.from).not.toHaveBeenCalled();
 });
+
+it("FAD143 masks protected and unresolved person references in related entity snapshots", async () => {
+  records.AuditEvent.push(event("8", "contract", "c", { parties: [{ tenantPersonId: "protected", name: "private" }] }));
+  records.AuditEvent.push(event("9", "invoice", "i", { personId: "unknown" }));
+  records.AuditEvent.push(event("10", "maintenance", "m", { person: { protectedIdentity: true } }));
+  records.AuditEvent.push(event("11", "contract", "c2", { parties: [{ personId: "ordinary" }] }));
+  records.AuditEvent.push(event("12", "contract", "c3", { personId: { invalid: true } }));
+  const result = await listAdminAuditWorkspace("org", filters);
+  for (const id of ["8", "9", "10", "12"]) expect(result.events.find(row => row.id === id)).toMatchObject({ protectedDetails: true, before: null, after: null });
+  expect(result.events.find(row => row.id === "11")).toMatchObject({ protectedDetails: false, before: { parties: [{ personId: "ordinary" }] } });
+});
