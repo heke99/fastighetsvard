@@ -125,6 +125,8 @@ jobs:
           done
           cat "$RUNNER_TEMP/faddebo-next-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.log"
           exit 1
+      - name: Install browser for authenticated and responsive acceptance
+        run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: node scripts/e2e-auth.mjs
       - name: Print application log on failure

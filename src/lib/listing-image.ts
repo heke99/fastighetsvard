@@ -1,6 +1,16 @@
 import { cleanEnvValue } from "./env-value";
 
 const listingMediaPath = "/storage/v1/object/public/listing-media/";
+export const LISTING_IMAGE_WIDTHS = [320, 480, 640, 960, 1280, 1920] as const;
+
+/** Variants use the same live authorization check as the original image. */
+export function privateListingImageSources(src: string): { src: string; srcSet: string } | null {
+  if (!/^\/api\/media\/annons\/[A-Za-z0-9_-]+$/.test(src)) return null;
+  return {
+    src: `${src}?w=960`,
+    srcSet: LISTING_IMAGE_WIDTHS.map(width => `${src}?w=${width} ${width}w`).join(", "),
+  };
+}
 
 export function getListingImageOrigin(): URL | undefined {
   const value = cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL);

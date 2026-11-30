@@ -89,11 +89,27 @@ export async function checkRateLimit(keyId: string): Promise<void> {
   }
 }
 
-export async function touchApiKeyUsage(key:ApiKey):Promise<void>{
-  const now=Date.now();const cutoff=new Date(now-60000).toISOString();
-  if(key.lastUsedAt && new Date(key.lastUsedAt).getTime()>now-60000) return;
-  try{
-    const {error}=await createAdminClient().from("ApiKey").update({lastUsedAt:new Date(now).toISOString()}).eq("id",key.id).eq("isActive",true).is("revokedAt",null).or(`lastUsedAt.is.null,lastUsedAt.lt.${cutoff}`);
-    if(error) console.error("API usage telemetry failed",error.code);
-  }catch(error){ console.error("API usage telemetry unavailable"); }
+// A successful, quota-admitted request refreshes stale usage telemetry within
+// 60 seconds of ongoing traffic. Failed telemetry never changes authorization.
+const API_USAGE_FRESHNESS_MS = 60_000;
+
+export async function touchApiKeyUsage(key: ApiKey): Promise<void> {
+  const now = Date.now();
+  const cutoff = new Date(now - API_USAGE_FRESHNESS_MS).toISOString();
+  if (key.lastUsedAt && new Date(key.lastUsedAt).getTime() > now - API_USAGE_FRESHNESS_MS) return;
+
+  try {
+    // The database predicate is still required when several server instances
+    // read the same stale timestamp before any one of them updates it.
+    const { error } = await createAdminClient()
+      .from("ApiKey")
+      .update({ lastUsedAt: new Date(now).toISOString() })
+      .eq("id", key.id)
+      .eq("isActive", true)
+      .is("revokedAt", null)
+      .or(`lastUsedAt.is.null,lastUsedAt.lt.${cutoff}`);
+    if (error) console.error("API usage telemetry failed", error.code);
+  } catch {
+    console.error("API usage telemetry unavailable");
+  }
 }

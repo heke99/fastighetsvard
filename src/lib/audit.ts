@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database-types";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hasSyncWork, syncCommand } from "@/lib/integrations/sync-work";
 
 export interface AuditInput {
   organizationId?: string | null;
@@ -47,6 +48,10 @@ export async function audit(input: AuditInput) {
       ip: input.ip ?? null,
       correlationId: input.correlationId ?? null,
   };
+  if (hasSyncWork()) {
+    await syncCommand("audit", `${input.action}:${input.entityType}:${input.entityId ?? ""}`, data);
+    return;
+  }
   const { error } = await createAdminClient().from("AuditEvent").insert(data);
   if (error) throw new Error(`Audit kunde inte skrivas (${error.code}).`);
 }

@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { InvoiceStatus } from "@/lib/database-types";
+import { hasSyncWork, syncCommand } from "@/lib/integrations/sync-work";
 
 type Row = Record<string, any>;
 
@@ -65,7 +66,7 @@ export async function queueSyncReviewRecord(input: {
   payload: unknown;
   reason: string;
 }) {
-  const { data, error } = await createAdminClient().rpc("queue_sync_review", {
+  const args = {
     p_organization_id: input.organizationId,
     p_sync_job_id: input.syncJobId ?? null,
     p_entity_type: input.entityType,
@@ -73,7 +74,9 @@ export async function queueSyncReviewRecord(input: {
     p_external_id: input.externalId,
     p_payload: input.payload,
     p_reason: input.reason,
-  });
+  };
+  if (hasSyncWork()) return syncCommand<Row>("queue_review", `${input.entityType}:${input.externalId}`, args);
+  const { data, error } = await createAdminClient().rpc("queue_sync_review", args);
   if (error) fail("Köa integrationsgranskning", error);
   return data as Row;
 }
@@ -91,6 +94,15 @@ export async function upsertExternalReferenceRecord(input: {
   sourceUpdatedAt?: Date | null;
   metadata?: unknown;
 }) {
+  if (hasSyncWork()) {
+    if (input.entityType !== "customer") throw new Error("unsupported_sync_reference_type");
+    return syncCommand<Row>("customer_reference", input.externalId, {
+      p_organization_id: input.organizationId, p_external_system: input.externalSystem,
+      p_external_id: input.externalId, p_person_id: input.personId ?? null,
+      p_source_version: input.sourceVersion ?? null, p_source_updated_at: input.sourceUpdatedAt?.toISOString() ?? null,
+      p_metadata: input.metadata ?? null,
+    });
+  }
   const values: Record<string, unknown> = {
     id: randomUUID(),
     organizationId: input.organizationId,
@@ -188,7 +200,7 @@ export async function persistExternalInvoiceRecord(input: {
   sourceVersion?: string | null;
   sourceUpdatedAt?: Date | null;
 }) {
-  const { data, error } = await createAdminClient().rpc("persist_external_invoice", {
+  const args = {
     p_organization_id: input.organizationId,
     p_external_system: input.externalSystem,
     p_entity_type: input.entityType,
@@ -201,7 +213,11 @@ export async function persistExternalInvoiceRecord(input: {
     p_invoice: input.invoice,
     p_source_version: input.sourceVersion ?? null,
     p_source_updated_at: input.sourceUpdatedAt?.toISOString() ?? null,
-  });
+  };
+  const response = hasSyncWork()
+    ? { data: await syncCommand("persist_invoice", input.externalId, args), error: null }
+    : await createAdminClient().rpc("persist_external_invoice", args);
+  const { data, error } = response;
   if (error) fail("Spara extern faktura", error);
   return data as {
     status: "created" | "updated" | "skipped" | "review";
@@ -249,6 +265,8 @@ export async function finishIntegrationSyncJob(input: {
     .eq("organizationId", input.organizationId)
     .eq("id", input.jobId)
     .eq("connectionId", input.connectionId)
+    .eq("managed", false)
+    .in("status", ["PENDING", "RUNNING"])
     .select("id,status,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error")
     .single();
   if (error) fail("Slutför integrationsjobb", error);

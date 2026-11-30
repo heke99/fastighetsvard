@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { chromium } from "playwright";
+
+/** Real UI import recovery, only inside the caller's disposable loopback stack. */
+export async function verifyImportBrowser({ app, admin, createAccount, runFixtureSql }) {
+  const origin = new URL(app);
+  assert.equal(origin.protocol, "http:");
+  assert.equal(origin.hostname, "127.0.0.1");
+  const account = await createAccount("ImportBrowser", true);
+  const actor = await admin.from("User").select("id,organizationId").eq("email", account.email).single();
+  assert.ok(!actor.error && actor.data?.organizationId);
+  const org = actor.data.organizationId;
+  const prefix = `fad154-browser-${randomUUID()}`;
+  const q = value => "'" + value.replaceAll("'", "''") + "'";
+  runFixtureSql(`INSERT INTO public."Property" (id,"organizationId",name,address,city)
+    VALUES (${q(prefix)},${q(org)},'Synthetic import browser','Testgatan','Teststad');
+    INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,address,city)
+    SELECT ${q(prefix)} || '-' || i,${q(org)},${q(prefix)},${q(prefix)} || '-' || i,'APARTMENT','Testgatan','Teststad' FROM generate_series(1,500) i;`);
+  const header = "firstName;lastName;unitNumber;contractNumber;contractStartDate;rent;email";
+  const csv = [header, ...Array.from({ length: 500 }, (_, index) =>
+    `Synthetic;Import;${prefix}-${index + 1};${prefix}-${index + 1};2026-11-30;8500;${prefix}-${index}@example.invalid`)].join("\n");
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addCookies([...account.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: origin.origin })));
+  const page = await context.newPage();
+  let failureMode = "none";
+  let actionPosts = 0;
+  let faultInjected = false;
+  const unexpectedErrors = [];
+  page.on("pageerror", error => { if (failureMode === "none") unexpectedErrors.push(error.message); });
+  await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
+    if (route.request().method() !== "POST" || failureMode === "none") return route.continue();
+    actionPosts += 1;
+    if (actionPosts !== 2) return route.continue();
+    if (failureMode === "lose-committed-response") {
+      const result = await route.fetch();
+      assert.equal(result.status(), 200, "The second batch reaches the server before its response is lost");
+      await result.dispose();
+    }
+    faultInjected = true;
+    await route.abort("connectionreset");
+  });
+
+  const progress = () => page.getByRole("progressbar", { name: "Behandlade importrader" });
+  async function assertProgress(value) {
+    await page.waitForFunction(expected => document.querySelector('progress[aria-label="Behandlade importrader"]')?.value === expected, value, { timeout: 120000 });
+    assert.equal(await progress().getAttribute("value"), String(value));
+  }
+  async function enterPreview(source, count) {
+    await page.getByLabel("CSV-innehåll", { exact: true }).fill(source);
+    await page.getByRole("button", { name: "2. Förhandsgranska", exact: true }).click();
+    await page.getByText(`Förhandsgranskning klar: ${count} rader.`, { exact: true }).waitFor();
+  }
+  async function jobFromPage() {
+    const href = await page.getByRole("link", { name: "Visa sparat resultat", exact: true }).getAttribute("href");
+    const id = new URL(href, app).searchParams.get("jobb");
+    assert.ok(id);
+    return id;
+  }
+
+  try {
+    await page.goto(app + "/admin/hyresgaster/import");
+    await page.getByRole("heading", { name: "Importera befintliga hyresgäster", exact: true }).waitFor();
+    await enterPreview(csv, 500);
+    failureMode = "lose-committed-response";
+    actionPosts = 0;
+    await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "Svaret kunde inte bekräftas" }).waitFor({ timeout: 120000 });
+    assert.equal(faultInjected, true);
+    await assertProgress(50);
+    const jobId = await jobFromPage();
+    const checkpoint = await admin.from("ImportJob").select("rowResults,sourceRows,status").eq("organizationId", org).eq("id", jobId).single();
+    assert.equal(checkpoint.error, null);
+    assert.equal(checkpoint.data.rowResults.length, 100, "The lost response already committed the second fifty-row batch");
+    assert.equal(checkpoint.data.sourceRows.length, 500, "The remaining source is durable");
+    assert.equal(checkpoint.data.status, "RUNNING");
+
+    // A new document load has neither the original textarea nor the stale
+    // client receipt. The saved job must supply the confirmed database offset.
+    failureMode = "none";
+    await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
+    await assertProgress(100);
+    assert.equal(await page.getByLabel("CSV-innehåll", { exact: true }).inputValue(), "");
+    await page.getByRole("button", { name: "Fortsätt importen", exact: true }).click();
+    await page.getByText("Import klar: 500 skapade, 0 överhoppade, 0 fel.", { exact: true }).waitFor({ timeout: 120000 });
+    await assertProgress(500);
+    const terminal = await admin.from("ImportJob").select("rowResults,sourceRows,sourceExpiresAt,status").eq("organizationId", org).eq("id", jobId).single();
+    assert.equal(terminal.error, null);
+    assert.equal(terminal.data.status, "COMPLETED");
+    assert.equal(terminal.data.rowResults.length, 500);
+    assert.equal(new Set(terminal.data.rowResults.map(row => row.contractId)).size, 500, "Each CSV row owns one durable contract receipt");
+    assert.equal(terminal.data.sourceRows, null);
+    assert.equal(terminal.data.sourceExpiresAt, null);
+    assert.equal(runFixtureSql(`SELECT count(*) FROM public."Contract" WHERE "organizationId"=${q(org)} AND "unitId" IN (SELECT id FROM public."Unit" WHERE "propertyId"=${q(prefix)})`), "500");
+    assert.equal(runFixtureSql(`SELECT count(*) FROM public."AuditEvent" a JOIN public."Contract" c ON c.id=a."entityId" WHERE a.action='register_existing_tenant' AND c."unitId" IN (SELECT id FROM public."Unit" WHERE "propertyId"=${q(prefix)})`), "500");
+
+    // Cancelling an incomplete source must purge it without changing contracts
+    // from the completed import. This second source deliberately has row errors.
+    await page.goto(app + "/admin/hyresgaster/import");
+    const invalidCsv = [header, ...Array.from({ length: 70 }, (_, index) =>
+      `Synthetic;Cancelled;missing-${prefix}-${index};;2026-11-30;8500;`)].join("\n");
+    await enterPreview(invalidCsv, 70);
+    failureMode = "reject-before-next-batch";
+    actionPosts = 0;
+    faultInjected = false;
+    await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "Svaret kunde inte bekräftas" }).waitFor({ timeout: 120000 });
+    await assertProgress(50);
+    const cancelledId = await jobFromPage();
+    failureMode = "none";
+    await page.getByRole("button", { name: "Avsluta och radera underlaget", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Importen är avslutad. 50 av 70 rader" }).waitFor();
+    const cancelled = await admin.from("ImportJob").select("status,sourceRows,rowResults").eq("organizationId", org).eq("id", cancelledId).single();
+    assert.equal(cancelled.error, null);
+    assert.equal(cancelled.data.status, "FAILED");
+    assert.equal(cancelled.data.sourceRows, null);
+    assert.equal(cancelled.data.rowResults.length, 50);
+    const downloadEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Ladda ner felrapport", exact: true }).click();
+    const download = await downloadEvent;
+    assert.equal(download.suggestedFilename(), "import-felrapport.csv");
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    const report = Buffer.concat(chunks).toString("utf8");
+    assert.equal(report.split("Objektet finns inte.").length - 1, 50, "Every processed error is present in the downloaded report");
+    assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
+    console.log("FAD154 browser E2E passed: 500 rows, lost committed batch response, reload at durable offset, exactly 500 contracts, source purge, cancellation and full error download");
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+  // The surrounding CI job destroys the isolated Supabase stack and all
+  // synthetic contract/account fixtures after assertions; no production target.
+}

@@ -3,17 +3,26 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ImportWizard } from "./ImportWizard";
+import { ImportJobProgress } from "./ImportJobProgress";
+import { tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
 import { listAdminImportJobs } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Import av hyresgäster" };
 
-export default async function ImportPage() {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ jobb?: string }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "imports", "create")) {
     redirect("/admin");
   }
 
   const recentJobs = await listAdminImportJobs(user.organizationId, "tenants");
+  const selectedId = (await searchParams).jobb;
+  let selectedJob;
+  let jobError = "";
+  if (selectedId) {
+    try { selectedJob = await tenantImportJobCommand({ organizationId: user.organizationId, actorUserId: user.id, command: "read", jobId: selectedId }); }
+    catch { jobError = "Det sparade importjobbet kunde inte hämtas. Kontrollera din behörighet och försök igen."; }
+  }
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -43,6 +52,8 @@ export default async function ImportPage() {
         </p>
       </header>
 
+      {jobError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{jobError}</p>}
+      {selectedJob && <ImportJobProgress key={selectedJob.id} initialJob={selectedJob} />}
       <ImportWizard />
 
       {recentJobs.length > 0 && (
@@ -65,8 +76,9 @@ export default async function ImportPage() {
                   <td data-label="Datum" className="py-2 pr-4">{new Date(job.createdAt).toLocaleString("sv-SE")}</td>
                   <td data-label="Status" className="py-2 pr-4">
                     <span className={`badge ${job.status === "COMPLETED" ? "bg-brand-100 text-brand-800" : job.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-accent-500/20 text-accent-600"}`}>
-                      {({ COMPLETED: "Slutförd", FAILED: "Misslyckad", RUNNING: "Pågår", PENDING: "Väntar", PARTIAL: "Delvis slutförd" } as Record<string,string>)[job.status] ?? "Okänd status"}
+                      {({ COMPLETED: "Slutförd", COMPLETED_WITH_ERRORS: "Slutförd med fel", FAILED: "Avslutad", RUNNING: "Kan fortsättas", PREVIEW: "Förhandsgranskning", ROLLED_BACK: "Återställd" } as Record<string,string>)[job.status] ?? "Okänd status"}
                     </span>
+                    {job.sourceHash && <Link className="ml-2 underline" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>{job.status === "RUNNING" ? "Fortsätt importen" : "Visa resultat"}</Link>}
                   </td>
                   <td data-label="Rader" className="py-2 pr-4 text-right">{job.totalRows}</td>
                   <td data-label="Skapade" className="py-2 pr-4 text-right">{job.successRows}</td>

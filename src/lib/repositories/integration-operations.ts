@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hasSyncWork, syncCommand } from "@/lib/integrations/sync-work";
 
 export async function applyExternalPayment(input: {
   organizationId: string;
@@ -13,7 +14,7 @@ export async function applyExternalPayment(input: {
   method?: string;
   reference?: string;
 }) {
-  const { data, error } = await createAdminClient().rpc("apply_external_payment", {
+  const args = {
     p_organization_id: input.organizationId,
     p_external_system: input.externalSystem,
     p_external_payment_id: input.externalPaymentId,
@@ -24,7 +25,10 @@ export async function applyExternalPayment(input: {
     p_method: input.method ?? null,
     p_reference: input.reference ?? null,
     p_source_updated_at: input.sourceUpdatedAt?.toISOString() ?? null,
-  });
+  };
+  const { data, error } = hasSyncWork()
+    ? { data: await syncCommand("apply_payment", input.externalPaymentId, args), error: null }
+    : await createAdminClient().rpc("apply_external_payment", args);
   if (error) throw new Error(`Betalningsimporten misslyckades (${error.code}).`);
   return data as { status: "created" | "updated" | "skipped" | "review"; paymentId?: string; invoiceId?: string; reason?: "currency_mismatch" | "invoice_mismatch" | "payment_source_order_conflict" };
 }
