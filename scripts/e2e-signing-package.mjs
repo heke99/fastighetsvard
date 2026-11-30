@@ -82,7 +82,17 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
           await button.click();
           const result = await pending;
           assert.equal(result.status(),200,"Signing server action returns a real response");
-          return await result.text();
+          // React Flight includes a server-action result line, separate from the
+          // refreshed component tree. Check that structured result, not a
+          // localized message decoded through the browser transport.
+          const body = (await result.body()).toString("utf8");
+          const states = body.split("\n").map(line => {
+            const match = line.match(/^[0-9a-f]+:(\{"status":"(?:success|error)".*\})$/);
+            if (!match) return null;
+            try { return JSON.parse(match[1]); } catch { return null; }
+          }).filter(Boolean);
+          assert.equal(states.length,1,"Exactly one server action result");
+          return states[0];
         } finally { await browser.close(); }
       };
     } catch (error) { await browser.close(); throw error; }
@@ -125,7 +135,7 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
     const publish = await actionForm(contractId, 'name="source"');
     const files = Array.from({ length: count }, (_, index) => pdf(`Package ${count}, file ${index}`));
     const result = await publish(files.map((file, index) => [index ? "attachments" : "source", file, `file-${index}.pdf`]));
-    assert.match(result, /Avtalsversionen har publicerats för signering/);
+    assert.equal(result.status,"success", "Publication action succeeded");
     const version = await currentVersion(contractId);
     assert.equal(version.sourceAssets.length, count);
     if (count === 2) {
@@ -135,7 +145,8 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
       const replace = await actionForm(contractId, 'name="source"');
       const rejected = await replace([["source", files[0], "avtal.pdf"],
         ["attachments", new Blob(["%PDF-1.7\ntruncated\n%%EOF\n"], { type: "application/pdf" }), "broken.pdf"]]);
-      assert.match(rejected, /broken.pdf: filen måste vara en läsbar PDF/);
+      assert.equal(rejected.status,"error","Broken attachment rejected");
+      assert.match(rejected.message,/broken\.pdf/);
       await browserChecks(contractId, staff.cookies, async page => {
         await page.goto(`${app}/admin/avtal/${contractId}/signering`, { waitUntil: "networkidle" });
         await page.getByLabel("Avtalsfil", { exact: true }).setInputFiles({ name: "avtal.pdf", mimeType: "application/pdf", buffer: createSigningPdfFixture() });
@@ -154,7 +165,7 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
       actionForm(contractId,"Kontrasignera avtalet"), actionForm(contractId,"Kontrasignera avtalet"),
     ]);
     const results = await Promise.all([finalizeA([["confirm","1"]]),finalizeB([["confirm","1"]])]);
-    for (const body of results) assert.match(body, /Avtalet har kontrasignerats/);
+    for (const state of results) assert.equal(state.status,"success","Concurrent finalization succeeded");
     const documents = await admin.from("Document").select("id,storageKey,sha256").eq("contractId", contractId).eq("storageBucket", "signed-contracts");
     assert.equal(documents.error, null);
     assert.equal(documents.data.length, count, "One immutable document per source, no duplicates on concurrent completion");
@@ -232,7 +243,7 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
     await signFixture(contractId, version);
     const finalize = await actionForm(contractId, "Kontrasignera avtalet");
     const rejected = await finalize([["confirm", "1"]]);
-    assert.doesNotMatch(rejected, /Avtalet har kontrasignerats/);
+    assert.equal(rejected.status,"error","Corrupt package rejected");
     assert.equal(runFixtureSql(`SELECT count(*) FROM public."Contract" WHERE id=${quoteSql(contractId)} AND status='SIGNED' AND "landlordCountersignedAt" IS NULL`), "1");
     assert.equal(runFixtureSql(`SELECT count(*) FROM public."EvidenceReport" WHERE "contractVersionId"=${quoteSql(version.id)}`), "0");
     assert.equal(runFixtureSql(`SELECT count(*) FROM public."ContractSignature" WHERE "contractVersionId"=${quoteSql(version.id)}`), "1");
