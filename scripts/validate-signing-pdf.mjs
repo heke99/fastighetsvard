@@ -46,7 +46,8 @@ try {
   if (metadata.info.IsXFAPresent || await doc.hasJSActions()) throw new Error("active_content");
   // An agreement is a static, byte-bound document, not a carrier for unreviewed files.
   const attachments = await doc.getAttachments();
-  if (attachments && Object.keys(attachments).length > 0) throw new Error("active_content");
+  // PDF.js versions expose attachments as either a Map or a keyed object.
+  if (attachments && (attachments instanceof Map ? attachments.size : Object.keys(attachments).length) > 0) throw new Error("active_content");
   let operators = 0;
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);

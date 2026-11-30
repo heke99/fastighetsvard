@@ -79,7 +79,7 @@ it("FAD-103: applicant person link uses encoded identity and only full read perm
   expect(page).toContain('propertyScopeForPermission(user, "persons", "read") === null');
   expect(page).toContain("!person.protectedIdentity");expect(page).toContain("encodeURIComponent(application.mainApplicantPersonId)");
 });
-const listing={id:"listing",slug:"test",title:"Testbostad",category:"RENTAL",rent:5000,unit:{type:"APARTMENT",address:"Testvägen",city:"Motala",media:[{kind:"IMAGE",url:"https://app.invalid/image",caption:"   "}]}} as unknown as ListingWithUnit;
+const listing={id:"listing",slug:"test",title:"Testbostad",category:"RENTAL",rent:5000,unit:{type:"APARTMENT",address:"Testvägen",city:"Motala",media:[{id:"cover",kind:"IMAGE",url:"https://app.invalid/image",caption:"   "}]}} as unknown as ListingWithUnit;
 it("FAD-109: the visible read-more text is inside the real listing link",()=>{
   const html=render(React.createElement(ListingCard,{listing,showFavorite:false}));
   const link=html.match(/<a[^>]*href="\/annons\/test"[^>]*>[\s\S]*?<\/a>/);

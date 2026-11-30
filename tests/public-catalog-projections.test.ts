@@ -45,7 +45,7 @@ it("FAD-163: retains the sixth and every later viewing on the listing detail", a
 
 it("FAD-166: cards and favorites retain only the cover and never request detail columns or exact home counts", async () => {
   const select = vi.fn();
-  const media = [{id:"plan",kind:"FLOORPLAN"},{id:"cover",kind:"IMAGE"},{id:"second",kind:"IMAGE"}];
+  const media = [{id:"plan",kind:"FLOORPLAN",url:"/api/media/annons/plan"},{id:"cover",kind:"IMAGE",url:"/api/media/annons/cover"},{id:"second",kind:"IMAGE",url:"/api/media/annons/second"},{id:"invalid",kind:"IMAGE",url:""}];
   from.mockImplementation((table:string) => {
     const data = table === "Favorite" ? [{listingId:"listing"}] : [{id:"listing",media,viewings:[{id:"private-preview"}]}];
     const query = {select:(columns:string,options?:unknown) => {select(table,columns,options);return query;},eq:()=>query,in:()=>query,order:()=>query,

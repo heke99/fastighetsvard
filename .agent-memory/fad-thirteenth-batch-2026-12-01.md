@@ -15,3 +15,5 @@ Base: merged PR #67, 544048122338583074f66e40482dfd140e3d9a6b. Actual follow-up 
 - FAD-147: extend the real local browser media test to exercise next/previous navigation and exact original-file links on mobile and desktop. Not full cross-role E2E coverage.
 
 No new migration, no DNS change. Run all four CI gates on exact head and merged main before promoting. FAD-146, 196, 220 and 237 remain pending; do not mark any broader acceptance as passed from this work alone.
+
+First CI run: 1227 passed, 3 failed. Corrected two pre-existing synthetic image fixtures to provide canonical id/URL fields and account for PDF.js Map-based attachment results. Re-run all gates; do not infer acceptance from the patch alone.
