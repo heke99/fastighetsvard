@@ -218,7 +218,7 @@ const spec = {
           is_credit_note: { type: "boolean", default: false },
           credits_external_invoice_id: textField,
           source_version: textField,
-          source_updated_at: textField,
+          source_updated_at: { type: "string", format: "date-time", description: "Källtidsstämpel med explicit tidszon." },
           lines: {
             type: "array",
             items: {

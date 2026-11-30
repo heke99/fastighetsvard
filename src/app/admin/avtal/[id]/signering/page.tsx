@@ -6,6 +6,7 @@ import { getAdminSigningDeadline, getAdminSigningSource } from "@/lib/repositori
 import { closePartialSigningAction, extendPartialSigningAction, finalizeSigningSourceAction, publishSigningSourceAction } from "./actions";
 import { ContractPartySigningStatus } from "@/components/admin/ContractPartySigningStatus";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 export const metadata = { title: "Admin – Signeringsunderlag" };
 
@@ -20,7 +21,8 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
   const deadline = data.status === "PARTIALLY_SIGNED" && versionId
     ? await getAdminSigningDeadline(user.organizationId, id, versionId)
     : null;
-  const deadlineDate = deadline ? new Date(/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(deadline) ? deadline : `${deadline}Z`) : null;
+  const deadlineInstant = utcTimestampForClient(deadline);
+  const deadlineDate = deadlineInstant ? new Date(deadlineInstant) : null;
   const deadlineExpired = deadlineDate !== null && deadlineDate.getTime() <= Date.now();
 
   return (
@@ -63,6 +65,7 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
           {deadlineDate && <p className="text-sm text-stone-600">
             Signeringsfrist: {formatViewingDateTime(deadlineDate)}
           </p>}
+          {!deadlineDate && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Signeringsfristen saknas eller kan inte verifieras. Kontrollera sessionen innan du vidtar någon åtgärd.</p>}
           <p className="text-sm text-stone-600">
             {deadlineExpired
               ? "Signeringsfristen har passerat. Granska ärendet och de befintliga signaturerna innan objektet erbjuds igen."
@@ -98,6 +101,8 @@ export default async function AdminSigningSourcePage({ params }: { params: Promi
         </section>
       ) : data.status === "RESCINDED" ? (
         <p className="card p-5">Avtalet är avslutat. Sparat signeringsunderlag finns kvar för granskning.</p>
+      ) : data.status === "SIGNED" && !data.landlordCountersignedAt && (!versionId || assets.length === 0) ? (
+        <p role="alert" className="card p-5 text-amber-900">Kontrasignering är spärrad tills en verifierbar avtalsversion med avtalsfil finns. Kontrollera signeringsunderlaget.</p>
       ) : data.status === "SIGNED" && !data.landlordCountersignedAt ? (
         <ActionForm action={finalizeSigningSourceAction} submitLabel="Kontrasignera avtalet" className="card space-y-4 p-5">
           <input type="hidden" name="contractId" value={data.id} />

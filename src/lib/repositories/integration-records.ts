@@ -219,6 +219,9 @@ export async function persistExternalInvoiceRecord(input: {
     : await createAdminClient().rpc("persist_external_invoice", args);
   const { data, error } = response;
   if (error) fail("Spara extern faktura", error);
+  if (!data || !["created", "updated", "skipped", "review"].includes((data as { status?: string }).status ?? "")) {
+    throw new Error("Fakturasynken saknar en verifierbar kvittens.");
+  }
   return data as {
     status: "created" | "updated" | "skipped" | "review";
     invoiceId?: string;

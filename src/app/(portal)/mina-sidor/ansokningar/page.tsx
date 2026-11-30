@@ -58,7 +58,7 @@ export default async function MyApplicationsPage({
       {submittedApplication && (
         <div role="status" className="card border-l-4 border-l-brand-600 bg-brand-50 p-4 text-sm font-medium text-brand-900">
           Din ansökan är inskickad. Vi återkommer så snart den har granskats.
-          <a href={`#ansokan-${submittedApplication.id}`} className="ml-2 inline-flex min-h-11 min-w-11 items-center underline">Visa din ansökan</a>
+          <Link href={`/mina-sidor/ansokningar/${encodeURIComponent(submittedApplication.id)}`} className="ml-2 inline-flex min-h-11 min-w-11 items-center underline">Visa din ansökan och bjud in medsökande</Link>
         </div>
       )}
 

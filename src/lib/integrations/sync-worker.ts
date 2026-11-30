@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { parseAccountingEvent, id, date } from "./accounting-event";
+import { parseAccountingEvent, id, sourceTimestamp } from "./accounting-event";
 import type { AccountingProvider } from "./provider";
 import { getProviderForConnection, syncCustomerRecord, upsertExternalInvoice, upsertExternalPayment } from "./sync";
 import { withSyncWork } from "./sync-work";
@@ -14,7 +14,7 @@ const ROW_BATCH_SIZE = 20;
 const customerSchema = z.object({ externalId: id, name: z.string().max(500), customerNumber: id.optional(),
   email: z.string().max(320).optional(), phone: z.string().max(30).optional(), personalNumber: z.string().max(30).optional(),
   orgNumber: z.string().max(30).optional(), address: z.string().max(500).optional(), postalCode: z.string().max(30).optional(),
-  city: z.string().max(100).optional(), sourceUpdatedAt: date.optional(), sourceVersion: z.string().max(500).optional() });
+  city: z.string().max(100).optional(), sourceUpdatedAt: sourceTimestamp.optional(), sourceVersion: z.string().max(500).optional() });
 
 function safeFailure(error: unknown): string {
   if (error instanceof SyncJobError) return /^[A-Z0-9]{5}$/.test(error.code) ? `database_${error.code}` : "database_unavailable";

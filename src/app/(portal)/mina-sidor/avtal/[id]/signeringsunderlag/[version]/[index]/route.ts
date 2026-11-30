@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { validSigningAssetRoute, signingAssetDisposition } from "@/lib/signing-asset-route";
 import { readCurrentSigningAsset } from "@/lib/repositories/contract-signing-source";
 
 const privateHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
@@ -9,7 +10,7 @@ export async function GET(
 ) {
   const user = await getCurrentUser();
   const { id, version, index } = await params;
-  if (!user?.organizationId || !user.personId || !/^[0-4]$/.test(index)) {
+  if (!user?.organizationId || !user.personId || !validSigningAssetRoute(id, version, index)) {
     return new Response(null, { status: 404, headers: privateHeaders });
   }
   const asset = await readCurrentSigningAsset({
@@ -20,7 +21,7 @@ export async function GET(
     headers: {
       ...privateHeaders,
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(asset.name)}`,
+      "Content-Disposition": signingAssetDisposition(asset.name),
     },
   });
 }

@@ -11,7 +11,11 @@ export async function listingTargetInScope(
   propertyIds: string[] | null,
   target: ListingTarget,
 ): Promise<boolean> {
-  if (propertyIds?.length === 0) return false;
+  if (!organizationId.trim() || propertyIds?.length === 0) return false;
+  const validId = (id: unknown): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+  if (("unitId" in target && !validId(target.unitId)) ||
+      ("listingId" in target && target.listingId !== undefined && !validId(target.listingId)) ||
+      ("mediaId" in target && !validId(target.mediaId))) return false;
   const admin = createAdminClient();
   let unitId = "unitId" in target ? target.unitId : undefined;
 

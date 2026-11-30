@@ -96,9 +96,9 @@ export function propertyScopeForPermission(
 ): string[] | null {
   if (hasPermission(user.permissions, resource, action)) return null;
   if (!PROPERTY_SCOPED_RESOURCES.includes(resource)) return [];
-  return (user.propertyPermissions ?? [])
-    .filter((scope) => hasPermission(scope.permissions, resource, action))
-    .map((scope) => scope.propertyId);
+  return [...new Set((user.propertyPermissions ?? [])
+    .filter((scope) => typeof scope.propertyId === "string" && scope.propertyId.trim().length > 0 && hasPermission(scope.permissions, resource, action))
+    .map((scope) => scope.propertyId))];
 }
 
 export function hasOperationalPermission(user: PermissionContext, resource: Resource, action: Action): boolean {

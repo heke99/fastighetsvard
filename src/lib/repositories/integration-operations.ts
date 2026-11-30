@@ -30,5 +30,8 @@ export async function applyExternalPayment(input: {
     ? { data: await syncCommand("apply_payment", input.externalPaymentId, args), error: null }
     : await createAdminClient().rpc("apply_external_payment", args);
   if (error) throw new Error(`Betalningsimporten misslyckades (${error.code}).`);
+  if (!data || !["created", "updated", "skipped", "review"].includes((data as { status?: string }).status ?? "")) {
+    throw new Error("Betalningsimporten saknar en verifierbar kvittens.");
+  }
   return data as { status: "created" | "updated" | "skipped" | "review"; paymentId?: string; invoiceId?: string; reason?: "currency_mismatch" | "invoice_mismatch" | "payment_source_order_conflict" };
 }

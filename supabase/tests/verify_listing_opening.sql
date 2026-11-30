@@ -37,6 +37,7 @@ BEGIN
       ('paused', 'PAUSED', 'PUBLISHED', NULL, NULL, NULL, NULL, NULL, NULL, false),
       ('reserved', 'PUBLISHED', 'RESERVED', NULL, NULL, NULL, NULL, NULL, NULL, false),
       ('occupied', 'PUBLISHED', 'RENTED', NULL, NULL, NULL, 'ACTIVE', NULL, NULL, false),
+      ('occupied-stale-listing', 'PUBLISHED', 'RENTED', NULL, NULL, 60, 'ACTIVE', NULL, NULL, false),
       ('inconsistent-unit', 'PUBLISHED', 'RENTED', NULL, NULL, 20, NULL, NULL, NULL, false),
       ('pending-termination', 'PUBLISHED', 'UPCOMING', NULL, NULL, 20, 'ACTIVE', NULL, 'REQUESTED', false),
       ('early-move-in', 'PUBLISHED', 'UPCOMING', NULL, NULL, 5, 'ACTIVE', NULL, 'CONFIRMED', false),
@@ -98,6 +99,10 @@ BEGIN
     IF v_catalog_open <> v_scenario.expected_open OR v_submit_open <> v_scenario.expected_open THEN
       RAISE EXCEPTION '%: expected %, catalog %, submit %',
         v_scenario.name, v_scenario.expected_open, v_catalog_open, v_submit_open;
+    END IF;
+
+    IF NOT v_scenario.expected_open AND EXISTS (SELECT 1 FROM public."Application" WHERE "listingId" = v_listing_id) THEN
+      RAISE EXCEPTION 'closed_listing_created_application: %', v_scenario.name;
     END IF;
 
     IF v_scenario.name = 'open' THEN

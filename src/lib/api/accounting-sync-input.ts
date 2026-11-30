@@ -33,7 +33,7 @@ const invoiceSchema = z.object({
   is_credit_note: z.boolean().default(false),
   credits_external_invoice_id: id.optional(),
   source_version: z.string().max(500).optional(),
-  source_updated_at: date.optional(),
+  source_updated_at: sourceTimestamp.optional(),
   lines: z.array(lineSchema).max(1000).optional(),
 });
 

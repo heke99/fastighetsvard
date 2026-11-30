@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { validSigningId } from "@/lib/signing-asset-route";
 import { requirePermission } from "@/lib/auth";
 import { finalizeSigningSource, publishSigningSource } from "@/lib/repositories/contract-signing-source";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ export async function publishSigningSourceAction(
 ): Promise<AdminFormState> {
   const user = await requirePermission("contracts", "approve");
   const contractId = String(formData.get("contractId") ?? "");
+  if (!user.organizationId || !validSigningId(contractId)) return { status: "error", message: "Avtalet hittades inte." };
   const source = formData.get("source");
   const attachments = formData.getAll("attachments").filter((file): file is File => file instanceof File && file.size > 0);
   if (!(source instanceof File) || !source.size) return { status: "error", message: "Välj avtalsfilen." };
@@ -20,6 +22,7 @@ export async function publishSigningSourceAction(
       organizationId: user.organizationId!, contractId, userId: user.id, files: [source, ...attachments],
     });
     revalidatePath("/admin/avtal");
+    revalidatePath(`/admin/avtal/${contractId}/signering`);
     revalidatePath(`/mina-sidor/avtal/${contractId}`);
     return { status: "success", message: "Avtalsversionen har publicerats för signering." };
   } catch (error) {
@@ -33,10 +36,11 @@ export async function finalizeSigningSourceAction(
 ): Promise<AdminFormState> {
   const user = await requirePermission("contracts", "approve");
   const contractId = String(formData.get("contractId") ?? "");
+  if (!user.organizationId || !validSigningId(contractId)) return { status: "error", message: "Avtalet hittades inte." };
   if (formData.get("confirm") !== "1") return { status: "error", message: "Bekräfta kontrasigneringen." };
   try {
     const versionId = String(formData.get("versionId") ?? "");
-    if (!versionId) return { status: "error", message: "Avtalsversionen saknas. Ladda om sidan." };
+    if (!validSigningId(versionId)) return { status: "error", message: "Avtalsversionen saknas. Ladda om sidan." };
     await finalizeSigningSource(user.organizationId!, contractId, versionId);
     revalidatePath("/admin/avtal");
     revalidatePath(`/admin/avtal/${contractId}/signering`);

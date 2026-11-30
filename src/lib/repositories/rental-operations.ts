@@ -152,13 +152,17 @@ export async function acceptRentalOffer(input: {
   requestHash: string;
 }): Promise<AcceptedOfferResult> {
   const client = await createServerSupabaseClient();
-  return rpc(client, "accept_rental_offer", {
+  const receipt = await rpc<AcceptedOfferResult>(client, "accept_rental_offer", {
     p_offer_id: input.offerId,
     p_person_id: input.personId,
     p_start_date: input.startDate?.toISOString() ?? null,
     p_idempotency_key: input.idempotencyKey,
     p_request_hash: input.requestHash,
   });
+  if (!receipt || receipt.status !== "ACCEPTED" || receipt.offerId !== input.offerId || !receipt.contractId || !receipt.reservationId) {
+    throw new Error("Erbjudandets svar kunde inte bekräftas. Kontrollera ansökan innan du försöker igen.");
+  }
+  return receipt;
 }
 
 export async function declineRentalOffer(input: {
@@ -392,7 +396,7 @@ export async function activateSignedRentalContract(input: {
   requestHash: string;
 }) {
   const client = await createServerSupabaseClient();
-  return rpc<{
+  const receipt = await rpc<{
     contractId: string;
     status: "ACTIVE";
     moveInCreated: boolean;
@@ -401,4 +405,8 @@ export async function activateSignedRentalContract(input: {
     p_idempotency_key: input.idempotencyKey,
     p_request_hash: input.requestHash,
   });
+  if (!receipt || receipt.contractId !== input.contractId || receipt.status !== "ACTIVE" || receipt.moveInCreated !== true) {
+    throw new Error("Avtalsaktiveringen kunde inte bekräftas. Kontrollera avtalet innan du försöker igen.");
+  }
+  return receipt;
 }

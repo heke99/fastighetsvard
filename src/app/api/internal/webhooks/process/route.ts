@@ -38,7 +38,10 @@ async function processWebhookQueue(cron=false) {
 
   const [result, accounting, maintenanceMail, portalMail, integrationSync] = await Promise.all([
     outbound(),
-    processInboundAccountingWebhooks(),
+    processInboundAccountingWebhooks().catch(() => {
+      console.error("FaddeBo inbound accounting queue could not be processed");
+      return null;
+    }),
     processMaintenanceMailQueue().catch((error) => {
       console.error("FaddeBo maintenance email queue could not be processed", error);
       return null;
@@ -54,7 +57,7 @@ async function processWebhookQueue(cron=false) {
   ]);
   return NextResponse.json(
     { data: { ...result, accounting, maintenanceMail, portalMail, integrationSync } },
-    { status: result.outbox && maintenanceMail && portalMail && integrationSync && integrationSync.failed === 0 ? 200 : 503 },
+    { status: result.outbox && result.outbox.failed === 0 && accounting && maintenanceMail && portalMail && integrationSync && integrationSync.failed === 0 ? 200 : 503 },
   );
 }
 
