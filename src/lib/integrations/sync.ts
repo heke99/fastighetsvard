@@ -348,10 +348,10 @@ export async function upsertExternalInvoice(
       inv.creditsExternalInvoiceId
     );
     const candidateOriginId = origRef?.invoiceId ?? null;
-    if (!candidateOriginId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
+    if (typeof candidateOriginId !== "string" || !candidateOriginId) return review("Kreditfakturan väntar på sin ursprungsfaktura.");
     if (creditsInvoiceId && creditsInvoiceId !== candidateOriginId) return review("Kreditfakturans ursprungsfaktura har ändrats. Kontrollera underlaget.");
     creditsInvoiceId = candidateOriginId;
-    const original = await getIntegrationInvoice(organizationId, creditsInvoiceId);
+    const original = await getIntegrationInvoice(organizationId, candidateOriginId);
     if (!original || original.isCreditNote || original.personId !== personId ||
         original.id === current?.id ||
         String(original.currency).trim().toUpperCase() !== String(inv.currency ?? current?.currency ?? "SEK").trim().toUpperCase()) {
