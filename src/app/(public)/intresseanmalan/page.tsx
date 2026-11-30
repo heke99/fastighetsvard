@@ -1,9 +1,11 @@
-import Link from "next/link";
-import { getBranding } from "@/lib/branding";
+import { randomUUID } from "node:crypto";
+import { PublicIntakeForm } from "@/components/PublicIntakeForm";
+import { getPublicListingBySlug } from "@/lib/repositories/public-catalog";
 export const metadata = { title: "Intresseanmälan" };
-// Temporary navigation destination for draft preview only. Replace with durable guest
-// intake before the feature is released; no false success or claim of queue placement.
-export default function Page() {
-  const brand = getBranding();
-  return <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6"><h1 className="text-3xl font-bold">Intresseanmälan</h1><p className="mt-4 text-stone-600">Berätta gärna vilken bostad du söker. Det publika formuläret är ännu inte tillgängligt. Under tiden kan du kontakta oss via e-post.</p><a className="btn-primary mt-5" href={"mailto:" + brand.supportEmail}>Kontakta uthyrningen</a><Link className="btn-secondary mt-5 ml-2" href="/lediga-bostader">Lediga bostäder</Link></div>;
+export const dynamic = "force-dynamic";
+export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const {objekt}=await searchParams;
+  const listing=typeof objekt==="string"&&objekt.length<=200?await getPublicListingBySlug(objekt):null;
+  const selected=listing?.category==="RENTAL"?listing:null;
+  return <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6"><h1 className="text-3xl font-bold">Intresseanmälan</h1><p className="mt-4 text-stone-600">Berätta vilken bostad du söker så kan vi återkomma när det finns ett passande objekt.</p><PublicIntakeForm kind="interest" operationId={randomUUID()} listingSlug={selected?String(selected.slug):""} listingTitle={selected?String(selected.title):""}/></div>;
 }

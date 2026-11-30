@@ -21,6 +21,10 @@ export interface EmailTemplateVariables {
   "staff-account": LinkVariables & { roleName: string };
   "password-reset": LinkVariables;
   "signing-code": { code: string };
+  "guest-maintenance-received": {reference:string};
+  "guest-maintenance-status": {reference:string;statusLabel:string};
+  "interest-received": {reference:string};
+  "interest-internal": LinkVariables & {reference:string};
   "maintenance-received": MaintenanceVariables;
   "maintenance-internal": MaintenanceVariables & {
     description: string;
@@ -179,6 +183,22 @@ export function renderFaddeboEmail<K extends EmailTemplateId>(id: K, variables: 
       return renderLayout({ subject: `Signeringskod för ditt avtal hos ${brand.brandName}`, heading: "Din signeringskod", preview: "Använd koden på den öppna signeringssidan.",
         paragraphs: ["Ange koden på signeringssidan i FaddeBo för att bekräfta den avtalssignering som du har påbörjat.", "Koden gäller i 10 minuter och kan bara användas en gång."], code,
         note: "Dela inte koden med någon. Om du inte har begärt en signeringskod ska du inte använda den. Kontakta oss om du behöver hjälp." });
+    }
+    case "guest-maintenance-received": {
+      const v=variables as EmailTemplateVariables["guest-maintenance-received"];
+      return renderLayout({subject:"Felanmälan #"+v.reference+" mottagen",heading:"Vi har tagit emot din felanmälan",preview:"Din anmälan är registrerad.",paragraphs:["Tack för din anmälan. Ansvarig personal återkommer via kontaktuppgifterna du angav."],details:[{label:"Ärendenummer",value:"#"+v.reference}],note:"Vid akut fara, ring 112."});
+    }
+    case "guest-maintenance-status": {
+      const v=variables as EmailTemplateVariables["guest-maintenance-status"];
+      return renderLayout({subject:"Felanmälan #"+v.reference+" har uppdaterats",heading:"Din felanmälan har uppdaterats",preview:"Ny status för ditt ärende.",paragraphs:["Kontakta oss om du har frågor om ärendet."],details:[{label:"Ärendenummer",value:"#"+v.reference},{label:"Status",value:v.statusLabel}]});
+    }
+    case "interest-received": {
+      const v=variables as EmailTemplateVariables["interest-received"];
+      return renderLayout({subject:"Din intresseanmälan är mottagen",heading:"Tack för ditt bostadsintresse",preview:"Din intresseanmälan är registrerad.",paragraphs:["Vi har tagit emot din intresseanmälan och återkommer när vi kan. En intresseanmälan är inte en reservation eller garanti om bostad."],details:[{label:"Referens",value:v.reference}]});
+    }
+    case "interest-internal": {
+      const v=variables as EmailTemplateVariables["interest-internal"];
+      return renderLayout({subject:"Ny intresseanmälan",heading:"En ny intresseanmälan har kommit in",preview:"Öppna administrationen för att hantera intresset.",paragraphs:["En ny intresseanmälan finns i FaddeBo. Kontaktuppgifterna finns i den behörighetsstyrda administrationen."],details:[{label:"Referens",value:v.reference}],action:{url:v.actionUrl,label:"Öppna intresseanmälningar"}});
     }
     case "maintenance-received": {
       const v = variables as MaintenanceVariables;

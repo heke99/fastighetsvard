@@ -29,6 +29,7 @@ const groups: { title: string; items: NavItem[] }[] = [
     title: "Uthyrning",
     items: [
       { href: "/admin/hyresgaster", label: "Hyresgäster & personer", permission: { resource: "persons", action: "read" } },
+      { href: "/admin/intresseanmalningar", label: "Intresseanmälningar", permission: { resource: "applications", action: "read" } },
       { href: "/admin/ansokningar", label: "Ansökningar", permission: { resource: "applications", action: "read" } },
       { href: "/admin/visningar", label: "Visningar", permission: { resource: "viewings", action: "read" } },
       { href: "/admin/avtal", label: "Avtal", permission: { resource: "contracts", action: "read" } },

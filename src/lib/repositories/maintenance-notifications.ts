@@ -12,6 +12,7 @@ export interface MaintenanceNotificationContext {
   isEmergency: boolean;
   createdAt: string;
   contactPhone: string | null;
+  guest?: {name:string;email:string;phone:string;address:string;city:string;apartmentNumber:string|null;commonArea:boolean} | null;
   property: {
     address: string;
     city: string;
@@ -76,8 +77,11 @@ export async function getMaintenanceNotificationContext(
 
   if (propertyResult.error) throw new Error(`Felanmälans fastighet kunde inte hämtas (${propertyResult.error.code}).`);
 
+  const guestResult = request.personId ? {data:null,error:null} : await admin.from("PublicIntake").select("name,email,phone,address,city,apartmentNumber,commonArea").eq("organizationId",organizationId).eq("maintenanceRequestId",requestId).maybeSingle();
+  if (guestResult.error) throw new Error("Felanmälans gästkontakt kunde inte hämtas.");
   return {
     ...request,
+    guest:guestResult.data,
     property: propertyResult.data,
     person: personResult.data,
     unit: unitResult.data,
@@ -95,14 +99,15 @@ export function toMaintenanceEmailInput(context: NonNullable<Awaited<ReturnType<
     isEmergency: context.isEmergency,
     reporterName: context.person
       ? `${context.person.firstName} ${context.person.lastName}`.trim()
-      : undefined,
-    reporterEmail: context.person?.email,
-    reporterPhone: context.contactPhone?.trim() || context.person?.phone,
+      : context.guest?.name,
+    reporterEmail: context.person?.email ?? context.guest?.email,
+    guest: Boolean(context.guest),
+    reporterPhone: context.contactPhone?.trim() || context.person?.phone || context.guest?.phone,
     location: context.unit
       ? `${context.unit.unitNumber} · ${context.unit.address}, ${context.unit.city}`
       : context.property
         ? `Gemensamt utrymme · ${context.property.address}, ${context.property.city}`
-        : "Plats saknas",
+        : context.guest ? [context.guest.address,context.guest.city,context.guest.apartmentNumber].filter(Boolean).join(" · ") : "Plats saknas",
   };
 }
 

@@ -16,6 +16,7 @@ export interface SendEmailInput {
 
 export interface MaintenanceEmailInput {
   requestId: string;
+  guest?: boolean;
   requestNumber: string;
   title: string;
   description: string;
@@ -94,6 +95,7 @@ export async function sendPasswordResetEmail(to: string, url: string): Promise<v
 }
 
 export function renderMaintenanceReceiptEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
+  if(input.guest) return addressedEmail(to,renderFaddeboEmail("guest-maintenance-received",{reference:input.requestNumber}),idempotencyKey);
   return addressedEmail(to, renderFaddeboEmail("maintenance-received", {
     ...input,
     actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
@@ -119,6 +121,7 @@ export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceE
   const statusLabel = isMaintenanceStatus(input.status)
     ? getMaintenanceStatusLabel(input.status, "tenant")
     : input.status ?? "Uppdaterad";
+  if(input.guest) { await sendEmail(addressedEmail(to,renderFaddeboEmail("guest-maintenance-status",{reference:input.requestNumber,statusLabel}))); return; }
   await sendEmail(addressedEmail(to, renderFaddeboEmail("maintenance-status", {
     requestNumber: input.requestNumber,
     statusLabel,
@@ -159,4 +162,8 @@ export function renderPortalNotificationEmail(
 ): SendEmailInput {
   if (!isPortalNotificationEmailKind(kind)) throw new Error("Okänd aviseringsmall.");
   return addressedEmail(to, renderFaddeboEmail(portalNotificationTemplates[kind], { actionUrl: input.url }), idempotencyKey);
+}
+
+export function renderInterestMail(to:string,reference:string,internal:boolean,idempotencyKey:string):SendEmailInput {
+  return addressedEmail(to,internal?renderFaddeboEmail("interest-internal",{reference,actionUrl:getBranding().appUrl+"/admin/intresseanmalningar"}):renderFaddeboEmail("interest-received",{reference}),idempotencyKey);
 }

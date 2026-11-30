@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { PublicIntakeForm } from "@/components/PublicIntakeForm";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
@@ -28,6 +30,7 @@ export default async function PublicMaintenancePage() {
         <p className="mt-1 text-sm text-stone-600"><EmergencyContact /></p>
       </div>
 
+      <PublicIntakeForm kind="maintenance" operationId={randomUUID()} />
       <div className="card mt-4 p-5">
         <h2 className="font-semibold text-stone-900">Anmäl via Mina sidor</h2>
         <p className="mt-1 text-sm text-stone-600">
@@ -48,17 +51,6 @@ export default async function PublicMaintenancePage() {
         </div>
       </div>
 
-      <div className="card mt-4 p-5">
-        <h2 className="font-semibold text-stone-900">Inte hyresgäst?</h2>
-        <p className="mt-1 text-sm text-stone-600">
-          Om du vill anmäla ett fel i en av våra fastigheter utan att vara hyresgäst,
-          kontakta oss på{" "}
-          <a href={`mailto:${brand.faultReportEmail}`} className="font-medium text-brand-700 underline">
-            {brand.faultReportEmail}
-          </a>{" "}
-          och beskriv fastighet, plats och fel.
-        </p>
-      </div>
     </div>
   );
 }
