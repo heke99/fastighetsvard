@@ -18,6 +18,8 @@ BEGIN
   INSERT INTO public."Brand"("organizationId",name,slug,"legalDisplayName","isPrimary") VALUES(org_id,'Intake test',slug,'Intake test AB',true);
   INSERT INTO public."Property"(id,"organizationId",name,address,city) VALUES(property_id,org_id,'Testfastighet','Testgatan 1','Vadstena');
   INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber","apartmentNumber",type,address,city) VALUES(unit_id,org_id,property_id,'TEST','1101','APARTMENT','Testgatan 1','Vadstena');
+  -- Exercise actual PostgREST database privileges, not just JWT claims.
+  EXECUTE 'SET LOCAL ROLE service_role';
   receipt := public.submit_public_intake(slug,operation_id,'maintenance',payload,repeat('a',64));
   retry := public.submit_public_intake(slug,operation_id,'maintenance',payload,repeat('a',64));
   IF receipt IS DISTINCT FROM retry OR NOT EXISTS (
@@ -35,6 +37,7 @@ BEGIN
   interest := public.submit_public_intake(slug,gen_random_uuid(),'interest','{"name":"Test Person","email":"fixture@example.invalid","phone":"070 123 4567","city":"Vadstena","rooms":"2","maxRent":"9000","moveIn":"Flexibel","householdSize":"2"}'::jsonb,repeat('d',64));
   IF NOT EXISTS (SELECT 1 FROM public."PublicIntake" WHERE id=interest->>'id' AND kind='interest' AND "maxRent"=9000 AND "organizationId"=org_id) THEN RAISE EXCEPTION 'interest_not_saved'; END IF;
   IF (SELECT count(*) FROM public."OutboxEvent" WHERE "organizationId"=org_id AND "eventType" IN ('maintenance.mail.internal','maintenance.mail.receipt','interest.mail.internal','interest.mail.receipt')) <> 6 THEN RAISE EXCEPTION 'guest_mail_not_atomic'; END IF;
+  EXECUTE 'RESET ROLE';
   IF has_table_privilege('anon','public."PublicIntake"','SELECT') OR has_function_privilege('anon','public.submit_public_intake(text,uuid,text,jsonb,text)','EXECUTE') OR has_function_privilege('authenticated','public.submit_public_intake(text,uuid,text,jsonb,text)','EXECUTE') THEN RAISE EXCEPTION 'guest_privilege_leak'; END IF;
 END
 $test$;

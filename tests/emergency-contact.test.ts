@@ -13,7 +13,8 @@ it.each([
   vi.stubEnv("BRAND_EMERGENCY_PHONE_HREF", href);
   const html = renderToStaticMarkup(createElement(EmergencyContact));
   expect(html).toContain("Använd jouruppgifterna för din fastighet");
-  expect(html).not.toContain("tel:");
+  expect(html).toContain('href="tel:112"');
+  expect(html).not.toContain(`href="tel:${href}"`);
 });
 
 it.each([
