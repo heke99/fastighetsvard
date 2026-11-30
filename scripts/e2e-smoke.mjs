@@ -4,6 +4,7 @@ const pages = [
   ["/lediga-bostader", "Lediga bostäder"],
   ["/felanmalan", "Felanmälan"],
   ["/kontakt", "Kontakta oss"],
+  ["/bildkallor", "Bildkällor"],
   ["/vanliga-fragor", "Vanliga frågor"],
   ["/boenderegler", "Boenderegler och praktiska råd"],
   ["/intresseanmalan", "Intresseanmälan"],
@@ -17,6 +18,8 @@ for (const [path, heading] of pages) {
     const html = await response.text();
     const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
       .map((match) => match[1].replace(/<[^>]*>/g, "").trim());
+    if (path === "/" && ((html.match(/href="\/bildkallor"/g)||[]).length < 2 || html.includes("Bearbetad bild") || html.includes("Foto: Dvortygirl"))) { console.error("Startsidan ska ha diskreta bildkällslänkar utan långa fotokrediter"); failed = true; }
+    if (path === "/bildkallor" && (!["Jan Andersson (Janbanananas)","Dvortygirl","Thuresson","Fanny Schertzer","creativecommons.org/licenses/by/4.0/","creativecommons.org/licenses/by-sa/3.0/","creativecommons.org/licenses/by-sa/2.5/","commons.wikimedia.org/wiki/File:","Bearbetad bild"].every(value=>html.includes(value)) || (html.match(/<figure\b/g)||[]).length!==4)) { console.error("Fullständig bildattribution saknas"); failed = true; }
     if (path === "/kontakt") {
       const leasing = html.match(/<section id="uthyrning"[^>]*>[\s\S]*?<\/section>/)?.[0];
       const maintenance = html.match(/<section id="felanmalan"[^>]*>[\s\S]*?<\/section>/)?.[0];

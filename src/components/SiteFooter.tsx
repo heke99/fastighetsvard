@@ -52,6 +52,7 @@ export function SiteFooter() {
           <div className="flex min-w-0 flex-wrap gap-4">
             <Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/integritetspolicy">Integritetspolicy</Link>
             <Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/tillganglighet">Tillgänglighet</Link>
+            <Link className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:text-white" href="/bildkallor">Bildkällor</Link>
           </div>
         </div>
       </div>
