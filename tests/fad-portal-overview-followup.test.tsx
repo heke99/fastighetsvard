@@ -61,3 +61,5 @@ describe("portal historical and signing actions", () => {
     expect(html).toContain("Signering är inte tillgänglig.");
   });
 });
+
+it("FAD-173: overview loads one contract catalog and looks up signing source only for an unsigned required party",async()=>{mocks.contracts.mockResolvedValue([{id:"signed",status:"PARTIALLY_SIGNED",parties:[{personId:"person",signedAt:"2026-11-30T12:00:00Z",requiredSignature:true}]},{id:"pending",status:"SENT_FOR_SIGNING",contractNumber:"TEST",unit:{address:"Testvägen",city:"Motala"},parties:[{personId:"person",signedAt:null,requiredSignature:true}]}]);mocks.source.mockResolvedValue({canSign:true});const html=renderToStaticMarkup(await PortalOverviewPage());expect(mocks.contracts).toHaveBeenCalledOnce();expect(mocks.contracts).toHaveBeenCalledWith({statuses:["ACTIVE","SENT_FOR_SIGNING","PARTIALLY_SIGNED"]});expect(mocks.source).toHaveBeenCalledExactlyOnceWith("pending");expect(html).toContain("Avtal att signera");});
