@@ -72,3 +72,12 @@ describe("public image and floorplan access", () => {
     expect(html).toContain(">Stäng</button>");
   });
 });
+
+it("FAD-164: mixed featured catalog passes the same filter to the search, removal and page links", async () => {
+  mocks.search.mockResolvedValue({items:[],total:24,page:1,perPage:12,totalPages:2});
+  const html=renderToStaticMarkup(await ListingSearchPage({...defaults,category:undefined,basePath:"/lediga-objekt",searchParams:{featured:"1",sort:"rent_asc"}}));
+  expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({categories:["RENTAL","COMMERCIAL"],featured:true,sort:"rent_asc"}));
+  expect(html).toContain('name="featured"');
+  expect(html).toContain("Ta bort filter: Endast utvalda objekt");
+  expect(html).toContain("featured=1&amp;sort=rent_asc&amp;page=2");
+});

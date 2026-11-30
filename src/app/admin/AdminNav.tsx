@@ -154,7 +154,7 @@ export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permiss
       <div className="hidden p-2 lg:block"><button type="button" aria-expanded={!compact} aria-label={compact ? "Visa hela adminmenyn" : "Fäll ihop adminmenyn"} className="btn-secondary min-h-11 w-full" onClick={() => {
         setCompact(value => { const next = !value; try { localStorage.setItem("faddebo-admin-nav-compact", String(next)); } catch { /* Optional preference. */ } return next; });
       }}><span aria-hidden="true">{compact ? "»" : "«"}</span>{!compact && <span>Fäll ihop meny</span>}</button></div>
-      <div ref={menuPanel} id="admin-navigation" className={open ? "block" : "hidden lg:block"}>{nav}</div>
+      <div ref={menuPanel} id="admin-navigation" className={open ? "block max-h-[60vh] overflow-y-auto lg:max-h-none lg:overflow-visible" : "hidden lg:block"}>{nav}</div>
     </div>
   );
 }

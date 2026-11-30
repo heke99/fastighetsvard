@@ -86,6 +86,7 @@ export async function ListingSearchPage({
     shortTerm: bool(criteria.shortTerm),
     student: bool(criteria.student),
     senior: bool(criteria.senior),
+    featured: bool(criteria.featured),
     moveInBefore: endOfDate(criteria.moveIn),
     sort: (str(criteria.sort) as ListingSearchParams["sort"]) ?? "latest",
     page: typeof searchParams.page === "string" && /^[1-9]\d{0,5}$/.test(searchParams.page) ? Number(searchParams.page) : 1,
@@ -119,6 +120,7 @@ export async function ListingSearchPage({
     { name: "accessible", label: "Tillgänglighetsanpassad" },
     { name: "storage", label: "Förråd" },
     { name: "shortTerm", label: "Korttidsavtal" },
+    { name: "featured", label: "Endast utvalda objekt" },
   ];
   const housingCheckboxes = [
     { name: "balcony", label: "Balkong" },

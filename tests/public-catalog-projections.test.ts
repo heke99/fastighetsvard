@@ -4,7 +4,7 @@ const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from }) }));
 
-import { getPublicListingBySlug, listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
+import { getPublicListingBySlug, listPortalFavorites, listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
 
 it("uses lightweight projections for search cards and sitemap entries", async () => {
   const projections: string[] = [];
@@ -41,4 +41,28 @@ it("FAD-163: retains the sixth and every later viewing on the listing detail", a
   expect(result?.viewings).toEqual(viewings);
   expect(result?.viewings[5].id).toBe("viewing-5");
   expect(q.eq).toHaveBeenCalledWith("slug","sample");
+});
+
+it("FAD-166: cards and favorites retain only the cover and never request detail columns or exact home counts", async () => {
+  const select = vi.fn();
+  const media = [{id:"plan",kind:"FLOORPLAN"},{id:"cover",kind:"IMAGE"},{id:"second",kind:"IMAGE"}];
+  from.mockImplementation((table:string) => {
+    const data = table === "Favorite" ? [{listingId:"listing"}] : [{id:"listing",media,viewings:[{id:"private-preview"}]}];
+    const query = {select:(columns:string,options?:unknown) => {select(table,columns,options);return query;},eq:()=>query,in:()=>query,order:()=>query,
+      range:async()=>({data,error:null}),then:(resolve:(result:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(resolve)};
+    return query;
+  });
+  const result = await searchPublicListings({includeTotal:false});
+  expect(result.items[0].unit.media).toEqual([media[1]]);
+  expect(result.items[0].viewings).toEqual([]);
+  const favorites = await listPortalFavorites("person");
+  expect(favorites.listings[0].unit.media).toEqual([media[1]]);
+  expect(favorites.unavailableIds).toEqual([]);
+  const calls = select.mock.calls.filter(([table])=>table==="published_listing_catalog");
+  expect(calls).toHaveLength(2);
+  for (const [,columns,options] of calls) {
+    expect(columns.split(",")).not.toContain("viewings");
+    expect(columns.split(",")).not.toContain("contactEmail");
+    expect(options).toBeUndefined();
+  }
 });

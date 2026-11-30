@@ -1,6 +1,6 @@
 const textFields = ["q", "city", "area"];
 const housingFields = ["rooms","balcony","patio","furnished","pets","student","senior"];
-const commonFlags = ["elevator","accessible","storage","shortTerm"];
+const commonFlags = ["elevator","accessible","storage","shortTerm","featured"];
 const flags = new Set([...commonFlags,...housingFields.filter(f=>f!=="rooms")]);
 const sorts = ["rent_asc","rent_desc","price_asc","price_desc","area_desc","move_in"];
 export function normalizeSavedSearch(values: Record<string, unknown>) {
@@ -29,7 +29,7 @@ export function savedSearchHref(criteria: Record<string, string>) {
   const query=new URLSearchParams(params).toString();
   return query ? `${basePath}?${query}` : basePath;
 }
-const labels: Record<string,string> = {q:"Fritext",city:"Ort",area:"Område",rentMin:"Hyra från",rentMax:"Hyra till",priceMin:"Pris från",priceMax:"Pris till",areaMin:"Minsta yta",rooms:"Minst antal rum",floorMin:"Lägsta våning",moveIn:"Tillträde senast",elevator:"Hiss",accessible:"Tillgänglighetsanpassad",parking:"Parkering",storage:"Förråd",shortTerm:"Korttidsavtal",balcony:"Balkong",patio:"Uteplats",furnished:"Möblerad",pets:"Husdjur tillåtna",student:"Studentbostad",senior:"Seniorboende"};
+const labels: Record<string,string> = {q:"Fritext",city:"Ort",area:"Område",rentMin:"Hyra från",rentMax:"Hyra till",priceMin:"Pris från",priceMax:"Pris till",areaMin:"Minsta yta",rooms:"Minst antal rum",floorMin:"Lägsta våning",moveIn:"Tillträde senast",elevator:"Hiss",accessible:"Tillgänglighetsanpassad",parking:"Parkering",storage:"Förråd",shortTerm:"Korttidsavtal",balcony:"Balkong",patio:"Uteplats",furnished:"Möblerad",pets:"Husdjur tillåtna",student:"Studentbostad",senior:"Seniorboende",featured:"Endast utvalda objekt"};
 const categoryLabels: Record<string, string> = {
   "/lediga-bostader": "Hyresbostäder",
   "/lokaler": "Lokaler",

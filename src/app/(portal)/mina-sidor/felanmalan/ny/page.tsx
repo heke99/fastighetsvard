@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceForm } from "./MaintenanceForm";
+import { maintenancePropertyLabel } from "@/lib/maintenance-location-label";
 import { getMyProfile, listMyRentalUnits } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Ny felanmälan" };
@@ -21,7 +22,7 @@ export default async function NewMaintenancePage({
     .filter((unit) => unit.propertyId)
     .map((unit) => [unit.propertyId, {
       id: unit.propertyId,
-      name: unit.property?.name ?? `${unit.address}, ${unit.city}`,
+      name: maintenancePropertyLabel({name:unit.property?.name,address:unit.property?.address ?? unit.address,city:unit.property?.city ?? unit.city}),
     }] as const)).values()];
   const preselectedUnitId = units.find((unit) => unit.id === preselectedUnit)?.id;
 

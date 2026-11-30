@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { getMyMaintenanceRequest } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { maintenanceRequestLocationLabel } from "@/lib/maintenance-location-label";
 
 import { ReplyForm } from "./ReplyForm";
 import { AttachmentForm } from "./AttachmentForm";
@@ -34,7 +35,7 @@ export default async function MaintenanceDetailPage({
             #{request.requestNumber} · {request.title}
           </h1>
           <p className="mt-1 text-stone-500">
-            {request.unit ? `${request.unit.address}, ${request.unit.city}` : request.unitId ? "Tidigare objekt" : request.property?.address ? `${request.property.address} · allmänt utrymme` : "Allmänt utrymme"} ·{" "}
+            {maintenanceRequestLocationLabel(request)} ·{" "}
             {request.category}
             {request.room ? ` · ${request.room}` : ""}
           </p>
@@ -44,7 +45,7 @@ export default async function MaintenanceDetailPage({
 
       <section aria-labelledby="beskrivning" className="card p-5">
         <h2 id="beskrivning" className="font-semibold text-stone-900">Beskrivning</h2>
-        <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-stone-600">
+        <p className="mt-2 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-stone-600">
           {request.description}
         </p>
         <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -95,7 +96,7 @@ export default async function MaintenanceDetailPage({
             {request.comments.map((c) => (
               <li key={c.id} className="rounded-lg bg-stone-50 p-3 text-sm">
                 <p className="font-medium text-stone-900">{c.authorName}</p>
-                <p className="mt-0.5 whitespace-pre-wrap break-words text-stone-600">{c.body}</p>
+                <p className="mt-0.5 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-stone-600">{c.body}</p>
                 <p className="mt-1 text-xs text-stone-600">{formatViewingDateTime(c.createdAt)}</p>
               </li>
             ))}
@@ -111,7 +112,7 @@ export default async function MaintenanceDetailPage({
               <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-hidden="true" />
               <span className="text-stone-500">{formatViewingDateTime(e.createdAt)}</span>
               <MaintenanceStatusBadge status={e.toStatus} audience="tenant" />
-              {e.comment && <span className="min-w-0 basis-full break-words pl-5 text-stone-600">{e.comment}</span>}
+              {e.comment && <span className="min-w-0 basis-full break-words [overflow-wrap:anywhere] pl-5 text-stone-600">{e.comment}</span>}
             </li>
           ))}
         </ol>
