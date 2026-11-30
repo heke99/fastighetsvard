@@ -41,9 +41,9 @@ export default async function MyApplicationsPage({
   const selected = status && Object.hasOwn(statusFilters, status) ? status : "alla";
   const { items: applications, total } = await listMyApplicationPage(page, statusFilters[selected].statuses);
   const now = Date.now();
-  const submittedApplication = typeof skickad === "string"
-    ? applications.find(app => app.id === skickad && app.submittedAt
-      && app.members.some(member => member.personId === user.personId && member.role === "MAIN_APPLICANT"))
+  const submittedApplication = typeof skickad === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(skickad)
+    ? applications.find(app => app.id === skickad && app.status !== "DRAFT" && typeof app.submittedAt === "string" && Number.isFinite(Date.parse(app.submittedAt))
+      && Array.isArray(app.members) && app.members.some(member => member.personId === user.personId && member.role === "MAIN_APPLICANT"))
     : undefined;
 
   return (

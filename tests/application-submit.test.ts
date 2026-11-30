@@ -53,3 +53,8 @@ it("FAD-238: irrelevant conditional fields are not submitted",async()=>{
  await expect(submitApplicationAction({status:"idle"},form)).rejects.toThrow("skickad=saved-app");
  expect(submit).toHaveBeenCalledWith("test-org",expect.objectContaining({employer:undefined,employmentType:undefined,currentLandlord:undefined}));
 });
+
+it.each([null, {}, {applicationId: 7}, {applicationId: " "}, {applicationId: "../other"}])("FAD-236: a malformed saved identity never redirects to a success receipt: %j", async receipt => {
+  submit.mockReset(); submit.mockResolvedValue(receipt);
+  expect(await submitApplicationAction({status:"idle"}, validForm())).toMatchObject({status:"error",message:expect.stringContaining("kvittens")});
+});

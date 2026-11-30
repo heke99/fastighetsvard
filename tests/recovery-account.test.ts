@@ -34,3 +34,10 @@ describe("FAD-160 password recovery account binding", () => {
     expect(setSession).not.toHaveBeenCalled();
   });
 });
+
+it.each(["type=recovery&type=invite&access_token=a&refresh_token=b", "type=recovery&access_token=a&access_token=c&refresh_token=b", "type=recovery&access_token=a&refresh_token=b&refresh_token=c", "type=recovery&access_token=&refresh_token="])("FAD-160: rejects ambiguous or empty credential fragment %s", async query => {
+  const { auth, getUser, setSession } = fixture();
+  expect(await resolveRecoveryAccount(auth, new URLSearchParams(query), "target", false)).toBeNull();
+  expect(getUser).not.toHaveBeenCalled();
+  expect(setSession).not.toHaveBeenCalled();
+});

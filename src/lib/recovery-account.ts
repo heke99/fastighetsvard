@@ -4,6 +4,9 @@ type RecoveryAuth = Pick<SupabaseClient["auth"], "getUser" | "setSession">;
 
 /** Resolve the account of the link independently of any existing login. */
 export async function resolveRecoveryAccount(auth: RecoveryAuth, hash: URLSearchParams, expectedAccount: string | null, invalidLink: boolean): Promise<string | null> {
+  // An ambiguous fragment must never select a different account by parameter order.
+  if (["access_token", "refresh_token", "type"].some(key => hash.getAll(key).length > 1)) return null;
+  if (["access_token", "refresh_token"].some(key => hash.has(key) && !hash.get(key)?.trim())) return null;
   const accessToken = hash.get("access_token");
   const refreshToken = hash.get("refresh_token");
   if (invalidLink || hash.has("error") || hash.has("error_code") || Boolean(accessToken) !== Boolean(refreshToken)) return null;

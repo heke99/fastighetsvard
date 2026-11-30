@@ -84,7 +84,7 @@ export async function submitApplicationAction(
       specialNeeds: data.specialNeeds || undefined,
       message: data.message || undefined,
     });
-    if (!receipt?.applicationId) throw new Error("Ansökan saknar sparad kvittens.");
+    if (typeof receipt?.applicationId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(receipt.applicationId)) throw new Error("Ansökan saknar en verifierbar sparad kvittens. Kontrollera Mina ansökningar innan du försöker igen.");
     applicationId = receipt.applicationId;
   } catch (e) {
     return { status: "error", message: e instanceof Error ? e.message : "Kunde inte skicka ansökan." };
