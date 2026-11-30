@@ -91,7 +91,13 @@ export async function activateAction(_prev: AuthFormState, formData: FormData): 
 
 export async function requestPasswordResetAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const email = String(formData.get("email") ?? "").toLowerCase().trim();
-  if (!email) return { status: "error", message: "Ange din e-postadress." };
+  if (!z.string().email().safeParse(email).success) return { status: "error", message: "Ange en giltig e-postadress.", fieldErrors: { email: "Kontrollera e-postadressen." } };
+  // Navigation context is not an authentication credential. Save only a safe
+  // local path, independent of whether the submitted account exists.
+  const returnPath = authReturnPath(formData.get("next"));
+  const cookieStore = await cookies();
+  if (returnPath) cookieStore.set("faddebo-recovery-next", returnPath, { httpOnly: true, sameSite: "lax", secure: getAppUrl().startsWith("https:"), path: "/", maxAge: 1800 });
+  else cookieStore.delete("faddebo-recovery-next");
 
   const profile = await findUserForPasswordReset(email);
   if (profile) {
@@ -173,6 +179,9 @@ export async function resetPasswordAction(_prev: AuthFormState, formData: FormDa
       entityId: profile.id,
     });
   }
-  (await cookies()).delete("faddebo-recovery-account");
-  redirect("/logga-in?aterstallt=1");
+  const cookieStore = await cookies();
+  const returnPath = authReturnPath(cookieStore.get("faddebo-recovery-next")?.value);
+  cookieStore.delete("faddebo-recovery-account");
+  cookieStore.delete("faddebo-recovery-next");
+  redirect(authReturnHref("/logga-in?aterstallt=1", returnPath));
 }

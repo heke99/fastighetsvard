@@ -10,3 +10,5 @@ describe("viewing schedule", () => {
     expect(formatViewingDateTime(timestamp)).toContain(expected);
   });
 });
+
+it("FAD-024: malformed historical values do not crash a viewing or message page",()=>{expect(formatViewingDateTime("invalid")).toBe("Tid saknas");expect(formatViewingDateTime(new Date(NaN))).toBe("Tid saknas");expect(formatViewingDateTime("2026-10-25T01:30:00Z")).toContain("02:30");});

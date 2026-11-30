@@ -1,3 +1,4 @@
+import { parseApiDateFilter } from "@/lib/api/date-filters";
 import { z } from "zod";
 import {
   withApiAuth,
@@ -24,7 +25,7 @@ export const GET = withApiAuth("customers:read", async (req, ctx) => {
   const search = url.searchParams.get("search");
   const email = url.searchParams.get("email");
   const externalId = url.searchParams.get("external_id");
-  const updatedSince = url.searchParams.get("updated_since");
+  const updatedSince = parseApiDateFilter(url.searchParams.get("updated_since"), "updated_since");
   const sort = url.searchParams.get("sort") ?? "-created_at";
 
   const order =

@@ -29,6 +29,7 @@ export default async function PropertiesPage() {
               <h2 className="border-b border-stone-200 px-4 py-3 font-semibold text-stone-900">
                 {[properties[0].address, properties[0].city].filter(Boolean).join(", ") || properties[0].name}
               </h2>
+              {properties.length > 1 && <p className="px-4 pt-3 text-sm text-stone-700">{properties.length} registrerade fastighetsposter på adressen. Se respektive namn och uppgifter nedan.</p>}
               <ul className="divide-y divide-stone-200">
                 {properties.map((p) => (
                   <li key={p.id}>
@@ -53,7 +54,7 @@ export default async function PropertiesPage() {
                         Se tillgängliga objekt <span className="sr-only">i {p.name}</span>
                       </Link>
                       {p.status === "UNDER_RENOVATION" && (
-                        <span className="badge mt-3 bg-accent-500/20 text-accent-600">Renoveras</span>
+                        <span className="badge mt-3 bg-accent-500/20 text-stone-800">Renoveras</span>
                       )}
                     </div>
                   </li>

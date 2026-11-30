@@ -1,3 +1,4 @@
+import { parseApiDateFilter, assertApiDateRange } from "@/lib/api/date-filters";
 import { enumFilter, InvoiceStatusValues } from "@/lib/api/enum-filters";
 import { withApiAuth, parsePagination, paginatedResponse } from "@/lib/api/helpers";
 import { serializeInvoice } from "@/lib/api/serializers";
@@ -9,8 +10,9 @@ export const GET = withApiAuth("invoices:read", async (req, ctx) => {
   const status = enumFilter(url.searchParams.get("status"), InvoiceStatusValues, "status");
   const personId = url.searchParams.get("person_id");
   const contractId = url.searchParams.get("contract_id");
-  const dueFrom = url.searchParams.get("due_from");
-  const dueTo = url.searchParams.get("due_to");
+  const dueFrom = parseApiDateFilter(url.searchParams.get("due_from"), "due_from", "date");
+  const dueTo = parseApiDateFilter(url.searchParams.get("due_to"), "due_to", "date");
+  assertApiDateRange(dueFrom,dueTo);
   const sort = url.searchParams.get("sort") ?? "-invoice_date";
 
   const order =

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ResetPasswordForm } from "./ResetPasswordForm";
+import { authReturnHref } from "@/lib/auth-return";
 import { resolveRecoveryAccount } from "@/lib/recovery-account";
 
 type GateState = "checking" | "ready" | "expired";
@@ -14,7 +15,7 @@ type GateState = "checking" | "ready" | "expired";
  * and SSR cookies, but this bridge keeps the flow functional before the hosted
  * templates have been pasted into Dashboard as well.
  */
-export function RecoverySessionGate({ expectedAuthUserId, invalidLink }: { expectedAuthUserId: string | null; invalidLink: boolean }) {
+export function RecoverySessionGate({ expectedAuthUserId, invalidLink, next }: { expectedAuthUserId: string | null; invalidLink: boolean; next?: string }) {
   const [state, setState] = useState<GateState>("checking");
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -51,7 +52,7 @@ export function RecoverySessionGate({ expectedAuthUserId, invalidLink }: { expec
     return (
       <div className="card mt-6 space-y-4 p-6">
         <p className="text-sm text-stone-700">Länken är ogiltig eller har gått ut.</p>
-        <Link href="/glomt-losenord" className="btn-primary inline-flex">
+        <Link href={authReturnHref("/glomt-losenord",next)} className="btn-primary inline-flex">
           Skicka en ny länk
         </Link>
       </div>

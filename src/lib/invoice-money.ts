@@ -7,12 +7,13 @@ export function invoiceBalance(total: number | string, paid: number | string): n
 }
 
 export function formatInvoiceAmount(amount: number | string, currency: string): string {
+  if (typeof amount === "string" && !amount.trim()) return "–";
   const value = Number(amount);
   if (!Number.isFinite(value) || !/^[A-Za-z]{3}$/.test(currency)) return "–";
 
   return new Intl.NumberFormat("sv-SE", {
     style: "currency",
-    currency,
+    currency: currency.toUpperCase(),
     currencyDisplay: "code",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

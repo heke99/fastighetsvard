@@ -16,3 +16,5 @@ describe("invoice amounts", () => {
     ])]).toEqual([["EUR", 0.3], ["SEK", 2.17]]);
   });
 });
+
+it("FAD-048/078: missing values are not a zero balance and currencies remain distinct",()=>{expect(formatInvoiceAmount("","SEK")).toBe("–");expect(formatInvoiceAmount("123.49","eur")).toMatch(/123,49\s+EUR/);expect([...unpaidInvoiceTotals([{currency:"SEK",totalAmount:"100.49",paidAmount:"0.49"},{currency:"EUR",totalAmount:"100.49",paidAmount:"0.50"}])]).toEqual([["SEK",100],["EUR",99.99]]);});

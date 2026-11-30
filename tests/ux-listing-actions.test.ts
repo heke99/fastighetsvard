@@ -194,3 +194,5 @@ describe("media caption mutation scope", () => {
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });
+
+it("FAD-054: rejected stale property and unit edits never claim success or refresh the UI",async()=>{mocks.rpc.mockResolvedValue({data:null,error:{code:"PT409",message:"stale_edit"}});expect(await updatePropertyAction(idle,form({id:"property",expectedUpdatedAt:version,name:"Huset",address:"Gatan 1",city:"Staden",photoUrl:"",designation:"",yearBuilt:"1980"}))).toMatchObject({status:"error"});expect(await updateUnitAction(idle,form({id:"unit",expectedUpdatedAt:version,address:"Gatan 1",city:"Staden",rent:"8500",price:""}))).toMatchObject({status:"error"});expect(mocks.revalidate).not.toHaveBeenCalled();});
