@@ -1,0 +1,35 @@
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
+
+const labels: Readonly<Record<string, string>> = { RESIDENTIAL: "Bostad", COMMERCIAL: "Lokal", PARKING: "Parkering", STORAGE: "Förråd" };
+export function contractTypeLabel(type: string): string {
+  return Object.hasOwn(labels, type) ? labels[type] : type || "Okänd avtalstyp";
+}
+
+function calendarDate(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const day = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const date = new Date(day + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : undefined;
+}
+
+export function contractDateLabel(value: unknown): string {
+  return calendarDate(value) ?? "Datum saknas";
+}
+
+/** Display date-period facts without overriding the database lifecycle status. */
+export function contractPeriodNotice(contract: { status?: string; isCurrentTenancy?: boolean; startDate?: unknown; endDate?: unknown }, now = new Date()): string | null {
+  if (contract.status !== "ACTIVE" || contract.isCurrentTenancy !== false) return null;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const start = calendarDate(contract.startDate);
+  const end = calendarDate(contract.endDate);
+  if (start && start > today) return "Avtalsperioden har ännu inte börjat. Tillträde " + start + ".";
+  if (end && end < today) return "Avtalsperioden har passerat. Kontakta uthyraren om statusen behöver uppdateras.";
+  return null;
+}
+
+export function isTerminationDue(value: unknown, now = Date.now()): boolean {
+  if (typeof value !== "string" || !calendarDate(value)) return false;
+  const instant = value.length === 10 ? value + "T00:00:00Z" : utcTimestampForClient(value);
+  return Boolean(instant && Date.parse(instant) <= now);
+}

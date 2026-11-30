@@ -10,6 +10,7 @@ it.each([false, true])("reads every subscription before queueing deliveries (lat
     let cursor = "";
     const query = {
       eq: vi.fn(() => query),
+      is: vi.fn(() => query),
       contains: vi.fn(() => query),
       order: () => query,
       limit: () => query,
@@ -42,6 +43,7 @@ it.each([false, true])("reads every subscription before queueing deliveries (lat
   for (const { value } of select.mock.results) {
     expect(value.eq).toHaveBeenCalledWith("organizationId", "org");
     expect(value.eq).toHaveBeenCalledWith("isActive", true);
+    expect(value.is).toHaveBeenCalledWith("retiredAt", null);
     expect(value.contains).toHaveBeenCalledWith("events", ["maintenance_request.created"]);
   }
 });

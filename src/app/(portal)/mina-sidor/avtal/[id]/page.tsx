@@ -9,6 +9,7 @@ import { SignContractForm, TerminateContractForm } from "./forms";
 import { getCurrentSigningSource, getMySigningEvidence } from "@/lib/repositories/contract-signing-source";
 import { getMyContract } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { contractTypeLabel, contractDateLabel, contractPeriodNotice } from "@/lib/contract-presentation";
 
 export const metadata = { title: "Avtal" };
 
@@ -36,7 +37,8 @@ export default async function ContractDetailPage({
     myParty &&
     ["TENANT", "CO_TENANT"].includes(myParty.role) &&
     contract.terminations.every(t=>["CANCELLED","COMPLETED"].includes(t.status));
-  const earliestEnd = calculateEarliestEndDate(contract.noticePeriodMonths);
+  const earliestEnd = canTerminate ? calculateEarliestEndDate(contract.noticePeriodMonths) : null;
+  const periodNotice = myParty && ["TENANT", "CO_TENANT"].includes(myParty.role) ? contractPeriodNotice(contract) : null;
 
   return (
     <div className="space-y-6">
@@ -53,12 +55,13 @@ export default async function ContractDetailPage({
         <ContractStatusBadge status={contract.status} />
       </header>
 
+      {periodNotice && <p role="status" className="rounded-lg bg-stone-50 p-4 text-sm text-stone-700">{periodNotice}</p>}
       <section aria-labelledby="villkor" className="card p-5">
         <h2 id="villkor" className="font-semibold text-stone-900">Avtalsvillkor</h2>
         <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Avtalstyp</dt>
-            <dd className="font-medium">{contract.type === "RESIDENTIAL" ? "Bostad" : contract.type === "PARKING" ? "Parkering" : contract.type === "STORAGE" ? "Förråd" : contract.type}</dd>
+            <dd className="font-medium">{contractTypeLabel(contract.type)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Hyra</dt>
@@ -66,12 +69,12 @@ export default async function ContractDetailPage({
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Startdatum</dt>
-            <dd className="font-medium">{new Date(contract.startDate).toLocaleDateString("sv-SE")}</dd>
+            <dd className="font-medium">{contractDateLabel(contract.startDate)}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Slutdatum</dt>
             <dd className="font-medium">
-              {contract.endDate ? new Date(contract.endDate).toLocaleDateString("sv-SE") : "Tillsvidare"}
+              {contract.endDate ? contractDateLabel(contract.endDate) : "Tillsvidare"}
             </dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
@@ -164,7 +167,7 @@ export default async function ContractDetailPage({
         </ul>
       </section>
 
-      {contract.documents.length > 0 && (
+      {(contract.documents.length > 0 || signingEvidence) && (
         <section aria-labelledby="dokument" className="card p-5">
           <h2 id="dokument" className="font-semibold text-stone-900">Dokument</h2>
           <ul className="mt-3 divide-y divide-stone-100 text-sm">
@@ -184,7 +187,7 @@ export default async function ContractDetailPage({
         </section>
       )}
 
-      {canTerminate && (
+      {canTerminate && earliestEnd && (
         <section aria-labelledby="uppsagning" className="card border-l-4 border-l-orange-400 p-5">
           <h2 id="uppsagning" className="font-semibold text-stone-900">Säg upp avtalet</h2>
           <p className="mt-1 text-sm text-stone-600">
@@ -216,7 +219,7 @@ export default async function ContractDetailPage({
                   {t.status === "CANCELLED" ? "Status":t.status === "REQUESTED" ? "Föreslaget slutdatum" : "Avtalets slutdatum"}
                 </dt>
                 <dd className="font-medium">
-                  {t.status === "CANCELLED" ? "Uppsägningsbegäran återtagen" : t.effectiveEndDate ? new Date(t.effectiveEndDate).toLocaleDateString("sv-SE") : "–"}
+                  {t.status === "CANCELLED" ? "Uppsägningsbegäran återtagen" : t.effectiveEndDate ? contractDateLabel(t.effectiveEndDate) : "–"}
                   {t.status === "REQUESTED" && (
                     <span className="block text-xs font-normal text-stone-600">Väntar på bekräftelse</span>
                   )}
@@ -225,7 +228,7 @@ export default async function ContractDetailPage({
               {t.isInternalTransfer && (
                 <div className="flex justify-between border-b border-stone-100 py-1.5 sm:col-span-2">
                   <dt className="text-stone-500">Typ</dt>
-                  <dd className="font-medium">Intern omflyttning</dd>
+                  <dd className="font-medium">Intern omflyttning {t.status !== "CANCELLED" && <span className="block text-xs font-normal text-stone-600">Kontrollera det gamla och det nya avtalets datum med uthyraren. <Link className="underline" href="/mina-sidor/avtal">Mina avtal</Link> · <Link className="underline" href="/kontakt">Kontakta uthyraren</Link></span>}</dd>
                 </div>
               )}
             </dl>

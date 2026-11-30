@@ -35,3 +35,5 @@ describe("API receipt uncertainty", () => {
     expect(rpc.mock.calls.map(c=>c[0])).toEqual(["claim_idempotent_operation","mark_idempotent_operation_uncertain"]);
   });
 });
+
+it("FAD-066: a lost failure receipt marks an incomplete batch uncertain instead of exposing an unclassified error",async()=>{rpc.mockResolvedValueOnce(claimed).mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({error:null});await expect(withIdempotency(req(),ctx,"{}",async()=>({status:207,body:{failed:1},retryable:true}))).rejects.toMatchObject({code:"idempotency_completion_uncertain"});expect(rpc.mock.calls.map(c=>c[0])).toEqual(["claim_idempotent_operation","fail_idempotent_operation","mark_idempotent_operation_uncertain"]);});
