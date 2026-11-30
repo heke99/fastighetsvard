@@ -9,7 +9,7 @@ import { listMyInboxPage } from "@/lib/repositories/portal-inbox";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import { getBranding } from "@/lib/branding";
-import { utcTimestampForClient } from "@/lib/utc-timestamp";
+import { isOpenOffer } from "@/lib/offer-availability";
 import {
   getMyPortalCounts,
   listMyApplications,
@@ -49,7 +49,7 @@ export default async function PortalOverviewPage() {
     ]);
   const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
     (application.offers as Record<string, any>[])
-      .filter((offer) => offer.status === "SENT" && new Date(utcTimestampForClient(offer.expiresAt) ?? "") >= new Date())
+      .filter((offer) => offer.personId === personId && isOpenOffer(offer as {status:string;expiresAt:string}))
       .map((offer) => ({ ...offer, applicationId: application.id, listing: application.listing } as Record<string, any>))
   );
   const unsignedForPerson=(await Promise.all(unsignedContracts.map(async contract=>(await getCurrentSigningSource(contract.id))?.canSign?contract:null))).filter((contract):contract is Record<string,any>=>Boolean(contract));
@@ -72,7 +72,7 @@ export default async function PortalOverviewPage() {
         <p className="mt-1 text-stone-500">
           {isTenant
             ? "Här är en översikt över ditt boende, dina fakturor och dina ärenden."
-            : "Här söker du bostad, sparar favoriter och följer dina ansökningar."}
+            : "Här följer du dina ansökningar, fakturor och ärenden – även efter utflyttning."}
         </p>
       </header>
       {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information att läsa</h2><ul className="space-y-2">{[
@@ -87,7 +87,7 @@ export default async function PortalOverviewPage() {
         </section>
       )}
 
-      {isTenant && unpaidInvoices[0] && (
+      {unpaidInvoices[0] && (
         <Link href={`/mina-sidor/fakturor/${unpaidInvoices[0].id}`} className="card block p-5 hover:shadow-md">
           <p className="text-sm font-semibold text-stone-600">Obetald faktura</p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{formatInvoiceAmount(invoiceBalance(unpaidInvoices[0].totalAmount, unpaidInvoices[0].paidAmount), unpaidInvoices[0].currency)}</p>
@@ -145,7 +145,7 @@ export default async function PortalOverviewPage() {
       <section aria-label="Sammanfattning" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {isTenant || unpaidInvoiceCount > 0 || activeRequestCount > 0 ? (
           <>
-            <Link href="/mina-sidor/boende" className="card p-4 transition hover:shadow-md">
+            {isTenant && <Link href="/mina-sidor/boende" className="card p-4 transition hover:shadow-md">
               <p className="text-sm text-stone-500">Nuvarande boende</p>
               <p className="mt-1 text-xl font-bold text-stone-900">
                 {activeContracts.length > 0 ? activeContracts[0].unit.address : "Inget aktivt avtal"}
@@ -153,7 +153,7 @@ export default async function PortalOverviewPage() {
               {activeContracts.length > 1 && (
                 <p className="text-xs text-stone-500">+{activeContracts.length - 1} fler avtal</p>
               )}
-            </Link>
+            </Link>}
             <Link href="/mina-sidor/fakturor" className="card p-4 transition hover:shadow-md">
               <p className="text-sm text-stone-500">Obetalda fakturor</p>
               <p className={`mt-1 text-xl font-bold ${unpaidInvoiceCount > 0 ? "text-red-700" : "text-stone-900"}`}>

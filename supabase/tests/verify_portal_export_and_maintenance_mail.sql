@@ -22,7 +22,7 @@ BEGIN
   VALUES (tenant_id, org_id, 'Test', 'Hyresgäst', 'maint-test@example.invalid'),
     (other_id, org_id, 'Test', 'Annan', 'maint-other@example.invalid');
   INSERT INTO public."Message" ("organizationId", "recipientPersonId", subject, body)
-  SELECT org_id, tenant_id, 'Testmeddelande', 'Historik' FROM generate_series(1, 505);
+  SELECT org_id, tenant_id, 'Testmeddelande', 'Historik' FROM generate_series(1, 1205);
   INSERT INTO public."Message" ("organizationId", "recipientPersonId", subject, body)
   VALUES (org_id, other_id, 'Annat konto', 'Privat');
 
@@ -40,9 +40,17 @@ BEGIN
   INSERT INTO public."MaintenanceComment" ("requestId", "authorName", body, "isInternal")
   VALUES (request_id, 'Personal', 'Internt', true), (request_id, 'Förvaltningen', 'Delat', false);
 
+  INSERT INTO public."Invoice" ("organizationId","personId","invoiceNumber",status,"invoiceDate","dueDate","totalAmount","paidAmount",currency)
+  SELECT org_id,tenant_id,'export-'||n,'SENT','2026-11-01','2026-12-01',100,0,'SEK' FROM generate_series(1,1205) n;
+  INSERT INTO public."Invoice" ("organizationId","personId","invoiceNumber",status,"invoiceDate","dueDate","totalAmount","paidAmount",currency)
+  VALUES(org_id,other_id,'other-export','SENT','2026-11-01','2026-12-01',100,0,'SEK');
+  INSERT INTO public."Notification" ("organizationId","personId","eventType",title,body)
+  SELECT org_id,tenant_id,'export_fixture','Export '||n,'Historik' FROM generate_series(1,1205) n;
   -- Existing export assertions run before the reply-specific regression.
   exported := public.portal_person_export(org_id, tenant_id);
-  IF jsonb_array_length(exported->'messages') <> 505
+  IF jsonb_array_length(exported->'messages') <> 1205
+    OR jsonb_array_length(exported->'invoices') <> 1205
+    OR jsonb_array_length(exported->'notifications') < 1205
     OR jsonb_array_length(exported->'maintenanceRequests'->0->'messages') <> 1
     OR exported->'maintenanceRequests'->0->'messages'->0->>'body' <> 'Delat'
   THEN

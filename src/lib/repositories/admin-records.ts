@@ -174,7 +174,8 @@ export async function listAdminSuppliers(organizationId: string, activeOnly = fa
   })) as Row[];
 }
 
-async function workOrderRelations(workOrders: Row[], organizationId?: string) {
+async function workOrderRelations(workOrders: Row[], organizationId: string) {
+  if (!workOrders.length) return [];
   const admin = createAdminClient();
   const requestIds = [...new Set(workOrders.map((row) => row.requestId).filter(Boolean))];
   const supplierIds = [...new Set(workOrders.map((row) => row.supplierId).filter(Boolean))];
@@ -183,15 +184,15 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     requestIds.length
       ? admin
           .from("MaintenanceRequest")
-          .select("id,unitId,propertyId,organizationId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome,room")
-          .in("id", requestIds)
+          .select("id,personId,unitId,propertyId,organizationId,requestNumber,contactPhone,preferredTime,masterKeyAllowed,petsInHome,room")
+          .eq("organizationId", organizationId).in("id", requestIds)
       : Promise.resolve({ data: [], error: null }),
     supplierIds.length
-      ? admin.from("Supplier").select("id,name").in("id", supplierIds)
+      ? admin.from("Supplier").select("id,name").eq("organizationId", organizationId).in("id", supplierIds)
       : Promise.resolve({ data: [], error: null }),
     workOrderIds.length
       ? readAllRelationRows((afterId) => {
-          const page = admin.from("Document").select("id,workOrderId,title").in("workOrderId", workOrderIds).is("archivedAt", null).order("id").limit(RELATION_PAGE_SIZE);
+          const page = admin.from("Document").select("id,workOrderId,title").eq("organizationId", organizationId).in("workOrderId", workOrderIds).is("archivedAt", null).order("id").limit(RELATION_PAGE_SIZE);
           return afterId === null ? page : page.gt("id", afterId);
         })
       : Promise.resolve({ data: [], error: null }),
@@ -202,12 +203,18 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
   const requests = (requestResult.data ?? []) as unknown as Row[];
   const unitIds = [...new Set(requests.map((row) => row.unitId).filter(Boolean))];
   const { data: unitData, error: unitError } = unitIds.length
-    ? await admin.from("Unit").select("id,address,city,organizationId").in("id", unitIds)
+    ? await admin.from("Unit").select("id,address,city,organizationId").eq("organizationId", organizationId).in("id", unitIds)
     : { data: [], error: null };
   if (unitError) fail("Arbetsorderns objekt", unitError);
   const propertyIds = [...new Set(requests.filter(row=>!row.unitId).map(row=>row.propertyId).filter(Boolean))];
-  const {data: propertyData,error:propertyError}=propertyIds.length ? await admin.from("Property").select("id,address,city,organizationId").in("id",propertyIds) : {data:[],error:null};
+  const {data: propertyData,error:propertyError}=propertyIds.length ? await admin.from("Property").select("id,address,city,organizationId").eq("organizationId",organizationId).in("id",propertyIds) : {data:[],error:null};
   if(propertyError) fail("Arbetsorderns fastighet",propertyError);
+  const personIds = [...new Set(requests.map(row => row.personId).filter(Boolean))];
+  const people = personIds.length
+    ? await admin.from("Person").select("id,protectedIdentity").eq("organizationId",organizationId).in("id",personIds)
+    : { data: [], error: null };
+  if (people.error) fail("Arbetsorderns kontakt", people.error);
+  const protection = new Map<string,boolean>((people.data ?? []).map(row => [String(row.id), row.protectedIdentity !== false] as const));
   const propertyMap = new Map<string, Row>(((propertyData ?? []) as unknown as Row[]).map(row => [String(row.id), row] as const));
   const requestMap = new Map<string, Row>(
     requests.map((row) => [String(row.id), row] as const)
@@ -224,7 +231,7 @@ async function workOrderRelations(workOrders: Row[], organizationId?: string) {
     return {
       ...workOrder,
       supplier: supplierMap.get(workOrder.supplierId) ?? null,
-      request: request && request.organizationId===workOrder.organizationId ? { ...request, unit: unitMap.get(request.unitId)?.organizationId === workOrder.organizationId ? unitMap.get(request.unitId) : null, property: propertyMap.get(request.propertyId)?.organizationId===workOrder.organizationId ? propertyMap.get(request.propertyId) : null } : null,
+      request: request && request.organizationId===workOrder.organizationId ? { ...request, contactPhone: request.personId && protection.get(request.personId) !== false ? null : request.contactPhone, unit: unitMap.get(request.unitId)?.organizationId === workOrder.organizationId ? unitMap.get(request.unitId) : null, property: propertyMap.get(request.propertyId)?.organizationId===workOrder.organizationId ? propertyMap.get(request.propertyId) : null } : null,
       documents: documents.get(String(workOrder.id)) ?? [],
     };
   }) as Row[];

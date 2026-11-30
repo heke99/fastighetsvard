@@ -2,6 +2,7 @@ import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { documentTypeLabels, listMyDocumentPage, type PortalDocument } from "@/lib/repositories/portal-document-catalog";
 
@@ -52,7 +53,7 @@ export default async function DocumentsPage({ searchParams }: {
                 <div><dt className="inline text-stone-600">Typ: </dt><dd className="inline">{documentTypeLabels[doc.type] ?? doc.type}</dd></div>
                 <div><dt className="inline text-stone-600">Avtal: </dt><dd className="inline break-all">{doc.contract?.contractNumber ?? "–"}</dd></div>
                 <div><dt className="inline text-stone-600">Version: </dt><dd className="inline">{doc.version}</dd></div>
-                <div><dt className="inline text-stone-600">Datum: </dt><dd className="inline">{new Date(doc.createdAt).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" })}</dd></div>
+                <div><dt className="inline text-stone-600">Datum: </dt><dd className="inline">{utcTimestampForClient(doc.createdAt) ? new Date(utcTimestampForClient(doc.createdAt)!).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }) : "Datum saknas"}</dd></div>
               </dl>
               {doc.hasFile ? (
                 <div className="mt-auto flex flex-wrap gap-2">

@@ -33,3 +33,5 @@ describe("unit report CSV", () => {
     expect(parse(csv, { bom: true, delimiter: ";", record_delimiter: "\r\n" })).toEqual(rows);
   });
 });
+
+it("FAD-023: recovery and login links retain the exact safe application path and never external redirects",()=>{const next="/annons/test/ansok?step=2#villkor";for(const path of ["/glomt-losenord","/logga-in?aterstallt=1"]){const url=new URL(authReturnHref(path,next),"https://app.invalid");expect(url.searchParams.get("next")).toBe(next);expect(authReturnHref(path,"//example.org")).toBe(path);}});

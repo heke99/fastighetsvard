@@ -1,22 +1,14 @@
 import { withApiAuth, parsePagination, paginatedResponse } from "@/lib/api/helpers";
-import { ApiError } from "@/lib/api/auth";
+import { parseApiDateFilter, assertApiDateRange } from "@/lib/api/date-filters";
 import { serializePayment } from "@/lib/api/serializers";
 import { listOrganizationRecords } from "@/lib/repositories/api-records";
-
-function parsePaymentDate(value: string | null, parameter: string): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) {
-    throw new ApiError(400, "invalid_date", `Ogiltigt datum för ${parameter}.`);
-  }
-  return date.toISOString();
-}
 
 export const GET = withApiAuth("payments:read", async (req, ctx) => {
   const url = new URL(req.url);
   const pagination = parsePagination(req);
-  const from = parsePaymentDate(url.searchParams.get("from"), "from");
-  const to = parsePaymentDate(url.searchParams.get("to"), "to");
+  const from = parseApiDateFilter(url.searchParams.get("from"), "from");
+  const to = parseApiDateFilter(url.searchParams.get("to"), "to");
+  assertApiDateRange(from,to);
 
   const { items, total } = await listOrganizationRecords({
     table: "Payment",

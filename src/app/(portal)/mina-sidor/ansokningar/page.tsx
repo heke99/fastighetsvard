@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { AcceptCoApplicantInviteForm } from "./CoApplicantForms";
 import { ApplicationOffer } from "./ApplicationOffer";
+import { isOpenOffer } from "@/lib/offer-availability";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { listMyApplicationPage } from "@/lib/repositories/portal-records";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
@@ -77,7 +78,7 @@ export default async function MyApplicationsPage({
         <ul className="space-y-4">
           {applications.map((app) => {
             const activeOffer = app.offers.find(
-              (o: Record<string, any>) => o.personId === user.personId && o.status === "SENT" && new Date(utcTimestampForClient(o.expiresAt) ?? "").getTime() > now
+              (o: Record<string, any>) => o.personId === user.personId && isOpenOffer(o as {status:string;expiresAt:string},now)
             );
             const isMain = app.members.some((m) => m.personId === user.personId && m.role === "MAIN_APPLICANT");
             return (

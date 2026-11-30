@@ -63,7 +63,10 @@ button, input, select, textarea { scroll-margin-top: 8rem; }
   .admin-responsive-table td { display:block; min-width:0; text-align:left; overflow-wrap:anywhere; }
   .admin-responsive-table td[data-label]::before { content:attr(data-label); display:block; font-weight:600; font-size:.75rem; color:#57534e; margin-bottom:.25rem; }
   .admin-responsive-table td [class*="min-w-"] { min-width:0!important; }
-  .admin-responsive-table td form { min-width:0; }
+  .admin-responsive-table td form { min-width:0; max-width:100%; }
+  .admin-responsive-table td :is(a,button) { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  .admin-responsive-table td :is(input,select,textarea) { max-width:100%; }
+  .admin-responsive-table td > div { max-width:100%; }
 }
 
 /* Improve mobile form readability and interactive targets. */

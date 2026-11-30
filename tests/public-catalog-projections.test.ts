@@ -4,7 +4,7 @@ const { from } = vi.hoisted(() => ({ from: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from }) }));
 
-import { listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
+import { getPublicListingBySlug, listPortalFavorites, listPublicSitemapPaths, searchPublicListings } from "@/lib/repositories/public-catalog";
 
 it("uses lightweight projections for search cards and sitemap entries", async () => {
   const projections: string[] = [];
@@ -31,3 +31,40 @@ it("uses lightweight projections for search cards and sitemap entries", async ()
   ]);
   expect(projections.slice(1)).toEqual(["slug", "id"]);
 });
+
+it("FAD-163: retains the sixth and every later viewing on the listing detail", async () => {
+  const viewings = Array.from({length:12},(_,i)=>({id:"viewing-"+i,startsAt:new Date(Date.UTC(2027,0,i+1)).toISOString()}));
+  const q = {select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),in:vi.fn().mockReturnThis(),
+    maybeSingle:vi.fn().mockResolvedValue({data:{id:"listing",slug:"sample",viewings},error:null})};
+  from.mockReturnValue(q);
+  const result = await getPublicListingBySlug("sample");
+  expect(result?.viewings).toEqual(viewings);
+  expect(result?.viewings[5].id).toBe("viewing-5");
+  expect(q.eq).toHaveBeenCalledWith("slug","sample");
+});
+
+it("FAD-166: cards and favorites retain only the cover and never request detail columns or exact home counts", async () => {
+  const select = vi.fn();
+  const media = [{id:"plan",kind:"FLOORPLAN"},{id:"cover",kind:"IMAGE"},{id:"second",kind:"IMAGE"}];
+  from.mockImplementation((table:string) => {
+    const data = table === "Favorite" ? [{listingId:"listing"}] : [{id:"listing",media,viewings:[{id:"private-preview"}]}];
+    const query = {select:(columns:string,options?:unknown) => {select(table,columns,options);return query;},eq:()=>query,in:()=>query,order:()=>query,
+      range:async()=>({data,error:null}),then:(resolve:(result:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(resolve)};
+    return query;
+  });
+  const result = await searchPublicListings({includeTotal:false});
+  expect(result.items[0].unit.media).toEqual([media[1]]);
+  expect(result.items[0].viewings).toEqual([]);
+  const favorites = await listPortalFavorites("person");
+  expect(favorites.listings[0].unit.media).toEqual([media[1]]);
+  expect(favorites.unavailableIds).toEqual([]);
+  const calls = select.mock.calls.filter(([table])=>table==="published_listing_catalog");
+  expect(calls).toHaveLength(2);
+  for (const [,columns,options] of calls) {
+    expect(columns.split(",")).not.toContain("viewings");
+    expect(columns.split(",")).not.toContain("contactEmail");
+    expect(options).toBeUndefined();
+  }
+});
+
+it("FAD-031: catalog rent filtering, sorting and returned amount use the same effective column",async()=>{const q={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),in:vi.fn().mockReturnThis(),gte:vi.fn().mockReturnThis(),lte:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),range:vi.fn().mockResolvedValue({data:[{id:"effective",rent:5000,unitRent:5000,media:[]}],count:1,error:null})};from.mockReturnValue(q);const result=await searchPublicListings({rentMin:5000,rentMax:5000,sort:"rent_asc"});expect(q.gte).toHaveBeenCalledWith("rent",5000);expect(q.lte).toHaveBeenCalledWith("rent",5000);expect(q.order).toHaveBeenCalledWith("rent",expect.objectContaining({ascending:true}));expect(result.items[0].rent).toBe(5000);});

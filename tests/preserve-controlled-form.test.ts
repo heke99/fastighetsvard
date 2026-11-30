@@ -35,3 +35,5 @@ describe("controlled form native reset boundary", () => {
     expect(preserveControlledForm(null)).toBeUndefined();
   });
 });
+
+it("FAD-110: repeated native resets stay blocked throughout a failed action until unmount",()=>{const form=new EventTarget();const detach=preserveControlledForm(form);for(let n=0;n<3;n++)expect(form.dispatchEvent(new Event("reset",{cancelable:true}))).toBe(false);detach?.();expect(form.dispatchEvent(new Event("reset",{cancelable:true}))).toBe(true);});

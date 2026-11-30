@@ -26,3 +26,9 @@ describe("OpenAPI idempotency contract", () => {
     }
   });
 });
+
+it("FAD-070: every documented JSON write has a required request body with the canonical fields",async()=>{
+ const spec=await (await GET()).json();
+ const contracts=[["/customers/{id}","patch",["first_name","last_name","email"]],["/maintenance-requests","post",["category","title","description"]],["/webhook-subscriptions","post",["url","events"]],["/invoices/sync","post",["invoices"]],["/payments/sync","post",["payments"]]] as const;
+ for(const [path,method,fields] of contracts){const body=spec.paths[path][method].requestBody;expect(body.required).toBe(true);const schema=body.content["application/json"].schema;for(const field of fields)expect(schema.properties).toHaveProperty(field);}
+});

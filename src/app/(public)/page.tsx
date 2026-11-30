@@ -163,8 +163,8 @@ export default async function HomePage() {
       <Section
         id="featured"
         title="Utvalda objekt"
-        moreHref="/lediga-bostader"
-        moreLabel="Alla bostäder"
+        moreHref="/lediga-objekt?featured=1"
+        moreLabel="Alla utvalda objekt"
         listings={featured}
         favoriteIds={data.favoriteIds}
       />

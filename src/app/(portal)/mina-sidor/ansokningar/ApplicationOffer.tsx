@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import { formatSek } from "@/components/ListingCard";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { OfferResponseForm } from "./OfferResponseForm";
+import { isOpenOffer } from "@/lib/offer-availability";
 
 export function ApplicationOffer({ offer, isInternalTransfer }: {
-  offer: { id: string; expiresAt: string; offeredStartDate?: string | null; offeredRent?: number | null; offeredDeposit?: number | null; offeredNoticePeriodMonths?: number | null };
+  offer: { id: string; status: string; expiresAt: string; offeredStartDate?: string | null; offeredRent?: number | null; offeredDeposit?: number | null; offeredNoticePeriodMonths?: number | null };
   isInternalTransfer?: boolean;
 }) {
+  if (!isOpenOffer(offer)) return null;
   return (
     <div className="mt-4 rounded-xl border border-accent-500/40 bg-accent-500/10 p-4">
       <p className="font-semibold text-stone-900">

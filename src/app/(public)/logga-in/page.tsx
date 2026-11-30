@@ -47,10 +47,10 @@ export default async function LoginPage({
         </div>
       )}
       <LoginForm next={next} />
-      <ResendConfirmationForm next={next} />
+      <ResendConfirmationForm next={next} initiallyOpen={Boolean(authfel || verifiering === "skickad")} />
       <div className="mt-6 space-y-2 text-sm">
         <p>
-          <Link href="/glomt-losenord" className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
+          <Link href={authReturnHref("/glomt-losenord", next)} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">
             Glömt lösenord?
           </Link>
         </p>

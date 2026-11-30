@@ -3,13 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const favoriteUpdateEvent = "faddebo:favorite-update";
-const pendingListingIds = new Set<string>();
-type FavoriteUpdate = { listingId: string; pending: boolean; favorite?: boolean };
-
-function publishFavoriteUpdate(update: FavoriteUpdate) {
-  window.dispatchEvent(new CustomEvent(favoriteUpdateEvent, { detail: update }));
-}
+import { favoriteUpdates } from "@/lib/favorite-updates";
+import { favoriteLoginHref } from "@/lib/favorite-login";
 
 export function FavoriteButton({
   listingId,
@@ -31,23 +26,15 @@ export function FavoriteButton({
     setFavorite(initialFavorite);
   }, [initialFavorite, listingId]);
 
-  useEffect(() => {
-    function synchronize(event: Event) {
-      const update = (event as CustomEvent<FavoriteUpdate>).detail;
-      if (update.listingId !== listingId) return;
-      setPending(update.pending);
-      if (update.pending) setError(null);
-      if (update.favorite !== undefined) setFavorite(update.favorite);
-    }
-    setPending(pendingListingIds.has(listingId));
-    window.addEventListener(favoriteUpdateEvent, synchronize);
-    return () => window.removeEventListener(favoriteUpdateEvent, synchronize);
-  }, [listingId]);
+  useEffect(() => favoriteUpdates.subscribe(listingId, update => {
+    setPending(update.pending);
+    if (update.pending) setError(null);
+    if (update.favorite !== undefined) setFavorite(update.favorite);
+    if (update.error) setError(update.error);
+  }), [listingId]);
 
   async function toggle() {
-    if (pendingListingIds.has(listingId)) return;
-    pendingListingIds.add(listingId);
-    publishFavoriteUpdate({ listingId, pending: true });
+    if ((removeOnly && !favorite) || !favoriteUpdates.begin(listingId)) return;
     try {
       const response = await fetch("/api/auth/favorites", {
         method: "POST",
@@ -55,19 +42,18 @@ export function FavoriteButton({
         body: JSON.stringify({ listingId, favorite: !favorite }),
       });
       if (response.status === 401) {
-        router.push(`/logga-in?${new URLSearchParams({ next: listingHref })}`);
+        router.push(favoriteLoginHref(listingHref));
         return;
       }
       if (!response.ok) throw new Error();
       const { favorite: nextFavorite } = await response.json();
       if (typeof nextFavorite !== "boolean") throw new Error();
-      publishFavoriteUpdate({ listingId, pending: true, favorite: nextFavorite });
+      favoriteUpdates.resolve(listingId, nextFavorite);
       router.refresh();
     } catch {
-      setError("Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
+      favoriteUpdates.fail(listingId,"Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
     } finally {
-      pendingListingIds.delete(listingId);
-      publishFavoriteUpdate({ listingId, pending: false });
+      favoriteUpdates.end(listingId);
     }
   }
 
@@ -88,6 +74,7 @@ export function FavoriteButton({
         type="button"
         onClick={toggle}
         disabled={pending}
+        aria-busy={pending}
         aria-pressed={favorite}
         aria-label={favorite ? "Ta bort favorit" : "Spara som favorit"}
         className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 shadow-sm transition enabled:hover:scale-110 disabled:opacity-60"

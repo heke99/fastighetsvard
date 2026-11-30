@@ -34,6 +34,16 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     IF SQLERRM <> 'tenant_identity_conflict' THEN RAISE; END IF;
   END;
+  BEGIN
+    PERFORM public.register_existing_tenant(
+      org_id, org_id || '-unit', 'Test', 'Reverse', ' TEST-B@example.invalid ', '0700000002',
+      '19600101-0001', NULL, NULL, NULL, 'REVERSE', LOCALTIMESTAMP, NULL,
+      5000, NULL, 3, NULL, NULL, NULL, NULL, NULL
+    );
+    RAISE EXCEPTION 'expected_reverse_tenant_identity_conflict';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM <> 'tenant_identity_conflict' THEN RAISE; END IF;
+  END;
   IF EXISTS (SELECT 1 FROM public."Contract" WHERE "organizationId" = org_id)
      OR EXISTS (SELECT 1 FROM public."Person" WHERE "organizationId" = org_id AND phone IS NOT NULL) THEN
     RAISE EXCEPTION 'tenant_conflict_wrote_data';

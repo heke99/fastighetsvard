@@ -40,6 +40,10 @@ BEGIN
   INSERT INTO public."Person"(id,"organizationId","firstName","lastName","protectedIdentity") VALUES(person_id,org,'PRIVATE-REPORT-IDENTITY','Synthetic',true);
   INSERT INTO public."Contract"(id,"organizationId","unitId","contractNumber",status,"startDate",rent) VALUES(contract_id,org,unit_id,contract_id,'ACTIVE','2026-01-01',7500);
   INSERT INTO public."ContractParty"("contractId","personId",role) VALUES(contract_id,person_id,'TENANT');
+  -- FAD-071: cancelled notices do not count as registered terminations.
+  INSERT INTO public."Termination"("organizationId","contractId","requestedByPersonId","requestedAt","desiredMoveOutDate","earliestEndDate",status)
+  VALUES(org,contract_id,person_id,'2026-03-29 12:00:00','2026-07-01','2026-07-01','CANCELLED'),
+        (org,contract_id,person_id,'2026-03-29 13:00:00','2026-07-01','2026-07-01','REQUESTED');
   INSERT INTO public."Invoice"("organizationId","personId","unitId","contractId","invoiceNumber",status,"invoiceDate","dueDate","totalAmount","paidAmount",currency,"isCreditNote") VALUES
     (org,person_id,unit_id,contract_id,'report-sek','SENT','2026-03-29','2026-03-01',1000,200,'SEK',false),
     (org,person_id,NULL,contract_id,'report-credit','CREDITED','2026-03-29','2026-03-01',200,50,'SEK',true),
@@ -69,6 +73,10 @@ BEGIN
   IF (result->>'total')::integer<>1201 OR jsonb_array_length(result->'rows')<>1 THEN RAISE EXCEPTION 'report_silent_page_cap'; END IF;
   result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','units',NULL,NULL,'snapshot',0,0);
   IF (result->>'total')::integer<>1201 OR jsonb_array_length(result->'rows')<>1201 THEN RAISE EXCEPTION 'report_export_incomplete'; END IF;
+  result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','terminations',NULL,NULL,'current',0,50,'2026-03-30T12:00:00Z');
+  IF (result->>'total')::integer<>1 OR result->'rows'->0->>'status'<>'REQUESTED' THEN RAISE EXCEPTION 'cancelled_termination_counted'; END IF;
+  result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','move_ins',NULL,NULL,'current',0,50,'2026-03-30T12:00:00Z');
+  IF (result->>'total')::integer<>0 THEN RAISE EXCEPTION 'contract_start_counted_as_completed_move_in'; END IF;
   DELETE FROM public."RolePermission" WHERE "roleId"=role_id AND permission='reports:export';
   BEGIN
     PERFORM public.report_workspace(org,actor,'2026-03-29','2026-03-29',NULL,NULL,'units',NULL,NULL,'snapshot',0,0);

@@ -210,7 +210,7 @@ export function MaintenanceForm({
             <legend className="label">Vad gäller felet? <span aria-hidden="true" className="text-red-600">*</span></legend>
             <div className="grid grid-cols-2 gap-2">
               {Object.keys(categories).map(value => <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${category === value ? "border-brand-700 bg-brand-50 font-semibold" : "border-stone-200"}`}>
-                <input type="radio" name="category" value={value} required checked={category === value} onChange={() => { setCategory(value); setProblem(""); }} aria-invalid={Boolean(state.fieldErrors?.category)} className="h-5 w-5 shrink-0" />{value}
+                <input type="radio" name="category" value={value} required checked={category === value} onChange={() => { setCategory(value); setProblem(""); }} aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} className="h-5 w-5 shrink-0" />{value}
               </label>)}
             </div>
           </fieldset>

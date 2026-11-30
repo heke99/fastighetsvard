@@ -77,9 +77,10 @@ function array(value: unknown): Record<string, unknown>[] {
     : [];
 }
 
-function mapListing(row: Record<string, unknown>): Record<string, any> {
-  const media = array(row.media);
-  const viewings = array(row.viewings);
+function mapListing(row: Record<string, unknown>, cardOnly = false): Record<string, any> {
+  const allMedia = array(row.media);
+  const media = cardOnly ? allMedia.filter(item => item.kind === "IMAGE").slice(0,1) : allMedia;
+  const viewings = cardOnly ? [] : array(row.viewings);
   return {
     id: row.id,
     slug: row.slug,
@@ -204,7 +205,7 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
     total = fallback.count ?? 0;
   }
   return {
-    items: (data ?? []).map((row) => mapListing(row as unknown as Record<string, unknown>)),
+    items: (data ?? []).map((row) => mapListing(row as unknown as Record<string, unknown>,true)),
     total,
     page,
     perPage,
@@ -297,7 +298,7 @@ export async function listPortalFavorites(personId: string) {
   const ids = [...favoriteIds];
   const { data, error } = await supabase
     .from("published_listing_catalog")
-    .select(LISTING_COLUMNS)
+    .select(CARD_COLUMNS)
     .eq("brandSlug", brandSlug())
     .in("category", [...PUBLIC_CATEGORIES])
     .in("unitType", [...PUBLIC_UNIT_TYPES])
@@ -305,7 +306,7 @@ export async function listPortalFavorites(personId: string) {
   if (error) fail("Favoritannonser", error);
   const byId = new Map(
     (data ?? []).map((row) => {
-      const listing = mapListing(row as unknown as Record<string, unknown>);
+      const listing = mapListing(row as unknown as Record<string, unknown>,true);
       return [String(listing.id), listing] as const;
     })
   );

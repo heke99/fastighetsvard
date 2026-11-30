@@ -31,8 +31,10 @@ export default async function MyContractsPage() {
       ) : (
         <ul className="space-y-3">
           {contracts.map((contract) => {
-            const needsMySignature =
-              signingSources.get(contract.id)?.canSign === true;
+            const source = signingSources.get(contract.id);
+            const pendingMySignature = ["SENT_FOR_SIGNING","PARTIALLY_SIGNED"].includes(contract.status) &&
+              contract.parties?.some((party: { personId: string; signedAt?: string | null; requiredSignature?: boolean }) => party.personId === user.personId && !party.signedAt && party.requiredSignature !== false);
+            const needsMySignature = source?.canSign === true;
             return (
               <li key={contract.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -44,12 +46,13 @@ export default async function MyContractsPage() {
                     {new Date(contract.startDate).toLocaleDateString("sv-SE")}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <ContractStatusBadge status={contract.status} />
                   <Link href={`/mina-sidor/avtal/${contract.id}${needsMySignature ? "#signera" : ""}`} className={needsMySignature ? "btn-primary" : "btn-secondary"}>
                     {needsMySignature ? "Signera" : "Visa"}
                   </Link>
-                  {!needsMySignature && signingSources.get(contract.id) && (
+                  {pendingMySignature && !needsMySignature && <p className="basis-full text-sm text-stone-600">{source ? "Signering är inte tillgänglig. Kontakta uthyraren för nästa steg." : "Inväntar avtalsfil från uthyraren."}</p>}
+                  {!needsMySignature && source && (
                     <Link href={`/mina-sidor/avtal/${contract.id}#signera`} className="inline-flex min-h-11 min-w-11 items-center text-sm text-brand-700 underline">
                       Signeringsunderlag
                     </Link>
