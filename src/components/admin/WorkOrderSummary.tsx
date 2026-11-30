@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { WorkOrderStatusBadge } from "@/components/StatusBadges";
-import { formatSek } from "@/components/ListingCard";
+import { formatInvoiceAmount } from "@/lib/invoice-money";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { isWorkOrderScheduleOverdue, WORK_ORDER_PRIORITIES } from "@/lib/work-order-workspace";
 
@@ -26,6 +26,6 @@ export function WorkOrderSummary({ order, contractor = false, canReadMaintenance
       {order.accessInfo && <div className="sm:col-span-2"><dt className="font-semibold">Tillträdesinformation</dt><dd className="break-words whitespace-pre-wrap">{order.accessInfo}</dd></div>}
     </dl>
     {!contractor && canReadMaintenance && request && <Link href={`/admin/felanmalan?arende=${encodeURIComponent(request.id)}`} className="btn-secondary">Öppna felanmälan #{request.requestNumber}</Link>}
-    {(order.timeReported != null || order.materialsUsed || order.notes || order.cost != null) && <section className="space-y-3 border-t border-stone-200 pt-4" aria-labelledby="work-report-heading"><h3 id="work-report-heading" className="font-semibold">Inskickad arbetsrapport</h3><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-semibold">Arbetad tid</dt><dd>{order.timeReported != null ? `${Number(order.timeReported).toLocaleString("sv-SE")} timmar` : "Inte rapporterad"}</dd></div><div><dt className="font-semibold">Kostnad</dt><dd>{order.cost != null ? `${formatSek(order.cost)} kr` : "Inte rapporterad"}</dd></div>{order.materialsUsed && <div><dt className="font-semibold">Material</dt><dd className="break-words whitespace-pre-wrap">{order.materialsUsed}</dd></div>}{order.notes && <div><dt className="font-semibold">Utfört arbete</dt><dd className="break-words whitespace-pre-wrap">{order.notes}</dd></div>}{order.invoiceReference && <div><dt className="font-semibold">Fakturareferens</dt><dd>{order.invoiceReference}</dd></div>}</dl></section>}
+    {(order.timeReported != null || order.materialsUsed || order.notes || order.cost != null) && <section className="space-y-3 border-t border-stone-200 pt-4" aria-labelledby="work-report-heading"><h3 id="work-report-heading" className="font-semibold">Inskickad arbetsrapport</h3><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-semibold">Arbetad tid</dt><dd>{order.timeReported != null ? `${Number(order.timeReported).toLocaleString("sv-SE")} timmar` : "Inte rapporterad"}</dd></div><div><dt className="font-semibold">Kostnad</dt><dd>{order.cost != null ? formatInvoiceAmount(order.cost, "SEK") : "Inte rapporterad"}</dd></div>{order.materialsUsed && <div><dt className="font-semibold">Material</dt><dd className="break-words whitespace-pre-wrap">{order.materialsUsed}</dd></div>}{order.notes && <div><dt className="font-semibold">Utfört arbete</dt><dd className="break-words whitespace-pre-wrap">{order.notes}</dd></div>}{order.invoiceReference && <div><dt className="font-semibold">Fakturareferens</dt><dd>{order.invoiceReference}</dd></div>}</dl></section>}
   </section>;
 }
