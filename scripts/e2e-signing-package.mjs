@@ -83,7 +83,7 @@ export async function verifySigningPackage({ admin, app, organizationId, tenant,
       INSERT INTO public."Property"(id,"organizationId",name,address,city)
       VALUES(${quoteSql(propertyId)},${quoteSql(organizationId)},'CI package','Testgatan','Teststad');
       INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,address,city)
-      VALUES(${quoteSql(unitId)},${quoteSql(organizationId)},${quoteSql(propertyId)},'1','APARTMENT','Testgatan','Teststad');
+      VALUES(${quoteSql(unitId)},${quoteSql(organizationId)},${quoteSql(propertyId)},${quoteSql(unitId)},'APARTMENT','Testgatan','Teststad');
       INSERT INTO public."Contract"(id,"organizationId","unitId","contractNumber","startDate",status,rent)
       VALUES(${quoteSql(contractId)},${quoteSql(organizationId)},${quoteSql(unitId)},${quoteSql(contractId)},CURRENT_DATE,'APPROVED',5000);
       INSERT INTO public."ContractParty"("contractId","personId",role,"requiredSignature")
