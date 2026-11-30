@@ -46,7 +46,7 @@ export function ListingCard({
   const { unit } = listing;
   const image = unit.media?.find((media) => media.kind === "IMAGE");
   const isSale = listing.category === "SALE";
-  const listingHref = `/annons/${listing.slug}`;
+  const listingHref = `/annons/${encodeURIComponent(listing.slug)}`;
 
   return (
     <article className="card group relative flex flex-col overflow-hidden transition hover:shadow-md">
@@ -54,7 +54,7 @@ export function ListingCard({
         {image ? (
           <ListingPhoto
             src={image.url}
-            alt={image.caption ?? `Bild på ${listing.title}`}
+            alt={image.caption?.trim() || `Bild på ${listing.title}`}
             sizes="(min-width: 1280px) 400px, (min-width: 1024px) 48vw, (min-width: 640px) 50vw, 100vw"
             className="object-cover transition group-hover:scale-105"
           />
