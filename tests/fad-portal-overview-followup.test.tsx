@@ -61,3 +61,5 @@ describe("portal historical and signing actions", () => {
     expect(html).toContain("Signering är inte tillgänglig.");
   });
 });
+
+it("FAD-124: the preview distinguishes bounded rows from exact totals",async()=>{mocks.invoices.mockResolvedValue([{id:"first",invoiceNumber:"I-1",totalAmount:1200,paidAmount:200,currency:"SEK",dueDate:"2026-12-01"}]);mocks.requests.mockResolvedValue([{id:"request",requestNumber:"F-1",title:"Test",status:"IN_PROGRESS"}]);mocks.counts.mockResolvedValue({unpaidInvoiceCount:7,activeRequestCount:8,activeApplicationCount:9,unreadMessages:0,notifications:[],favoritesCount:0,savedSearchesCount:0});const html=renderToStaticMarkup(await PortalOverviewPage());expect(html).toContain("Visar 1 av 7 obetalda fakturor");expect(html).toContain("Visar 1 av 8 aktiva ärenden");expect(html).toContain("9 st");});

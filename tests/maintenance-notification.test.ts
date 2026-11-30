@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { deliverMaintenanceMail, processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
+import { deliverMaintenanceMail, maintenanceMailRetryFailure, processMaintenanceMailQueue } from "@/lib/services/maintenance-mail";
 
 const { claim, finish, notificationContext, sendAlert, finishResult } = vi.hoisted(() => ({
   claim: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: () => ({
       update: (values: unknown) => {
         finish(values);
-        const query = { eq: () => query, select: () => query, maybeSingle: finishResult };
+        const query = { eq: () => query, gt: () => query, select: () => query, maybeSingle: finishResult };
         return query;
       },
     }),
@@ -87,7 +87,7 @@ it("does not report a sent job as completed if its worker lease was lost before 
   claim.mockResolvedValueOnce({ data: [job] });
   notificationContext.mockResolvedValueOnce({ title: "Test" });
   sendAlert.mockResolvedValueOnce(undefined);
-  finishResult.mockResolvedValueOnce({ data: { id: job.id }, error: null }).mockResolvedValueOnce({ data: null, error: null });
+  finishResult.mockResolvedValueOnce({ data: { id: job.id }, error: null }).mockResolvedValueOnce({ data: { id: job.id }, error: null }).mockResolvedValueOnce({ data: null, error: null });
   await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
 });
 
@@ -117,3 +117,18 @@ it("uses the first delivery attempt rather than an old queue date for the retry 
 });
 
 it("FAD-060: whitespace-only phone fields do not suppress a valid guest fallback",async()=>{notificationContext.mockResolvedValueOnce({contactPhone:"  ",person:null,guest:{name:"Guest",phone:" 0701234567 ",email:"guest@example.invalid"},unit:null,property:null});await deliverMaintenanceMail({id:"guest-fallback",organizationId:"organization",aggregateId:"request",eventType:"maintenance.mail.internal",recipient:null,attemptCount:1,createdAt:"2026-11-27T10:00:00Z"},"worker");expect(JSON.parse(sendAlert.mock.calls.at(-1)![0].text)).toMatchObject({reporterPhone:"0701234567"});});
+
+it("FAD-187: a frozen retry cannot send after the worker lease was lost", async () => {
+  const job = {id:"frozen",organizationId:"org",aggregateId:"request",eventType:"maintenance.mail.internal" as const,recipient:null,attemptCount:2,createdAt:new Date().toISOString(),payload:{firstAttemptAt:new Date().toISOString(),frozenEmail:JSON.stringify({to:"test@example.invalid",idempotencyKey:"maintenance-mail/frozen"})}};
+  const count = sendAlert.mock.calls.length;
+  finishResult.mockResolvedValueOnce({data:null,error:null});
+  await expect(deliverMaintenanceMail(job,"stale-worker")).rejects.toThrow("maintenance_mail_lease_lost");
+  expect(sendAlert).toHaveBeenCalledTimes(count);
+});
+it("FAD-188: retry window rejects missing frozen content, invalid or implausibly future timestamps",()=>{
+  const now=Date.parse("2026-11-30T12:00:00Z");
+  expect(maintenanceMailRetryFailure({attemptCount:1},now)).toBeNull();
+  expect(maintenanceMailRetryFailure({attemptCount:2,payload:{firstAttemptAt:new Date(now).toISOString()}},now)).toBe("legacy_delivery_requires_review");
+  for(const firstAttemptAt of ["invalid","2026-12-01T00:00:00Z","2026-11-29T13:00:00Z"]) expect(maintenanceMailRetryFailure({attemptCount:2,payload:{firstAttemptAt,frozenEmail:"fixture"}},now)).toBe("retry_window_expired");
+  expect(maintenanceMailRetryFailure({attemptCount:2,payload:{firstAttemptAt:"2026-11-30T11:00:00Z",frozenEmail:"fixture"}},now)).toBeNull();
+});

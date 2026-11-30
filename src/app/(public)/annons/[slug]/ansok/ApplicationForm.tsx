@@ -191,7 +191,7 @@ export function ApplicationForm({
         <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
           <input type="checkbox" name="consent" value="1" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} required className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-500 text-brand-700" aria-invalid={Boolean(state.fieldErrors?.consent)} aria-describedby={state.fieldErrors?.consent ? "consent-error" : undefined} />
           <span>
-            {applicationPrivacyPrefix}<a href="/integritetspolicy" className="text-brand-700 underline" target="_blank" rel="noreferrer">{applicationPrivacyLinkLabel}</a>.
+            {applicationPrivacyPrefix}<a href="/integritetspolicy" className="text-brand-700 underline" target="_blank" rel="noreferrer">{applicationPrivacyLinkLabel}</a>. <span className="block text-xs text-stone-600">Detta bekräftar att du läst informationen, inte att du lämnar ett samtycke.</span>
             <span aria-hidden="true" className="text-red-600"> *</span>
           </span>
         </label>

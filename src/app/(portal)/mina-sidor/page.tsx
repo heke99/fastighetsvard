@@ -192,7 +192,7 @@ export default async function PortalOverviewPage() {
         </Link>
       </section>
 
-      {activeRequests.length > 0 && <section className="card space-y-3 p-5" aria-labelledby="active-maintenance"><h2 id="active-maintenance" className="font-semibold">Pågående felanmälningar</h2><ul className="divide-y divide-stone-100">{activeRequests.map(request => <li key={request.id}><Link href={`/mina-sidor/felanmalan/${request.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded py-3"><span className="font-medium text-brand-800">#{request.requestNumber} · {request.title}</span><MaintenanceStatusBadge status={request.status} audience="tenant" /></Link></li>)}</ul><Link href="/mina-sidor/felanmalan" className="btn-secondary">Visa alla felanmälningar</Link></section>}
+      {activeRequests.length > 0 && <section className="card space-y-3 p-5" aria-labelledby="active-maintenance"><h2 id="active-maintenance" className="font-semibold">Pågående felanmälningar</h2>{activeRequestCount > activeRequests.length && <p className="text-sm text-stone-600">Visar {activeRequests.length} av {activeRequestCount} aktiva ärenden.</p>}<ul className="divide-y divide-stone-100">{activeRequests.map(request => <li key={request.id}><Link href={`/mina-sidor/felanmalan/${request.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded py-3"><span className="font-medium text-brand-800">#{request.requestNumber} · {request.title}</span><MaintenanceStatusBadge status={request.status} audience="tenant" /></Link></li>)}</ul><Link href="/mina-sidor/felanmalan" className="btn-secondary">Visa alla felanmälningar</Link></section>}
 
       <div className={`grid gap-6 ${isTenant ? "lg:grid-cols-2" : ""}`}>
         {/* Nästa faktura */}
@@ -201,8 +201,9 @@ export default async function PortalOverviewPage() {
             <h2 id="fakturor" className="font-semibold text-stone-900">Fakturor</h2>
             <Link href="/mina-sidor/fakturor" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Visa alla</Link>
           </div>
+          {unpaidInvoiceCount > unpaidInvoices.length && <p className="mt-2 text-sm text-stone-600">Visar {unpaidInvoices.length} av {unpaidInvoiceCount} obetalda fakturor.</p>}
           {unpaidInvoices.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">Du har inga obetalda fakturor.</p>
+            <p className="mt-3 text-sm text-stone-500">{unpaidInvoiceCount > 0 ? "Öppna fakturalistan för att se aktuella obetalda fakturor." : "Du har inga obetalda fakturor."}</p>
           ) : (
             <ul className="mt-3 divide-y divide-stone-100">
               {unpaidInvoices.map((inv) => (

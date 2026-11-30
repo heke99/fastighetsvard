@@ -16,8 +16,8 @@ export const GET = withApiAuth("webhook-subscriptions:read", async (_req, ctx, p
 export const DELETE = withApiAuth("webhook-subscriptions:write", async (_req, ctx, params) => {
   const sub = await getApiWebhookSubscription(ctx.organizationId, params.id);
   if (!sub) throw new ApiError(404, "not_found", "Prenumerationen hittades inte.");
-  await deleteApiWebhookSubscription(ctx.organizationId, sub.id);
-  await audit({
+  const retired = await deleteApiWebhookSubscription(ctx.organizationId, sub.id);
+  if (retired) await audit({
     organizationId: ctx.organizationId,
     actorType: "api_key",
     actorId: ctx.apiKey.id,

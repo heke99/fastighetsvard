@@ -25,6 +25,7 @@ export async function updateStaffAccessAction(
       return { status: "error", message: "Välj en roll eller bekräfta avstängningen." };
     }
     const input = parsed.data;
+    if (input.userId === actor.id) return { status: "error", message: "Du kan inte ändra din egen åtkomst här." };
     await updateStaffAccess({
       organizationId: actor.organizationId,
       actorUserId: actor.id,

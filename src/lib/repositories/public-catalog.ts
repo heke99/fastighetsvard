@@ -149,7 +149,8 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   const supabase = await createServerSupabaseClient();
   const requestedPage = Math.floor(params.page ?? 1);
   const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(100000, requestedPage)) : 1;
-  const perPage = Math.min(48, Math.max(1, Math.floor(params.perPage ?? 12)));
+  const requestedSize = Math.floor(params.perPage ?? 12);
+  const perPage = Number.isSafeInteger(requestedSize) ? Math.min(48, Math.max(1, requestedSize)) : 12;
   let query = supabase
     .from("published_listing_catalog")
     .select(CARD_COLUMNS, params.includeTotal === false ? undefined : { count: "exact" })
