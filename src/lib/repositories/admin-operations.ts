@@ -8,6 +8,13 @@ function fail(operation: string, error: { code?: string } | null): never {
   throw new Error(`${operation} misslyckades (${error?.code ?? "database_error"}).`);
 }
 
+function verifiedCatalogReceipt(value: unknown): Row {
+  if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string" || !value.id.trim()) {
+    throw new Error("Skapandet kunde inte bekräftas. Kontrollera listan innan du försöker igen.");
+  }
+  return value as Row;
+}
+
 function createAuditedCatalogRecord(
   entity: "property" | "unit" | "listing",
   input: { organizationId: string; actorUserId: string; values: Row },
@@ -27,7 +34,7 @@ export async function createPropertyRecord(input: {
 }) {
   const { data, error } = await createAuditedCatalogRecord("property", input);
   if (error) fail("Skapa fastighet", error);
-  return data as unknown as Row;
+  return verifiedCatalogReceipt(data);
 }
 
 export async function createUnitRecord(input: {
@@ -62,7 +69,7 @@ export async function createUnitRecord(input: {
     if (error.code === "23505") return { status: "unit_exists" as const };
     fail("Skapa objekt", error);
   }
-  return { status: "created" as const, unit: data as unknown as Row };
+  return { status: "created" as const, unit: verifiedCatalogReceipt(data) };
 }
 
 export async function createListingRecord(input: {
@@ -102,7 +109,7 @@ export async function createListingRecord(input: {
     if (!error) {
       return {
         status: "created" as const,
-        listing: data as unknown as Row,
+        listing: verifiedCatalogReceipt(data),
         unit: unit as unknown as Row,
       };
     }

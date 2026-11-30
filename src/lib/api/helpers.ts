@@ -201,9 +201,14 @@ export async function withIdempotency(
     // These validation failures occur before domain writes. Other failures may
     // occur after a successful write and cannot safely be replayed.
     if (error instanceof ZodError || (error instanceof ApiError && error.code === "invalid_json")) {
-      const failure = await client.rpc("fail_idempotent_operation", {
-        p_record_id: claim.recordId, p_error: "invalid_request",
-      });
+      let failure;
+      try {
+        failure = await client.rpc("fail_idempotent_operation", {
+          p_record_id: claim.recordId, p_error: "invalid_request",
+        });
+      } catch {
+        throw await uncertain();
+      }
       if (failure.error) throw await uncertain();
       throw error;
     }
@@ -212,9 +217,14 @@ export async function withIdempotency(
 
   if (result.retryable) {
     // Explicitly retryable batch operations use durable external row identities.
-    const failure = await client.rpc("fail_idempotent_operation", {
-      p_record_id: claim.recordId, p_error: "batch_incomplete",
-    });
+    let failure;
+    try {
+      failure = await client.rpc("fail_idempotent_operation", {
+        p_record_id: claim.recordId, p_error: "batch_incomplete",
+      });
+    } catch {
+      throw await uncertain(result);
+    }
     if (failure.error) throw await uncertain(result);
     return apiJson(result.body, result.status, ctx);
   }

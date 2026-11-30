@@ -21,6 +21,7 @@ export async function dispatchWebhookEventRecords(input: {
       .select("id")
       .eq("organizationId", input.organizationId)
       .eq("isActive", true)
+      .is("retiredAt", null)
       .contains("events", [input.eventType])
       .order("id").limit(RELATION_PAGE_SIZE);
     return afterId === null ? page : page.gt("id", afterId);
@@ -124,5 +125,9 @@ export async function dispatchOutboxWebhooks(limit = 25) {
     p_limit: limit,
   }).single();
   if (error) fail("Skapa leveranser från händelsekön", error);
-  return data as { processed: number; deliveries: number; failed: number };
+  const receipt = data as { processed: number; deliveries: number; failed: number } | null;
+  if (!receipt || ![receipt.processed, receipt.deliveries, receipt.failed].every(value => Number.isSafeInteger(value) && value >= 0)) {
+    throw new Error("Händelsekön saknar en giltig kvittens.");
+  }
+  return receipt;
 }

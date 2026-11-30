@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn(), profile: vi.fn(), contract: vi.fn(), signingSource: vi.fn() }));
+const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn(), profile: vi.fn(), contract: vi.fn(), signingSource: vi.fn(), signingEvidence: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/permissions", () => ({ propertyScopeForPermission: () => null }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({ brandName: "FaddeBo" }) }));
 vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabels: { CONTRACT: "Hyresavtal", OTHER: "Övrigt" }, listMyDocumentPage: mocks.documents }));
 vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), listMyInboxPage: mocks.inbox }));
 vi.mock("@/lib/repositories/portal-records", () => ({ getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
-vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource }));
+vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));
 vi.mock("@/lib/repositories/admin-records", () => ({ listAdminApplications: mocks.applications, canFilterAdminPerson: mocks.canFilterPerson }));
 
 import DocumentsPage from "@/app/(portal)/mina-sidor/dokument/page";
@@ -25,6 +25,7 @@ beforeEach(() => {
   mocks.user.mockResolvedValue({ personId: "person", organizationId: "org" });
   mocks.profile.mockResolvedValue({ phone: "0701234567" });
   mocks.signingSource.mockResolvedValue(null);
+  mocks.signingEvidence.mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -128,3 +129,5 @@ describe("portal navigation and payment rendering", () => {
 });
 
 it("FAD-029: document timestamps at Stockholm midnight display the correct date and links stay scoped",async()=>{mocks.documents.mockResolvedValue({items:[{id:"fixture",title:"Dokument",type:"OTHER",hasFile:true,createdAt:"2026-11-30T23:30:00",version:1}],total:1});const html=renderToStaticMarkup(await DocumentsPage({searchParams:Promise.resolve({})}));expect(html).toContain("2026-12-01");expect(html).toContain("/mina-sidor/dokument/fixture/fil?ladda-ner=1");});
+
+it("FAD-179: an authoritative signing evidence link survives an empty document list after activation",async()=>{mocks.contract.mockResolvedValue({id:"contract",contractNumber:"Test",status:"ACTIVE",type:"COMMERCIAL",rent:5000,startDate:"2026-11-01",endDate:null,noticePeriodMonths:3,isCurrentTenancy:false,unit:{address:"Testvägen",city:"Motala",property:{name:"Test"}},parties:[{id:"party",personId:"person",role:"TENANT",signedAt:"2026-11-01T12:00:00Z",person:{firstName:"Test",lastName:"Person"}}],documents:[],terminations:[]});mocks.signingSource.mockResolvedValue({versionId:"version",versionNumber:1,assets:[],canSign:false});mocks.signingEvidence.mockResolvedValue({id:"evidence"});const html=renderToStaticMarkup(await ContractDetailPage({params:Promise.resolve({id:"contract"})}));expect(html).toContain("Ladda ner signeringsbevis");expect(html).toContain("/mina-sidor/avtal/contract/signeringsbevis/version");});

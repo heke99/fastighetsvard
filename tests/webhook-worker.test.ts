@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/internal/webhooks/process/route";
-import { attemptDelivery, processPendingDeliveries } from "@/lib/services/webhooks";
+import { attemptDelivery, processPendingDeliveries, processWebhookCronBatches } from "@/lib/services/webhooks";
 
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
@@ -224,3 +224,5 @@ describe("webhook queue processing", () => {
 
 it("FAD-018: overlapping workers in one runtime never send the same claimed delivery twice",async()=>{const delivery={id:"overlap",eventId:"event",eventType:"contract.signed",status:"PENDING",attempts:0,payload:{},subscription:{isActive:true,url:"https://example.test/deliver",secret:"fixture"}};mocks.claim.mockResolvedValue(["overlap","overlap"]);mocks.getDelivery.mockResolvedValue(delivery);mocks.send.mockResolvedValue({status:204,ok:true});mocks.recordAttempt.mockResolvedValue({status:"delivered"});await Promise.all([processPendingDeliveries(),processPendingDeliveries()]);expect(mocks.send).toHaveBeenCalledTimes(1);expect(mocks.recordAttempt).toHaveBeenCalledTimes(1);});
 it.each([{status:"PENDING",subscription:{isActive:true,retiredAt:"2026-11-30"}},{status:"CANCELLED",subscription:{isActive:true}},{status:"PENDING",subscription:null}])("FAD-019: retired, missing or non-deliverable state never reaches transport",async delivery=>{mocks.getDelivery.mockResolvedValue(delivery);expect(await attemptDelivery("fixture")).toBe(false);expect(mocks.send).not.toHaveBeenCalled();expect(mocks.recordAttempt).not.toHaveBeenCalled();});
+
+it("FAD-152: a full backlog is processed in three bounded batches",async()=>{let index=0;mocks.claim.mockImplementation(async()=>Array.from({length:5},()=>`delivery-${index++}`));mocks.getDelivery.mockImplementation(async(id:string)=>({id,eventId:id,eventType:"contract.signed",status:"PENDING",attempts:0,payload:{},subscription:{isActive:true,url:"https://example.test/deliver",secret:"fixture"}}));mocks.send.mockResolvedValue({status:204,ok:true});mocks.recordAttempt.mockResolvedValue({status:"delivered"});await expect(processWebhookCronBatches()).resolves.toEqual({delivered:15,failed:0});expect(mocks.claim.mock.calls).toEqual([[5],[5],[5]]);expect(mocks.send).toHaveBeenCalledTimes(15);});

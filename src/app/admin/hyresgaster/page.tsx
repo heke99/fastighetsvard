@@ -25,9 +25,12 @@ export default async function AdminTenantsPage({
 
   const canViewProtected = user.roleSlugs.includes("superadmin");
   const protectedOnly = canViewProtected && skyddade === "1";
-  const { persons, total } = await listAdminPersons(
+  const { persons: listedPersons, total } = await listAdminPersons(
     user.organizationId, q, (page - 1) * pageSize, pageSize, protectedOnly,
   );
+
+  // Do not render a protected identity outside the explicit protected-person workspace.
+  const persons = listedPersons.filter(person => protectedOnly ? person.protectedIdentity === true : person.protectedIdentity !== true);
 
   const canImport = hasPermission(user.permissions, "imports", "create");
   const canCreateTenant = hasPermission(user.permissions, "contracts", "create");

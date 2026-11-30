@@ -10,13 +10,14 @@ const REQUEST_TIMEOUT_MS = 10000;
  */
 export function parseWebhookDestination(value: string): URL | null {
   try {
-    if (value.length > 2048) return null;
+    // Reject ambiguous raw whitespace, controls and backslashes before URL normalization.
+    if (value.length > 2048 || /[\s\u0000-\u001f\u007f\\]/u.test(value)) return null;
     const url = new URL(value);
     const host = url.hostname;
     if (url.protocol !== "https:" || url.username || url.password || url.hash ||
         (url.port && url.port !== "443") || isIP(host) ||
         !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(host) ||
-        /\.(localhost|local|internal|lan|home|invalid|onion)$/i.test(host)) return null;
+        /(?:\.(?:localhost|local|internal|lan|home|invalid|onion)|\.home\.arpa)$/i.test(host)) return null;
     return url;
   } catch { return null; }
 }

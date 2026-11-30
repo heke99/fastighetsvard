@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatSek } from "@/components/ListingCard";
 import { ContractStatusBadge } from "@/components/StatusBadges";
+import { contractDateLabel, contractPeriodNotice } from "@/lib/contract-presentation";
 import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
 import { listMyContracts } from "@/lib/repositories/portal-records";
 
@@ -43,8 +44,9 @@ export default async function MyContractsPage() {
                   </p>
                   <p className="text-sm text-stone-500">
                     {formatSek(contract.rent)} kr/mån · fr.o.m.{" "}
-                    {new Date(contract.startDate).toLocaleDateString("sv-SE")}
+                    {contractDateLabel(contract.startDate)}
                   </p>
+                  {contract.parties?.some((party: { personId: string; role?: string }) => party.personId === user.personId && ["TENANT", "CO_TENANT"].includes(party.role ?? "")) && contractPeriodNotice(contract) && <p className="mt-1 text-sm text-stone-600">{contractPeriodNotice(contract)}</p>}
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <ContractStatusBadge status={contract.status} />

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { updateListingAction } from "@/app/admin/listing-edit-actions";
 import { changeListingStatusAction, type AdminFormState } from "@/app/admin/actions";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { hasPublishableAmount } from "@/lib/listing-publication";
 
 export interface ListingEditorValues {
   title: string; description: string; rent: string; price: string;
@@ -31,7 +32,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
   const [result, setResult] = useState<AdminFormState>({ status: "idle" });
   const [confirmed, setConfirmed] = useState(false);
   const dirty = JSON.stringify(values) !== saved;
-  const missing = [!values.title.trim() && "Rubrik", !values.description.trim() && "Beskrivning", !(Number(category === "SALE" ? values.price || unitAmount : values.rent || unitAmount) > 0) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
+  const missing = [!values.title.trim() && "Rubrik", !values.description.trim() && "Beskrivning", !hasPublishableAmount(category === "SALE" ? values.price : values.rent, unitAmount, category) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
   const fieldError = (name: keyof ListingEditorValues) => result.fieldErrors?.[name]?.join(" ");
 
   useEffect(() => {

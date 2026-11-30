@@ -9,6 +9,7 @@ import {
   withIdempotency,
 } from "@/lib/api/helpers";
 import { serializeMaintenanceRequest } from "@/lib/api/serializers";
+import { maintenanceCreationReceipt } from "@/lib/api/maintenance-receipt";
 import { createMaintenanceRequest } from "@/lib/services/maintenance";
 import { listOrganizationRecords } from "@/lib/repositories/api-records";
 
@@ -60,12 +61,7 @@ export const POST = withApiAuth("maintenance:write", async (req, ctx) => {
     return {
       status: 201,
       body: {
-        data: {
-          id: request.id,
-          request_number: request.requestNumber,
-          title: request.title,
-          status: request.status,
-        },
+        data: maintenanceCreationReceipt(request),
       },
     };
   });
