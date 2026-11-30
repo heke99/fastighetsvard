@@ -16,6 +16,8 @@ export async function verifyListingMediaRuntime({ app, admin, runFixtureSql }) {
   const organizationId = brand.data.organizationId;
   const unitId = `${prefix}-unit`, mediaId = `${prefix}-image`;
   const storageKey = `${organizationId}/${unitId}/image/${mediaId}.png`;
+  const secondMediaId = `${prefix}-second`;
+  const secondStorageKey = `${organizationId}/${unitId}/image/${secondMediaId}.png`;
   const pixels = Buffer.alloc(1800 * 1200 * 3);
   let seed = 42;
   for (let i = 0; i < pixels.length; i += 1) { seed = (seed * 1664525 + 1013904223) >>> 0; pixels[i] = seed >>> 24; }
@@ -34,6 +36,11 @@ export async function verifyListingMediaRuntime({ app, admin, runFixtureSql }) {
     assert.equal((await admin.rpc("append_listing_media", {
       p_organization_id: organizationId, p_unit_id: unitId, p_media_id: mediaId,
       p_kind: "IMAGE", p_storage_key: storageKey,
+    })).error, null);
+    assert.equal((await bucket.upload(secondStorageKey, image, { contentType: "image/png", upsert: false })).error, null);
+    assert.equal((await admin.rpc("append_listing_media", {
+      p_organization_id: organizationId, p_unit_id: unitId, p_media_id: secondMediaId,
+      p_kind: "IMAGE", p_storage_key: secondStorageKey,
     })).error, null);
     async function read(suffix = "") {
       const started = performance.now();
@@ -82,6 +89,10 @@ export async function verifyListingMediaRuntime({ app, admin, runFixtureSql }) {
         assert.equal(new URL(selected).searchParams.get("w"), String(expectedVariant));
         await page.getByRole("button", { name: /Förstora Media fixture/ }).first().click();
         await page.getByRole("dialog").waitFor({ state: "visible" });
+        assert.equal(await page.getByRole("link", { name: "Öppna originalbild (ny flik)" }).getAttribute("href"), `/api/media/annons/${mediaId}`);
+        await page.getByRole("button", { name: "Visa nästa bild" }).click();
+        assert.equal(await page.getByRole("link", { name: "Öppna originalbild (ny flik)" }).getAttribute("href"), `/api/media/annons/${secondMediaId}`);
+        await page.getByRole("button", { name: "Visa föregående bild" }).click();
         assert.equal(await page.getByRole("link", { name: "Öppna originalbild (ny flik)" }).getAttribute("href"), `/api/media/annons/${mediaId}`);
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "hidden" });

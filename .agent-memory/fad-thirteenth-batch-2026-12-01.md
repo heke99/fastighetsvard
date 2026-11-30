@@ -10,4 +10,8 @@ Base: merged PR #67, 544048122338583074f66e40482dfd140e3d9a6b. Actual follow-up 
 - FAD-247: reject embedded files even in otherwise readable PDF; static synthetic test.
 - FAD-248: reject malformed manifest hash, read errors and duplicate source identities before copying. Existing immutable byte verification retained.
 
-No new migration, no DNS change. Run all four CI gates on exact head and merged main before promoting. Do not mark the remaining seven planned FAD IDs complete from this work alone.
+- FAD-143: protected and unresolvable nested person references are masked in generic audit snapshots; targeted relation tests. Broader role/relationship acceptance remains separate.
+- FAD-154: validate resumable import job identity, status, counters, ordered row receipts and status totals before acknowledging durable progress; tests for inconsistent results and cancelled jobs.
+- FAD-147: extend the real local browser media test to exercise next/previous navigation and exact original-file links on mobile and desktop. Not full cross-role E2E coverage.
+
+No new migration, no DNS change. Run all four CI gates on exact head and merged main before promoting. FAD-146, 196, 220 and 237 remain pending; do not mark any broader acceptance as passed from this work alone.

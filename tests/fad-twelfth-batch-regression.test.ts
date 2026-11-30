@@ -6,7 +6,7 @@ import { claimInboundAccountingWebhooks } from "@/lib/repositories/inbound-webho
 import { createPropertyRecord } from "@/lib/repositories/admin-operations";
 import { listUnitMedia } from "@/lib/repositories/media-operations";
 import { getInvitationPreview,getInvitationClaimDetails } from "@/lib/repositories/account-lookups";
-import { createInvitationRecord } from "@/lib/repositories/tenant-import-records";
+import { createInvitationRecord,tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
 import { runMoveWorkflowAction } from "@/app/admin/move-workflow-actions";
 import { purgeMaintenanceDocument,purgeRetiredWebhookPayloads } from "@/app/admin/hyresgaster/gallring/actions";
 import { moveChecklists } from "@/lib/move-checklists";
@@ -174,4 +174,16 @@ it("FAD-217: storage-response loss is reconciled only by the canonical finish co
  mocks.remove.mockRejectedValueOnce(new Error("lost reply"));
  mocks.rpc.mockResolvedValueOnce(ok("org/person/request/file.png")).mockResolvedValueOnce(ok(null));
  expect(await purgeMaintenanceDocument({status:"idle"},form({id:"document",confirm:"1"}))).toMatchObject({status:"success"});
+});
+
+it("FAD154: import resumption accepts only a consistent durable receipt for the requested job",async()=>{
+ const input={organizationId:"org",actorUserId:"staff",command:"read" as const,jobId:"job"};
+ const receipt={id:"job",status:"RUNNING",totalRows:2,processedRows:1,successRows:1,errorRows:0,skippedRows:0,complete:false,rowResults:[{row:1,status:"created",message:"Avtal skapat."}]};
+ for(const data of [null,{...receipt,id:"other"},{...receipt,complete:true},{...receipt,processedRows:2},{...receipt,rowResults:[{row:2,status:"created",message:"x"}]},{...receipt,successRows:0,errorRows:1}]){
+  mocks.rpc.mockResolvedValueOnce(ok(data));
+  await expect(tenantImportJobCommand(input)).rejects.toThrow("kunde inte bekräftas");
+ }
+ mocks.rpc.mockResolvedValueOnce(ok(receipt)).mockResolvedValueOnce(ok({...receipt,status:"FAILED",complete:true}));
+ await expect(tenantImportJobCommand(input)).resolves.toEqual(receipt);
+ await expect(tenantImportJobCommand(input)).resolves.toMatchObject({status:"FAILED",processedRows:1,complete:true});
 });
