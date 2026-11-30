@@ -80,3 +80,5 @@ describe("maintenance request receipt", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 });
+
+it("FAD-134: missing canonical receipt is an error and does not attach files",async()=>{create.mockResolvedValueOnce({requestNumber:83});const form=validForm();form.append("attachmentClaim","fixture");expect(await createMaintenanceAction({status:"idle"},form)).toMatchObject({status:"error",message:expect.stringContaining("kvittens")});expect(upload).not.toHaveBeenCalled();});
