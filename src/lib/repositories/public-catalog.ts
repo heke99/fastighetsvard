@@ -1,3 +1,4 @@
+import { listingMediaOfKind } from "@/lib/listing-image";
 import "server-only";
 import { cache } from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -79,7 +80,7 @@ function array(value: unknown): Record<string, unknown>[] {
 
 function mapListing(row: Record<string, unknown>, cardOnly = false): Record<string, any> {
   const allMedia = array(row.media);
-  const media = cardOnly ? allMedia.filter(item => item.kind === "IMAGE").slice(0,1) : allMedia;
+  const media = cardOnly ? listingMediaOfKind(allMedia, "IMAGE").slice(0, 1) : allMedia;
   const viewings = cardOnly ? [] : array(row.viewings);
   return {
     id: row.id,

@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 import { beforeEach,expect,it,vi } from "vitest";
-import { sendRentalOffer,claimInvitation,InvitationClaimRejected,confirmSigningChallengeDelivery } from "@/lib/repositories/rental-operations";
+import { submitRentalApplication,sendRentalOffer,claimInvitation,InvitationClaimRejected,confirmSigningChallengeDelivery } from "@/lib/repositories/rental-operations";
 import { createWorkOrderCommand,changeWorkOrderStatusCommand } from "@/lib/repositories/maintenance-operations";
 import { claimInboundAccountingWebhooks } from "@/lib/repositories/inbound-webhook-records";
 import { createPropertyRecord } from "@/lib/repositories/admin-operations";
 import { listUnitMedia } from "@/lib/repositories/media-operations";
 import { getInvitationPreview,getInvitationClaimDetails } from "@/lib/repositories/account-lookups";
-import { createInvitationRecord } from "@/lib/repositories/tenant-import-records";
+import { createInvitationRecord,tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
 import { runMoveWorkflowAction } from "@/app/admin/move-workflow-actions";
-import { purgeRetiredWebhookPayloads } from "@/app/admin/hyresgaster/gallring/actions";
+import { purgeMaintenanceDocument,purgeRetiredWebhookPayloads } from "@/app/admin/hyresgaster/gallring/actions";
 import { moveChecklists } from "@/lib/move-checklists";
 
-const mocks=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),revalidate:vi.fn()}));
+const mocks=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),remove:vi.fn(),revalidate:vi.fn(),storage:{from:vi.fn()}}));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>mocks}));
 vi.mock("@/lib/supabase/server",()=>({createServerSupabaseClient:async()=>mocks}));
@@ -143,4 +143,47 @@ it("FAD-132: new properties are internal unless an explicit boolean publication 
   await createPropertyRecord({organizationId:"org",actorUserId:"staff",values:{name:"Test",publiclyListed}});
   expect(mocks.rpc).toHaveBeenLastCalledWith("create_audited_admin_catalog_record",expect.objectContaining({p_values:{name:"Test",publiclyListed:publiclyListed===true}}));
  }
+});
+
+it("FAD-236: receipt must bind the saved snapshot to the submitted listing and transfer choice", async()=>{
+ const input={listingId:"listing",personId:"person",payload:{isInternalTransfer:false},idempotencyKey:"key",requestHash:"hash"};
+ const receipt={applicationId:"application",listingId:"listing",status:"SUBMITTED",snapshotHash:"a".repeat(64),isInternalTransfer:false};
+ for (const bad of [null,{...receipt,applicationId:" "},{...receipt,listingId:"another"},{...receipt,status:"DRAFT"},{...receipt,snapshotHash:"missing"},{...receipt,isInternalTransfer:true}]) {
+   mocks.rpc.mockResolvedValueOnce(ok(bad));
+   await expect(submitRentalApplication(input)).rejects.toThrow("kvittens");
+ }
+ mocks.rpc.mockResolvedValueOnce(ok(receipt));
+ await expect(submitRentalApplication(input)).resolves.toEqual(receipt);
+});
+it("FAD-217: purge never removes a foreign or ambiguous storage identity",async()=>{
+ for(const key of ["other/person/request/file.png","org/person/../file.png","org/person/request/","org/person/request"]){
+  mocks.rpc.mockResolvedValueOnce(ok(key));
+  expect(await purgeMaintenanceDocument({status:"idle"},form({id:"document",confirm:"1"}))).toMatchObject({status:"error"});
+ }
+ expect(mocks.storage.from).not.toHaveBeenCalled();
+ expect(mocks.rpc).toHaveBeenCalledTimes(4);
+});
+it("FAD-217: storage-response loss is reconciled only by the canonical finish command",async()=>{
+ mocks.storage.from.mockReturnValue({remove:mocks.remove});
+ mocks.remove.mockRejectedValueOnce(new Error("lost reply"));
+ mocks.rpc.mockResolvedValueOnce(ok("org/person/request/file.png")).mockResolvedValueOnce({data:null,error:{message:"document_purge_not_ready"}});
+ expect(await purgeMaintenanceDocument({status:"idle"},form({id:"document",confirm:"1"}))).toMatchObject({status:"error"});
+ mocks.remove.mockResolvedValueOnce({error:null});
+ mocks.rpc.mockResolvedValueOnce(ok("org/person/request/file.png")).mockResolvedValueOnce(ok("unexpected"));
+ expect(await purgeMaintenanceDocument({status:"idle"},form({id:"document",confirm:"1"}))).toMatchObject({status:"error"});
+ mocks.remove.mockRejectedValueOnce(new Error("lost reply"));
+ mocks.rpc.mockResolvedValueOnce(ok("org/person/request/file.png")).mockResolvedValueOnce(ok(null));
+ expect(await purgeMaintenanceDocument({status:"idle"},form({id:"document",confirm:"1"}))).toMatchObject({status:"success"});
+});
+
+it("FAD154: import resumption accepts only a consistent durable receipt for the requested job",async()=>{
+ const input={organizationId:"org",actorUserId:"staff",command:"read" as const,jobId:"job"};
+ const receipt={id:"job",status:"RUNNING",totalRows:2,processedRows:1,successRows:1,errorRows:0,skippedRows:0,complete:false,rowResults:[{row:1,status:"created",message:"Avtal skapat."}]};
+ for(const data of [null,{...receipt,id:"other"},{...receipt,complete:true},{...receipt,processedRows:2},{...receipt,rowResults:[{row:2,status:"created",message:"x"}]},{...receipt,successRows:0,errorRows:1}]){
+  mocks.rpc.mockResolvedValueOnce(ok(data));
+  await expect(tenantImportJobCommand(input)).rejects.toThrow("kunde inte bekräftas");
+ }
+ mocks.rpc.mockResolvedValueOnce(ok(receipt)).mockResolvedValueOnce(ok({...receipt,status:"FAILED",complete:true}));
+ await expect(tenantImportJobCommand(input)).resolves.toEqual(receipt);
+ await expect(tenantImportJobCommand(input)).resolves.toMatchObject({status:"FAILED",processedRows:1,complete:true});
 });

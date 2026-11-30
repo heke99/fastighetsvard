@@ -22,15 +22,20 @@ export async function purgeMaintenanceDocument(_previous: AdminFormState, form: 
   const admin = createAdminClient();
   const input = { p_organization_id: user.organizationId, p_actor_user_id: user.id, p_document_id: id };
   const prepared = await admin.rpc("purge_retained_maintenance_document", { ...input, p_finish: false });
-  if (prepared.error || typeof prepared.data !== "string") {
+  const key = prepared.data;
+  if (prepared.error || typeof key !== "string" || !key.startsWith(`${user.organizationId}/`) ||
+      key.length > 1024 || key.split("/").length < 4 || key.split("/").some(part => !part || part === "." || part === "..") || /[\\\r\n\x00]/.test(key)) {
     return { status: "error", message: "Bilagan omfattas inte av gallringen eller är redan borttagen." };
   }
 
-  const removed = await admin.storage.from("maintenance-files").remove([prepared.data]);
+  // The SQL finish command independently verifies that the exact Storage object is absent.
+  let removalFailed = false;
+  try { removalFailed = Boolean((await admin.storage.from("maintenance-files").remove([key])).error); }
+  catch { removalFailed = true; }
   const finished = await admin.rpc("purge_retained_maintenance_document", { ...input, p_finish: true });
   revalidatePath("/admin/hyresgaster/gallring");
-  if (finished.error) {
-    return { status: "error", message: removed.error
+  if (finished.error || finished.data !== null) {
+    return { status: "error", message: removalFailed
       ? "Bilagan kunde inte tas bort ur fillagringen. Försök igen."
       : "Gallringen är påbörjad. Försök igen för att slutföra den." };
   }

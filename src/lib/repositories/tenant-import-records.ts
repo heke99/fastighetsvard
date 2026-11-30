@@ -120,7 +120,33 @@ export async function tenantImportJobCommand(input: {
     if (error.message?.includes("import_offset_changed")) throw new Error("Importen har ändrats. Hämta det sparade resultatet och fortsätt därifrån.");
     fail("Behandla importjobb", error);
   }
-  return data as TenantImportProgress;
+  const receipt = data as TenantImportProgress | null;
+  const validCount = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
+  if (!receipt || typeof receipt.id !== "string" || !receipt.id.trim() ||
+      (input.jobId != null && receipt.id !== input.jobId) ||
+      !["RUNNING", "COMPLETED", "COMPLETED_WITH_ERRORS", "FAILED"].includes(receipt.status) ||
+      ![receipt.totalRows, receipt.processedRows, receipt.successRows, receipt.errorRows, receipt.skippedRows].every(validCount) ||
+      receipt.processedRows > receipt.totalRows ||
+      receipt.successRows + receipt.errorRows + receipt.skippedRows !== receipt.processedRows ||
+      receipt.complete !== (receipt.status !== "RUNNING") ||
+      (["COMPLETED", "COMPLETED_WITH_ERRORS"].includes(receipt.status) && receipt.processedRows !== receipt.totalRows) ||
+      (receipt.status === "COMPLETED" && receipt.errorRows !== 0) ||
+      (receipt.status === "COMPLETED_WITH_ERRORS" && receipt.errorRows === 0) ||
+      !Array.isArray(receipt.rowResults) || receipt.rowResults.length !== receipt.processedRows) {
+    throw new Error("Importens sparade resultat kunde inte bekräftas. Läs in importjobbet igen innan du fortsätter.");
+  }
+  const counts = { created: 0, error: 0, skipped: 0 };
+  for (const [index, row] of receipt.rowResults.entries()) {
+    if (!row || row.row !== index + 1 || typeof row.message !== "string" ||
+        !["created", "error", "skipped"].includes(row.status)) {
+      throw new Error("Importens sparade rader kunde inte bekräftas.");
+    }
+    counts[row.status]++;
+  }
+  if (counts.created !== receipt.successRows || counts.error !== receipt.errorRows || counts.skipped !== receipt.skippedRows) {
+    throw new Error("Importens sparade rader kunde inte bekräftas.");
+  }
+  return receipt;
 }
 
 export async function purgeExpiredTenantImportSources(): Promise<number> {

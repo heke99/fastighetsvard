@@ -104,13 +104,21 @@ export async function submitRentalApplication(input: {
   requestHash: string;
 }): Promise<SubmittedApplicationResult> {
   const client = await createServerSupabaseClient();
-  return rpc(client, "submit_rental_application", {
+  const receipt = await rpc<SubmittedApplicationResult>(client, "submit_rental_application", {
     p_listing_id: input.listingId,
     p_person_id: input.personId,
     p_payload: input.payload,
     p_idempotency_key: input.idempotencyKey,
     p_request_hash: input.requestHash,
   });
+  if (!receipt || typeof receipt.applicationId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(receipt.applicationId) ||
+      receipt.listingId !== input.listingId || receipt.status !== "SUBMITTED" ||
+      typeof receipt.snapshotHash !== "string" || !/^[a-f0-9]{64}$/i.test(receipt.snapshotHash) ||
+      typeof receipt.isInternalTransfer !== "boolean" ||
+      (typeof input.payload.isInternalTransfer === "boolean" && receipt.isInternalTransfer !== input.payload.isInternalTransfer)) {
+    throw new Error("Ansökans sparade kvittens kunde inte verifieras. Kontrollera Mina ansökningar innan du försöker igen.");
+  }
+  return receipt;
 }
 
 export async function withdrawRentalApplication(applicationId: string, personId: string) {

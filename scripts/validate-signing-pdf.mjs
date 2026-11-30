@@ -44,6 +44,10 @@ try {
   const metadata = await doc.getMetadata();
   if (metadata.info.EncryptFilterName || await doc.getPermissions() !== null) throw new Error("encrypted");
   if (metadata.info.IsXFAPresent || await doc.hasJSActions()) throw new Error("active_content");
+  // An agreement is a static, byte-bound document, not a carrier for unreviewed files.
+  const attachments = await doc.getAttachments();
+  // PDF.js versions expose attachments as either a Map or a keyed object.
+  if (attachments && (attachments instanceof Map ? attachments.size : Object.keys(attachments).length) > 0) throw new Error("active_content");
   let operators = 0;
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);
@@ -53,6 +57,10 @@ try {
     }
     const actions = await page.getJSActions();
     if (actions && (actions.size ?? Object.keys(actions).length) > 0) throw new Error("active_content");
+    // getAttachments only covers the catalog name tree. A page may carry its
+    // own embedded file, including a hidden annotation outside that tree.
+    const annotations = await page.getAnnotations({ intent: "any" });
+    if (annotations.some(annotation => annotation.subtype === "FileAttachment")) throw new Error("active_content");
     const ops = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
     operators += ops.fnArray.length;
     if (operators > MAX_OPERATORS) throw new Error("resource_limit");
