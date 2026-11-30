@@ -585,6 +585,17 @@ export async function resolveReviewItem(
     });
   }
 
+  // Do not rely on the review UI to protect historical customer data. A direct
+  // submission must recheck the current scoped identity before any mutation.
+  if (item.entityType === "customer" && await restrictCustomerReviewForDisplay(organizationId, {
+    entityType: item.entityType,
+    externalSystem: item.externalSystem,
+    externalId: item.externalId,
+    payload: item.payload,
+  })) {
+    throw new Error("Kunduppgifterna kan inte behandlas eftersom identiteten är skyddad eller inte kunde kontrolleras.");
+  }
+
   if (resolution.personId && (item.entityType === "customer" || item.entityType === "invoice")) {
     const matches = await findIntegrationPersonMatches(organizationId, "id", resolution.personId);
     if (matches.length !== 1 || matches[0].protectedIdentity) throw new Error("Välj en tillgänglig person i den här organisationen.");

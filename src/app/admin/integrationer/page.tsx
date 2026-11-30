@@ -126,7 +126,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
             {reviewItems.map((item) => (
               <li key={item.id} className="py-4">
                 <p className="text-sm font-medium text-stone-900">
-                  {item.entityType} · {item.externalSystem}:{item.externalId}
+                  {item.entityType} · {restrictedReviewIds.has(item.id) ? "Skyddad referens" : `${item.externalSystem}:${item.externalId}`}
                 </p>
                 {restrictedReviewIds.has(item.id) ? (
                   <p className="text-sm text-stone-600">Kunduppgifterna kan inte visas eftersom identiteten är skyddad eller inte kunde kontrolleras.</p>
