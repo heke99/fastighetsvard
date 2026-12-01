@@ -11,11 +11,11 @@ import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createPropertyAction, deletePropertyAction } from "../actions";
 import { listAdminProperties } from "@/lib/repositories/admin-records";
-import { listNotesForEntities } from "@/lib/repositories/notes";
+import { listNotesPage } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
-export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[] }> }) {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[]; anteckningssida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
@@ -28,11 +28,11 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
   const page = parseAdminPage(params.sida, pageSize);
   const { items: properties, total } = await listAdminProperties(user.organizationId, detailId ? undefined : q, detailId, detailId ? 1 : page, pageSize);
-  const notesByProperty = await listNotesForEntities({
-    organizationId: user.organizationId,
-    entityType: "PROPERTY",
-    entityIds: detailId ? properties.map((property) => property.id) : [],
-  });
+  const awaitedNotesPage = (await searchParams).anteckningssida;
+  const notePage = parseAdminPage(awaitedNotesPage, pageSize);
+  const noteHistory = detailId && properties[0]?.id === detailId
+    ? await listNotesPage({ organizationId: user.organizationId, entityType: "PROPERTY", entityId: detailId, page: notePage, pageSize })
+    : { items: [], total: 0 };
 
   const canCreate = hasPermission(user.permissions, "properties", "create");
   const canUpdate = hasPermission(user.permissions, "properties", "update");
@@ -64,17 +64,18 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                         </label>
                       </AdminEditDetails>
                     )}
-                    <details>
+                    <details open={Boolean((awaitedNotesPage))}>
                       <summary className="cursor-pointer text-xs font-semibold text-brand-700">
-                        Anteckningar ({notesByProperty.get(p.id)?.length ?? 0})
+                        Anteckningar ({noteHistory.total})
                       </summary>
                       <div className="mt-2 min-w-0">
                         <NotesPanel
                           entityType="PROPERTY"
                           entityId={p.id}
-                          notes={notesByProperty.get(p.id) ?? []}
+                          notes={noteHistory.items}
                           canWrite={canUpdate}
                         />
+                          <AdminPagination page={notePage} total={noteHistory.total} pageSize={pageSize} parameter="anteckningssida" query={{ ...(q ? { q } : {}), sida: String(page), sidstorlek: String(pageSize), fastighet: p.id }} />
                       </div>
                     </details>
                     {canDelete && (

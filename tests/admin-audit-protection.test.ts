@@ -73,3 +73,21 @@ it("FAD143 masks embedded person identities and plural references without a prot
   for (const id of ["13", "14", "15", "16", "18"]) expect(result.events.find(row => row.id === id)).toMatchObject({ protectedDetails: true, before: null, after: null });
   expect(result.events.find(row => row.id === "17")).toMatchObject({ protectedDetails: false, before: { tenant: { id: "ordinary", name: "public" } } });
 });
+
+it("FAD143: masks snake-case and plural identities and protected person actors", async () => {
+  records.AuditEvent.push(event("19","contract","c",{ tenants:[{id:"protected",name:"private"}] }));
+  records.AuditEvent.push(event("20","invoice","i",{ customer_person_id:"unknown" }));
+  records.AuditEvent.push(event("21","application","a",{ applicants:[{name:"unresolved"}] }));
+  records.AuditEvent.push(event("22","contract","c",{ people:[{id:"ordinary"}] }));
+  records.AuditEvent.push(event("23","person","ordinary",{ protected_identity:null, name:"unverified" }));
+  records.AuditEvent.push({...event("24","maintenance_request","m",{title:"private"}),actorType:"person",actorId:"protected"});
+  records.AuditEvent.push({...event("25","maintenance_request","m"),actorType:"person",actorId:null});
+  const result=await listAdminAuditWorkspace("org",filters);
+  for(const id of ["19","20","21","23","24","25"])expect(result.events.find(row=>row.id===id)).toMatchObject({protectedDetails:true,before:null,after:null});
+  expect(result.events.find(row=>row.id==="22")).toMatchObject({protectedDetails:false,before:{people:[{id:"ordinary"}]}});
+});
+it("historical raw audit secrets are redacted before leaving the repository",async()=>{
+  records.AuditEvent.push(event("26","property","property",{title:"Visible",nested:{access_token:"private",PASSWORD_HASH:"private",clientSecret:"private"},apiKey:"private"}));
+  const result=await listAdminAuditWorkspace("org",filters);
+  expect(result.events.find(row=>row.id==="26")?.before).toEqual({title:"Visible",nested:{access_token:"[REDACTED]",PASSWORD_HASH:"[REDACTED]",clientSecret:"[REDACTED]"},apiKey:"[REDACTED]"});
+});

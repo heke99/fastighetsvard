@@ -13,7 +13,7 @@ import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createUnitAction, deleteUnitAction } from "../actions";
 import { listAdminUnits } from "@/lib/repositories/admin-records";
-import { listNotesForEntities } from "@/lib/repositories/notes";
+import { listNotesPage } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Objekt" };
 
@@ -30,7 +30,7 @@ const statusLabels: Record<string, string> = {
 export default async function AdminUnitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[]; objekt?:string|string[] }>;
+  searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[]; objekt?:string|string[]; anteckningssida?:string|string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
@@ -50,11 +50,11 @@ export default async function AdminUnitsPage({
     detailId ? undefined : status && Object.hasOwn(statusLabels,status) ? status : undefined, detailId ? 1 : page, detailId ? { unitId: detailId } : { propertyId, unitNumber: q, address }, pageSize
   );
 
-  const notesByUnit = await listNotesForEntities({
-    organizationId: user.organizationId,
-    entityType: "UNIT",
-    entityIds: detailId ? units.map((unit) => unit.id) : [],
-  });
+  const awaitedNotesPage = (await searchParams).anteckningssida;
+  const notePage = parseAdminPage(awaitedNotesPage, pageSize);
+  const noteHistory = detailId && units[0]?.id === detailId
+    ? await listNotesPage({ organizationId: user.organizationId, entityType: "UNIT", entityId: detailId, page: notePage, pageSize })
+    : { items: [], total: 0 };
 
   const canCreate = hasPermission(user.permissions, "units", "create");
   const canUpdate = hasPermission(user.permissions, "units", "update");
@@ -77,17 +77,18 @@ export default async function AdminUnitsPage({
                           <input type="hidden" name="price" value={u.price == null ? "" : String(u.price)} />
                         </AdminEditDetails>
                       )}
-                      <details>
+                      <details open={Boolean((awaitedNotesPage))}>
                         <summary className="cursor-pointer text-xs font-semibold text-brand-700">
-                          Anteckningar ({notesByUnit.get(u.id)?.length ?? 0})
+                          Anteckningar ({noteHistory.total})
                         </summary>
                         <div className="mt-2 min-w-0">
                           <NotesPanel
                             entityType="UNIT"
                             entityId={u.id}
-                            notes={notesByUnit.get(u.id) ?? []}
+                            notes={noteHistory.items}
                             canWrite={canUpdate}
                           />
+                          <AdminPagination page={notePage} total={noteHistory.total} pageSize={pageSize} parameter="anteckningssida" query={{ ...filters, sida: String(page), objekt: u.id }} />
                         </div>
                       </details>
                       {canDelete && (
