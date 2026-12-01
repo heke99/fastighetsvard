@@ -33,6 +33,9 @@ BEGIN
   INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category, "updatedAt")
   VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL', timestamp '2000-01-01'),
          (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL', timestamp '2000-01-01');
+  INSERT INTO public."UnitMedia" (id, "unitId", kind, url, "storageKey")
+  VALUES (v_prefix || '-media-a', v_prefix || '-unit-a', 'IMAGE', '/test-a', v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png'),
+         (v_prefix || '-media-b', v_prefix || '-unit-b', 'IMAGE', '/test-b', v_org || '/' || v_prefix || '-unit-b/image/' || v_prefix || '-media-b.png');
   INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
   VALUES (v_prefix || '-applicant', v_org, 'Test', 'Sökande');
   INSERT INTO public."Application" (id, "organizationId", "listingId", status)
@@ -52,6 +55,40 @@ BEGIN
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
 
   SET LOCAL ROLE authenticated;
+  IF public.delete_listing_media_once(v_prefix || '-media-b') THEN
+    RAISE EXCEPTION 'media removal escaped the assigned property';
+  END IF;
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+    RAISE EXCEPTION 'media removal did not return a receipt';
+  END IF;
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+    RAISE EXCEPTION 'retry after a committed media removal did not return the same receipt';
+  END IF;
+  RESET ROLE;
+  IF EXISTS (SELECT 1 FROM public."UnitMedia" WHERE id = v_prefix || '-media-a')
+     OR NOT EXISTS (SELECT 1 FROM public."UnitMedia" WHERE id = v_prefix || '-media-b')
+     OR (SELECT COUNT(*) FROM public."AuditEvent" WHERE "organizationId" = v_org
+         AND "entityId" = v_prefix || '-media-a' AND action = 'delete') <> 1
+     OR NOT EXISTS (SELECT 1 FROM public."ListingMediaDeletion"
+       WHERE "storageKey" = v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png') THEN
+    RAISE EXCEPTION 'media removal, cleanup intent and single audit did not persist together';
+  END IF;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  SET LOCAL ROLE service_role;
+  BEGIN
+    PERFORM public.append_listing_media(v_org, v_prefix || '-unit-a', v_prefix || '-media-a', 'IMAGE',
+      v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png');
+    RAISE EXCEPTION 'a removed upload could be restored by a delayed finalization';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'media_removed' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
+  SET LOCAL ROLE authenticated;
+
   v_context := public.current_user_context();
   IF v_context->'permissions' IS DISTINCT FROM '[]'::jsonb
       OR v_context->'roleSlugs' IS DISTINCT FROM '["property-scoped-staff"]'::jsonb

@@ -51,6 +51,7 @@ const expectedAuthenticatedSignatures = [
  */
 const postLockAuthenticatedRpcNames = new Set([
   "change_listing_status_versioned",
+  "delete_listing_media_once",
   "current_listing_publication_readiness",
   // RLS-hjälpfunktion för interna anteckningar, införd i
   // 20260814094000_notes_and_media_lifecycle.sql.
@@ -125,6 +126,9 @@ const serviceOnlyRpcNames = new Set([
   "sync_viewing_application_status",
   "append_listing_media",
   "register_listing_media_recovery",
+  "protect_listing_stage",
+  "claim_listing_stage_cleanup",
+  "finish_listing_stage_cleanup",
   "set_listing_media_cover",
   "edit_listing_record",
   "edit_listing_record_versioned",

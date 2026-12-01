@@ -1,5 +1,5 @@
 import "server-only";
-import { removeQueuedListingMedia } from "@/lib/repositories/listing-media-deletion";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 
@@ -68,25 +68,11 @@ export async function listUnitMedia(input: {
     .map(({createdAt: _createdAt, ...media}) => media);
 }
 
-/**
- * Tar bort både databasposten och filen i Storage. Databasposten tas bort
- * först: en kvarlämnad fil utan post är ofarlig, medan en post som pekar på en
- * raderad fil ger en trasig bild i annonsen.
- */
-export async function deleteUnitMedia(input: {
-  organizationId: string;
-  mediaId: string;
-}): Promise<{ deleted: boolean; unitId?: string; storageRemoved: boolean }> {
-  const media = await getOwnedMedia(input);
-  if (!media) return { deleted: false, storageRemoved: false };
-
-  const admin = createAdminClient();
-  const { error } = await admin.from("UnitMedia").delete().eq("id", media.id);
+export async function deleteUnitMedia(mediaId: string): Promise<boolean> {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("delete_listing_media_once", { p_media_id: mediaId });
   if (error) throw new Error(`Mediaposten kunde inte tas bort (${error.code}).`);
-
-  const storageRemoved = !media.storageKey || await removeQueuedListingMedia(media.storageKey);
-
-  return { deleted: true, unitId: media.unitId, storageRemoved };
+  return data === true;
 }
 
 export async function updateUnitMediaCaption(input: {

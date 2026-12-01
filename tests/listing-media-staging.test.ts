@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { maintenanceUploadFile,MAX_MAINTENANCE_FILE_BYTES } from "@/lib/maintenance-upload";
 import {
+  cleanupListingMediaStaging,
   listingUploadRequest,
   prepareListingMediaUploads,
   readStagedListingMedia,
@@ -8,11 +9,11 @@ import {
 
 const storage = vi.hoisted(() => ({
   createSignedUploadUrl: vi.fn(),
-  list: vi.fn(),
+  rpc: vi.fn(),
   remove: vi.fn(),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ storage: { from: () => storage } }),
+  createAdminClient: () => ({ rpc: storage.rpc, storage: { from: () => storage } }),
 }));
 vi.mock("@/lib/supabase/env", () => ({ getSupabaseSecretKey: () => "testing-key" }));
 
@@ -28,7 +29,7 @@ function asForm(...tickets: string[]) {
 describe("direct listing media staging", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    storage.list.mockResolvedValue({ data: [], error: null });
+    storage.rpc.mockResolvedValue({ data: true, error: null });
     storage.remove.mockResolvedValue({ error: null });
     storage.createSignedUploadUrl.mockResolvedValue({ data: { token: "storage-token" }, error: null });
   });
@@ -53,25 +54,42 @@ describe("direct listing media staging", () => {
     expect(() => readStagedListingMedia(asForm(`${ticket}x`), scope)).toThrow();
   });
 
-  it("removes old abandoned staging objects and rejects expired finalization tickets", async () => {
+  it("protects the stage before signing and rejects expired finalization tickets", async () => {
     const start = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(start);
     try {
-      storage.list.mockResolvedValue({
-        data: [
-          { id: "old", name: "old", created_at: new Date(start - 4 * 60 * 60 * 1000).toISOString() },
-          { id: "new", name: "new", created_at: new Date(start - 5 * 60 * 1000).toISOString() },
-        ],
-        error: null,
-      });
-      const [{ ticket }] = await prepareListingMediaUploads(scope, [file]);
-      expect(storage.remove).toHaveBeenCalledWith(["old"]);
+      const [{ path, ticket }] = await prepareListingMediaUploads(scope, [file]);
+      expect(storage.rpc).toHaveBeenCalledWith("protect_listing_stage", { p_id: path });
+      expect(storage.rpc.mock.invocationCallOrder[0]).toBeLessThan(storage.createSignedUploadUrl.mock.invocationCallOrder[0]);
+      expect(storage.remove).not.toHaveBeenCalled();
       clock.mockReturnValue(start + 60 * 60 * 1000);
       expect(() => readStagedListingMedia(asForm(ticket), scope)).toThrow();
     } finally {
       clock.mockRestore();
     }
   });
+
+  it("refuses to issue a fresh signed token once cleanup owns the same key", async () => {
+    const [first] = await prepareListingMediaUploads(scope, [file]);
+    storage.rpc.mockResolvedValueOnce({ data: false, error: null });
+    await expect(prepareListingMediaUploads(scope, [{ ...file, resumeTicket: first.ticket }]))
+      .rejects.toThrow("börjat städas bort");
+    expect(storage.createSignedUploadUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries scheduled cleanup when Storage returns an error before acknowledging claims", async () => {
+    const claims = { data: [{ id: "due", claimToken: "lease-a" }], error: null };
+    storage.rpc.mockResolvedValueOnce(claims);
+    storage.remove.mockResolvedValueOnce({ error: { status: 503 } });
+    await expect(cleanupListingMediaStaging()).rejects.toThrow("ta bort tillfälliga filer");
+    expect(storage.rpc).toHaveBeenCalledExactlyOnceWith("claim_listing_stage_cleanup", { p_limit: 25 });
+
+    storage.rpc.mockResolvedValueOnce({ data: [{ id: "due", claimToken: "lease-b" }], error: null });
+    await expect(cleanupListingMediaStaging()).resolves.toEqual({ checked: 1, removed: 1 });
+    expect(storage.remove).toHaveBeenLastCalledWith(["due"]);
+    expect(storage.rpc).toHaveBeenLastCalledWith("finish_listing_stage_cleanup", { p_id: "due", p_token: "lease-b" });
+  });
+
   it("renews an expired upload with the same media ID after reauthorization", async () => {
     const start = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(start);

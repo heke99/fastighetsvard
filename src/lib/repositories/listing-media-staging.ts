@@ -34,27 +34,33 @@ interface UploadScope {
 const TICKET_SCOPE = "listing-media-stage:";
 const MAX_TICKET_LENGTH = 3072;
 const TICKET_TTL_MS = 60 * 60 * 1000;
-// Storage upload tokens remain usable longer than our finalization tickets.
-const STAGING_RETENTION_MS = 3 * TICKET_TTL_MS;
 const signingKey = () => getSupabaseSecretKey();
 
-export async function prepareListingMediaUploads(scope: UploadScope, files: (z.infer<typeof fileSchema> & { resumeTicket?: string })[]) {
-  const staging = createAdminClient().storage.from(LISTING_STAGE_BUCKET);
-  const { data: oldest, error: listError } = await staging.list("", {
-    limit: 100,
-    sortBy: { column: "created_at", order: "asc" },
-  });
-  if (listError) {
-    console.error("FaddeBo listing staging cleanup could not list objects", listError);
-  } else {
-    const expiresBefore = Date.now() - STAGING_RETENTION_MS;
-    const expired = oldest.filter((entry) => entry.id && entry.created_at && Date.parse(entry.created_at) < expiresBefore);
-    if (expired.length > 0) {
-      const { error } = await staging.remove(expired.map((entry) => entry.name));
-      if (error) console.error("FaddeBo listing staging cleanup could not remove objects", error);
-    }
-  }
+export async function protectListingStage(admin: ReturnType<typeof createAdminClient>, id: string) {
+  const { data, error } = await admin.rpc("protect_listing_stage", { p_id: id });
+  if (error) throw new Error("Bilduppladdningen kunde inte förberedas. Försök igen.");
+  if (!data) throw new Error("Den tillfälliga filen har börjat städas bort. Välj filen igen.");
+}
 
+export async function cleanupListingMediaStaging() {
+  const admin = createAdminClient();
+  const staging = admin.storage.from(LISTING_STAGE_BUCKET);
+  const claims = await admin.rpc("claim_listing_stage_cleanup", { p_limit: 25 });
+  if (claims.error) throw new Error("Annonsstädningen kunde inte hämta tillfälliga filer.");
+  const pending = claims.data as { id: string; claimToken: string }[];
+  if (pending.length === 0) return { checked: 0, removed: 0 };
+  const { error } = await staging.remove(pending.map(claim => claim.id));
+  if (error) throw new Error("Annonsstädningen kunde inte ta bort tillfälliga filer.");
+
+  const results = await Promise.all(pending.map(claim =>
+    admin.rpc("finish_listing_stage_cleanup", { p_id: claim.id, p_token: claim.claimToken })
+  ));
+  return { checked: pending.length, removed: results.filter(result => !result.error && result.data === true).length };
+}
+
+export async function prepareListingMediaUploads(scope: UploadScope, files: (z.infer<typeof fileSchema> & { resumeTicket?: string })[]) {
+  const admin = createAdminClient();
+  const staging = admin.storage.from(LISTING_STAGE_BUCKET);
   return Promise.all(files.map(async ({ resumeTicket, ...file }) => {
     // Renewal is authorized again by the preparation action. Keep the original
     // media identity even when an upload response or finalization was lost.
@@ -64,6 +70,7 @@ export async function prepareListingMediaUploads(scope: UploadScope, files: (z.i
     }
     const id = previous?.id ?? randomUUID();
     const path = id;
+    await protectListingStage(admin, id);
     const { data, error } = await staging.createSignedUploadUrl(path, { upsert: Boolean(previous) });
     if (error) throw new Error("Uppladdningen kunde inte förberedas.");
     const expiresAt = Date.now() + TICKET_TTL_MS;

@@ -30,6 +30,9 @@ BEGIN
     'public.resume_integration_sync_job(text,text,text)',
     'public.claim_listing_media_deletions(integer,text)',
     'public.finish_listing_media_deletion(text,uuid,boolean)',
+    'public.protect_listing_stage(uuid)',
+    'public.claim_listing_stage_cleanup(integer)',
+    'public.finish_listing_stage_cleanup(uuid,uuid)',
     'public.write_audit_event(text,text,text,text,jsonb,jsonb,text,text,text)',
     'public.enqueue_outbox_event(text,text,text,text,text,jsonb,text)',
     'public.claim_outbox_jobs(text,integer,integer)',
@@ -199,6 +202,7 @@ BEGIN
     'public.change_application_status(text,public."ApplicationStatus",public."ApplicationStatus",text)',
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',
     'public.current_listing_publication_readiness(text)',
+    'public.delete_listing_media_once(text)',
     'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp)',
     'public.complete_unit_listings(text,text)',
     'public.change_contract_status(text,public."ContractStatus",public."ContractStatus",text)',
@@ -238,6 +242,8 @@ DECLARE
   -- These commands derive both organization and actor from an authenticated
   -- session; service_role must not be a second caller path.
   v_session_only oid[] := ARRAY[
+    'public.current_listing_publication_readiness(text)'::regprocedure::oid,
+    'public.delete_listing_media_once(text)'::regprocedure::oid,
     'public.current_staff_maintenance_queue(jsonb,integer,integer)'::regprocedure::oid,
     'public.acknowledge_current_staff_maintenance(text,text[],text)'::regprocedure::oid,
     'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid,

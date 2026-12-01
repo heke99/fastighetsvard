@@ -18,3 +18,15 @@ Source and remaining register: https://github.com/heke99/fastighetsvard/issues/8
 The catalog and publication command use the same internal database read model for brand, category, amount, dates, unit status, reservations and binding contracts. Publication locks the listing and unit before applying the rule. The staff preflight exposes only the scoped listing result and reports future visibility separately from blockers. The rollout adds an RPC and preserves the existing catalog projection and legacy status command signature. Apply the migration before deploying the new staff page.
 
 Resume FV-GR-001 at `prepareListingMediaUploads` and the scheduled worker in `src/app/api/internal/webhooks/process/route.ts`. Preparation currently deletes by Storage creation time, even though a resumed ticket can extend access to the same object. Replace that scan with a bounded scheduled claim that serializes against renewal and finalization.
+
+## FV-GR-001 scheduled listing staging cleanup
+
+Ticket issuance and renewal register the Storage object key before issuing a two-hour upload token. Finalization extends the protection before reading a staged file, with existing committed media still eligible for receipt replay. The cron worker claims at most 25 expired keys per invocation. A failed or interrupted Storage removal is retried after the five-minute worker lease. The acknowledged row remains as a tombstone so a delayed worker can never delete a newly renewed file at the same key.
+
+The migration adds only the table and service-only RPCs. Existing app instances still use the old opportunistic Storage scan. Retire those instances before relying on the new worker's protection; application rollback must use a release without the old scan. Staging objects issued before cutover are registered if renewed or finalized. Any remaining legacy objects need a bounded backfill after the old instances have been retired for at least three hours. Do not infer expiry of an untracked signed upload from the creation timestamp while old instances can still issue tokens.
+
+## FV-GR-005 and FV-GR-053 media removal receipts
+
+The confirmation still belongs to the admin action. The PostgreSQL command derives the actor and property permission, then writes the media deletion, existing Storage cleanup trigger, audit, and stable operation receipt together. A repeated request receives the same result after a new property permission check. The scheduled worker processes the committed cleanup key.
+
+FV-GR-053: a renewed upload could recreate a deliberately removed photo after its permanent Storage cleanup finished. The canonical recovery and append commands now reject a media identity with a committed removal receipt while holding the existing unit lock. A new selection uses a new identity. The authenticated SQL suite checks one audit, receipt replay, cleanup intent, property denial, and stale upload rejection.

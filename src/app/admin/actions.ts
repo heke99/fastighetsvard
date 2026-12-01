@@ -429,26 +429,14 @@ export async function deleteListingMediaAction(
   formData: FormData
 ): Promise<AdminFormState> {
   try {
-    const user = await requireOperationalPermission("listings", "update");
+    await requireOperationalPermission("listings", "update");
     const mediaId = String(formData.get("mediaId") ?? "");
     if (formData.get("confirmMediaRemoval") !== "1") return { status: "error", message: "Bekräfta att filen ska tas bort från alla objektets annonser." };
     if (!mediaId) return { status: "error", message: "Bilden saknas." };
 
-    const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(user.organizationId!, scope, { mediaId })) {
+    if (!await deleteUnitMedia(mediaId)) {
       return { status: "error", message: "Bilden hittades inte." };
     }
-    const result = await deleteUnitMedia({ organizationId: user.organizationId!, mediaId });
-    if (!result.deleted) return { status: "error", message: "Bilden hittades inte." };
-
-    await audit({
-      organizationId: user.organizationId,
-      userId: user.id,
-      action: "delete",
-      entityType: "unit_media",
-      entityId: mediaId,
-      before: { unitId: result.unitId, storageRemoved: result.storageRemoved },
-    });
     revalidatePath("/admin/annonser");
     revalidatePath("/admin/objekt");
     return { status: "success", message: "Bilden togs bort." };

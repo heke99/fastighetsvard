@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 import { LISTING_MEDIA_MAX_BYTES, LISTING_STAGE_BUCKET, type ListingMediaKind } from "@/lib/listing-upload";
 
+import { protectListingStage } from "@/lib/repositories/listing-media-staging";
+
 const BUCKET = "listing-media";
 
 interface ListingMediaUpload {
@@ -116,6 +118,7 @@ export async function uploadListingMedia(input: {
         await clearStage(file.id);
         continue;
       }
+      await protectListingStage(admin, file.id);
       const { data: staged, error: downloadError } = await staging.download(file.id);
       if (downloadError || !staged) throw downloadError ?? new Error("Staged media missing");
       if (staged.size !== file.size || staged.size > LISTING_MEDIA_MAX_BYTES) {

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   portalMail: vi.fn(),
   integrationSync: vi.fn(),
   retryListingMediaDeletions: vi.fn(),
+  cleanupListingMediaStaging: vi.fn(),
   cleanupMaintenanceStaging: vi.fn(),
   purgeExpiredTenantImportSources: vi.fn(),
   getCurrentUser: vi.fn(),
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
 vi.mock("@/lib/repositories/tenant-import-records", () => ({ purgeExpiredTenantImportSources: mocks.purgeExpiredTenantImportSources }));
+vi.mock("@/lib/repositories/listing-media-staging", () => ({ cleanupListingMediaStaging: mocks.cleanupListingMediaStaging }));
 vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
 vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
 vi.mock("@/lib/services/portal-mail", () => ({ processPortalMailQueue: mocks.portalMail }));
@@ -46,6 +48,7 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "test-cron-secret");
   mocks.claim.mockResolvedValue([]);
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
+  mocks.cleanupListingMediaStaging.mockResolvedValue({ checked: 0, removed: 0 });
   mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 0 });
   mocks.purgeExpiredTenantImportSources.mockResolvedValue(0);
   mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
@@ -84,7 +87,7 @@ describe("webhook queue routes", () => {
         portalMail: { enabled: false, sent: 0, skipped: 0, failed: 0 },
         integrationSync: { claimed: 0, completed: 0, pending: 0, failed: 0, processed: 0 },
       },
-      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 }, importSourcesRemoved: 0 },
+      cleanup: { listing: { checked: 0, removed: 0 }, listingStaging: { checked: 0, removed: 0 }, maintenance: { removed: 0 }, importSourcesRemoved: 0 },
     });
     expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
     expect(mocks.claim).toHaveBeenCalledWith(5);
@@ -142,7 +145,7 @@ describe("webhook queue routes", () => {
       maintenanceMailSent: 4, maintenanceMailFailed: 1,
       portalMailEnabled: false, portalMailSent: 0, portalMailSkipped: 0, portalMailFailed: 0,
       integrationSyncProcessed: 0, integrationSyncFailed: 0,
-      listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, maintenanceStagingRemoved: 5, importSourcesRemoved: 0,
+      listingChecked: 3, listingRemoved: status === 200 ? 3 : 2, listingStagingChecked: 0, listingStagingRemoved: 0, maintenanceStagingRemoved: 5, importSourcesRemoved: 0,
     });
     expect(Number.isSafeInteger(entry.durationMs)).toBe(true);
     expect(entry.durationMs).toBeGreaterThanOrEqual(0);
@@ -162,7 +165,7 @@ it("reports a failed cleanup as 503", async () => {
       accounting: { processed: 0, discarded: 0, failed: 0 },
       maintenanceMail: { sent: 0, failed: 0 },
     },
-    cleanup: { listing: { checked: 0, removed: 0 }, maintenance: null },
+    cleanup: { listing: { checked: 0, removed: 0 }, listingStaging: { checked: 0, removed: 0 }, maintenance: null },
   });
 });
 
