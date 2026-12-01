@@ -1,0 +1,15 @@
+import {beforeEach,describe,it,expect,vi} from "vitest";
+const m=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),filters:[] as Array<[string,string,unknown]>,rows:{} as Record<string,unknown>}));
+vi.mock("@/lib/auth",()=>({getClientIp:async()=>"127.0.0.1"}));
+vi.mock("@/lib/branding",()=>({getBranding:()=>({brandSlug:"test-brand"})}));
+vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({rpc:m.rpc,from:m.from})}));
+import {submitGuestMaintenance,submitGuestInterest} from "@/app/(public)/intake-actions";
+const op="7f96dc02-97a8-42ad-9bd2-1f65900eb399";
+function form(kind:"maintenance"|"interest"){const f=new FormData();for(const [k,v] of Object.entries({operationId:op,name:"Example Person",email:"test@example.invalid",phone:"0701234567",website:"",city:"Vadstena",...(kind==="maintenance"?{address:"Testvägen 1",apartmentNumber:"1",commonArea:"no",masterKey:"no",description:"Vatten rinner inte undan."}:{rooms:"2",maxRent:"9000",moveIn:"",householdSize:"",wishes:"",listingSlug:""})}))f.set(k,v);return f;}
+beforeEach(()=>{m.rpc.mockReset();m.from.mockReset();m.filters.length=0;m.rows={Brand:{id:"brand",organizationId:"org"},PublicIntake:{id:"intake",maintenanceRequestId:"request"},MaintenanceRequest:{requestNumber:123}};m.rpc.mockResolvedValue({data:{allowed:false},error:null});m.from.mockImplementation((table:string)=>{const q={select:()=>q,eq:(key:string,value:unknown)=>{m.filters.push([table,key,value]);return q;},maybeSingle:async()=>({data:m.rows[table]??null,error:null})};return q;});});
+describe("rate-limited exact receipt recovery",()=>{
+ it("recovers a maintenance receipt without calling a creation command",async()=>{expect(await submitGuestMaintenance({status:"idle"},form("maintenance"))).toMatchObject({status:"saved",reference:"123"});expect(m.filters).toEqual(expect.arrayContaining([["Brand","slug","test-brand"],["PublicIntake","brandId","brand"],["PublicIntake","organizationId","org"],["PublicIntake","operationId",op],["PublicIntake","kind","maintenance"],["PublicIntake","requestHash",expect.stringMatching(/^[a-f0-9]{64}$/)],["MaintenanceRequest","organizationId","org"]]));expect(m.rpc).toHaveBeenCalledTimes(1);expect(m.rpc.mock.calls[0][0]).toBe("consume_rate_limit");});
+ it("rejects a missing exact receipt and never creates after rate limiting",async()=>{delete m.rows.PublicIntake;expect(await submitGuestInterest({status:"idle"},form("interest"))).toMatchObject({status:"error"});expect(m.rpc).toHaveBeenCalledTimes(1);});
+ it("recovers an interest receipt without reading maintenance data",async()=>{expect(await submitGuestInterest({status:"idle"},form("interest"))).toMatchObject({status:"saved",reference:"intake"});expect(m.from).not.toHaveBeenCalledWith("MaintenanceRequest");});
+ it("never acknowledges a missing maintenance reference",async()=>{m.rpc.mockResolvedValue({data:{allowed:true,id:"intake"},error:null});expect(await submitGuestMaintenance({status:"idle"},form("maintenance"))).toMatchObject({status:"error"});});
+});

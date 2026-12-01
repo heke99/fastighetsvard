@@ -98,7 +98,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                   {hasPermission(user!.permissions, "viewings", "read") && <Link href={`/admin/visningar?annons=${encodeURIComponent(l.id)}`} className="btn-secondary">Visningar och deltagare</Link>}
                   {canUpdate && (
                     <div className="space-y-2">
-                      <ListingEditor slug={l.slug} publicVisibility={publicVisibility} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
+                      <ListingEditor slug={l.slug} publicVisibility={publicVisibility} unitStatus={l.unit?.status} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
                         values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
                           moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
                           contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}
