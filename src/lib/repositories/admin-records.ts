@@ -484,12 +484,22 @@ export async function getAdminApplicationDetail(applicationId: string) {
       ? admin.from("Person").select("id,firstName,lastName,email,phone,protectedIdentity")
         .eq("organizationId", user.organizationId).eq("id", application.mainApplicantPersonId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    admin.from("ApplicationStatusEvent").select("id,fromStatus,toStatus,comment,createdAt")
-      .eq("applicationId", application.id)
-      .or("toStatus.eq.NEEDS_SUPPLEMENT,and(fromStatus.eq.NEEDS_SUPPLEMENT,toStatus.eq.UNDER_REVIEW,changedByUserId.is.null)")
-      .not("comment", "is", null).order("createdAt", { ascending: true }).order("id"),
-    admin.from("ApplicationMember").select("id,personId,role").eq("applicationId",application.id).order("id"),
-    admin.from("Offer").select("id,status,expiresAt,offeredStartDate,respondedAt").eq("organizationId", user.organizationId).eq("applicationId", application.id).order("createdAt", { ascending: false }).order("id"),
+    readAllRelationRows(afterId => {
+      const page = admin.from("ApplicationStatusEvent").select("id,fromStatus,toStatus,comment,createdAt")
+        .eq("applicationId", application.id)
+        .or("toStatus.eq.NEEDS_SUPPLEMENT,and(fromStatus.eq.NEEDS_SUPPLEMENT,toStatus.eq.UNDER_REVIEW,changedByUserId.is.null)")
+        .not("comment", "is", null).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows(afterId => {
+      const page = admin.from("ApplicationMember").select("id,personId,role").eq("applicationId",application.id).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
+    readAllRelationRows(afterId => {
+      const page = admin.from("Offer").select("id,status,expiresAt,offeredStartDate,respondedAt,createdAt")
+        .eq("organizationId", user.organizationId).eq("applicationId", application.id).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId === null ? page : page.gt("id", afterId);
+    }),
   ]);
   if (listing.error) fail("Ansökningens annons", listing.error);
   if (person.error) fail("Ansökningens huvudsökande", person.error);
@@ -498,11 +508,15 @@ export async function getAdminApplicationDetail(applicationId: string) {
   if (offers.error) fail("Ansökningens erbjudanden", offers.error);
   const members=(membership.data??[]) as unknown as Row[];
   const memberIds=[...new Set(members.map(m=>String(m.personId)))];
-  const result=memberIds.length?await admin.from("Person").select("id,firstName,lastName,protectedIdentity").eq("organizationId",user.organizationId).in("id",memberIds):{data:[],error:null};
+  const result=await readAdminRelatedPeople(admin,user.organizationId,memberIds,"none");
   if(result.error) fail("Ansökningsmedlemmarnas personer",result.error);
   const people=new Map<string,Row>(((result.data??[]) as unknown as Row[]).map(p=>[String(p.id),publicRelatedPerson(p)] as const));
   const main=person.data?publicRelatedPerson(person.data as unknown as Row):null;
-  return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplements.data ?? [], offers: offers.data ?? [] };
+  const byTime = (a: {createdAt: string; id: string}, b: {createdAt: string; id: string}) =>
+    Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id);
+  const supplementRows = [...(supplements.data ?? [])].sort(byTime);
+  const offerRows = [...(offers.data ?? [])].sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id));
+  return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplementRows, offers: offerRows };
 }
 
 export async function listAdminContracts(organizationId: string, status?: string, page = 1, personId?: string, contractId?: string, requestedPageSize = 50) {
