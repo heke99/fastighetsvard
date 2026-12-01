@@ -42,11 +42,26 @@ Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage må
 
 ### Särskilda första åtgärder
 
-- Felaktig RLS/Storage: stoppa publik trafik, återkalla signed URLs och service keys, verifiera åtkomstloggar.
+- Felaktig RLS eller Storage: stoppa utfärdandet av nya länkar och verifiera åtkomstloggar. Redan utfärdade länkar kan användas till sin utgångstid. Vid akut spärr av en enskild fil måste Storage-objektet göras oåtkomligt. Bedöm separat om en exponerad tjänstenyckel behöver roteras.
 - Kapat administratörskonto: återkalla sessioner, återställ MFA, rotera credentials och granska audit.
 - Felaktig kontraktsaktivering: blockera vidare statusändringar; ändra aldrig signerat dokument i efterhand.
 - Dubbeluthyrningsförsök: behåll båda requests och databassvar som bevis; kringgå inte exclusion constraint manuellt.
 - Worker/webhookstopp: stoppa nya claims, förläng inte leases blint, återspela idempotent från outbox efter fix.
+
+## Åtkomst till dokumentfiler
+
+| Ingång | Behörighetskontroll | Giltighet |
+| --- | --- | --- |
+| Mina sidor → Dokument | Servern kontrollerar dokumentåtkomst för den inloggade personen vid varje begäran om en ny länk. | Storage-länken som lämnas ut gäller i 60 sekunder. |
+| Admin → Felanmälan → Bilaga | Servern kontrollerar organisationsövergripande läsbehörighet och att bilagan hör till ärendet innan den utfärdar länken. | Storage-länken som lämnas ut gäller i 60 sekunder. |
+| Arbetsorder → Foton | Servern kontrollerar arbetsorderns åtkomst och att fotot hör till den. | Storage-länken som lämnas ut gäller i 60 sekunder. |
+| Annonsbilder och planritningar | Servern kontrollerar publik synlighet eller personalens fastighetsbehörighet vid varje hämtning. | Servern använder en Storage-länk på 30 sekunder internt och skickar endast filens innehåll till klienten. |
+| Faktura-PDF och ZIP | Servern kontrollerar fakturaägaren vid varje anrop och returnerar filens innehåll. | Klienten får ingen länk till leverantörens PDF. |
+
+För de tre första ingångarna kan en tidigare utfärdad länk fungera under sitt
+giltighetsfönster även efter en ändrad behörighet i appen. Om en dokumentkategori
+kräver omedelbar återkallelse efter en rolländring behöver varje hämtning gå via
+en serverkontroll på samma sätt som för annonsmedia.
 
 ## Gallringsöversyn
 

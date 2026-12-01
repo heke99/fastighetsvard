@@ -167,3 +167,11 @@ creation-time and ID order. It reads catalog visibility only for that page.
 Both first-party work order views prefill the previously saved report and preview optional fields after trimming. Confirming the report submits a new overload of the canonical work order command. It authorizes and transitions through the existing command and clears explicit empty fields in the same transaction. The old overload preserves patch behavior for existing clients. The work order lifecycle SQL test covers legacy preservation and confirmed replacement under the service role. Browser verification of a reopened order remains pending.
 
 FV-GR-058 arose when the saved-search wording change made the existing rendering test fail. The exact expectation now checks the new status message in the normal saved-search list.
+
+## FV-GR-020 guest maintenance
+
+The public form retains only its server-generated operation ID and a brand-bound expiring HMAC in session storage. Recovery queries the persisted receipt and returns its request number after validating the proof. A user can explicitly start a new report. `verifyGuestMaintenanceReceipt` on local Chromium and Supabase proved commit followed by a lost network response, reload, the same request reference, exactly one intake, minimal client metadata, and rejection of a forged proof.
+
+## FV-GR-048 document links
+
+The incident runbook documents which routes use per-request authorization and which issue short-lived Storage redirects. Local Storage confirmed a 60-second token returned the original bytes and rejected the same URL after the expiration timestamp with InvalidJWT. Document-level decisions requiring immediate revocation would require delivery through an app authorization check on each request.

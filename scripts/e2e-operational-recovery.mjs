@@ -8,6 +8,7 @@ import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
+  await verifyGuestMaintenanceReceipt({ app, admin });
   await verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql });
   const origin = new URL(app);
   assert.equal(origin.protocol, "http:");
@@ -489,4 +490,78 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     console.log("FAD acceptance leasing PASS: same listing/application/contract, actual PDF publication, verified signature with synthetic delivery, browser countersignature/activation, tenant role, rented unit and one move-in case");
 
   }finally{for(const context of contexts)await context.close();await browser.close();}
+}
+
+export async function verifyGuestMaintenanceReceipt({ app, admin }) {
+  const origin = new URL(app);
+  assert.equal(origin.protocol, "http:");
+  assert.equal(origin.hostname, "127.0.0.1");
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage({ locale: "sv-SE" });
+    const path = origin.origin + "/felanmalan";
+    await page.goto(path, { waitUntil: "networkidle" });
+    const email = `guest-${randomUUID()}@example.test`;
+    const operationId = await page.locator('input[name="operationId"]').inputValue();
+    await page.getByLabel("Namn *", { exact: true }).fill("Syntetisk gäst");
+    await page.getByLabel("E-post *", { exact: true }).fill(email);
+    await page.getByLabel("Telefonnummer *", { exact: true }).fill("0701234567");
+    await page.getByLabel("Gatuadress *", { exact: true }).fill("Testgatan 99");
+    await page.getByLabel("Ort *", { exact: true }).fill("Teststad");
+    await page.getByRole("radio", { name: "Gemensamt utrymme" }).check();
+    await page.getByRole("radio", { name: "Nej", exact: true }).check();
+    await page.getByLabel("Beskriv vad som är fel *", { exact: true }).fill("Syntetiskt fel för återhämtningsverifiering.");
+    const receipt = async () => {
+      const result = await admin.from("PublicIntake").select("maintenanceRequestId").eq("operationId", operationId);
+      assert.equal(result.error, null);
+      return result.data;
+    };
+    let acknowledgeLost;
+    let rejectLost;
+    const lost = new Promise((resolve, reject) => { acknowledgeLost = resolve; rejectLost = reject; });
+    const loseResponse = async route => {
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.continue();
+      try {
+        const original = await route.fetch();
+        assert.equal(original.status(), 200);
+        const entries = await receipt();
+        assert.equal(entries.length, 1);
+        assert.ok(entries[0].maintenanceRequestId);
+        await route.abort();
+        acknowledgeLost(entries[0]);
+      } catch (error) {
+        await route.abort().catch(() => undefined);
+        rejectLost(error);
+      }
+    };
+    await page.route(path, loseResponse);
+    await page.getByRole("button", { name: "Skicka felanmälan", exact: true }).click();
+    const recorded = await Promise.race([lost, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(new Error("Guest intake POST did not complete")), 20_000);
+      timer.unref();
+    })]);
+    await page.unroute(path, loseResponse);
+    const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("faddebo:guest-maintenance") ?? "null"));
+    assert.deepEqual(Object.keys(saved).sort(), ["id", "proof"]);
+    assert.equal(saved.id, operationId);
+    const request = await admin.from("MaintenanceRequest").select("requestNumber").eq("id", recorded.maintenanceRequestId).single();
+    assert.equal(request.error, null);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Din felanmälan är registrerad.", exact: true }).waitFor();
+    await page.getByText(`Referens: ${request.data.requestNumber}`, { exact: true }).waitFor();
+    assert.equal((await receipt()).length, 1);
+
+    // A forged proof cannot recover even a known operation ID.
+    await page.evaluate(entry => {
+      sessionStorage.setItem("faddebo:guest-maintenance", JSON.stringify({
+        id: entry.id, proof: entry.proof.slice(0, -1) + (entry.proof.endsWith("0") ? "1" : "0"),
+      }));
+    }, saved);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Skicka felanmälan", exact: true }).waitFor();
+    await page.waitForFunction(() => sessionStorage.getItem("faddebo:guest-maintenance") === null);
+    assert.notEqual(await page.locator('input[name="operationId"]').inputValue(), operationId);
+  } finally {
+    await browser.close();
+  }
 }
