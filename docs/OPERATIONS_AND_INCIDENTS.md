@@ -29,7 +29,23 @@ Vercels fel-/anropsloggar.
 
 ## Backup och återställning
 
-Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage måste säkerhetskopieras separat. Ett återställningstest ska verifiera databas, Storage-referenser, RLS, Auth-kopplingar, avtalsversioner och dokumenthashar. Inget sådant verkligt återställningstest har genomförts i denna leveransmiljö.
+Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage måste säkerhetskopieras separat. Ett återställningstest ska verifiera databas, Storage-referenser, RLS, Auth-kopplingar, avtalsversioner och dokumenthashar.
+
+I den lokala övningen den 1 december 2026 återställdes en logisk databasdump
+till en separat databas. Två isolerade Auth- och Storage-tjänster kopplades till
+målet. Efter återimport av en privat fil via Storage-API:t kunde ägaren logga in
+och hämta samma dokument, medan en annan inloggad användare nekades. Filens
+SHA-256 matchade originalet och en syntetisk post med fil som sparades 483 ms
+efter ögonblicksbilden saknades i målet. Körningen tog 6,983 sekunder från
+att måldatabasen började återskapas till verifierat resultat. Mätningen gäller den lokala
+övningen. Produktions-PITR, större datavolymer och avtalsversioner behöver egna
+mätningar mot valda mål för återställningstid och dataförlust.
+
+För lokal filbaserad Storage ska återställningsmetoden bevara objektens utökade
+filattribut. Ett vanligt tar-arkiv kunde återställa bytes men efterlämnade filen
+oläsbar för Storage. Vid portabel export ska objektens bytes och metadata
+sparas tillsammans och objekt återläsas via Storage-API:t. Kontrollera
+behörighet och matchande SHA-256 efter återläsningen.
 
 ## Incidentrunbook
 
