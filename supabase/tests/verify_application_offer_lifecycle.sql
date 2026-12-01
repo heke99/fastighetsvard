@@ -103,6 +103,14 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public."Offer" WHERE id = v_second_offer AND status = 'WITHDRAWN') THEN
     RAISE EXCEPTION 'competing_unit_offer_not_withdrawn';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."Offer" WHERE id = v_second_offer
+      AND "withdrawalReason" LIKE 'Ett annat erbjudande%')
+     OR (SELECT count(*) FROM public."Notification" WHERE "organizationId" = v_org
+       AND "personId" = v_other_person AND "eventType" = 'offer_withdrawn') <> 1
+     OR EXISTS (SELECT 1 FROM public."Notification" WHERE "organizationId" = v_org
+       AND "personId" = v_other_person AND "eventType" = 'application_closed') THEN
+    RAISE EXCEPTION 'withdrawn offer notice did not explain the reason independently of final application status';
+  END IF;
   BEGIN
     PERFORM public.accept_rental_offer(v_second_offer, v_other_person);
     RAISE EXCEPTION 'competing_unit_offer_accepted';

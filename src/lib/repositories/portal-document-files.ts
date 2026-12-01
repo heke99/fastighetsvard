@@ -59,7 +59,12 @@ export async function createMyDocumentFileUrl(documentId: string, download: bool
   if (result.error) {
     const status = String(result.error.statusCode ?? result.error.status);
     if (status === "404" || status === "NoSuchKey") return null;
-    console.error("FaddeBo document URL issuance failed", { status });
+    const original = "originalError" in result.error ? result.error.originalError : null;
+    const transportCode = original instanceof Error ? original.name : undefined;
+    console.error("FaddeBo document URL issuance failed", {
+      category: transportCode === "TimeoutError" ? "storage_timeout" : "storage_unavailable",
+      status: status === "undefined" ? undefined : status,
+    });
     throw new Error("Dokumentfilen kan inte öppnas just nu.");
   }
   return result.data?.signedUrl ?? null;

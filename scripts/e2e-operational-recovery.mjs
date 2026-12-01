@@ -276,6 +276,12 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(runFixtureSql('SELECT description FROM public."Listing" WHERE id='+q(listing)),"Updated synthetic description with ten images.");
     await visit(staff,editPath);
     await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    runFixtureSql('UPDATE public."Listing" SET "contactName"='+q('Samtidig ändring')+' WHERE id='+q(listing));
+    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await editor.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
+    assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
+    await visit(staff,editPath);
+    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
     await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
     for(const viewport of [390,1280]){
@@ -326,11 +332,40 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     }
     await visit(staff,detail);
     const send=staff.locator("form").filter({has:staff.getByRole("button",{name:"Skicka erbjudande",exact:true})});
+    assert.equal(await send.locator('input[name="reviewedRent"]').inputValue(),"6250");
+    runFixtureSql('UPDATE public."Listing" SET rent=6300 WHERE id='+q(listing));
+    await send.locator('input[name="confirm"]').check();
+    await send.getByRole("button",{name:"Skicka erbjudande",exact:true}).click();
+    await staff.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
+    assert.equal(appStatus(),"UNDER_REVIEW");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Offer" WHERE "applicationId"='+q(application)),"0");
+    runFixtureSql('UPDATE public."Listing" SET rent=6250 WHERE id='+q(listing));
+    await visit(staff,detail);
     await send.locator('input[name="confirm"]').check();
     await send.getByRole("button",{name:"Skicka erbjudande",exact:true}).click();
     await awaitValue(appStatus,exact("OFFER_SENT"),"Offer sent");
     const offer=runFixtureSql('SELECT id FROM public."Offer" WHERE "applicationId"='+q(application)+' AND status=\'SENT\'');
     assert.ok(offer);
+    const competingAccount = await createAccount("ListingJourneyCompetitor");
+    const competingPerson = await admin.from("Person").select("id").eq("email",competingAccount.email).single();
+    assert.equal(competingPerson.error,null);
+    const parallel = listing+"-parallel", later = listing+"-later";
+    const parallelApplication = application+"-parallel", laterApplication = application+"-later";
+    runFixtureSql(`
+      INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,"publishAt")
+      VALUES (${q(parallel)},${q(org)},${q(unit)},'Parallel fixture',${q(parallel)},'Parallel publication in the same round','RENTAL','PUBLISHED',NULL),
+             (${q(later)},${q(org)},${q(unit)},'Later fixture',${q(later)},'Scheduled publication in the next round','RENTAL','PUBLISHED',CURRENT_TIMESTAMP+interval '14 days');
+      INSERT INTO public."ListingPublication" ("listingId",channel,"publishedAt") VALUES (${q(parallel)},'web',CURRENT_TIMESTAMP);
+      INSERT INTO public."Application" (id,"organizationId","listingId",status)
+      VALUES (${q(parallelApplication)},${q(org)},${q(parallel)},'OFFER_SENT'),
+             (${q(laterApplication)},${q(org)},${q(later)},'UNDER_REVIEW');
+      INSERT INTO public."ApplicationMember" ("applicationId","personId",role)
+      VALUES (${q(parallelApplication)},${q(competingPerson.data.id)},'MAIN_APPLICANT'),
+             (${q(laterApplication)},${q(competingPerson.data.id)},'MAIN_APPLICANT');
+      INSERT INTO public."Offer" ("organizationId","listingId","applicationId","personId",status,"expiresAt")
+      VALUES (${q(org)},${q(parallel)},${q(parallelApplication)},${q(competingPerson.data.id)},'SENT',CURRENT_TIMESTAMP+interval '1 day');
+    `);
+    const statusOf = (table, id) => runFixtureSql('SELECT status FROM public."' + table + '" WHERE id='+q(id));
     await visit(other,"/mina-sidor/ansokningar/"+encodeURIComponent(application));
     await other.getByRole("button",{name:"Acceptera erbjudandet",exact:true}).click();
     await other.getByRole("button",{name:"Bekräfta och acceptera",exact:true}).click();
@@ -342,6 +377,11 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(contractStatus(),"SENT_FOR_SIGNING");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Reservation" WHERE "contractId"='+q(contract)+' AND status=\'ACTIVE\''),"1");
     console.log("FAD acceptance application/offer PASS: browser submission, staff review, offer, applicant acceptance, frozen rent and one contract/reservation");
+    assert.equal(statusOf("Application",parallelApplication),"UNDER_REVIEW","Reservation leaves competing applications open");
+    const competingBrowser = await session(competingAccount,390);
+    await visit(competingBrowser,"/mina-sidor/ansokningar/"+encodeURIComponent(parallelApplication));
+    await competingBrowser.getByRole("heading",{name:"Erbjudandet har återkallats",exact:true}).waitFor();
+    await competingBrowser.getByText(/Ett annat erbjudande för objektet accepterades/).waitFor();
     const signingPath="/admin/avtal/"+encodeURIComponent(contract)+"/signering";
     await visit(staff,signingPath);
     await staff.locator('input[name="source"]').setInputFiles({name:"acceptance-contract.pdf",mimeType:"application/pdf",buffer:createSigningPdfFixture()});
@@ -383,6 +423,21 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(runFixtureSql('SELECT count(*) FROM public."PersonRole" WHERE "personId"='+q(person.id)+' AND role=\'TENANT\''),"1");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."MoveInCase" WHERE "contractId"='+q(contract)),"1");
     assert.equal(appStatus(),"CLOSED");
+    assert.equal(statusOf("Application",parallelApplication),"CLOSED");
+    assert.equal(statusOf("Application",laterApplication),"UNDER_REVIEW");
+    assert.equal(statusOf("Listing",parallel),"COMPLETED");
+    assert.equal(statusOf("Listing",later),"PUBLISHED");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ListingPublication" WHERE "listingId"='+q(parallel)+' AND "unpublishedAt" IS NOT NULL'),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ApplicationStatusEvent" WHERE "applicationId"='+q(parallelApplication)+" AND \"toStatus\"='CLOSED'"),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Notification" WHERE "personId"='+q(competingPerson.data.id)+" AND \"eventType\"='application_closed'"),"1");
+
+    await visit(staff,"/admin/avtal?avtal="+encodeURIComponent(contract));
+    await staff.locator("summary").filter({hasText:"Slutför inflyttning"}).click();
+    const moveInForm = staff.locator('form:has(input[name="intent"][value="move_in"])');
+    for (const choice of await moveInForm.getByRole("checkbox").all()) await choice.check();
+    await moveInForm.getByRole("button",{name:"Slutför inflyttning",exact:true}).click();
+    await awaitValue(() => runFixtureSql('SELECT status FROM public."MoveInCase" WHERE "contractId"='+q(contract)),
+      exact("COMPLETED"), "Move-in saved through the staff checklist");
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
     await other.getByText("Du har signerat avtalet.",{exact:true}).waitFor();
     assert.deepEqual(errors,[]);

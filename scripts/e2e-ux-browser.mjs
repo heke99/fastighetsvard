@@ -683,7 +683,7 @@ await scenario('application-supplement-and-offer-acceptance',async()=>{
  }
  application=await row('Application',id);
  if(application.status==='UNDER_REVIEW'){
-  await visit(owner.page,`/admin/ansokningar/${id}`);await owner.page.getByLabel('Jag bekräftar att ett erbjudande ska skickas till den här sökanden.',{exact:true}).check();await owner.page.getByRole('button',{name:'Skicka erbjudande',exact:true}).click();
+  await visit(owner.page,`/admin/ansokningar/${id}`);await owner.page.getByLabel('Jag har granskat hyran och tillträdet och vill skicka erbjudandet till sökanden.',{exact:true}).check();await owner.page.getByRole('button',{name:'Skicka erbjudande',exact:true}).click();
   await poll(()=>row('Application',id),r=>r.status==='OFFER_SENT','Confirmed staff offer');
  }
  application=await row('Application',id);

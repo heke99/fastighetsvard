@@ -46,3 +46,25 @@ The canonical move-in command checks the Stockholm calendar date under the contr
 ## FV-GR-054 document Storage outage timeout
 
 An authenticated document read returned matching bytes via the signed URL and 404 when Storage confirmed absence. Stopping only local Storage made the same route exceed a 25-second caller limit without returning 503. The document-link signing call now has a five-second upstream timeout and reports a transport error separately from confirmed absence. Other admin-client callers keep their existing transport behavior.
+
+## FV-GR-011 and FV-GR-012 rental round at activation
+
+The reservation records the winning listing and currently published parallel listings for the same unit and planned start. A future publication or later planned move-in excludes a parallel listing. Activation closes the matching publication generations and history, and closes other non-final applications received by reservation time with a reason and an in-app final notice. Reservation itself leaves applications open. A republished generation and later applications are preserved. For existing reservations without a snapshot, use the linked winning listing only. There is no reliable historical association for parallel listings of those older reservations.
+
+The browser journey covers draft and ten real Storage uploads, contested publication, reviewed offer, acceptance, signing, activation and the move-in form. The added round regression checks a parallel listing and application, a separately scheduled later listing, history and the final notice.
+
+## FV-GR-013 withdrawn offers
+
+The database records a withdrawal reason and writes the applicant's in-app notice in the same transaction as the state change. The reason distinguishes another accepted offer, completed letting and closed signing. The applicant's own application shows the reason for the latest withdrawn offer. This message does not close the application, which has a separate final notice at activation. Existing withdrawn offers keep their original history.
+
+## Executed local evidence
+
+The authenticated publication RPC waited on a separate editing transaction,
+then rejected its stale version with PT409. A new review passed. A stage
+renewal held in a separate transaction fenced the worker against the expired
+candidate. The cron removed an expired real Storage file and preserved its
+renewed and active neighbors. The production-mode browser journey passed
+draft, ten files, contested publication, offer, reservation, signing,
+activation, matching-round closure and move-in. The document route returned
+303 with matching hash, 404 after explicit absence, and 503 after 5.1 seconds
+while only the local Storage container was stopped.
