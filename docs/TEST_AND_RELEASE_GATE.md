@@ -63,6 +63,48 @@ versionshistorik och berörda ACL/RLS/invarianter före och efter en sådan
 rollout. Kör inte om seed i produktion för att bevisa lokala seed-tester.
 Avvikelser och uttryckliga användarbeslut dokumenteras med exakt omfattning.
 
+### Skrivskyddad kontroll av releasekandidaten
+
+Exportera bara version och namn från rätt produktionsprojekt med en redan
+konfigurerad skrivskyddad databasanslutning. Spara sedan GitHub-resultatet för
+kandidatens körning och kontrollera det från repots rot.
+
+```bash
+psql -XqAt -F $'\t' -v ON_ERROR_STOP=1 > "$ledger_file" <<'SQL'
+BEGIN READ ONLY;
+SELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;
+COMMIT;
+SQL
+gh api "repos/heke99/fastighetsvard/actions/runs/$ci_run" > "$run_file"
+gh api "repos/heke99/fastighetsvard/actions/runs/$ci_run/jobs?filter=latest" > "$jobs_file"
+node scripts/verify-release-candidate.mjs "$candidate_sha" preview "$run_file" "$jobs_file" "$ledger_file"
+```
+
+`preview` redovisar exakt vilka framåtmigrationer som återstår. Använd
+`production` med körningen från push till `main` och en ny export efter
+migration och före promotion. Då måste hela migrationsserien matcha. Läs
+även tillbaka aktiva alias och verifiera det avsedda rollbackmålet mot det nya
+schemat. Kontrollen avser migrationsregistret och CI, medan behörighets- och
+driftproven körs separat.
+
+### Avveckla äldre skrivkommandon för annonser och erbjudanden
+
+Vid utrullningen som inför granskade versioner behöver äldre appinstanser
+fortfarande kunna använda sina tidigare RPC-signaturer. Efter att både
+sådana instanser och det äldre rollbackmålet har avvecklats flyttar
+releaseansvarig SQL från
+`supabase/release/retire-unreviewed-rental-commands.sql` till en granskad
+framåtmigration. Uppdatera samtidigt de exakta ACL-förväntningarna i
+`scripts/verify-function-grants.mjs` och databasens grant-svit till den nya
+fasen. Kör samma negativa versionsprov och vanliga publicerings- och
+erbjudandeflöden före promotion.
+
+Efter avvecklingen kräver publicering aktuell annonsversion och erbjudanden
+granskad ansökningsversion, hyra och tillträde för personalens RPC-anrop.
+De nya kommandona använder samma interna skrivlogik med sina egna
+versionskontroller. Planera ett rollbackmål som redan anropar de nya
+signaturerna.
+
 ## Aktuell evidens — 2026-11-28
 
 Den tidigare uppgiften om 29 migrationer, 40 tester, Node 24 och avsaknad av
