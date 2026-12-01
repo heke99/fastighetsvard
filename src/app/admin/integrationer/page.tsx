@@ -61,7 +61,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
       <section aria-labelledby="anslutningar" className="card p-5">
         <h2 id="anslutningar" className="font-semibold text-stone-900">Bokföringsanslutningar</h2>
         {connections.length === 0 ? (
-          <p className="mt-2 text-sm text-stone-500">Inga anslutningar konfigurerade.</p>
+          <p className="mt-2 text-sm text-stone-500">{totals.connections ? "Inga anslutningar på denna sida." : "Inga anslutningar konfigurerade."}</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {connections.map((c) => (
@@ -187,7 +187,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
           </thead>
           <tbody className="divide-y divide-stone-100">
             {syncJobs.length === 0 && (
-              <tr><td colSpan={8} className="py-6 text-center text-stone-500">Inga synkjobb har körts.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-stone-500">{totals.jobs ? "Inga synkjobb på denna sida." : "Inga synkjobb har körts."}</td></tr>
             )}
             {syncJobs.map((job) => (
               <tr key={job.id}>

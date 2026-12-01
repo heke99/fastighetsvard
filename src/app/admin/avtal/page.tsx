@@ -61,7 +61,7 @@ export default async function AdminContractsPage({
           </thead>
           <tbody role="rowgroup" className="divide-y divide-stone-100">
             {contracts.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga avtal.</td></tr>
+              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">{total ? "Inga avtal på denna sida." : "Inga avtal."}</td></tr>
             )}
             {contracts.map((c) => {
               const tenants = c.parties

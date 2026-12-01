@@ -52,7 +52,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
           </thead>
           <tbody role="rowgroup" className="divide-y divide-stone-100">
             {terminations.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">Inga uppsägningar.</td></tr>
+              <tr role="row"><td role="cell" colSpan={7} className="px-4 py-8 text-center text-stone-500">{total ? "Inga uppsägningar på denna sida." : "Inga uppsägningar."}</td></tr>
             )}
             {terminations.map((t) => (
               <tr role="row" key={t.id} className="hover:bg-stone-50">
