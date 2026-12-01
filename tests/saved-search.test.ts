@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/auth/saved-searches/route";
-import { describeSavedSearch, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { changeSavedSearchCategory, describeSavedSearch, normalizeSavedSearch, savedSearchHref, savedSearchReceiptId } from "@/lib/saved-search";
+import { sha256 } from "@/lib/crypto";
+import { createMySavedSearch } from "@/lib/repositories/portal-records";
 import { NextRequest } from "next/server";
 
 const { upsert, select } = vi.hoisted(() => {
@@ -41,7 +43,8 @@ describe("saved listing searches", () => {
   });
 
   it("uses the same conflict key for repeated saves with reordered criteria", async () => {
-    select.mockResolvedValueOnce({ data: [{ id: "inserted" }], error: null });
+    const id = sha256(JSON.stringify(["org-1","person-1",{basePath:"/lokaler",q:"lager",city:"Vadstena"}]));
+    select.mockResolvedValueOnce({ data: [{ id }], error: null });
     select.mockResolvedValueOnce({ data: [], error: null });
     const request = (criteria: Record<string, string>) => new NextRequest(
       "https://example.test/api/auth/saved-searches",
@@ -61,4 +64,27 @@ describe("saved listing searches", () => {
       { onConflict: "id", ignoreDuplicates: true },
     );
   });
+});
+
+it("FAD221: switching categories removes hidden housing filters permanently",()=>{
+  const commercial=changeSavedSearchCategory({basePath:"/lediga-bostader",rooms:"2",floorMin:"1",balcony:"1",city:"Motala"},"/lokaler");
+  expect(commercial).toEqual({basePath:"/lokaler",city:"Motala"});
+  expect(changeSavedSearchCategory(commercial,"/lediga-bostader")).toEqual({basePath:"/lediga-bostader",city:"Motala"});
+  expect(normalizeSavedSearch({rooms:"0",floorMin:"1.5"})).toEqual({basePath:"/lediga-bostader"});
+  expect(normalizeSavedSearch({rooms:"2.5",floorMin:"-1"})).toMatchObject({rooms:"2.5",floorMin:"-1"});
+});
+it("FAD234: direct persistence callers receive the same canonical identity", async()=>{
+  select.mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({data:[],error:null});
+  const base={organizationId:"org-1",personId:"person-1",name:"Test"};
+  const a=await createMySavedSearch({...base,criteria:{basePath:"/lokaler",rentMax:"08000.00",city:"Motala"}});
+  const b=await createMySavedSearch({...base,criteria:{city:"Motala",rentMax:"8000",basePath:"/lokaler",rooms:"4"}});
+  expect(a).toEqual(b);
+});
+it("FAD121: a missing, contradictory or malformed save receipt is not a success",async()=>{
+  for(const data of [null,[{id:"unrelated"}]]){
+    select.mockResolvedValueOnce({data,error:null});
+    await expect(createMySavedSearch({organizationId:"org-1",personId:"person-1",name:"Test",criteria:{}})).rejects.toThrow("kunde inte bekräftas");
+  }
+  for(const value of [null,{}, {id:" "},{id:"../other"},{id:1}]) expect(savedSearchReceiptId(value)).toBeUndefined();
+  expect(savedSearchReceiptId({id:"saved-search"})).toBe("saved-search");
 });

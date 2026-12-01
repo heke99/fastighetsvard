@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { savedSearchReceiptId } from "@/lib/saved-search";
 
 export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
   const router = useRouter();
@@ -34,7 +35,8 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
           criteria,
         }),
       });
-      if (!response.ok) throw new Error();
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !savedSearchReceiptId(result?.data)) throw new Error();
       startTransition(() => {
         setSaved(true);
         router.refresh();

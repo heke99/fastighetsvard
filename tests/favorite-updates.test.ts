@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createFavoriteUpdates } from "@/lib/favorite-updates";
+import { createFavoriteUpdates, favoriteResponseMatches } from "@/lib/favorite-updates";
 
 it("FAD-162: same-listing cards share the pending lock and authoritative result", () => {
   const bus = createFavoriteUpdates();
@@ -38,3 +38,19 @@ it("FAD-162: failed operation releases all same-listing cards without inventing 
 });
 
 it("FAD-021: errors propagate to all visible cards, then a later retry can succeed",()=>{const bus=createFavoriteUpdates();const a=vi.fn(),b=vi.fn();bus.subscribe("same",a);bus.subscribe("same",b);bus.begin("same");bus.fail("same","network failure");bus.end("same");expect(a).toHaveBeenLastCalledWith({pending:false,error:"network failure"});expect(b.mock.calls).toEqual(a.mock.calls);expect(bus.begin("same")).toBe(true);bus.resolve("same",true);bus.end("same");expect(b).toHaveBeenLastCalledWith({pending:false,favorite:true});});
+
+it("FAD162: late redundant cleanup cannot remove a new subscription",()=>{
+  const bus=createFavoriteUpdates();
+  const old=vi.fn(),current=vi.fn();
+  const unsubscribe=bus.subscribe("listing",old);
+  unsubscribe();
+  bus.subscribe("listing",current);
+  unsubscribe();
+  bus.begin("listing");bus.resolve("listing",true);bus.end("listing");
+  expect(current).toHaveBeenLastCalledWith({pending:false,favorite:true});
+});
+it("FAD021: contradictory or malformed set response is not a success",()=>{
+  expect(favoriteResponseMatches({favorite:true},true)).toBe(true);
+  expect(favoriteResponseMatches({favorite:false},false)).toBe(true);
+  for(const response of [null,{}, {favorite:false},{favorite:"true"}]) expect(favoriteResponseMatches(response,true)).toBe(false);
+});

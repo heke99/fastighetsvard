@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
-import { describeSavedSearch, normalizeSavedSearch } from "@/lib/saved-search";
+import { changeSavedSearchCategory, describeSavedSearch, normalizeSavedSearch, savedSearchReceiptId } from "@/lib/saved-search";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 const categories = { "/lediga-bostader": "Hyresbostäder", "/lokaler": "Lokaler", "/lediga-objekt": "Bostäder och lokaler" };
 const flags = { elevator: "Hiss", accessible: "Tillgänglighetsanpassat", storage: "Förråd", shortTerm: "Korttidsavtal", balcony: "Balkong", patio: "Uteplats", furnished: "Möblerat", pets: "Husdjur tillåtna", student: "Studentbostad", senior: "Seniorboende", featured: "Endast utvalda objekt" };
@@ -15,28 +16,36 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
   const [name, setName] = useState(search.name);
   const [criteria, setCriteria] = useState(() => normalizeSavedSearch(search.criteria));
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const inFlight = useRef(false);
+  const [baseline, setBaseline] = useState(() => ({ id: search.id, updatedAt: search.updatedAt, name: search.name, criteria: normalizeSavedSearch(search.criteria) }));
   const [error, setError] = useState("");
   const normalized = normalizeSavedSearch(criteria);
-  const dirty = !saved && (name !== search.name || JSON.stringify(normalized) !== JSON.stringify(normalizeSavedSearch(search.criteria)));
+  const dirty = name !== baseline.name || JSON.stringify(normalized) !== JSON.stringify(baseline.criteria);
   const parking = criteria.basePath === "/parkering";
   const sale = criteria.basePath === "/till-salu";
   const housing = !parking && !["/lokaler", "/lediga-objekt"].includes(criteria.basePath);
-  const set = (key: string, value: string) => { setSaved(false); setCriteria(previous => ({ ...previous, [key]: value })); };
+  const set = (key: string, value: string) => setCriteria(previous => key === "basePath" ? changeSavedSearchCategory(previous, value) : ({ ...previous, [key]: value }));
   async function save(navigate = true) {
-    if (pending || !form.current?.reportValidity()) return false;
+    if (inFlight.current || !form.current?.reportValidity()) return false;
+    inFlight.current = true;
     setPending(true); setError("");
     try {
       const response = await fetch("/api/auth/saved-searches", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        id: search.id, expectedUpdatedAt: search.updatedAt, name, criteria: normalized,
+        id: baseline.id, expectedUpdatedAt: baseline.updatedAt, name, criteria: normalized,
       }) });
       const result = await response.json().catch(() => null);
       if (!response.ok) { setError(result?.error?.message ?? "Sökningen kunde inte sparas. Dina ändringar finns kvar."); return false; }
-      setSaved(true);
+      const id = savedSearchReceiptId(result?.data);
+      const updatedAt = result?.data?.updatedAt;
+      if (!id || typeof updatedAt !== "string" || !utcTimestampForClient(updatedAt)) {
+        setError("Sparandet kunde inte bekräftas. Dina ändringar finns kvar. Kontrollera listan.");
+        return false;
+      }
+      setBaseline({ id, updatedAt, name, criteria: normalized });
       if (navigate) { router.replace(`/mina-sidor/bevakningar?sida=${page}&sparad=1`); router.refresh(); }
       return true;
     } catch { setError("Svaret uteblev. Dina ändringar finns kvar. Försök igen med samma uppgifter."); return false; }
-    finally { setPending(false); }
+    finally { inFlight.current = false; setPending(false); }
   }
   function input(key: string, label: string, type = "text") {
     return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? "any" : undefined} min={type === "number" && key !== "floorMin" ? 0 : undefined} className="input" /></div>;
@@ -48,7 +57,7 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
       <SessionRecoveryNotice message={error} />
       <fieldset disabled={pending} className="space-y-5">
         <legend className="sr-only">Ändra sparad sökning</legend>
-        <div><label htmlFor="saved-name" className="label">Namn på sökningen</label><input id="saved-name" value={name} onChange={event => { setSaved(false); setName(event.target.value); }} maxLength={120} required className="input" /></div>
+        <div><label htmlFor="saved-name" className="label">Namn på sökningen</label><input id="saved-name" value={name} onChange={event => setName(event.target.value)} maxLength={120} required className="input" /></div>
         <div><label htmlFor="saved-category" className="label">Typ av objekt</label><select id="saved-category" value={criteria.basePath} onChange={event => set("basePath", event.target.value)} className="input">{Object.entries(categories).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></div>
         <div className="grid gap-4 sm:grid-cols-2">
           {input("q", "Fritext")}{input("city", "Ort")}{input("area", "Område")}
