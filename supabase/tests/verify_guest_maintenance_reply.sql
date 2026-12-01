@@ -62,6 +62,18 @@ BEGIN
       AND recipient='guest@example.invalid' AND "eventType"='maintenance.mail.guest_reply' AND status='PENDING') THEN
     RAISE EXCEPTION 'guest_reply_transactional_state_invalid';
   END IF;
+  UPDATE public."OutboxEvent" SET "nextAttemptAt" = timestamp '1901-01-01'
+    WHERE "eventType"='maintenance.mail.guest_reply' AND "aggregateId"=v_receipt->>'id';
+  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+  EXECUTE 'SET LOCAL ROLE service_role';
+  IF EXISTS (SELECT 1 FROM public.claim_maintenance_mail('old-worker',10) WHERE "aggregateId"=v_receipt->>'id') THEN
+    RAISE EXCEPTION 'old_worker_claimed_unsupported_mail';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.claim_maintenance_mail('new-worker',10,true) WHERE "aggregateId"=v_receipt->>'id') THEN
+    RAISE EXCEPTION 'new_worker_did_not_claim_guest_mail';
+  END IF;
+  EXECUTE 'RESET ROLE';
+
   IF has_function_privilege('anon','public.queue_guest_maintenance_reply(text,text,uuid)','EXECUTE')
     OR has_function_privilege('service_role','public.queue_guest_maintenance_reply(text,text,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'guest_reply_role_leak';

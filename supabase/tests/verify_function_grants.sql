@@ -18,6 +18,7 @@ BEGIN
     'public.report_workspace(text,text,date,date,text,text,text,text,text,text,integer,integer,timestamptz)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',
     'public.claim_maintenance_mail(text,integer)',
+    'public.claim_maintenance_mail(text,integer,boolean)',
     'public.claim_portal_mail(text,integer)',
     'public.enqueue_integration_sync_job(text,text,text,text)',
     'public.claim_integration_sync_job(text,text)',

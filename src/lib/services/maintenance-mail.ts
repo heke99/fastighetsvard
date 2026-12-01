@@ -133,7 +133,7 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
 export async function processMaintenanceMailQueue() {
   const admin = createAdminClient();
   const workerId = `maintenance-mail-${randomUUID()}`;
-  const { data, error } = await admin.rpc("claim_maintenance_mail", { p_worker_id: workerId, p_limit: 10 });
+  const { data, error } = await admin.rpc("claim_maintenance_mail", { p_worker_id: workerId, p_limit: 10, p_extended_events: true });
   if (error) throw new Error("Aviseringskön för felanmälan kunde inte hämtas.");
 
   const results = await Promise.allSettled(((data ?? []) as MaintenanceMailJob[]).map(async (job) => {

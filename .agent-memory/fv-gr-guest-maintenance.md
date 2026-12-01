@@ -7,3 +7,7 @@ The ordinary guest case no longer serializes the entire property and unit catalo
 ## FV-GR-022 guest replies
 
 The ordinary maintenance admin thread stores guest-visible comments and queue intent in one transaction. The authenticated command verifies role, organization and open guest case, and replays a durable receipt for the same operation and body. Internal notes never enter this flow. The maintenance outbox freezes provider input before sending, rechecks the guest recipient on retry, and distinguishes queued and final mail state on each rendered comment. A real provider is required to mark a guest reply handed over. PostgreSQL with authenticated app claims verifies role and organization denial, replay, changed-body conflict, single shared comment and single outbox row. Targeted worker tests cover escaped rendering, replay after uncertain delivery and recipient changes. Real external provider delivery was not run.
+
+## FV-GR-067 rolling deployment of the mail worker
+
+A database-first rollout must leave the two-argument claim RPC on its historical event set. Earlier app workers cannot render newly introduced guest replies or maintenance status mail. The current worker explicitly uses a new three-argument overload that permits these event types. The original signature delegates with the extended set disabled, so that it remains safe if the application is rolled back. PostgreSQL verifies that only the extended worker can claim the synthetic guest reply.
