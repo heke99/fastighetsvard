@@ -14,3 +14,14 @@ current masked contract and a null contract after a past confirmed termination,
 with the future contract still in place. After applying the migration to the
 local database, the same browser export selected the current contract, returned
 `Skyddad person` and retained the filters and export permission boundary.
+
+## FV-GR-074 concurrent changes during export
+
+The report selection and secondary row enrichment are separate reads. A
+deleted or missing unit or invoice between those reads previously produced a
+CSV with unverified blank enrichment. Both readers now require each selected
+ID exactly once and the route uses its existing retriable HTTP 503 response
+if the second read cannot confirm the report. Legitimately absent invoice
+period values on a verified invoice remain blank. Targeted tests inject
+missing and duplicate rows and verify that failing exports return no CSV
+attachment or successful export audit.

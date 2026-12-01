@@ -32,6 +32,7 @@ export async function listAdminUnitReportRows(organizationId: string, unitIds: s
     for (const row of data) {
       if (!expected.delete(row.id)) throw new Error("Objektrapporten innehåller en upprepad eller oväntad rad.");
     }
+    if (expected.size) throw new Error("Objektrapportens urval har ändrats. Försök igen.");
     rows.push(...data);
   }
   return rows.sort((left, right) =>
@@ -44,10 +45,17 @@ export async function listAdminInvoiceReportPeriods(organizationId: string, invo
   const ids = [...new Set(invoiceIds)];
   const periods = new Map<string, { periodStart: string | null; periodEnd: string | null }>();
   for (let offset = 0; offset < ids.length; offset += EXPORT_ID_BATCH) {
+    const batch = ids.slice(offset, offset + EXPORT_ID_BATCH);
+    const expected = new Set(batch);
     const { data, error } = await admin.from("Invoice").select("id,periodStart,periodEnd")
-      .eq("organizationId", organizationId).in("id", ids.slice(offset, offset + EXPORT_ID_BATCH));
+      .eq("organizationId", organizationId).in("id", batch);
     if (error) throw new Error(`Fakturaperioderna kunde inte läsas (${error.code}).`);
-    for (const row of data ?? []) periods.set(row.id, row);
+    if (!Array.isArray(data)) throw new Error("Fakturarapporten saknar verifierbara rader.");
+    for (const row of data) {
+      if (!expected.delete(row.id)) throw new Error("Fakturarapporten innehåller en upprepad eller oväntad rad.");
+      periods.set(row.id, row);
+    }
+    if (expected.size) throw new Error("Fakturarapportens urval har ändrats. Försök igen.");
   }
   return periods;
 }
