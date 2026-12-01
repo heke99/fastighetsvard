@@ -113,6 +113,7 @@ export function changeMaintenanceStatusCommand(input: {
     p_to_status: input.toStatus,
     p_comment: input.comment ?? null,
     p_actor_user_id: input.actorUserId ?? null,
+    p_transactional_notifications: true,
   });
 }
 
@@ -205,7 +206,8 @@ export async function changeWorkOrderStatusCommand(input: {
     });
   } else {
     receipt = await command<Record<string, any>>("change_work_order_status", {
-    ...(input.replaceReport ? { p_replace_report: true } : {}),
+    p_replace_report: input.replaceReport === true,
+    p_transactional_notifications: true,
     p_organization_id: input.organizationId,
     p_work_order_id: input.workOrderId,
     p_expected_status: input.expectedStatus ?? null,

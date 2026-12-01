@@ -123,16 +123,20 @@ export async function sendMaintenanceInternalAlertEmail(to: string, input: Maint
   await sendEmail(renderMaintenanceInternalAlertEmail(to, input, idempotencyKey));
 }
 
-export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput): Promise<void> {
+export function renderMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
   const statusLabel = isMaintenanceStatus(input.status)
     ? getMaintenanceStatusLabel(input.status, "tenant")
     : input.status ?? "Uppdaterad";
-  if(input.guest) { await sendEmail(addressedEmail(to,renderFaddeboEmail("guest-maintenance-status",{reference:input.requestNumber,statusLabel}))); return; }
-  await sendEmail(addressedEmail(to, renderFaddeboEmail("maintenance-status", {
+  if (input.guest) return addressedEmail(to, renderFaddeboEmail("guest-maintenance-status", { reference: input.requestNumber, statusLabel }), idempotencyKey);
+  return addressedEmail(to, renderFaddeboEmail("maintenance-status", {
     requestNumber: input.requestNumber,
     statusLabel,
     actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
-  })));
+  }), idempotencyKey);
+}
+
+export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput): Promise<void> {
+  await sendEmail(renderMaintenanceStatusEmail(to, input));
 }
 
 const portalNotificationTemplates = {

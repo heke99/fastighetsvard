@@ -4,10 +4,6 @@ import {
   createMaintenanceRequestCommand,
   createWorkOrderCommand,
 } from "@/lib/repositories/maintenance-operations";
-import { getMaintenanceNotificationContext, toMaintenanceEmailInput } from "@/lib/repositories/maintenance-notifications";
-import {
-  sendMaintenanceStatusEmail,
-} from "@/lib/email";
 import { dispatchEvent } from "@/lib/services/webhooks";
 import type {
   MaintenancePriority,
@@ -33,17 +29,6 @@ export interface MaintenanceRequestInput {
   masterKeyAllowed?: boolean;
   petsInHome?: boolean;
   isEmergency?: boolean;
-}
-
-async function notifyStatus(organizationId: string, requestId: string): Promise<void> {
-  try {
-    const context = await getMaintenanceNotificationContext(organizationId, requestId);
-    const recipient=context?.person?.email ?? context?.guest?.email;
-    if (!context || !recipient) return;
-    await sendMaintenanceStatusEmail(recipient, toMaintenanceEmailInput(context));
-  } catch (error) {
-    console.error("FaddeBo maintenance status email failed", error);
-  }
 }
 
 async function runPostCommitEffects(
@@ -91,7 +76,7 @@ export async function changeMaintenanceStatus(
     expectedStatus?: MaintenanceStatus;
   } = {}
 ) {
-  const updated = await changeMaintenanceStatusCommand({
+  return changeMaintenanceStatusCommand({
     organizationId,
     requestId,
     expectedStatus: opts.expectedStatus,
@@ -99,22 +84,6 @@ export async function changeMaintenanceStatus(
     comment: opts.comment,
     actorUserId: opts.actorUserId,
   });
-  const effects: Array<{ label: string; task: Promise<unknown> }> = [
-    {
-      label: "status email",
-      task: notifyStatus(organizationId, requestId),
-    },
-  ];
-  if (toStatus === "DONE") {
-    effects.push({
-      label: "completed webhook",
-      task: dispatchEvent(organizationId, "maintenance_request.completed", {
-        maintenanceRequestId: requestId,
-      }),
-    });
-  }
-  await runPostCommitEffects(effects);
-  return updated;
 }
 
 export interface WorkOrderInput {
@@ -134,15 +103,7 @@ export async function createWorkOrder(
   input: WorkOrderInput,
   actorUserId?: string
 ) {
-  const order = await createWorkOrderCommand({
-    organizationId,
-    ...input,
-    actorUserId,
-  });
-  if (!order.replayed && input.requestId && order.maintenanceStatusChanged) {
-    await notifyStatus(organizationId, input.requestId);
-  }
-  return order;
+  return createWorkOrderCommand({ organizationId, ...input, actorUserId });
 }
 
 export async function changeWorkOrderStatus(
@@ -163,7 +124,7 @@ export async function changeWorkOrderStatus(
     expectedScheduledAt?: string;
   } = {}
 ) {
-  const order = await changeWorkOrderStatusCommand({
+  return changeWorkOrderStatusCommand({
     organizationId,
     workOrderId,
     expectedStatus: opts.expectedStatus,
@@ -179,16 +140,4 @@ export async function changeWorkOrderStatus(
     scheduledAt: opts.scheduledAt,
     expectedScheduledAt: opts.expectedScheduledAt,
   });
-  const requestId = order.maintenanceRequestId;
-  if (requestId && order.maintenanceStatus) {
-    const effects: Array<{ label: string; task: Promise<unknown> }> = [{ label: "status email", task: notifyStatus(organizationId, requestId) }];
-    if (order.maintenanceStatus === "DONE") {
-      effects.push({
-        label: "completed webhook",
-        task: dispatchEvent(organizationId, "maintenance_request.completed", { maintenanceRequestId: requestId }),
-      });
-    }
-    await runPostCommitEffects(effects);
-  }
-  return order;
 }

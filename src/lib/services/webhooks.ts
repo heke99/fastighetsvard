@@ -27,6 +27,8 @@ export const OUTBOUND_EVENTS = [
   "application.submitted",
   "maintenance_request.created",
   "maintenance_request.completed",
+  "maintenance_request.status_changed",
+  "work_order.status_changed",
   "customer.updated",
   "invoice.updated",
 ] as const;
