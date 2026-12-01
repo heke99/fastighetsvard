@@ -17,6 +17,11 @@ DECLARE
   second_booking jsonb;
   replacement_booking jsonb;
   receipt jsonb;
+  first_step jsonb;
+  next_step jsonb;
+  step_name text;
+  staff_auth uuid := gen_random_uuid();
+  tenant_auth uuid := gen_random_uuid();
   checklist jsonb := '{"inspectionCompleted":true,"keysReturned":true,"meterReadingRecorded":true,"settlementReviewed":true}';
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
@@ -97,7 +102,56 @@ BEGIN
   INSERT INTO public."ListingPublication" ("listingId",channel,"publishedAt")
   VALUES (listing_id || '-older','web',CURRENT_TIMESTAMP - interval '60 days'),
          (listing_id || '-later','web',CURRENT_TIMESTAMP);
-  receipt := public.complete_move_out(move_out_id, checklist);
+  BEGIN
+    PERFORM public.complete_move_out(move_out_id, checklist);
+    RAISE EXCEPTION 'completion_accepted_unverified_checklist';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'move_out_checklist_incomplete' THEN RAISE; END IF;
+  END;
+
+  INSERT INTO auth.users(id,email) VALUES
+    (staff_auth,org_id||'-staff@example.invalid'),(tenant_auth,org_id||'-tenant@example.invalid');
+  INSERT INTO public."User"(id,"authUserId","organizationId","personId",email,"isActive") VALUES
+    (org_id||'-staff',staff_auth,org_id,NULL,org_id||'-staff@example.invalid',true),
+    (org_id||'-tenant',tenant_auth,org_id,person_id,org_id||'-tenant@example.invalid',true);
+  INSERT INTO public."Role"(id,"organizationId",name,slug) VALUES(org_id||'-role',org_id,'Move fixture','move-fixture');
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(org_id||'-role','contracts:update');
+  INSERT INTO public."UserRole"("userId","roleId") VALUES(org_id||'-staff',org_id||'-role');
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',tenant_auth)::text, true);
+  BEGIN
+    PERFORM public.record_current_move_out_step(move_out_id, 'keysReturned', NULL, NULL);
+    RAISE EXCEPTION 'resident_recorded_move_out_step';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',staff_auth)::text, true);
+  first_step := public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL);
+  IF first_step IS DISTINCT FROM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL)
+    OR first_step->>'recordedByUserId' IS DISTINCT FROM org_id||'-staff'
+    OR first_step->>'recordedAt' IS NULL OR first_step->>'evidenceRef' IS DISTINCT FROM 'KEY-1' THEN
+    RAISE EXCEPTION 'move_out_step_receipt_incorrect';
+  END IF;
+  BEGIN
+    PERFORM public.record_current_move_out_step(move_out_id, 'keysReturned', 'STALE', NULL);
+    RAISE EXCEPTION 'stale_move_out_step_saved';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  next_step := public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-2', (first_step->>'revision')::uuid);
+  IF next_step->>'revision' = first_step->>'revision' OR next_step->>'evidenceRef' <> 'KEY-2' THEN
+    RAISE EXCEPTION 'move_out_step_update_not_versioned';
+  END IF;
+  FOREACH step_name IN ARRAY ARRAY['inspectionCompleted','meterReadingRecorded','settlementReviewed'] LOOP
+    PERFORM public.record_current_move_out_step(move_out_id, step_name, NULL, NULL);
+  END LOOP;
+  receipt := public.run_admin_move_workflow('move_out', move_out_id, 1, '{}');
+  IF receipt->>'status' IS DISTINCT FROM 'COMPLETED' OR
+    receipt IS DISTINCT FROM public.run_admin_move_workflow('move_out', move_out_id, 1, '{}') THEN
+    RAISE EXCEPTION 'move_out_completion_replay_changed';
+  END IF;
+  EXECUTE 'RESET ROLE';
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
   IF receipt IS DISTINCT FROM public.complete_move_out(move_out_id, checklist)
     OR (SELECT status FROM public."Contract" WHERE id = contract_id) <> 'ENDED'
     OR (SELECT status FROM public."Termination" WHERE id = termination_id) <> 'COMPLETED'

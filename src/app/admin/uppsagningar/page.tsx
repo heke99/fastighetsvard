@@ -4,7 +4,8 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
-import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
+import { MoveOutChecklist } from "@/components/admin/MoveOutChecklist";
+import { listMoveOutEvidence } from "@/lib/repositories/move-out-steps";
 import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
 import { listAdminTerminations } from "@/lib/repositories/admin-records";
 import { contractDateLabel, isTerminationDue, terminationStatusLabel } from "@/lib/contract-presentation";
@@ -30,6 +31,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
   const page=parseAdminPage(query.sida, pageSize);
   const upcoming = query.period === "30";
   const {items:terminations,total}=await listAdminTerminations(user.organizationId,page,upcoming,pageSize);
+  const moveOutEvidence = canUpdate ? await listMoveOutEvidence(user.organizationId, terminations.flatMap(item => item.moveOut ? [String(item.moveOut.id)] : [])) : new Map();
 
   return (
     <div className="space-y-6">
@@ -89,11 +91,10 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                         <label className="flex min-h-11 gap-2 items-start"><input type="checkbox" name="confirm" value="1" required className="mt-1 h-5 w-5 shrink-0"/>Bekräfta återtagande</label>
                       </ActionForm></details>
                   )}
-                  {canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)
-                    && ["PENDING", "IN_PROGRESS"].includes(t.moveOut?.status) && (
-                    isTerminationDue(t.effectiveEndDate)
-                      ? <MoveChecklistForm id={t.moveOut.id} intent="move_out" version={t.version} />
-                      : <p className="mt-1 text-xs text-stone-600">Kan slutföras från slutdatumet.</p>
+                  {canUpdate && t.moveOut && ["PENDING", "IN_PROGRESS", "COMPLETED"].includes(t.moveOut.status) && (
+                    <MoveOutChecklist id={t.moveOut.id} version={t.version} due={isTerminationDue(t.effectiveEndDate)}
+                      editable={["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)}
+                      evidence={moveOutEvidence.get(t.moveOut.id) ?? []} />
                   )}
                   {t.status === "COMPLETED" && t.contract?.unit && <div className="mt-3 space-y-2"><p className="text-sm text-stone-600">Avflyttningen är slutförd. Granska objektets tillgänglighet och befintliga annonser inför nästa uthyrning.</p><div className="flex flex-wrap gap-2">{propertyScopeIncludes(listingReadScope, t.contract.unit.propertyId) && <Link href={`/admin/annonser?objekt=${encodeURIComponent(t.contract.unit.id)}`} className="btn-secondary">Granska objektets annonser</Link>}{propertyScopeIncludes(listingCreateScope, t.contract.unit.propertyId) && <Link href={`/admin/annonser?vy=ny&objekt=${encodeURIComponent(t.contract.unit.id)}`} className="btn-secondary">Förbered ny annons</Link>}</div></div>}
                 </td>

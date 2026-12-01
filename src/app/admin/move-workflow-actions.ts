@@ -28,7 +28,7 @@ export async function runMoveWorkflowAction(
   const parsed = inputSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: "Kontrollera vilket ärende som valts." };
   const { id, intent, version } = parsed.data;
-  const keys = intent === "confirm_termination" ? [] : Object.keys(moveChecklists[intent]);
+  const keys = intent === "move_in" ? Object.keys(moveChecklists.move_in) : [];
   if (keys.some((key) => form.get(key) !== "1")) {
     return { status: "error", message: "Bekräfta alla punkter i checklistan." };
   }
@@ -46,6 +46,7 @@ export async function runMoveWorkflowAction(
   if (error) {
     const message =
       error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast på slutdatumet."
+      : error.message.includes("move_out_checklist_incomplete") ? "Registrera alla moment i avflyttningschecklistan först."
       : error.message.includes("documented_early_move_in_required") ? "Tillträdesdagen har inte nåtts. Ladda om ärendet och dokumentera ett beslut om inflyttningen ska slutföras tidigare."
       : error.message.includes("optimistic_lock_conflict") ? "Ärendet har ändrats. Ladda om sidan och försök igen."
       : "Åtgärden kunde inte genomföras. Kontrollera ärendets status och försök igen.";
@@ -115,5 +116,32 @@ export async function confirmMoveInPlanAction(_previous: AdminFormState, form: F
     return { status: "success", message: "Inflyttningstiden är bekräftad och visas på Mina sidor." };
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Inflyttningsplanen kunde inte bekräftas." };
+  }
+}
+
+export async function recordMoveOutStepAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  try {
+    await requireStaff();
+    await requirePermission("contracts", "update");
+    const values = z.object({
+      id: z.string().min(1).max(100),
+      step: z.enum(["inspectionCompleted", "keysReturned", "meterReadingRecorded", "settlementReviewed"]),
+      evidenceRef: z.string().trim().max(200),
+      revision: z.union([z.uuid(), z.literal("")]),
+    }).safeParse(Object.fromEntries(form));
+    if (!values.success) return { status: "error", message: "Kontrollera momentet och underlagsreferensen." };
+    const { id, step, evidenceRef, revision } = values.data;
+    const client = await createServerSupabaseClient();
+    const { data, error } = await client.rpc("record_current_move_out_step", {
+      p_move_out_id: id, p_step: step, p_evidence_ref: evidenceRef || null, p_expected_revision: revision || null,
+    });
+    if (error?.code === "PT409") return { status: "error", message: "Momentet eller avflyttningen har ändrats. Ladda om och granska det sparade underlaget." };
+    if (error || data?.moveOutId !== id || data.step !== step || typeof data.revision !== "string") {
+      return { status: "error", message: "Momentet kunde inte bekräftas. Kontrollera det sparade underlaget." };
+    }
+    revalidatePath("/admin/uppsagningar");
+    return { status: "success", message: "Avflyttningsmomentet är sparat." };
+  } catch {
+    return { status: "error", message: "Åtgärden kunde inte genomföras. Kontrollera din behörighet och försök igen." };
   }
 }
