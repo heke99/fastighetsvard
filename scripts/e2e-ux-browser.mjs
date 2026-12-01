@@ -1,5 +1,6 @@
 /** Browser → server actions → local database acceptance. Requires e2e-ux-fixtures. */
 import assert from 'node:assert/strict';
+import { insertMaintenanceFixture } from "./lib/maintenance-fixtures.mjs";
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -460,8 +461,7 @@ await scenario('maintenance-create-upload-and-private-notes',async()=>{
  const other=await session('otherTenant');const denied=await other.context.request.get(`/mina-sidor/felanmalan/${id}`);const deniedBody=await unavailable(denied,'Foreign maintenance');assert.ok(!deniedBody.includes(title));
  await tenant.page.screenshot({path:`${evidence}/maintenance-conversation.png`,fullPage:true});
  if(stageOReverify){
-  const number=Number((await db.query('SELECT MAX("requestNumber")+1 AS n FROM public."MaintenanceRequest" WHERE "organizationId"=$1',[fixtures.organizationId])).rows[0].n);
-  const common=await insertLocalFixture('MaintenanceRequest',{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,personId:fixtures.accounts.tenant.personId,requestNumber:number,title:`${fixtures.prefix} Gemensam plats ${Date.now()}`,description:'Isolerad kontroll av gemensam plats och orggräns.',category:'Övrigt',status:'RECEIVED',priority:'NORMAL',masterKeyAllowed:false});
+  const common=await insertMaintenanceFixture(db,{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,personId:fixtures.accounts.tenant.personId,title:`${fixtures.prefix} Gemensam plats ${Date.now()}`,description:'Isolerad kontroll av gemensam plats och orggräns.',category:'Övrigt',status:'RECEIVED',priority:'NORMAL',masterKeyAllowed:false});
   const property=await row('Property',fixtures.propertyId);await visit(tenant.page,`/mina-sidor/felanmalan/${common.id}`);assert.ok((await tenant.page.locator('main').innerText()).includes(`${property.address} · allmänt utrymme`));
   const foreign=await other.context.request.get(`/mina-sidor/felanmalan/${common.id}`);assert.ok(!(await unavailable(foreign,'Foreign common-area request')).includes(common.title));
  }

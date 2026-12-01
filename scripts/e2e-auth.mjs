@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { maintenanceFixtureNumber } from "./lib/maintenance-fixtures.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
@@ -363,10 +364,12 @@ const runFixtureSql = (sql) => execFileSync("docker", [
 ], { encoding: "utf8", timeout: 10000 }).trim();
 const quoteSql = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const maintenanceId = randomUUID();
-assert.equal(runFixtureSql(`INSERT INTO public."MaintenanceRequest"
+assert.equal(runFixtureSql(`${maintenanceFixtureNumber(quoteSql(attachmentOwner.organizationId))}
+  INSERT INTO public."MaintenanceRequest"
   (id, "organizationId", "personId", "requestNumber", category, title, description)
-  VALUES (${quoteSql(maintenanceId)}, ${quoteSql(attachmentOwner.organizationId)},
-    ${quoteSql(attachmentOwner.id)}, 2100000000, 'OTHER', 'CI attachment', 'CI attachment')
+  SELECT ${quoteSql(maintenanceId)}, ${quoteSql(attachmentOwner.organizationId)},
+    ${quoteSql(attachmentOwner.id)}, "value", 'OTHER', 'CI attachment', 'CI attachment'
+  FROM maintenance_fixture_number
   RETURNING id`), maintenanceId);
 
 const documentId = randomUUID();

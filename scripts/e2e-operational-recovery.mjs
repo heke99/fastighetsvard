@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { verifyGuestMaintenanceAdmin } from "./e2e-guest-maintenance-admin.mjs";
+import { maintenanceFixtureNumber } from "./lib/maintenance-fixtures.mjs";
 import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
@@ -156,7 +157,10 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     const dueKey=[org,person.id,closed,"due.png"].join("/"), keepKey=[org,person.id,closed,"keep.png"].join("/");
     for(const k of [dueKey,keepKey]) assert.equal((await admin.storage.from("maintenance-files").upload(k,bytes,{contentType:"image/png"})).error,null);
     runFixtureSql(
-      'INSERT INTO public."MaintenanceRequest" (id,"organizationId","requestNumber",category,title,description,status,"personId","unitId","propertyId") SELECT '+[q(closed),q(org),'COALESCE(MAX("requestNumber"),0)+1',q("VVS"),q("Synthetic retention fixture"),q("Synthetic closed case"),"'CLOSED'",q(person.id),q(unitId),q(p)].join(",")+' FROM public."MaintenanceRequest" WHERE "organizationId"='+q(org)+';'+
+      maintenanceFixtureNumber(q(org)) +
+      ' INSERT INTO public."MaintenanceRequest" (id,"organizationId","requestNumber",category,title,description,status,"personId","unitId","propertyId") SELECT ' +
+      [q(closed),q(org),'"value"',q("VVS"),q("Synthetic retention fixture"),q("Synthetic closed case"),"'CLOSED'",q(person.id),q(unitId),q(p)].join(",") +
+      ' FROM maintenance_fixture_number;' +
       'INSERT INTO public."Document" (id,"organizationId",type,title,"fileName","mimeType","sizeBytes","storageKey",sha256,"retentionUntil","storageBucket","personId","maintenanceRequestId") VALUES '+
       '(' + [q(due),q(org),"'OTHER'",q("Synthetic due"),q("due.png"),q("image/png"),bytes.length,q(dueKey),q(createHash("sha256").update(bytes).digest("hex")),"now()-interval '1 day'","'maintenance-files'",q(person.id),q(closed)].join(",")+'),'+
       '(' + [q(unassessed),q(org),"'OTHER'",q("Synthetic unassessed"),q("keep.png"),q("image/png"),bytes.length,q(keepKey),q(createHash("sha256").update(bytes).digest("hex")),"NULL","'maintenance-files'",q(person.id),q(closed)].join(",")+');'
