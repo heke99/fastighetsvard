@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { chromium } from "playwright";
+import sharp from "sharp";
+
+/** Synthetic, disposable loopback browser fixtures; never a hosted database. */
+export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
+  const origin = new URL(app);
+  assert.equal(origin.protocol, "http:");
+  assert.equal(origin.hostname, "127.0.0.1");
+  const owner = await createAccount("OperationalOwner", true);
+  const resident = await createAccount("OperationalResident");
+  const reader = await createAccount("OperationalReader");
+  const lookup = async (table, account) => {
+    const { data, error } = await admin.from(table).select("id,organizationId").eq("email", account.email).single();
+    assert.equal(error, null);
+    return data;
+  };
+  const actor = await lookup("User", owner);
+  const person = await lookup("Person", resident);
+  const readActor = await lookup("User", reader);
+  const org = actor.organizationId;
+  assert.equal(person.organizationId, org);
+  assert.equal(readActor.organizationId, org);
+  const p = "fad-ops-" + randomUUID();
+  const q = value => "'" + String(value).replaceAll("'", "''") + "'";
+  const unitId = p + "-unit", listingId = p + "-listing", photoProperty = p + "-photo";
+  runFixtureSql(
+    'INSERT INTO public."Property" (id,"organizationId",name,address,city,"publiclyListed") VALUES ('+[q(p),q(org),q("Operational fixture"),q("Testgatan 1"),q("Teststad"),"true"].join(",")+'),('+[q(photoProperty),q(org),q("Photo deletion fixture"),q("Testgatan 2"),q("Teststad"),"false"].join(",")+');'+
+    'INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,status,address,city,rent) VALUES ('+[q(unitId),q(org),q(p),q(unitId),"'APARTMENT'","'RENTED'",q("Testgatan 1"),q("Teststad"),"5000"].join(",")+');'+
+    'INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",type,status,"startDate","noticePeriodMonths",rent) VALUES ('+[q(p),q(org),q(unitId),q(p),"'RESIDENTIAL'","'ACTIVE'","CURRENT_DATE-2","3","5000"].join(",")+');'+
+    'INSERT INTO public."ContractParty" ("contractId","personId",role) VALUES ('+[q(p),q(person.id),"'TENANT'"].join(",")+');'+
+    'INSERT INTO public."PersonRole" ("personId",role) VALUES ('+[q(person.id),"'TENANT'"].join(",")+') ON CONFLICT DO NOTHING;'+
+    'INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status) VALUES ('+[q(listingId),q(org),q(unitId),q("Operational note fixture"),q(listingId),q("Synthetic listing"),"'RENTAL'","'DRAFT'"].join(",")+');'
+  );
+  const {data:role,error:roleError}=await admin.from("Role").insert({organizationId:org,name:"Synthetic listing reader",slug:p+"-reader"}).select("id").single();
+  assert.equal(roleError,null);
+  assert.equal((await admin.from("RolePermission").insert({roleId:role.id,permission:"listings:read"})).error,null);
+  assert.equal((await admin.from("UserRole").insert({userId:readActor.id,roleId:role.id})).error,null);
+  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  const contexts=[],errors=[];
+  async function session(account){
+    const context=await browser.newContext({viewport:{width:390,height:844},locale:"sv-SE",timezoneId:"Europe/Stockholm"});
+    contexts.push(context);
+    await context.addCookies([...account.cookies].map(([name,value])=>({name,value:encodeURIComponent(value),url:origin.origin})));
+    const page=await context.newPage();page.on("pageerror",error=>errors.push(error.message));return page;
+  }
+  async function visit(page,path){
+    const response=await page.goto(app+path,{waitUntil:"networkidle"});assert.equal(response.status(),200,path);
+  }
+  async function eventually(fn,expected,message){
+    const until=Date.now()+15000;
+    let actual;
+    do {actual=await fn();if(actual===expected)return;await new Promise(r=>setTimeout(r,200));} while(Date.now()<until);
+    assert.equal(actual,expected,message);
+  }
+  const bytes=await sharp({create:{width:24,height:24,channels:3,background:"#abcdee"}}).png().toBuffer();
+  const staffPage=await session(owner), tenantPage=await session(resident), readPage=await session(reader);
+  try{
+    // FAD177: same actual listing, separate authenticated permission contexts.
+    const notePath="/admin/annonser?hantera="+listingId;
+    await visit(staffPage,notePath);
+    await staffPage.locator("summary").filter({hasText:"Anteckningar ("}).click();
+    const note="Private synthetic note "+p;
+    await staffPage.getByRole("textbox",{name:"Ny anteckning",exact:true}).fill(note);
+    await staffPage.getByRole("button",{name:"Spara anteckning",exact:true}).click();
+    await eventually(()=>runFixtureSql('SELECT count(*) FROM public."Note" WHERE "entityId"='+q(listingId)+' AND body='+q(note)), "1","Exactly one persisted note");
+    await visit(readPage,notePath);
+    await readPage.locator("summary").filter({hasText:"Anteckningar ("}).click();
+    await readPage.getByText(note,{exact:true}).waitFor();
+    assert.equal(await readPage.getByRole("button",{name:"Spara anteckning",exact:true}).count(),0);
+    assert.equal(await readPage.getByRole("button",{name:"Ta bort anteckning",exact:true}).count(),0);
+    const denied=await tenantPage.goto(app+notePath);
+    assert.ok(denied);assert.ok(!tenantPage.url().includes("/admin/annonser"));
+    assert.equal(await tenantPage.getByText(note,{exact:true}).count(),0);
+    console.log("FAD177 browser: owner note persisted, read-only staff sees note without write/delete, resident denied");
+
+    // FAD171: submit with real uploaded file, drop only the committed action
+    // response, then use the same operation identifier on retry.
+    const maintenancePath="/mina-sidor/felanmalan/ny?unit="+unitId;
+    await visit(tenantPage,maintenancePath);
+    const title="Synthetic lost maintenance receipt "+p;
+    const desc="A disposable acceptance test for lost response and idempotent retry.";
+    await tenantPage.getByRole("radio",{name:"VVS",exact:true}).check();
+    await tenantPage.getByLabel("Rubrik").fill(title);
+    await tenantPage.getByLabel("Beskrivning").fill(desc);
+    await tenantPage.getByLabel("Bilder eller dokument",{exact:true}).setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:bytes});
+    let lost=false;
+    const match=url=>url.pathname==="/mina-sidor/felanmalan/ny";
+    const drop=async route=>{
+      const req=route.request();
+      if(!lost&&req.method()==="POST"&&req.headers()["next-action"]&&req.postData()?.includes(title)){
+        const res=await route.fetch();assert.equal(res.status(),200);lost=true;await route.abort("connectionreset");
+      }else await route.continue();
+    };
+    await tenantPage.route(match,drop);
+    try{
+      await tenantPage.getByRole("button",{name:"Skicka felanmälan",exact:true}).click();
+      await tenantPage.getByText("Svaret uteblev. Försök skicka samma felanmälan igen.",{exact:true}).waitFor();
+      assert.equal(lost,true);
+      assert.equal(await tenantPage.getByLabel("Rubrik").inputValue(),title);
+      assert.equal(await tenantPage.getByLabel("Beskrivning").inputValue(),desc);
+    }finally{await tenantPage.unroute(match,drop);}
+    const requests=()=>runFixtureSql('SELECT count(*) FROM public."MaintenanceRequest" WHERE "organizationId"='+q(org)+' AND title='+q(title));
+    assert.equal(requests(),"1");
+    const requestId=runFixtureSql('SELECT id FROM public."MaintenanceRequest" WHERE "organizationId"='+q(org)+' AND title='+q(title));
+    await tenantPage.getByRole("button",{name:"Skicka felanmälan",exact:true}).click();
+    await tenantPage.getByRole("heading",{name:"Din felanmälan är mottagen",exact:true}).waitFor();
+    assert.equal(requests(),"1");
+    const attachmentQuery='SELECT count(*) FROM public."Document" WHERE "maintenanceRequestId"='+q(requestId)+' AND sha256='+q(createHash("sha256").update(bytes).digest("hex"));
+    assert.equal(runFixtureSql(attachmentQuery),"1");
+    console.log("FAD171 browser: real committed lost response, retained form, same request and one verified attachment after retry");
+
+    // FAD151: actual property photo adoption, cancel, then whole property delete.
+    const propertyPath="/admin/fastigheter?fastighet="+photoProperty;
+    await visit(staffPage,propertyPath);
+    await staffPage.getByText("Redigera",{exact:true}).click();
+    await staffPage.getByLabel("Ladda upp fastighetsfoto (högst 4 MB)",{exact:true}).setInputFiles({name:"photo.png",mimeType:"image/png",buffer:bytes});
+    await staffPage.getByRole("button",{name:"Spara ändringar",exact:true}).click();
+    const photo=()=>runFixtureSql('SELECT coalesce("photoUrl",\'\') FROM public."Property" WHERE id='+q(photoProperty));
+    // The returned path, not a guessed object key, determines what is tested.
+    let photoUrl="";
+    const deadline=Date.now()+15000;
+    do{photoUrl=photo();if(photoUrl)break;await new Promise(r=>setTimeout(r,200));}while(Date.now()<deadline);
+    assert.match(photoUrl,/^\/api\/media\/fastighet\//);
+    const key="property-photos/"+photoProperty+"/"+photoUrl.split("/").at(-1);
+    const before=await admin.storage.from("listing-media").download(key);
+    assert.equal(before.error,null);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ListingMediaDeletion" WHERE "storageKey"='+q(key)),"0");
+    await visit(staffPage,propertyPath);
+    await staffPage.getByRole("button",{name:"Radera",exact:true}).click();
+    await staffPage.getByRole("button",{name:"Avbryt",exact:true}).click();
+    assert.equal(photo(),photoUrl);
+    await staffPage.getByRole("button",{name:"Radera",exact:true}).click();
+    await staffPage.getByRole("button",{name:"Ja, radera",exact:true}).click();
+    await eventually(()=>runFixtureSql('SELECT count(*) FROM public."Property" WHERE id='+q(photoProperty)),"0","Confirmed property deletion");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ListingMediaDeletion" WHERE "storageKey"='+q(key)),"1");
+    const cron=process.env.CRON_SECRET;assert.ok(cron);
+    const cleanup=await fetch(app+"/api/internal/webhooks/process",{headers:{authorization:"Bearer "+cron}});
+    assert.equal(cleanup.status,200);await cleanup.text();
+    await eventually(()=>runFixtureSql('SELECT count(*) FROM public."ListingMediaDeletion" WHERE "storageKey"='+q(key)),"0","Cleanup acknowledges actual absence");
+    const removed=await admin.storage.from("listing-media").download(key);assert.ok(removed.error&&!removed.data);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE id='+q(p)),"1");
+    console.log("FAD151 browser: actual photo adoption, canceled delete, confirmed property deletion, durable cleanup and actual object absence");
+
+    // FAD217: separately aged synthetic closed case; real storage, actual
+    // confirmation, and no removal of a distinct unassessed document.
+    const closed=p+"-closed", due=p+"-due", unassessed=p+"-unassessed";
+    const dueKey=[org,person.id,closed,"due.png"].join("/"), keepKey=[org,person.id,closed,"keep.png"].join("/");
+    for(const k of [dueKey,keepKey]) assert.equal((await admin.storage.from("maintenance-files").upload(k,bytes,{contentType:"image/png"})).error,null);
+    runFixtureSql(
+      'INSERT INTO public."MaintenanceRequest" (id,"organizationId","requestNumber",category,title,description,status,"personId","unitId","propertyId") SELECT '+[q(closed),q(org),'COALESCE(MAX("requestNumber"),0)+1',q("VVS"),q("Synthetic retention fixture"),q("Synthetic closed case"),"'CLOSED'",q(person.id),q(unitId),q(p)].join(",")+' FROM public."MaintenanceRequest" WHERE "organizationId"='+q(org)+';'+
+      'INSERT INTO public."Document" (id,"organizationId",type,title,"fileName","mimeType","sizeBytes","storageKey",sha256,"retentionUntil","storageBucket","personId","maintenanceRequestId") VALUES '+
+      '(' + [q(due),q(org),"'OTHER'",q("Synthetic due"),q("due.png"),q("image/png"),bytes.length,q(dueKey),q(createHash("sha256").update(bytes).digest("hex")),"now()-interval '1 day'","'maintenance-files'",q(person.id),q(closed)].join(",")+'),'+
+      '(' + [q(unassessed),q(org),"'OTHER'",q("Synthetic unassessed"),q("keep.png"),q("image/png"),bytes.length,q(keepKey),q(createHash("sha256").update(bytes).digest("hex")),"NULL","'maintenance-files'",q(person.id),q(closed)].join(",")+');'
+    );
+    await visit(staffPage,"/admin/hyresgaster/gallring?sidstorlek=100");
+    const dueRow=staffPage.getByRole("row").filter({hasText:due});
+    const keepRow=staffPage.getByRole("row").filter({hasText:unassessed});
+    await dueRow.waitFor();await keepRow.waitFor();
+    assert.equal(await keepRow.getByRole("button",{name:"Gallra bilagan",exact:true}).count(),0);
+    await dueRow.getByRole("checkbox").check();
+    await dueRow.getByRole("button",{name:"Gallra bilagan",exact:true}).click();
+    await eventually(()=>runFixtureSql('SELECT count(*) FROM public."Document" WHERE id='+q(due)),"0","Confirmed eligible document purged");
+    const absent=await admin.storage.from("maintenance-files").download(dueKey);assert.ok(absent.error&&!absent.data);
+    assert.equal((await admin.storage.from("maintenance-files").download(keepKey)).error,null);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Document" WHERE id='+q(unassessed)),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."AuditEvent" WHERE "entityId"='+q(due)+" AND action='maintenance_document_purged'"),"1");
+    assert.deepEqual(errors,[]);
+    console.log("FAD217 browser: explicit eligible purge, document and real bytes removed, audit retained, unassessed document and bytes preserved");
+  }finally{for(const context of contexts)await context.close();await browser.close();}
+}
