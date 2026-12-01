@@ -30,7 +30,10 @@ async function countRows(table: string, column: string, value: string): Promise<
     .select("id", { count: "exact", head: true })
     .eq(column, value);
   if (error) throw new Error(`Beroenden kunde inte kontrolleras (${error.code}).`);
-  return count ?? 0;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error("Antalet beroenden kunde inte verifieras.");
+  }
+  return count;
 }
 
 async function blockersFor(entries: Array<[string, Promise<number>]>): Promise<DeletionBlocker[]> {
@@ -48,7 +51,21 @@ async function assertOwned(table: string, id: string, organizationId: string): P
     .eq("organizationId", organizationId)
     .maybeSingle();
   if (error) throw new Error(`Objektet kunde inte verifieras (${error.code}).`);
-  return Boolean(data);
+  if (data === null) return false;
+  if (data?.id !== id) throw new Error("Objektets identitet kunde inte verifieras.");
+  return true;
+}
+
+/** A service-role delete still requires tenant scope and an exact persisted receipt. */
+async function deleteOwned(table: string, id: string, organizationId: string): Promise<DeletionResult & { notFound?: boolean }> {
+  const { data, error } = await createAdminClient().from(table).delete()
+    .eq("id", id).eq("organizationId", organizationId).select("id");
+  if (error) throw new Error(`Objektet kunde inte tas bort (${error.code}).`);
+  if (Array.isArray(data) && data.length === 0) return { deleted: false, blockers: [], notFound: true };
+  if (!Array.isArray(data) || data.length !== 1 || data[0]?.id !== id) {
+    throw new Error("Borttagningen kunde inte verifieras.");
+  }
+  return { deleted: true, blockers: [] };
 }
 
 export async function deleteDraftListing(input: {
@@ -63,7 +80,8 @@ export async function deleteDraftListing(input: {
     .eq("organizationId", input.organizationId)
     .maybeSingle();
   if (error) throw new Error(`Annonsen kunde inte läsas (${error.code}).`);
-  if (!listing) return { deleted: false, blockers: [], notFound: true };
+  if (listing === null) return { deleted: false, blockers: [], notFound: true };
+  if (listing?.id !== input.listingId) throw new Error("Annonsens identitet kunde inte verifieras.");
 
   const blockers = await blockersFor([
     ["ansökningar", countRows("Application", "listingId", input.listingId)],
@@ -77,9 +95,7 @@ export async function deleteDraftListing(input: {
   }
   if (blockers.length > 0) return { deleted: false, blockers };
 
-  const { error: deleteError } = await admin.from("Listing").delete().eq("id", input.listingId);
-  if (deleteError) throw new Error(`Annonsen kunde inte tas bort (${deleteError.code}).`);
-  return { deleted: true, blockers: [] };
+  return deleteOwned("Listing", input.listingId, input.organizationId);
 }
 
 export async function deleteUnit(input: {
@@ -103,10 +119,7 @@ export async function deleteUnit(input: {
   if (blockers.length > 0) return { deleted: false, blockers };
 
   // Cascaded UnitMedia deletions enqueue Storage cleanup in the same transaction.
-  const { error } = await createAdminClient().from("Unit").delete().eq("id", input.unitId);
-  if (error) throw new Error(`Objektet kunde inte tas bort (${error.code}).`);
-
-  return { deleted: true, blockers: [] };
+  return deleteOwned("Unit", input.unitId, input.organizationId);
 }
 
 export async function deleteProperty(input: {
@@ -124,9 +137,7 @@ export async function deleteProperty(input: {
   ]);
   if (blockers.length > 0) return { deleted: false, blockers };
 
-  const { error } = await createAdminClient().from("Property").delete().eq("id", input.propertyId);
-  if (error) throw new Error(`Fastigheten kunde inte tas bort (${error.code}).`);
-  return { deleted: true, blockers: [] };
+  return deleteOwned("Property", input.propertyId, input.organizationId);
 }
 
 export function describeBlockers(blockers: DeletionBlocker[]): string {

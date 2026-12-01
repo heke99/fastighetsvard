@@ -91,4 +91,24 @@ describe("fenced listing media deletion", () => {
   });
 });
 
-it("FAD-005: a lost acknowledgement cannot prevent later independently claimed files from being cleaned",async()=>{const other={storageKey:"other/file",claimToken:"second",attempts:0};mock.claim.mockResolvedValue({data:[claim,other],error:null});mock.finish.mockRejectedValueOnce(new Error("lost acknowledgement")).mockResolvedValueOnce({data:true,error:null});expect(await retryListingMediaDeletions()).toEqual({checked:2,removed:1});expect(mock.remove).toHaveBeenNthCalledWith(2,[other.storageKey]);expect(mock.finish).toHaveBeenLastCalledWith({p_storage_key:other.storageKey,p_claim_token:other.claimToken,p_absent:true});});
+it("FAD-005: a lost acknowledgement cannot prevent later independently claimed files from being cleaned",async()=>{const other={storageKey:"other/file",claimToken:"33333333-3333-3333-3333-333333333333",attempts:0};mock.claim.mockResolvedValue({data:[claim,other],error:null});mock.finish.mockRejectedValueOnce(new Error("lost acknowledgement")).mockResolvedValueOnce({data:true,error:null});expect(await retryListingMediaDeletions()).toEqual({checked:2,removed:1});expect(mock.remove).toHaveBeenNthCalledWith(2,[other.storageKey]);expect(mock.finish).toHaveBeenLastCalledWith({p_storage_key:other.storageKey,p_claim_token:other.claimToken,p_absent:true});});
+
+describe("cleanup receipt validation", () => {
+  it.each([null, {}, [{ ...claim, storageKey: "another/object" }], [{ ...claim, claimToken: "invalid" }], [claim, claim]])("rejects malformed or contradictory targeted claims before Storage (%j)", async data => {
+    mock.claim.mockResolvedValue({ data, error: null });
+    expect(await removeQueuedListingMedia(claim.storageKey)).toBe(false);
+    expect(mock.remove).not.toHaveBeenCalled();
+    expect(mock.finish).not.toHaveBeenCalled();
+  });
+  it.each(["../other", "org//photo", "/org/photo", "org/./photo", "org\\photo", "org/\u0000photo"])("rejects an unsafe claimed key (%s)", async storageKey => {
+    mock.claim.mockResolvedValue({ data: [{ ...claim, storageKey }], error: null });
+    await expect(retryListingMediaDeletions()).rejects.toThrow("ogiltig reservation");
+    expect(mock.remove).not.toHaveBeenCalled();
+    expect(mock.finish).not.toHaveBeenCalled();
+  });
+  it("rejects the entire batch before deletion if any claim is malformed", async () => {
+    mock.claim.mockResolvedValue({ data: [claim, { ...claim, storageKey: "other/photo", attempts: -1 }], error: null });
+    await expect(retryListingMediaDeletions()).rejects.toThrow("ogiltig reservation");
+    expect(mock.remove).not.toHaveBeenCalled();
+  });
+});
