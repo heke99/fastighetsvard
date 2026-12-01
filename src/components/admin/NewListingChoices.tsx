@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { useListingUploadSelection } from "./ListingUploadForm";
 
 type Unit = { id: string; label: string; rent: string; price: string; title: string; description: string; type: string };
 const categoryFor = (unit?: Unit) => ["COMMERCIAL", "OFFICE", "RETAIL", "WAREHOUSE"].includes(unit?.type ?? "") ? "COMMERCIAL" : "RENTAL";
 export function NewListingChoices({ units, initialUnitId, initialCategory, initialRent, initialPrice, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; initialCategory?: string; initialRent?: string; initialPrice?: string; initialTitle?: string; initialDescription?: string }) {
   const initialUnit = units.find(unit => unit.id === initialUnitId);
+  const uploadSelection = useListingUploadSelection();
   const touched = useRef(new Set<string>(Object.entries({ category: initialCategory, rent: initialRent, price: initialPrice, title: initialTitle, description: initialDescription }).filter(([, value]) => value !== undefined).map(([key]) => key)));
   const [query, setQuery] = useState("");
   const [unitId, setUnitId] = useState(units.some(unit => unit.id === initialUnitId) ? initialUnitId! : "");
@@ -22,12 +24,17 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
   const [title, setTitle] = useState(initialTitle ?? initialUnit?.title ?? "");
   const [description, setDescription] = useState(initialDescription ?? initialUnit?.description ?? "");
   function choose(unit?: Unit) {
-    setUnitId(unit?.id ?? ""); setSelected(unit);
-    if (!touched.current.has("category")) setCategory(categoryFor(unit));
-    if (!touched.current.has("rent")) setRent(unit?.rent ?? "");
-    if (!touched.current.has("price")) setPrice(unit?.price ?? "");
-    if (!touched.current.has("title")) setTitle(unit?.title ?? "");
-    if (!touched.current.has("description")) setDescription(unit?.description ?? "");
+    const nextId = unit?.id ?? "";
+    if (nextId === unitId) return;
+    if ((unitId || touched.current.size || uploadSelection?.hasFiles) && !window.confirm("Byta objekt? Rubrik, beskrivning, kategori, belopp och valda bilder återställs. Kontrollera även datum och kontaktuppgifter efter bytet.")) return;
+    uploadSelection?.clear();
+    touched.current.clear();
+    setUnitId(nextId); setSelected(unit);
+    setCategory(categoryFor(unit));
+    setRent(unit?.rent ?? "");
+    setPrice(unit?.price ?? "");
+    setTitle(unit?.title ?? "");
+    setDescription(unit?.description ?? "");
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +83,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
         <p className="mt-1 text-xs text-stone-600">Lämna tomt om du vill använda objektets befintliga belopp.</p>
       </div>
       <div className="sm:col-span-2"><label htmlFor="title" className="label">Rubrik</label><input id="title" name="title" value={title} onChange={event => { touched.current.add("title"); setTitle(event.target.value); }} minLength={3} maxLength={300} required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" /></div>
-      <div className="sm:col-span-2"><label htmlFor="description" className="label">Beskrivning</label><textarea id="description" name="description" value={description} onChange={event => { touched.current.add("description"); setDescription(event.target.value); }} minLength={10} maxLength={10000} required rows={4} className="input" /><p className="mt-1 text-sm text-stone-600">Adress, beskrivning och belopp förifylls från objektet när de finns. Granska uppgifterna inför publicering. Dina egna ändringar behålls om du byter objekt eller kategori.</p></div>
+      <div className="sm:col-span-2"><label htmlFor="description" className="label">Beskrivning</label><textarea id="description" name="description" value={description} onChange={event => { touched.current.add("description"); setDescription(event.target.value); }} minLength={10} maxLength={10000} required rows={4} className="input" /><p className="mt-1 text-sm text-stone-600">Adress, beskrivning och belopp förifylls från objektet när de finns. Granska uppgifterna inför publicering. Vid byte av objekt får du bekräfta att objektuppgifterna och valda bilder återställs. Egna ändringar behålls vid byte av kategori.</p></div>
     </>
   );
 }

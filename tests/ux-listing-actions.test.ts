@@ -77,7 +77,7 @@ describe("versioned listing editor actions", () => {
     { expectedUpdatedAt: "" }, { expectedUpdatedAt: "yesterday" },
     { applicationDeadline: "2027-02-30" }, { moveInDate: "2027-02-30" },
     { rent: "1.234" }, { rent: "-100" }, { rent: "9 000" },
-    { contactEmail: "invalid" }, { description: " " },
+    { contactEmail: "invalid" }, { description: " " }, { title: "ab" }, { description: "För kort" }, { contactEmail: `${"a".repeat(190)}@example.invalid` },
   ])("rejects invalid submitted fields before scoped lookup or mutation (%j)", async (invalid) => {
     expect(await updateListingAction(idle, listing(invalid))).toMatchObject({ status: "error" });
     expect(mocks.target).not.toHaveBeenCalled();

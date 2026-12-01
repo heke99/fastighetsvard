@@ -277,7 +277,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                 </div>
                 <div>
                   <label htmlFor="contactEmail" className="label">Kontakt-e-post</label>
-                  <input id="contactEmail" name="contactEmail" type="email" defaultValue={copySource?.contactEmail ?? branding.leasingEmail} maxLength={320} className="input" />
+                  <input id="contactEmail" name="contactEmail" type="email" defaultValue={copySource?.contactEmail ?? branding.leasingEmail} maxLength={200} className="input" />
                 </div>
                 <div><label htmlFor="contactPhone" className="label">Kontakttelefon (valfritt)</label><input id="contactPhone" name="contactPhone" type="tel" defaultValue={copySource?.contactPhone ?? branding.phone?.display ?? ""} maxLength={40} className="input" /></div>
                 <ListingFileInput kind="IMAGE" label="Bilder på objektet" />

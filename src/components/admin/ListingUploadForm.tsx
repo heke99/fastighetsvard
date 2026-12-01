@@ -11,7 +11,12 @@ type UploadGrant = { path: string; token: string; ticket: string; expiresAt: num
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
 type UploadState = "waiting" | "uploading" | "uploaded" | "error";
 const uploadLabels: Record<UploadState, string> = { waiting: "Väntar på uppladdning", uploading: "Laddar upp …", uploaded: "Uppladdad · sparar kopplingen till objektet", error: "Uppladdningen misslyckades · filen finns kvar för nytt försök" };
-const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void } | null>(null);
+const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void; clear: () => void } | null>(null);
+
+export function useListingUploadSelection() {
+  const context = useContext(FilesContext);
+  return context ? { hasFiles: context.files.length > 0, clear: context.clear } : null;
+}
 
 export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; label: string }) {
   const context = useContext(FilesContext);
@@ -170,7 +175,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     setError("Du kan redigera uppgifterna och börja ett nytt försök. Dina valda filer finns kvar.");
   }
 
-  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null, replace }}>
+  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null, replace, clear: () => { setFiles([]); setUploadStates(new Map()); setError(""); } }}>
     {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4"><p className="font-medium text-brand-900">{created.message}</p><Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link></div>}
     {(!created || files.length > 0) && <ActionForm action={submit} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
       {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är redan sparat. Slutför de kvarvarande filerna här.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>

@@ -32,7 +32,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
   const [result, setResult] = useState<AdminFormState>({ status: "idle" });
   const [confirmed, setConfirmed] = useState(false);
   const dirty = JSON.stringify(values) !== saved;
-  const missing = [!values.title.trim() && "Rubrik", !values.description.trim() && "Beskrivning", !hasPublishableAmount(category === "SALE" ? values.price : values.rent, unitAmount, category) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
+  const missing = [values.title.trim().length < 3 && "Rubrik (minst 3 tecken)", values.description.trim().length < 10 && "Beskrivning (minst 10 tecken)", !hasPublishableAmount(category === "SALE" ? values.price : values.rent, unitAmount, category) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
   const fieldError = (name: keyof ListingEditorValues) => result.fieldErrors?.[name]?.join(" ");
 
   useEffect(() => {
@@ -103,7 +103,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
     return <label className="block" key={name}><span className="label">{label}{required ? " *" : ""}</span>
       <input aria-invalid={fieldError(name) ? true : undefined} aria-describedby={fieldError(name) ? `listing-${id}-${name}-error` : undefined} name={name} type={type} required={required} value={values[name]} className="input"
         min={type === "number" ? "0.01" : undefined} step={type === "number" ? "0.01" : undefined}
-        maxLength={name === "title" ? 300 : name === "contactPhone" ? 40 : 200}
+        minLength={name === "title" ? 3 : undefined} maxLength={name === "title" ? 300 : name === "contactPhone" ? 40 : 200}
         onChange={event => { const next = { ...valuesRef.current, [name]: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />
       {fieldError(name) && <p id={`listing-${id}-${name}-error`} className="text-sm text-red-800">{fieldError(name)}</p>}
     </label>;
@@ -116,7 +116,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
       <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">Annonsuppgifter</h3><p role="status" aria-live="polite" className="text-sm text-stone-600">{saving ? "Sparar …" : dirty ? "Osparade ändringar" : "Alla ändringar är sparade"}</p></div>
       <p className="text-sm text-stone-600">{status === "DRAFT" ? "Utkast sparas automatiskt när obligatoriska fält är ifyllda. Publicering görs manuellt." : "Spara dina ändringar när du är klar."} Fält markerade med * är obligatoriska.</p>
       {field("title", "Rubrik", "text", true)}
-      <label className="block"><span className="label">Beskrivning *</span><textarea name="description" aria-invalid={fieldError("description") ? true : undefined} aria-describedby={fieldError("description") ? `listing-${id}-description-error` : undefined} required rows={7} maxLength={10000} className="input" value={values.description} onChange={event => { const next = { ...valuesRef.current, description: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />{fieldError("description") && <p id={`listing-${id}-description-error`} className="text-sm text-red-800">{fieldError("description")}</p>}</label>
+      <label className="block"><span className="label">Beskrivning *</span><textarea name="description" aria-invalid={fieldError("description") ? true : undefined} aria-describedby={fieldError("description") ? `listing-${id}-description-error` : undefined} required rows={7} minLength={10} maxLength={10000} className="input" value={values.description} onChange={event => { const next = { ...valuesRef.current, description: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />{fieldError("description") && <p id={`listing-${id}-description-error`} className="text-sm text-red-800">{fieldError("description")}</p>}</label>
       <div className="grid gap-4 sm:grid-cols-2">
         {category === "SALE" ? field("price", "Pris, kr (tomt = objektets pris)", "number") : field("rent", "Hyra, kr/mån (tomt = objektets hyra)", "number")}
         {field("moveInDate", "Tillträde", "date")}{field("applicationDeadline", "Sista ansökningsdag", "date")}
@@ -127,7 +127,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
     </form>
     {result.message && <p role={result.status === "error" ? "alert" : "status"} className={`rounded-lg p-3 text-sm ${result.status === "error" ? "bg-red-50 text-red-800" : "bg-brand-50 text-brand-800"}`}>{result.message}</p>}
     <SessionRecoveryNotice message={result.message}/>
-    {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsens status är publicerad. Tillgänglighet och ansökningstid avgör om den visas publikt. <Link href={`/admin/annonser/${encodeURIComponent(id)}/forhandsvisning`} className="inline-flex min-h-11 items-center font-semibold underline">Kontrollera förhandsvisning</Link></p>}
+    {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsens status är publicerad. Tillgänglighet och ansökningstid avgör om den visas publikt. <Link href={`/admin/annonser/${encodeURIComponent(id)}/forhandsvisning`} className="inline-flex min-h-11 items-center font-semibold underline">Kontrollera förhandsvisning</Link> · <Link href={`/annons/${encodeURIComponent(slug)}`} className="inline-flex min-h-11 items-center font-semibold underline">Öppna publik annons</Link></p>}
     {status === "SCHEDULED" && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Automatisk schemaläggning stöds inte. Granska annonsen och publicera manuellt när den ska bli tillgänglig.</p>}
     {transitions.length > 0 && <div className="space-y-3 border-t pt-4"><h3 className="font-semibold">Publicering och status</h3>
       {transitions.some(item => item.value === "PUBLISHED") && <div className="rounded-lg border border-stone-200 p-3 text-sm"><h4 className="font-semibold">Kontroll före publicering</h4>{missing.length ? <p className="mt-1 text-red-800">Fyll i: {missing.join(", ")}.</p> : <p className="mt-1 text-brand-800">Rubrik, beskrivning och belopp finns.</p>}{mediaCount === 0 && <p className="mt-1 text-stone-600">Inga annonsbilder finns ännu. Lägg gärna till bilder före publicering.</p>}{!values.contactEmail && !values.contactPhone && <p className="mt-1 text-stone-600">Kontaktuppgifter saknas. Lägg gärna till e-post eller telefon.</p>}</div>}
