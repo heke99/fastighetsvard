@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 import { verifySigningPackage } from "./e2e-signing-package.mjs";
 import { verifyListingMediaRuntime } from "./e2e-listing-media.mjs";
+import { verifyOwnerIsolation } from "./e2e-owner-isolation.mjs";
 import { verifyImportBrowser } from "./e2e-import.mjs";
 import { verifyRentalOccupancyBrowser } from "./e2e-rental-occupancy.mjs";
 import { verifyInternalTransferBrowser } from "./e2e-internal-transfer.mjs";
@@ -936,6 +937,7 @@ await verifyApiTelemetry();
 await verifySigningPackage({ admin, app, organizationId: signingOrg, tenant: attachmentOwner.id,
   tenantCookies: applicant, publisherUserId: signingActor.id, createAccount, request, runFixtureSql, quoteSql });
 await verifyListingMediaRuntime({ app, admin, runFixtureSql });
+await verifyOwnerIsolation({ app, admin, createAccount, runFixtureSql });
 
 await verifyImportBrowser({ app, admin, createAccount, runFixtureSql });
 await verifySavedStateBrowser({ app, admin, createAccount, runFixtureSql });
