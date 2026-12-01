@@ -203,6 +203,8 @@ BEGIN
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',
     'public.current_listing_publication_readiness(text)',
     'public.delete_listing_media_once(text)',
+    'public.review_current_rental_offer(text)',
+    'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)',
     'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp)',
     'public.complete_unit_listings(text,text)',
     'public.change_contract_status(text,public."ContractStatus",public."ContractStatus",text)',
@@ -244,6 +246,8 @@ DECLARE
   v_session_only oid[] := ARRAY[
     'public.current_listing_publication_readiness(text)'::regprocedure::oid,
     'public.delete_listing_media_once(text)'::regprocedure::oid,
+    'public.review_current_rental_offer(text)'::regprocedure::oid,
+    'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)'::regprocedure::oid,
     'public.current_staff_maintenance_queue(jsonb,integer,integer)'::regprocedure::oid,
     'public.acknowledge_current_staff_maintenance(text,text[],text)'::regprocedure::oid,
     'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid,

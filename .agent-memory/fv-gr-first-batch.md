@@ -30,3 +30,7 @@ The migration adds only the table and service-only RPCs. Existing app instances 
 The confirmation still belongs to the admin action. The PostgreSQL command derives the actor and property permission, then writes the media deletion, existing Storage cleanup trigger, audit, and stable operation receipt together. A repeated request receives the same result after a new property permission check. The scheduled worker processes the committed cleanup key.
 
 FV-GR-053: a renewed upload could recreate a deliberately removed photo after its permanent Storage cleanup finished. The canonical recovery and append commands now reject a media identity with a committed removal receipt while holding the existing unit lock. A new selection uses a new identity. The authenticated SQL suite checks one audit, receipt replay, cleanup intent, property denial, and stale upload rejection.
+
+## FV-GR-008 reviewed offer terms
+
+Application detail shows the actual rent and access date calculated by PostgreSQL. The staff form sends those values and the reviewed application version together. The scoped send command takes the canonical unit, application and listing locks, checks all three reviewed values, then calls the existing offer command. Its legacy signature still serves an older app during database-first rollout. The SQL test changes the rent and access date after review, expects PT409, then sends a freshly reviewed quote and verifies the stored terms.

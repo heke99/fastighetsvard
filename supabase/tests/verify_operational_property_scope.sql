@@ -8,6 +8,7 @@ DECLARE
   v_auth_id uuid := gen_random_uuid();
   v_owner_role text;
   v_context jsonb;
+  v_offer_review jsonb;
   v_reviewed_a timestamp;
   v_current_a timestamp;
   v_reviewed_b timestamp;
@@ -158,9 +159,38 @@ BEGIN
     RAISE EXCEPTION 'owner could not review an assigned application';
   END IF;
   PERFORM public.change_application_status(v_prefix || '-application-a', 'RECEIVED', 'UNDER_REVIEW');
-  IF public.send_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'status' <> 'SENT' THEN
-    RAISE EXCEPTION 'owner could not send an offer on the assigned property';
+  v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  IF (v_offer_review->>'rent')::numeric IS DISTINCT FROM 5000::numeric
+    OR public.review_current_rental_offer(v_prefix || '-application-b') IS NOT NULL THEN
+    RAISE EXCEPTION 'offer review returned incorrect or unscoped terms';
   END IF;
+  RESET ROLE;
+  UPDATE public."Listing" SET rent = 5200, "moveInDate" = CURRENT_TIMESTAMP + interval '10 days'
+  WHERE id = v_prefix || '-listing-a';
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric, (v_offer_review->>'startsAt')::timestamp);
+    RAISE EXCEPTION 'stale rent and start date could be sent';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
+  END;
+  v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  IF public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
+      (v_offer_review->>'startsAt')::timestamp)->>'status' IS DISTINCT FROM 'SENT' THEN
+    RAISE EXCEPTION 'owner could not send the reviewed offer';
+  END IF;
+  RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."Offer" WHERE "applicationId" = v_prefix || '-application-a'
+      AND "offeredRent" = (v_offer_review->>'rent')::numeric
+      AND "offeredStartDate" = (v_offer_review->>'startsAt')::timestamp
+  ) THEN
+    RAISE EXCEPTION 'the sent terms differed from the reviewed snapshot';
+  END IF;
+  SET LOCAL ROLE authenticated;
 
   BEGIN
     PERFORM public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED');

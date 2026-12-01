@@ -133,19 +133,32 @@ export async function withdrawRentalApplication(applicationId: string, personId:
   });
 }
 
+export async function reviewRentalOffer(applicationId: string) {
+  const client = await createServerSupabaseClient();
+  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string } | null>(
+    client, "review_current_rental_offer", { p_application_id: applicationId },
+  );
+}
+
 export async function sendRentalOffer(input: {
   applicationId: string;
   expiresAt: Date;
   expectedApplicationVersion?: number;
+  reviewedTerms?: { rent: string; startsAt: string };
 }) {
   const client = await createServerSupabaseClient();
   if (!Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
     throw new Error("Erbjudandets svarstid måste ligga i framtiden.");
   }
-  const receipt = await rpc<Record<string, unknown>>(client, "send_rental_offer", {
+  const receipt = await rpc<Record<string, unknown>>(client,
+    input.reviewedTerms ? "send_reviewed_rental_offer" : "send_rental_offer", {
     p_application_id: input.applicationId,
     p_expires_at: input.expiresAt.toISOString(),
     p_expected_application_version: input.expectedApplicationVersion ?? null,
+    ...(input.reviewedTerms && {
+      p_expected_rent: input.reviewedTerms.rent,
+      p_expected_starts_at: input.reviewedTerms.startsAt,
+    }),
   });
   const expiresAt = typeof receipt?.expiresAt === "string" ? utcTimestampForClient(receipt.expiresAt) : undefined;
   if (!receipt || receipt.applicationId !== input.applicationId || receipt.status !== "SENT" ||

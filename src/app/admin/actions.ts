@@ -835,7 +835,17 @@ export async function sendOfferAction(_previous: AdminFormState, formData: FormD
   const user = await requireOperationalPermission("offers", "create");
   const applicationId = String(formData.get("applicationId") ?? "");
   try {
-    await sendOffer(user.organizationId!, applicationId, { actorUserId: user.id });
+    const applicationVersion = z.coerce.number().int().positive().max(2147483647).safeParse(formData.get("applicationVersion"));
+    const rent = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/).safeParse(formData.get("reviewedRent"));
+    const startsAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/).safeParse(formData.get("reviewedStartsAt"));
+    if (!applicationVersion.success || !rent.success || !startsAt.success) {
+      return { status: "error", message: "Ladda om ansökan och granska hyra och tillträde igen." };
+    }
+    await sendOffer(user.organizationId!, applicationId, {
+      actorUserId: user.id,
+      expectedApplicationVersion: applicationVersion.data,
+      reviewedTerms: { rent: rent.data, startsAt: startsAt.data },
+    });
     revalidatePath("/admin/ansokningar");
     revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
     revalidatePath("/mina-sidor/ansokningar");

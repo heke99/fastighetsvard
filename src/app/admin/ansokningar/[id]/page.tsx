@@ -11,6 +11,7 @@ import { changeApplicationStatusFormAction, sendApplicationOfferFormAction } fro
 import { getAdminApplicationDetail } from "@/lib/repositories/admin-records";
 import { ApplicationProgress } from "@/components/admin/ApplicationProgress";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { reviewRentalOffer } from "@/lib/repositories/rental-operations";
 import { isOpenOffer } from "@/lib/offer-availability";
 import { hasPermission } from "@/lib/permissions";
 
@@ -65,6 +66,8 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const sentOffer = offers.find(offer => offer.status === "SENT");
   const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || !isOpenOffer(sentOffer));
   const canSendOffer = canOffer && ((status === "OFFER_SENT" && canRenewOffer) || (["QUALIFIED","UNDER_REVIEW","VIEWING_BOOKED","VIEWING_OFFERED"].includes(status) && !sentOffer));
+  const review = canSendOffer ? await reviewRentalOffer(application.id).catch(() => null) : null;
+  const canConfirmOffer = review && Number.isFinite(review.rent) && Number(review.rent) > 0;
   const acceptedCoApplicants = members.filter((member) => member.role === "CO_APPLICANT");
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
   const fields = [
@@ -109,7 +112,17 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
             {next === "NEEDS_SUPPLEMENT" && <SupplementRequestFields />}
             {["NOT_QUALIFIED", "CLOSED"].includes(next) && <label className="flex min-h-11 max-w-xs items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat ansökan och bekräftar ändringen till {applicationStatusOptions.find(option => option.value === next)?.label.toLocaleLowerCase("sv-SE")}.</span></label>}
           </ActionForm>)}
-          {canSendOffer && <ActionForm action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary"><input type="hidden" name="applicationId" value={application.id} /><label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag bekräftar att ett erbjudande ska skickas till den här sökanden.</span></label></ActionForm>}
+          {canSendOffer && !canConfirmOffer && (
+            <p className="text-sm text-amber-900">Hyra och tillträde kunde inte bekräftas. Kontrollera annonsen och ladda om ansökan.</p>
+          )}
+          {canConfirmOffer && <ActionForm action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary">
+            <input type="hidden" name="applicationId" value={application.id} />
+            <input type="hidden" name="applicationVersion" value={review.applicationVersion} />
+            <input type="hidden" name="reviewedRent" value={String(review.rent)} />
+            <input type="hidden" name="reviewedStartsAt" value={review.startsAt} />
+            <p className="text-sm text-stone-700">Hyra {Number(review.rent).toLocaleString("sv-SE")} kr/mån. Tillträde {formatDate(review.startsAt)}.</p>
+            <label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat hyran och tillträdet och vill skicka erbjudandet till sökanden.</span></label>
+          </ActionForm>}
         </div> : <p className="text-sm text-stone-600">Det finns inga åtgärder du kan utföra i ansökans nuvarande läge med dina behörigheter.</p>}
       </section>
       <section className="card space-y-2 p-5">
