@@ -18,7 +18,7 @@ export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTit
   return <form action={action} className="card mt-6 space-y-5 p-5 sm:p-7">
     <input type="hidden" name="operationId" value={operationId}/><div className="hidden" aria-hidden="true"><label htmlFor="website">Webbplats (lämnas tom)</label><input id="website" name="website" tabIndex={-1} autoComplete="off" defaultValue=""/></div>
     {state.status==="error"&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{state.message}</p>}
-    <p className="text-sm text-stone-600">Du behöver inget konto. Fält markerade med * är obligatoriska.</p>
+    <p className="text-sm text-stone-600">{kind==="interest" && "Du behöver inget konto. "}Fält markerade med * är obligatoriska.</p>
     {input("name","Namn *",{required:true,maxLength:150,autoComplete:"name"})}
     <div className="grid gap-4 sm:grid-cols-2">{input("email","E-post *",{required:true,type:"email",maxLength:254,autoComplete:"email"})}{input("phone","Telefonnummer *",{required:true,type:"tel",maxLength:40,autoComplete:"tel"})}</div>
     {kind==="maintenance" ? <>
@@ -26,7 +26,7 @@ export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTit
       {input("city","Ort *",{required:true,maxLength:100,autoComplete:"address-level2"})}
       <fieldset><legend className="label">Var finns felet?</legend><div className="flex flex-wrap gap-4">{[["no","Lägenhet eller lokal"],["yes","Gemensamt utrymme"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input type="radio" name="commonArea" value={value} checked={commonArea===value} onChange={()=>setCommonArea(value)}/>{label}</label>)}</div></fieldset>
       {commonArea==="no"?input("apartmentNumber","Lägenhets- eller objektnummer *",{required:true,maxLength:40}):<input type="hidden" name="apartmentNumber" value=""/>}
-      <fieldset><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja, efter att mitt tillstånd har verifierats"],["no","Nej, kontakta mig för att boka tid"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
+      <fieldset><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
       {textarea("description","Beskriv vad som är fel *",true,4000)}
     </>:<>
       <input type="hidden" name="listingSlug" value={listingSlug}/>
