@@ -10,7 +10,7 @@ import {
 import { getMyApplicationPrefill } from "@/lib/repositories/application-prefill";
 import { ApplicationForm } from "./ApplicationForm";
 
-export const metadata = { title: "Ansök om bostad" };
+export const metadata = { title: "Ansök om objekt" };
 export const dynamic = "force-dynamic";
 
 export default async function ApplyPage({
@@ -27,9 +27,9 @@ export default async function ApplyPage({
   if (!listing) notFound();
 
   const [activeContract, existingApplication, prefill] = await Promise.all([
-    getCurrentActiveTenancy(),
+    listing.category === "RENTAL" ? getCurrentActiveTenancy() : null,
     hasCurrentActiveApplication(String(listing.id)),
-    getMyApplicationPrefill(),
+    listing.category === "RENTAL" ? getMyApplicationPrefill() : null,
   ]);
 
   return (

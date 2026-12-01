@@ -11,24 +11,39 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
   if (!parsed.success) return { status: "error", message: "Kontrollera uppgifterna och försök igen.", fields: Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), "Kontrollera fältet."])) };
   const { operationId, website: _honeypot, ...raw } = parsed.data;
   const payload = { ...raw, ...("commonArea" in raw ? { commonArea: raw.commonArea === "yes" } : {}) };
-  const admin = createAdminClient();
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   try {
+    const admin = createAdminClient();
+    const brandSlug = getBranding().brandSlug;
+    const requestHash = hash(JSON.stringify(payload));
     const ip = (await getClientIp()) ?? "unknown";
     const checks = [
       { scope: "public-intake-ip", subject: hash(ip), limit: ip==="unknown" ? 20 : 10, window: 3600 },
       { scope: "public-intake-email", subject: hash(raw.email), limit: 4, window: 3600 },
-      { scope: "public-intake-global", subject: getBranding().brandSlug, limit: 120, window: 3600 },
+      { scope: "public-intake-global", subject: brandSlug, limit: 120, window: 3600 },
     ];
     for (const check of checks) {
       const { data, error } = await admin.rpc("consume_rate_limit", {p_scope:check.scope,p_subject:check.subject,p_limit:check.limit,p_window_seconds:check.window});
-      if (error || data?.allowed !== true) return { status:"error", message:"För många försök eller tillfälligt avbrott. Försök senare eller kontakta oss." };
+      if (error || data?.allowed !== true) {
+        // A rate-limited caller may only recover an exact existing receipt.
+        // Never invoke a create RPC here, including when a row is deleted concurrently.
+        const { data: brand, error: brandError } = await admin.from("Brand").select("id,organizationId").eq("slug",brandSlug).eq("status","ACTIVE").maybeSingle();
+        if (!brandError && brand) {
+          const { data: saved, error: savedError } = await admin.from("PublicIntake").select("id,maintenanceRequestId").eq("brandId",brand.id).eq("organizationId",brand.organizationId).eq("operationId",operationId).eq("kind",kind).eq("requestHash",requestHash).maybeSingle();
+          if (!savedError && saved) {
+            if (kind === "interest") return {status:"saved", reference:String(saved.id), message:"Din intresseanmälan är registrerad."};
+            const { data: request, error: requestError } = await admin.from("MaintenanceRequest").select("requestNumber").eq("organizationId",brand.organizationId).eq("id",saved.maintenanceRequestId).maybeSingle();
+            if (!requestError && request?.requestNumber != null) return {status:"saved", reference:String(request.requestNumber), message:"Din felanmälan är registrerad."};
+          }
+        }
+        return { status:"error", message:"För många försök eller tillfälligt avbrott. Försök senare eller kontakta oss." };
+      }
     }
     const { data, error } = await admin.rpc("submit_public_intake", {
-      p_brand_slug: getBranding().brandSlug, p_operation_id: operationId, p_kind: kind, p_payload: payload,
-      p_request_hash: hash(JSON.stringify(payload)),
+      p_brand_slug: brandSlug, p_operation_id: operationId, p_kind: kind, p_payload: payload,
+      p_request_hash: requestHash,
     });
-    if (error || !data?.id) {
+    if (error || !data?.id || (kind === "maintenance" && data.requestNumber == null)) {
       console.error("Public intake RPC failed", { kind, code: error?.code ?? "missing_receipt" });
       return { status:"error", message: error?.code==="PT409" ? "Detta inskick har redan behandlats med andra uppgifter. Ladda om sidan för en ny anmälan." : "Anmälan kunde inte bekräftas. Försök igen med samma uppgifter eller kontakta oss." };
     }

@@ -6,7 +6,7 @@ const common = z.object({
   operationId: z.string().uuid(),
   name: z.string().trim().min(2).max(150),
   email: z.string().trim().email().max(254).transform(s => s.toLowerCase()),
-  phone: z.string().trim().min(5).max(40).regex(/^[+0-9() .-]+$/),
+  phone: z.string().trim().min(5).max(40).regex(/^\+?[0-9() .-]+$/).refine(value => value.replace(/\D/g, "").length >= 5 && value.replace(/\D/g, "").length <= 15, "Ange ett giltigt telefonnummer."),
   website: z.string().max(0),
 });
 export const maintenanceIntakeSchema = common.extend({
