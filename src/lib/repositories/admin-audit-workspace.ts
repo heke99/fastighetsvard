@@ -3,6 +3,7 @@ import { requirePermission } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { auditDateBoundary, type AuditFilters } from "@/lib/admin-audit";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
+import { normalizedAuditKey, redactAuditSecrets } from "@/lib/audit-redaction";
 
 // Audit snapshots are untrusted historical JSON, including nested relations.
 function snapshotPersonReferences(...snapshots: unknown[]) {
@@ -14,19 +15,25 @@ function snapshotPersonReferences(...snapshots: unknown[]) {
     if (!value || typeof value !== "object") return;
     if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
     for (const [key, item] of Object.entries(value)) {
-      // Historical snapshots may contain either scalar references or embedded
-      // person objects. An embedded identity without a usable id is not safe.
-      const nestedPerson = /^(person|tenant|coTenant|applicant|mainApplicant|coApplicant|customer)$/i.test(key)
-        && item !== null && typeof item === "object" && !Array.isArray(item);
-      const references = /personId$/i.test(key) && item != null ? [item]
-        : /personIds$/i.test(key) && item != null ? (Array.isArray(item) ? item : [null])
-        : nestedPerson ? [(item as Record<string, unknown>).id] : [];
+      const normalized = normalizedAuditKey(key);
+      // Older JSON may use snake_case, plural nested objects or scalar
+      // identity references. An embedded identity without a usable id is unsafe.
+      const singular = /^(person|tenant|cotenant|applicant|mainapplicant|coapplicant|customer)$/;
+      const plural = /^(persons|people|tenants|cotenants|applicants|coapplicants|customers)$/;
+      const embeddedId = (entry: unknown) =>
+        entry && typeof entry === "object" && !Array.isArray(entry)
+          ? (entry as Record<string, unknown>).id : null;
+      const references = /personid$/.test(normalized) && item != null ? [item]
+        : /personids$/.test(normalized) && item != null ? (Array.isArray(item) ? item : [null])
+        : singular.test(normalized) && item != null ? [embeddedId(item)]
+        : plural.test(normalized) && item != null ? (Array.isArray(item) ? item.map(embeddedId) : [null])
+        : [];
       for (const id of references) {
         if (typeof id !== "string" || !id.trim() || id.length > 200) { unsafe = true; return; }
         ids.add(id);
         if (ids.size > 50) { unsafe = true; return; }
       }
-      if (key === "protectedIdentity" && item !== false && item != null) historical = true;
+      if (normalized === "protectedidentity" && item !== false) historical = true;
       visit(item, depth + 1);
     }
   }
@@ -59,7 +66,10 @@ export async function listAdminAuditWorkspace(organizationId: string, filters: A
   }
   const events = result.data ?? [];
   const labels = await readWorkspaceUserLabels(organizationId, events.map(event => event.userId).filter((id): id is string => Boolean(id)));
-  const directPersonIds = events.filter(event => event.entityType === "person").map(event => event.entityId).filter((id): id is string => Boolean(id));
+  const directPersonIds = events.flatMap(event => [
+    event.entityType === "person" ? event.entityId : null,
+    event.actorType === "person" ? event.actorId : null,
+  ]).filter((id): id is string => typeof id === "string" && Boolean(id.trim()));
   const targetUserIds = [...new Set(events.filter(event => event.entityType === "user").map(event => event.entityId).filter((id): id is string => Boolean(id)))];
   const admin = createAdminClient();
   const targetUsers = targetUserIds.length
@@ -84,6 +94,7 @@ export async function listAdminAuditWorkspace(organizationId: string, filters: A
     // Historical protection and unresolved references fail closed for every entity type.
     const ref = references[index];
     const protectedDetails = ref.unsafe || ref.historical || [...ref.ids].some(id => protection.get(id) !== false) ||
-      (directIdentity && (!personId || protection.get(personId) !== false));
-    return { ...event, ...(protectedDetails ? { before: null, after: null } : {}), protectedDetails, actorName: event.userId ? labels.get(event.userId)?.name ?? "Tidigare användare" : event.actorType === "system" ? "System" : event.actorType === "api_key" ? "API-nyckel" : "Annan aktör" }; }), total };
+      (directIdentity && (!personId || protection.get(personId) !== false)) ||
+      (event.actorType === "person" && (!event.actorId || protection.get(event.actorId) !== false));
+    return { ...event, before: protectedDetails ? null : redactAuditSecrets(event.before), after: protectedDetails ? null : redactAuditSecrets(event.after), protectedDetails, actorName: event.userId ? labels.get(event.userId)?.name ?? "Tidigare användare" : event.actorType === "system" ? "System" : event.actorType === "api_key" ? "API-nyckel" : "Annan aktör" }; }), total };
 }

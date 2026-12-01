@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getWorkOrderWorkspaceDetail, listWorkOrderWorkspace } from "@/lib/repositories/work-order-workspace";
 import { isWorkOrderScheduleOverdue, parseWorkOrderFilters, workOrderFilterQuery } from "@/lib/work-order-workspace";
 import { listWorkspaceNotes } from "@/lib/repositories/maintenance-workspace";
-import { listNotes, listNotesForEntities } from "@/lib/repositories/notes";
+import { listNotes, listNotesForEntities, listNotesPage } from "@/lib/repositories/notes";
+import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
@@ -162,4 +163,19 @@ describe("work-order navigation and time labels", () => {
     expect(isWorkOrderScheduleOverdue("CANCELLED", "2026-12-01T11:00:00", now)).toBe(false);
     expect(isWorkOrderScheduleOverdue("BOOKED", null, now)).toBe(false);
   });
+});
+
+it("notes history remains reachable beyond 1000 rows and recounts an out-of-range page", async()=>{
+  const notes=Array.from({length:1051},(_,i)=>({id:String(i),organizationId:"org-a",entityType:"PROPERTY",entityId:"property",deletedAt:null,body:"Note "+i,authorUserId:null}));
+  notes.push({id:"foreign",organizationId:"org-b",entityType:"PROPERTY",entityId:"property",deletedAt:null,body:"foreign",authorUserId:null});
+  const calls=database({Note:notes},true);
+  const last=await listNotesPage({organizationId:"org-a",entityType:"PROPERTY",entityId:"property",page:22,pageSize:50});
+  expect(last.total).toBe(1051);
+  expect(last.items.map(row=>row.id)).toEqual(["1050"]);
+  expect(await listNotesPage({organizationId:"org-a",entityType:"PROPERTY",entityId:"property",page:99,pageSize:50})).toEqual({items:[],total:1051});
+  expect(calls.filter(call=>call.table==="Note").every(call=>call.filters.some(filter=>filter[1]==="organizationId"&&filter[2]==="org-a"))).toBe(true);
+});
+it.each([null,undefined])("unverified protection marker %s masks names even with an email fallback",async protectedIdentity=>{
+  database({User:[{id:"staff",organizationId:"org-a",personId:"person",email:"private@example.invalid"}],Person:[{id:"person",organizationId:"org-a",firstName:"Private",lastName:"Name",protectedIdentity}]});
+  expect((await readWorkspaceUserLabels("org-a",["staff"],true)).get("staff")).toEqual({id:"staff",name:"Skyddad användare"});
 });

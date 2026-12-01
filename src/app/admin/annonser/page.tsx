@@ -18,7 +18,7 @@ import {
   deleteListingAction,
   uploadListingMediaAction,
 } from "../actions";
-import { listNotesForEntities } from "@/lib/repositories/notes";
+import { listNotesPage } from "@/lib/repositories/notes";
 import { listingTransitions } from "@/lib/state-machines";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { listAdminListings } from "@/lib/repositories/admin-records";
@@ -32,7 +32,7 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[]; anteckningssida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
@@ -67,11 +67,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
     user.organizationId, detailId ? undefined : q, detailId ? 0 : (page - 1) * pageSize, detailId ? 1 : pageSize, readScope, creating ? createScope : [], detailId, detailId ? {} : creating ? { choiceUnitId: selectedUnitId, choiceSearch: selectedUnitId ? undefined : choiceSearch, choiceAddress } : { status, category, unitId, propertyId },
   );
 
-  const notesByListing = await listNotesForEntities({
-    organizationId: user.organizationId,
-    entityType: "LISTING",
-    entityIds: detailId ? listings.map((listing) => listing.id) : [],
-  });
+  const awaitedNotesPage = (await searchParams).anteckningssida;
+  const notePage = parseAdminPage(awaitedNotesPage, pageSize);
+  const noteHistory = detailId && listings[0]?.id === detailId
+    ? await listNotesPage({ organizationId: user.organizationId, entityType: "LISTING", entityId: detailId, page: notePage, pageSize })
+    : { items: [], total: 0 };
 
   const updateScope = propertyScopeForPermission(user, "listings", "update");
   const applicationsScope = propertyScopeForPermission(user, "applications", "read");
@@ -140,17 +140,18 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
                     </div>
                   )}
-                      <details>
+                      <details open={Boolean((awaitedNotesPage))}>
                         <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
-                          Anteckningar ({notesByListing.get(l.id)?.length ?? 0})
+                          Anteckningar ({noteHistory.total})
                         </summary>
                         <div className="mt-2 min-w-0">
                           <NotesPanel
                             entityType="LISTING"
                             entityId={l.id}
-                            notes={notesByListing.get(l.id) ?? []}
+                            notes={noteHistory.items}
                             canWrite={canWriteNotes && canUpdate}
                           />
+                          <AdminPagination page={notePage} total={noteHistory.total} pageSize={pageSize} parameter="anteckningssida" query={{ ...listParams, hantera: l.id }} />
                         </div>
                       </details>
                   {canDelete && l.status === "DRAFT" && (
