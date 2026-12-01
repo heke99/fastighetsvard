@@ -16,7 +16,7 @@ export interface StaffMessageFormState {
 }
 export interface StaffMessageHistoryItem {
   id: string; subject: string; body: string; isImportant: boolean; recipientCount: number;
-  createdAt: string; propertyName: string; storedCount: number; readCount: number; actorName: string;
+  createdAt: string; propertyName: string; storedCount: number; readCount: number; reachableCount: number; manualFollowUpCount: number; actorName: string;
 }
 
 export const STAFF_MESSAGE_TEMPLATES = [

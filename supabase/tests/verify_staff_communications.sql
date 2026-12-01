@@ -188,7 +188,14 @@ DECLARE item jsonb;
 BEGIN
   SELECT value INTO item FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items')
     WHERE value->>'id'=current_setting('ux.message_batch');
-  IF (item->>'storedCount')::integer <> 2 OR (item->>'readCount')::integer <> 1 THEN RAISE EXCEPTION 'delivery_read_status_incorrect'; END IF;
+  IF (item->>'storedCount')::integer <> 2 OR (item->>'readCount')::integer <> 1
+    OR item->>'reachableCount' IS DISTINCT FROM '1' OR item->>'manualFollowUpCount' IS DISTINCT FROM '0' THEN
+    RAISE EXCEPTION 'delivery_read_status_incorrect'; END IF;
+  SELECT value INTO item FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items')
+    WHERE value->>'isImportant' = 'true';
+  IF item->>'storedCount' IS DISTINCT FROM '3' OR item->>'readCount' IS DISTINCT FROM '0'
+    OR item->>'reachableCount' IS DISTINCT FROM '1' OR item->>'manualFollowUpCount' IS DISTINCT FROM '2' THEN
+    RAISE EXCEPTION 'important_follow_up_incorrect'; END IF;
 END;
 $history_receipt$;
 RESET ROLE;

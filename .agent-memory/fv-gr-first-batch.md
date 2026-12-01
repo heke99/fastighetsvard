@@ -189,3 +189,7 @@ FV-GR-059 arose when the guest receipt recovery added two cases that disable for
 ## FV-GR-049 operational queue health
 
 The authorized cron response and structured completion event now include six independent queue snapshots with pending, retrying, terminal failure, and oldest pending fields. HTTP handling remains independent of the snapshot and a failed read is recorded as unavailable rather than zero counts. The SQL test used the real service role and checked retry, terminal failure, exclusion of delivered jobs, oldest timestamp, and the browser-role ACL. The worker tests check snapshot reporting through the authorized handler. Deployment alert configuration has not been modified.
+
+## FV-GR-040 message reach
+
+Staff history distinguishes copies stored, currently reachable verified accounts, and read copies. Important notifications report the number of unread recipients who cannot currently access their copy, without exposing any names. The authenticated SQL communication suite verified counts for both optional and important notices and preserved the existing organization and resident isolation. Full staff browser verification remains pending.
