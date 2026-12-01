@@ -179,6 +179,7 @@ BEGIN
     'public.send_current_staff_message(text,text,text,boolean,text,text,text)',
     'public.current_staff_message_history(integer,integer)',
     'public.current_staff_invoice_work_order(text,public."WorkOrderStatus",text)',
+    'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)',
 
     'public.current_staff_maintenance_queue(jsonb,integer,integer)',
     'public.acknowledge_current_staff_maintenance(text,text[],text)',
@@ -271,6 +272,7 @@ DECLARE
     'public.current_staff_message_history(integer,integer)'::regprocedure::oid,
     'public.current_staff_invoice_work_order(text,public."WorkOrderStatus",text)'::regprocedure::oid,
     'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)'::regprocedure::oid,
+    'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)'::regprocedure::oid,
     -- Internal helper has no external caller, including service_role.
     'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
     'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid

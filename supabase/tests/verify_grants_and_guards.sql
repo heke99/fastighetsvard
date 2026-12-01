@@ -62,6 +62,7 @@ DECLARE
     'send_current_staff_message',
     'current_staff_message_history',
     'current_staff_invoice_work_order',
+    'create_current_maintenance_work_order',
 
     'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location',
     'app_can_read_application_member','app_can_read_contract_party',

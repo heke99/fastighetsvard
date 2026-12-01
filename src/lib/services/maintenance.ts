@@ -118,6 +118,7 @@ export async function changeMaintenanceStatus(
 }
 
 export interface WorkOrderInput {
+  operationId?: string;
   requestId?: string;
   supplierId?: string;
   assigneeUserId?: string;
@@ -138,7 +139,7 @@ export async function createWorkOrder(
     ...input,
     actorUserId,
   });
-  if (input.requestId && order.maintenanceStatusChanged) {
+  if (!order.replayed && input.requestId && order.maintenanceStatusChanged) {
     await notifyStatus(organizationId, input.requestId);
   }
   return order;

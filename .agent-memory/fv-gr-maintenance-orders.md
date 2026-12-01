@@ -1,0 +1,3 @@
+# FV-GR-023 replacement work orders
+
+The staff complaint form sends a stable operation ID for the same submission and rotates it after confirmed success. The authenticated command verifies the writer, locks the complaint, allows one active order, and reuses the existing creation and status commands. Terminal cancelled/invoiced orders do not prevent an intentional new order. Legacy callers retain their existing signature during rollout. Local Supabase SQL verified permissions, identical-request replay, rejection of changed content under the same ID, rejection of a competing active order, and a new identical replacement after cancellation. Browser verification and deployment remain pending.

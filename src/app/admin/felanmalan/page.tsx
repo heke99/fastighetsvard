@@ -234,7 +234,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     Skapa arbetsorder
                   </summary>
                   <div className="mt-3">
-                    <ActionForm action={createWorkOrderAction} submitLabel="Skapa arbetsorder">
+                    <ActionForm action={createWorkOrderAction} submitLabel="Skapa arbetsorder" initialOperationId={randomUUID()}>
                       <input type="hidden" name="requestId" value={r.id} />
                       <input type="hidden" name="title" value={`Felanmälan #${r.requestNumber}: ${r.title}`} />
                       <div className="grid gap-3 sm:grid-cols-2">

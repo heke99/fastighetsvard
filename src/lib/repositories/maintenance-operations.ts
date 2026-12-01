@@ -9,6 +9,8 @@ import type {
 
 const messages: Record<string, string> = {
   maintenance_work_order_exists: "En arbetsorder finns redan för felanmälan. Ladda om för att öppna den.",
+  maintenance_guest_location_required: "Bekräfta platsen för felanmälan innan du skapar en arbetsorder.",
+  idempotency_key_reused_with_different_request: "Det här försöket har redan skapat en arbetsorder med andra uppgifter. Ladda om ärendet.",
   maintenance_work_order_closed: "En arbetsorder kan inte skapas för ett avslutat eller avvisat ärende.",
   work_order_schedule_required: "Ange datum och tid för bokningen.",
   work_order_supplier_required: "Välj entreprenör innan arbetsordern erbjuds.",
@@ -116,6 +118,7 @@ export function changeMaintenanceStatusCommand(input: {
 
 export async function createWorkOrderCommand(input: {
   organizationId: string;
+  operationId?: string;
   requestId?: string;
   supplierId?: string;
   assigneeUserId?: string;
@@ -126,7 +129,9 @@ export async function createWorkOrderCommand(input: {
   scheduledAt?: Date;
   actorUserId?: string;
 }) {
-  const receipt = await command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
+  const receipt = input.requestId && input.operationId
+    ? await createCurrentMaintenanceWorkOrder(input.requestId, input.operationId, input)
+    : await command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
     p_organization_id: input.organizationId,
     p_request_id: input.requestId ?? null,
     p_supplier_id: input.supplierId ?? null,
@@ -142,6 +147,28 @@ export async function createWorkOrderCommand(input: {
     throw new Error("Arbetsorderns skapande kunde inte bekräftas. Kontrollera felanmälan innan du försöker igen.");
   }
   return receipt;
+}
+
+async function createCurrentMaintenanceWorkOrder(requestId: string, operationId: string, input: {
+  supplierId?: string; title: string; description: string; priority?: MaintenancePriority;
+  accessInfo?: string; scheduledAt?: Date;
+}) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("create_current_maintenance_work_order", {
+    p_request_id: requestId,
+    p_supplier_id: input.supplierId ?? null,
+    p_title: input.title,
+    p_description: input.description,
+    p_priority: input.priority ?? "NORMAL",
+    p_access_info: input.accessInfo ?? null,
+    p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
+    p_operation_id: operationId,
+  });
+  if (error) {
+    const key = Object.keys(messages).find(candidate => error.message.includes(candidate));
+    throw new Error(key ? messages[key] : "Arbetsorderns skapande kunde inte bekräftas. Försök igen med samma uppgifter.");
+  }
+  return data;
 }
 
 export async function changeWorkOrderStatusCommand(input: {

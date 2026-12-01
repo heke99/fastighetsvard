@@ -923,6 +923,7 @@ const workOrderSchema = z.object({
   priority: z.string().optional(),
   accessInfo: z.string().optional(),
   scheduledAt: z.string().optional(),
+  operationId: z.string().uuid().optional(),
 });
 
 export async function createWorkOrderAction(
@@ -933,9 +934,11 @@ export async function createWorkOrderAction(
     await requireStaff();
     const user = await requirePermission("workorders", "create");
     const data = workOrderSchema.parse(Object.fromEntries(formData.entries()));
+    if (data.requestId && !data.operationId) return { status: "error", message: "Skapandeförsöket saknar en giltig nyckel. Ladda om sidan." };
     const workOrder = await createWorkOrder(
       user.organizationId!,
       {
+        operationId: data.operationId,
         requestId: data.requestId || undefined,
         supplierId: data.supplierId || undefined,
         title: data.title,
@@ -948,7 +951,7 @@ export async function createWorkOrderAction(
     );
     revalidatePath("/admin/arbetsorder");
     revalidatePath("/admin/felanmalan");
-    return { status: "success", message: `Arbetsorder #${workOrder.orderNumber} skapad.` };
+    return { status: "success", message: `Arbetsorder #${workOrder.orderNumber} skapad.`, data: { nextOperationId: randomUUID() } };
   } catch (e) {
     return errState(e);
   }
