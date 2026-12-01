@@ -803,7 +803,7 @@ export async function runImportAction(
       }
       const { rows, errors } = parseTenantCsv(csv);
       if (errors.length) return { status: "error", message: errors.join(" "), data: { previewProof } };
-      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv");
+      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv", csv);
     }
     if (result.job.complete) revalidatePath("/admin/hyresgaster");
     return {

@@ -1,0 +1,6 @@
+# FV-GR-034 and FV-GR-035
+
+- Completed import jobs can reconsider one explicitly selected skipped row with the verified mapped source. Both the initial batch and the retry invoke the canonical row evaluator and tenant registration command. Successful rows are untouched, and the retry has an operation receipt and writes its audit in the same transaction.
+- From the import log, an operator can reload the original file, remap columns, and generate the correction file from saved results. New jobs compare both normalized JSON and the exact mapped CSV SHA-256. Legacy jobs lack the original mapped CSV fingerprint, so verification uses the normalized JSON digest and the page explains that limitation. Reopening a source never saves its contents or changes retention.
+- Local PostgreSQL test verify_resumable_tenant_import.sql passed, including actual service-role calls, unrelated actor denial, changed source digest denial, successful-row denial, initial still-skipped result, replay after business state changed, fresh reconsideration, audit count, and no retained source.
+- scripts/e2e-import.mjs now checks incorrect source rejection and byte-for-byte correction-file reconstruction after selecting the original file. Exact-revision Chromium results are pending integration CI.

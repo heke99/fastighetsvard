@@ -12,7 +12,7 @@ export function ImportInteractive({ selectedJob }: { selectedJob?: TenantImportP
   useEffect(() => setMounted(true), []);
   if (!mounted) return <p className="card p-5 text-sm text-stone-600" role="status">Importverktyget laddas…</p>;
   return <>
-    {selectedJob && <ImportJobProgress key={selectedJob.id} initialJob={selectedJob} />}
-    <ImportWizard />
+    {selectedJob && <ImportJobProgress key={[selectedJob.id, selectedJob.successRows, selectedJob.errorRows, selectedJob.skippedRows].join(":")} initialJob={selectedJob} />}
+    <ImportWizard key={selectedJob?.id ?? "new"} reviewJob={selectedJob} />
   </>;
 }

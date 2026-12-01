@@ -69,7 +69,7 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
       {!job.complete && (!automatic || state.status === "error") && <button type="button" disabled={!hydrated || pending} className="btn-primary" onClick={() => { setAutomatic(true); command(); }}>Fortsätt importen</button>}
       {!job.complete && automatic && state.status !== "error" && <button type="button" className="btn-secondary" onClick={() => setAutomatic(false)}>Pausa efter pågående del</button>}
       {!job.complete && <button type="button" disabled={!hydrated || pending} className="btn-secondary" onClick={() => { setAutomatic(false); command("cancel"); }}>Avsluta och radera underlaget</button>}
-      {job.errorRows > 0 && <button type="button" className="btn-secondary" onClick={downloadErrors}>Ladda ner felrapport</button>}
+      {sourceCsv && job.errorRows > 0 && <button type="button" className="btn-secondary" onClick={downloadErrors}>Ladda ner felrapport</button>}
       <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>Visa sparat resultat</a>
     </div>
     {!job.complete && <p className="text-sm text-stone-600">Du kan lämna sidan och fortsätta från importloggen. Källunderlaget sparas i högst sju dagar och raderas när importen avslutas. Redan skapade avtal finns kvar.</p>}

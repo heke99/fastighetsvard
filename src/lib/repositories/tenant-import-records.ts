@@ -105,6 +105,7 @@ export async function tenantImportJobCommand(input: {
   jobId?: string;
   rows?: unknown[];
   expectedOffset?: number;
+  mappedSourceHash?: string;
 }): Promise<TenantImportProgress> {
   const { data, error } = await createAdminClient().rpc("tenant_import_job_command", {
     p_organization_id: input.organizationId,
@@ -113,6 +114,7 @@ export async function tenantImportJobCommand(input: {
     p_job_id: input.jobId ?? null,
     p_rows: input.rows ?? null,
     p_expected_offset: input.expectedOffset ?? 0,
+    ...(input.mappedSourceHash ? { p_mapped_source_hash: input.mappedSourceHash } : {}),
   });
   if (error) {
     if (error.message?.includes("import_job_not_found")) throw new Error("Importjobbet hittades inte.");
@@ -120,10 +122,38 @@ export async function tenantImportJobCommand(input: {
     if (error.message?.includes("import_offset_changed")) throw new Error("Importen har ändrats. Hämta det sparade resultatet och fortsätt därifrån.");
     fail("Behandla importjobb", error);
   }
+  return validateTenantImportReceipt(data, input.jobId);
+}
+
+export async function reviewTenantImportSourceRecord(input: {
+  organizationId: string;
+  actorUserId: string;
+  jobId: string;
+  rows: unknown[];
+  mappedSourceHash: string;
+  rowNumber?: number;
+  attempt?: string;
+}): Promise<TenantImportProgress> {
+  const { data, error } = await createAdminClient().rpc("review_tenant_import_source", {
+    p_organization_id: input.organizationId,
+    p_actor_user_id: input.actorUserId,
+    p_job_id: input.jobId,
+    p_rows: input.rows,
+    p_mapped_source_hash: input.mappedSourceHash,
+    p_row_number: input.rowNumber ?? null,
+    p_attempt: input.attempt ?? null,
+  });
+  if (error?.message.includes("import_source_changed")) throw new Error("Filen eller kolumnkopplingen stämmer inte med det sparade importjobbet.");
+  if (error?.message.includes("import_row_not_reconsiderable")) throw new Error("Raden kan inte omprövas. Läs in det sparade resultatet igen.");
+  if (error) fail("Kontrollera importunderlag", error);
+  return validateTenantImportReceipt(data, input.jobId);
+}
+
+function validateTenantImportReceipt(data: unknown, jobId?: string): TenantImportProgress {
   const receipt = data as TenantImportProgress | null;
   const validCount = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
   if (!receipt || typeof receipt.id !== "string" || !receipt.id.trim() ||
-      (input.jobId != null && receipt.id !== input.jobId) ||
+      (jobId != null && receipt.id !== jobId) ||
       !["RUNNING", "COMPLETED", "COMPLETED_WITH_ERRORS", "FAILED"].includes(receipt.status) ||
       ![receipt.totalRows, receipt.processedRows, receipt.successRows, receipt.errorRows, receipt.skippedRows].every(validCount) ||
       receipt.processedRows > receipt.totalRows ||

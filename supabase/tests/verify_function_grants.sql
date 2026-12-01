@@ -61,6 +61,8 @@ BEGIN
     'public.tenant_import_row_preview(text,jsonb,jsonb)',
     'public.preview_tenant_import_rows(text,text,jsonb)',
     'public.tenant_import_job_command(text,text,text,text,jsonb,integer)',
+    'public.tenant_import_job_command(text,text,text,text,jsonb,integer,text)',
+    'public.review_tenant_import_source(text,text,text,jsonb,text,integer,uuid)',
     'public.purge_expired_tenant_import_sources(integer)',
     'public.operational_queue_health()',
     'public.create_portal_maintenance_request(text,text,uuid,jsonb)',
@@ -279,7 +281,8 @@ DECLARE
     'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)'::regprocedure::oid,
     -- Internal helper has no external caller, including service_role.
     'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
-    'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid
+    'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid,
+    'public.apply_tenant_import_row(text,text,jsonb)'::regprocedure::oid
   ];
 BEGIN
   FOREACH v_function IN ARRAY v_session_only LOOP

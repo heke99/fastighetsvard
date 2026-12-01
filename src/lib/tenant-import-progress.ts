@@ -17,6 +17,7 @@ export interface TenantImportProgress {
   errorRows: number;
   skippedRows: number;
   complete: boolean;
+  mappedSourceHash?: string | null;
   finishReason?: "operator" | "source_expired" | null;
   rowResults: ImportRowResult[];
 }

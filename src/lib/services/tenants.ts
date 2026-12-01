@@ -220,10 +220,11 @@ export async function previewTenantImport(
 
 /** Persist the source once and execute at most one fifty-row transaction. */
 export async function runTenantImport(
-  organizationId: string, rows: TenantImportRow[], actorUserId: string, _fileName?: string,
+  organizationId: string, rows: TenantImportRow[], actorUserId: string, _fileName?: string, mappedCsv?: string,
 ) {
   const prepared = await tenantImportJobCommand({
     organizationId, actorUserId, command: "prepare", rows: prepareTenantImportRows(rows),
+    mappedSourceHash: mappedCsv === undefined ? undefined : sha256(mappedCsv),
   });
   // Do not silently advance after a lost initial response: the existing durable
   // offset is returned first, and the next confirmed request continues from it.

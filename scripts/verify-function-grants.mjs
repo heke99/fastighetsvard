@@ -222,6 +222,7 @@ const serviceOnlyRpcNames = new Set([
   "tenant_import_row_preview",
   "preview_tenant_import_rows",
   "tenant_import_job_command",
+  "review_tenant_import_source",
   "purge_expired_tenant_import_sources",
   "operational_queue_health",
   "upsert_external_customer",

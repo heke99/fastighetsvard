@@ -167,6 +167,54 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     for await (const chunk of stream) chunks.push(chunk);
     const report = Buffer.concat(chunks).toString("utf8");
     assert.equal(report.split("Objektet finns inte.").length - 1, 50, "Every processed error is present in the downloaded report");
+    stage = "correction report from saved import";
+    await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(cancelledId));
+    await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
+    const fileInput = page.getByLabel("CSV-fil (högst 750 kB)", { exact: true });
+    const verifySource = page.getByRole("button", { name: "Kontrollera originalfil och mappning", exact: true });
+    await fileInput.setInputFiles({ name: "wrong.csv", mimeType: "text/csv", buffer: Buffer.from(invalidCsv.replace("Cancelled", "Wrong")) });
+    await page.waitForFunction(() => document.querySelector("#csv")?.value.includes("Wrong"));
+    await verifySource.click();
+    await page.getByRole("alert").filter({ hasText: "Filen eller kolumnkopplingen stämmer inte" }).waitFor();
+    await fileInput.setInputFiles({ name: "original.csv", mimeType: "text/csv", buffer: Buffer.from(invalidCsv) });
+    await page.waitForFunction(() => document.querySelector("#csv")?.value.includes("Cancelled"));
+    await verifySource.click();
+    const restoredEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Ladda ner rättningsfil", exact: true }).click();
+    const restored = await restoredEvent;
+    const restoredChunks = [];
+    for await (const chunk of await restored.createReadStream()) restoredChunks.push(chunk);
+    assert.equal(Buffer.concat(restoredChunks).toString("utf8"), report, "The saved job recreates the original correction file exactly");
+    stage = "explicit reconsideration from saved import";
+    const newUnit = prefix + "-new";
+    runFixtureSql(`INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,address,city)
+      VALUES (${q(newUnit)},${q(org)},${q(prefix)},${q(newUnit)},'APARTMENT','Testgatan','Teststad')`);
+    const retryCsv = [header,
+      `Synthetic;Retry;${prefix}-1;${prefix}-new-contract;2026-11-30;8500;retry@example.invalid`,
+      `Synthetic;Import;${newUnit};${newUnit};2026-11-30;8500;saved@example.invalid`].join("\n");
+    await page.goto(app + "/admin/hyresgaster/import");
+    await enterPreview(retryCsv, 2);
+    await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
+    await page.getByText("Import klar: 1 skapade, 1 överhoppade, 0 fel.", { exact: true }).waitFor({ timeout: 30000 });
+    const retryJobId = await jobFromPage();
+    const retryBefore = await admin.from("ImportJob").select("rowResults").eq("id", retryJobId).single();
+    assert.equal(retryBefore.error, null);
+    runFixtureSql(`UPDATE public."Contract" SET status='ENDED' WHERE "organizationId"=${q(org)} AND "unitId"=${q(prefix+"-1")}`);
+    await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(retryJobId));
+    await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
+    await fileInput.setInputFiles({ name: "retry.csv", mimeType: "text/csv", buffer: Buffer.from(retryCsv) });
+    await page.waitForFunction(() => document.querySelector("#csv")?.value.includes("Retry"));
+    await verifySource.click();
+    const row = page.getByLabel("Överhoppad rad att ompröva", { exact: true });
+    await row.selectOption("1");
+    await page.getByRole("button", { name: "Ompröva vald rad", exact: true }).click();
+    await page.getByText("Datarad 1. Avtal skapat.", { exact: true }).waitFor();
+    const retryAfter = await admin.from("ImportJob").select("rowResults,sourceRows,sourceExpiresAt").eq("id", retryJobId).single();
+    assert.equal(retryAfter.error, null);
+    assert.equal(retryAfter.data.rowResults[0].status, "created");
+    assert.deepEqual(retryAfter.data.rowResults[1], retryBefore.data.rowResults[1], "Already created row receipt must remain unchanged");
+    assert.equal(retryAfter.data.sourceRows, null);
+    assert.equal(retryAfter.data.sourceExpiresAt, null);
     assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
     console.log("FAD154 browser E2E passed: 500 rows, lost committed batch response, reload at durable offset, exactly 500 contracts, source purge, cancellation and full error download");
   } finally {
