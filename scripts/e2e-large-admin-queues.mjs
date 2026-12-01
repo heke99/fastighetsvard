@@ -31,8 +31,8 @@ export async function verifyLargeAdminQueues({ app, admin, createAccount, runFix
     INSERT INTO public."WebhookSubscription"(id,"organizationId",url,secret,events,"createdAt")
     SELECT ${q(p)}||\u0027-sub-\u0027||i,${q(org)},\u0027https://example.invalid/\u0027||${q(p)}||\u0027/\u0027||i,\u0027synthetic-ci-only\u0027,ARRAY[\u0027listing.published\u0027],TIMESTAMP \u00272020-01-01\u0027+i*interval \u00271 minute\u0027 FROM generate_series(1,501) i;
     INSERT INTO public."WebhookDelivery"(id,"organizationId","subscriptionId","eventId","eventType",payload,status,"createdAt") VALUES(${q(p+"-delivery")},${q(org)},${q(p+"-sub-1")},${q(p+"-event")},\u0027listing.published\u0027,\u0027{}\u0027,\u0027DELIVERED\u0027,CURRENT_TIMESTAMP);
-    INSERT INTO public."IntegrationConnection"(id,"organizationId",provider,name,settings,"createdAt")
-    SELECT ${q(p)}||\u0027-connection-\u0027||i,${q(org)},\u0027mock\u0027,${q(p)}||\u0027-connection-\u0027||i,\u0027{}\u0027,TIMESTAMP \u00272020-01-01\u0027+i*interval \u00271 minute\u0027 FROM generate_series(1,101) i;
+    INSERT INTO public."IntegrationConnection"(id,"organizationId",provider,name,settings,"isActive","createdAt")
+    SELECT ${q(p)}||\u0027-connection-\u0027||i,${q(org)},\u0027mock\u0027,${q(p)}||\u0027-connection-\u0027||i,\u0027{}\u0027,false,TIMESTAMP \u00272020-01-01\u0027+i*interval \u00271 minute\u0027 FROM generate_series(1,101) i;
     INSERT INTO public."IntegrationSyncJob"(id,"organizationId","connectionId","jobType",status,"createdAt") VALUES(${q(p+"-job")},${q(org)},${q(p+"-connection-1")},\u0027customers\u0027,\u0027COMPLETED\u0027,CURRENT_TIMESTAMP);
     INSERT INTO public."Role"(id,"organizationId",name,slug) VALUES(${q(role)},${q(org)},\u0027Synthetic queue reader\u0027,${q(role)});
     INSERT INTO public."RolePermission"("roleId",permission) SELECT ${q(role)},permission FROM unnest(ARRAY[\u0027contracts:read\u0027,\u0027terminations:read\u0027,\u0027persons:read\u0027,\u0027invoices:read\u0027,\u0027audit:read\u0027]) permission;
