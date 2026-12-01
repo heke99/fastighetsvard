@@ -36,7 +36,7 @@ export default async function MessagesPage({ searchParams }: {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Meddelanden</h1>
-        <p className="mt-1 text-stone-600">Meddelanden och notiser från {brand.brandName}. Öppna ett meddelande för att läsa det.</p>
+        <p className="mt-1 text-stone-600">Meddelanden och aviseringar från {brand.brandName}. Öppna ett meddelande för att läsa det.</p>
       </header>
       <nav aria-label="Inkorg" className="flex flex-wrap gap-2">
         <Link href="?typ=meddelanden" className={kind === "message" ? "btn-primary" : "btn-secondary"} aria-current={kind === "message" ? "page" : undefined}>Meddelanden</Link>
@@ -81,7 +81,7 @@ export default async function MessagesPage({ searchParams }: {
           ))}
             </ul>
           </section>)}
-          {total > 50 && <p className="text-sm text-stone-600">Grupperna visar meddelanden på den här sidan. Öppna hela konversationen för att se även äldre meddelanden i samma ärende.</p>}
+          {total > 50 && <p className="text-sm text-stone-600">Här visas meddelandena på den här sidan. Öppna hela konversationen för att läsa även äldre meddelanden om samma ärende.</p>}
         </div>
       )}
       <AdminPagination page={page} total={total} query={query} />

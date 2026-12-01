@@ -153,7 +153,7 @@ export async function ListingSearchPage({
           <QueryForm action={basePath} className="card space-y-4 p-4">
             <input type="hidden" name="sort" value={params.sort} />
             <div>
-              <label htmlFor="q" className="label">Fritextsökning</label>
+              <label htmlFor="q" className="label">Sök på ort, område eller adress</label>
               <input
                 id="q"
                 name="q"
@@ -321,7 +321,7 @@ export async function ListingSearchPage({
               <p className="max-w-sm text-sm text-stone-500">
                 {pageOutOfRange ? "Sökningen har färre sidor. Gå till första sidan för att se resultaten." : hasFilters
                   ? "Prova att bredda sökningen eller rensa filtren."
-                  : category === "RENTAL" ? "Det finns inga publicerade bostäder just nu." : "Det finns inga publicerade annonser i kategorin just nu."}
+                  : category === "RENTAL" ? "Just nu har vi inga bostäder annonserade." : "Just nu har vi inga annonser i den här kategorin."}
               </p>
               {pageOutOfRange ? <a href={pageHref(1)} className="btn-primary">Till första resultatsidan</a> : hasFilters && <a href={basePath} className="btn-secondary">Rensa alla filter</a>}
 

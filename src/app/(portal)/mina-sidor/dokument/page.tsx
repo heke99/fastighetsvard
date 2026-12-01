@@ -38,7 +38,7 @@ export default async function DocumentsPage({ searchParams }: {
         <div className="card space-y-2 p-8 text-stone-600"><p>{type || search ? "Inga dokument matchar ditt urval." : total ? "Inga dokument på den här sidan." : "Inga dokument att visa ännu."}</p><p>Avtal som väntar på signering finns under <Link href="/mina-sidor/avtal" className="text-brand-700 underline">Mina avtal</Link>.</p></div>
       ) : (
         <div className="space-y-6">
-          <p className="text-sm text-stone-600">Dokumenten är grupperade efter boende och avtal. Inom varje dokumenttitel visas högsta versionen först.</p>
+          <p className="text-sm text-stone-600">Dina dokument är samlade efter boende och avtal. För varje dokument visas den senaste versionen först.</p>
           {Array.from(groups, ([key, group]) => <section key={key} className="space-y-3" aria-label={group[0].contract ? `Dokument för avtal ${group[0].contract.contractNumber}` : "Personliga dokument"}>
             <h2 className="font-semibold">{group[0].contract ? [group[0].contract.address, group[0].contract.city, `Avtal ${group[0].contract.contractNumber}`].filter(Boolean).join(" · ") : "Personliga dokument"}</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
