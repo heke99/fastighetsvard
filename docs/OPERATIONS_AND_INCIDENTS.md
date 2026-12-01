@@ -48,6 +48,20 @@ Aktivera Supabase PITR för produktion och dokumentera vald RPO/RTO. Storage må
 - Dubbeluthyrningsförsök: behåll båda requests och databassvar som bevis; kringgå inte exclusion constraint manuellt.
 - Worker/webhookstopp: stoppa nya claims, förläng inte leases blint, återspela idempotent från outbox efter fix.
 
+## Uppföljning av köer
+
+Logghändelsen `faddebo.cron.completed` visar cron-anropets HTTP-status, antal
+misslyckade försök under körningen och ett separat `queueHealth` per kö.
+`pending` omfattar väntande och pågående jobb, `retrying` anger hur många av dem
+som redan har behövt återförsök, `oldestPendingAt` anger det äldsta jobbets
+skapandetid och `terminalFailures` räknar jobb som har slutat försöka.
+
+Följ upp varje ökning av `terminalFailures` och köer där det äldsta jobbet blir
+äldre mellan körningar samtidigt som kön har kvarstående återförsök. Om
+`queueHealth` saknas, kontrollera databasåtkomst innan frånvaron tolkas som att
+kön är tom. Matcha tid och könamn med respektive workers loggar innan jobb
+återspelas.
+
 ## Åtkomst till dokumentfiler
 
 | Ingång | Behörighetskontroll | Giltighet |

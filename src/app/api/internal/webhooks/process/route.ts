@@ -9,6 +9,7 @@ import { cleanupListingMediaStaging } from "@/lib/repositories/listing-media-sta
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
 import { purgeExpiredTenantImportSources } from "@/lib/repositories/tenant-import-records";
 import { reconcileUnsignedRentalReservations } from "@/lib/repositories/rental-operations";
+import { readOperationalQueueHealth } from "@/lib/repositories/operational-queue-health";
 import { processIntegrationSyncQueue } from "@/lib/integrations/sync-worker";
 
 function isCronRequest(req: NextRequest): boolean {
@@ -74,17 +75,24 @@ export async function GET(req: NextRequest) {
     purgeExpiredTenantImportSources().catch(() => { console.error("FaddeBo expired import source cleanup failed"); return null; }),
     reconcileUnsignedRentalReservations().catch(() => { console.error("FaddeBo rental reservation expiry failed"); return null; }),
   ]);
-  const payload = await response.json();
+  const [payload, queueHealth] = await Promise.all([
+    response.json(),
+    readOperationalQueueHealth().catch(() => {
+      console.error("FaddeBo queue health snapshot could not be read");
+      return null;
+    }),
+  ]);
   const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked
     && listingStagingCleanup !== null && listingStagingCleanup.removed === listingStagingCleanup.checked
     && maintenanceCleanup !== null && importCleanup !== null && reservationExpiry !== null;
   const status = response.ok && cleanupOk ? 200 : 503;
-  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, listingStaging: listingStagingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup, reservationExpiry } }, { status });
+  const result = NextResponse.json({ ...payload, queueHealth, cleanup: { listing: listingCleanup, listingStaging: listingStagingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup, reservationExpiry } }, { status });
   console.info(JSON.stringify({
     event: "faddebo.cron.completed",
     status,
     durationMs: Math.round(performance.now() - startedAt),
     queueResponseOk: response.ok,
+    queueHealth,
     cleanupOk,
     webhooksDelivered: logCount(payload.data?.delivered),
     webhooksFailed: logCount(payload.data?.failed),

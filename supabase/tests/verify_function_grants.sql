@@ -62,6 +62,7 @@ BEGIN
     'public.preview_tenant_import_rows(text,text,jsonb)',
     'public.tenant_import_job_command(text,text,text,text,jsonb,integer)',
     'public.purge_expired_tenant_import_sources(integer)',
+    'public.operational_queue_health()',
     'public.create_portal_maintenance_request(text,text,uuid,jsonb)',
     'public.create_admin_listing_once(text,text,text,text,text,jsonb)',
     'public.assign_maintenance_work_order(text,text,text,text,text,text,public."MaintenancePriority",text,timestamp without time zone,text)'
