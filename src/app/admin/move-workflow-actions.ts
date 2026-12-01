@@ -31,14 +31,21 @@ export async function runMoveWorkflowAction(
   if (keys.some((key) => form.get(key) !== "1")) {
     return { status: "error", message: "Bekräfta alla punkter i checklistan." };
   }
+  const checklist: Record<string, boolean | string> = Object.fromEntries(keys.map((key) => [key, true]));
+  if (intent === "move_in" && form.has("earlyMoveInReason")) {
+    const reason = z.string().trim().min(5).max(500).safeParse(form.get("earlyMoveInReason"));
+    if (!reason.success) return { status: "error", message: "Dokumentera beslutet om tidigare tillträde." };
+    checklist.earlyMoveInReason = reason.data;
+  }
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("run_admin_move_workflow", {
     p_intent: intent, p_entity_id: id, p_version: version,
-    p_checklist: Object.fromEntries(keys.map((key) => [key, true])),
+    p_checklist: checklist,
   });
   if (error) {
     const message =
       error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast på slutdatumet."
+      : error.message.includes("documented_early_move_in_required") ? "Tillträdesdagen har inte nåtts. Ladda om ärendet och dokumentera ett beslut om inflyttningen ska slutföras tidigare."
       : error.message.includes("optimistic_lock_conflict") ? "Ärendet har ändrats. Ladda om sidan och försök igen."
       : "Åtgärden kunde inte genomföras. Kontrollera ärendets status och försök igen.";
     return { status: "error", message };

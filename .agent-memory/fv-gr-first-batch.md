@@ -38,3 +38,7 @@ Application detail shows the actual rent and access date calculated by PostgreSQ
 ## FV-GR-010 unsigned reservations
 
 The existing cron invokes the canonical expiry command in bounded batches under the same advisory and unit locks as offer handling. Only fully unsigned contracts with expired reservations and signing sessions are eligible. The transaction releases the unit if no binding contract or newer reservation still needs it. The cron reports partially signed cases separately for the existing manual signing workflow. The lifecycle SQL suite checks the real service_role path, the manual count, release and preservation of a replacement reservation.
+
+## FV-GR-014 early move-in
+
+The canonical move-in command checks the Stockholm calendar date under the contract lock. Before the contractual date the action requires an authenticated staff decision with a reason. The case and audit persist the reason, deciding actor, timestamp and original contractual date in the same transaction. The admin form exposes the field for future start dates. The lifecycle regression verifies rejection without a decision, the authenticated exception and replay without rewriting the decision.

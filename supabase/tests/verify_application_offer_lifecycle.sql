@@ -218,10 +218,29 @@ BEGIN
   END IF;
   INSERT INTO public."MoveInCase" ("organizationId", "contractId", "unitId")
   VALUES (v_org, v_replacement_contract, v_unit) RETURNING id INTO v_move_in;
-  PERFORM public.complete_move_in(v_move_in, v_checklist, 1);
-  PERFORM public.complete_move_in(v_move_in, '{"replayed":true}', 0);
-  IF NOT EXISTS (SELECT 1 FROM public."MoveInCase" WHERE id = v_move_in AND checklist = v_checklist) THEN
-    RAISE EXCEPTION 'repeated_move_in_overwrote_checklist';
+  BEGIN
+    PERFORM public.complete_move_in(v_move_in, v_checklist, 1);
+    RAISE EXCEPTION 'move_in_completed_before_start_without_decision';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'documented_early_move_in_required' THEN RAISE; END IF;
+  END;
+  INSERT INTO public."UserRole" ("userId", "roleId")
+  SELECT v_org || '-user', id FROM public."Role" WHERE slug = 'superadmin' AND "organizationId" IS NULL;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth)::text, true);
+  SET LOCAL ROLE authenticated;
+  PERFORM public.run_admin_move_workflow('move_in', v_move_in, 1, v_checklist || '{"earlyMoveInReason":"Godkänt nyckelöverlämnande"}');
+  PERFORM public.run_admin_move_workflow('move_in', v_move_in, 0, '{"replayed":true}');
+  RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."MoveInCase" WHERE id = v_move_in
+      AND checklist - 'earlyMoveIn' = v_checklist
+      AND checklist->'earlyMoveIn'->>'reason' = 'Godkänt nyckelöverlämnande'
+      AND checklist->'earlyMoveIn'->>'decidedByUserId' = v_org || '-user'
+  ) OR (SELECT COUNT(*) FROM public."AuditEvent" WHERE "organizationId" = v_org
+      AND "entityId" = v_move_in AND action = 'move_in_completed') <> 1 THEN
+    RAISE EXCEPTION 'early_move_in_decision_or_idempotency_missing';
   END IF;
 END
 $test$;

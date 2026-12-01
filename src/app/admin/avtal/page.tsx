@@ -37,6 +37,7 @@ export default async function AdminContractsPage({
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", dateStyle: "short" }).format(new Date());
 
   return (
     <div className="space-y-6">
@@ -89,7 +90,8 @@ export default async function AdminContractsPage({
                       <p className="mb-1 text-xs text-stone-600">Inflyttning slutförd</p>
                     )}
                     {canUpdate && c.status === "ACTIVE" && ["PENDING", "IN_PROGRESS"].includes(c.moveIn?.status) && (
-                      <MoveChecklistForm id={c.moveIn.id} intent="move_in" version={c.version} />
+                      <MoveChecklistForm id={c.moveIn.id} intent="move_in" version={c.version}
+                        earlyMoveInDate={c.startDate.slice(0, 10) > today ? c.startDate.slice(0, 10) : undefined} />
                     )}
                     {canUpdate && (
                       <div className="flex flex-wrap gap-1.5">
