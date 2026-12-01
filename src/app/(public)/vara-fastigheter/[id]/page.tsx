@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  const {id}=await params; const property=await getPublicProperty(id);
  if(!property) return {robots:{index:false}};
- return {title:`${property.name} – ${property.city}`,description:`${property.address}, ${property.city}. Se lediga bostäder och lokaler i fastigheten.`,alternates:{canonical:`/vara-fastigheter/${encodeURIComponent(id)}`}};
+ return {title:`${property.name} – ${property.city}`,description:`${property.address}, ${property.city}. Se vad som finns ledigt i fastigheten.`,alternates:{canonical:`/vara-fastigheter/${encodeURIComponent(id)}`}};
 }
 
 export default async function PublicPropertyPage({ params, searchParams }: {

@@ -10,7 +10,7 @@ export default async function Page({
 }) {
   return ListingSearchPage({
     title: "Lediga lokaler",
-    description: "Kontor, butiker och lagerlokaler för ditt företag.",
+    description: "Söker du en lokal till ditt företag? Här hittar du våra annonser för kontor, butiker och lagerlokaler.",
     category: "COMMERCIAL",
     basePath: "/lokaler",
     searchParams: await searchParams,
