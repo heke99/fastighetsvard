@@ -33,10 +33,10 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     'INSERT INTO public."PersonRole" ("personId",role) VALUES ('+[q(person.id),"'TENANT'"].join(",")+') ON CONFLICT DO NOTHING;'+
     'INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status) VALUES ('+[q(listingId),q(org),q(unitId),q("Operational note fixture"),q(listingId),q("Synthetic listing"),"'RENTAL'","'DRAFT'"].join(",")+');'
   );
-  const {data:role,error:roleError}=await admin.from("Role").insert({organizationId:org,name:"Synthetic listing reader",slug:p+"-reader"}).select("id").single();
-  assert.equal(roleError,null);
-  assert.equal((await admin.from("RolePermission").insert({roleId:role.id,permission:"listings:read"})).error,null);
-  assert.equal((await admin.from("UserRole").insert({userId:readActor.id,roleId:role.id})).error,null);
+  const roleId=p+"-reader-role";
+  runFixtureSql('INSERT INTO public."Role"(id,"organizationId",name,slug) VALUES ('+[q(roleId),q(org),q("Synthetic listing reader"),q(p+"-reader")].join(",")+');'+
+    'INSERT INTO public."RolePermission"("roleId",permission) VALUES ('+[q(roleId),q("listings:read")].join(",")+');'+
+    'INSERT INTO public."UserRole"("userId","roleId") VALUES ('+[q(readActor.id),q(roleId)].join(",")+');');
   const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
   const contexts=[],errors=[];
   async function session(account){

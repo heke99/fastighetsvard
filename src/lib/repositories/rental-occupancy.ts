@@ -14,6 +14,10 @@ export async function getRentalOccupancy(propertyId?: string, now = new Date()) 
     p_unit_type: null,
     p_now: now.toISOString(),
   });
-  if (error || !data) throw new Error("Avtalsbeläggningen kunde inte hämtas. Försök igen.");
+  if (error || !data) {
+    // Record only the structured database code, not query arguments or row data.
+    console.error("Rental occupancy summary failed", typeof error?.code === "string" && /^[A-Z0-9]{5,8}$/.test(error.code) ? error.code : "invalid_response");
+    throw new Error("Avtalsbeläggningen kunde inte hämtas. Försök igen.");
+  }
   return data as RentalOccupancySummary;
 }
