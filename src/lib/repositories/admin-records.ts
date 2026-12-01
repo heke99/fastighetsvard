@@ -301,7 +301,7 @@ export async function listAdminListings(
   const admin = createAdminClient();
   let listingsQuery = admin
     .from("Listing")
-    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId),applicationCount:Application!Application_listingId_fkey(count),favoriteCount:Favorite!Favorite_listingId_fkey(count)", { count: "exact" })
+    .select("id,unitId,title,description,slug,category,status,publishAt,publishedAt,applicationDeadline,moveInDate,rent,price,contactName,contactEmail,contactPhone,featured,createdAt,updatedAt,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId),applicationCount:Application!Application_listingId_fkey(count),favoriteCount:Favorite!Favorite_listingId_fkey(count)", { count: "exact" })
     .eq("organizationId", organizationId);
   listingsQuery = listingsQuery.eq("applicationCount.organizationId", organizationId).eq("favoriteCount.organizationId", organizationId);
   if (!listingId) listingsQuery = listingsQuery.in("category", ["RENTAL","COMMERCIAL"]);
@@ -337,7 +337,7 @@ export async function listAdminListings(
   const unitIds = [...new Set(listings.map((row) => row.unitId).filter(Boolean))];
   const [unitsResult, mediaResult] = await Promise.all([
     unitIds.length
-      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price,status").eq("organizationId", organizationId).in("id", unitIds)
+      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price,status,type").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? readAllRelationRows((afterId) => {

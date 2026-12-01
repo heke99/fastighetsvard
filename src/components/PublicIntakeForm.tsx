@@ -7,13 +7,13 @@ import Link from "next/link";
 import type { IntakeKind, PublicIntakeState } from "@/lib/public-intake";
 import { submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/intake-actions";
 
-export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTitle="" }: { kind:IntakeKind; operationId:string; listingSlug?:string; listingTitle?:string }) {
+export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTitle="", initialCity="", cityOptions=[] }: { kind:IntakeKind; operationId:string; listingSlug?:string; listingTitle?:string; initialCity?:string; cityOptions?:string[] }) {
   const [dirty, setDirty] = useState(false);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [state, action, pending] = useActionState(kind==="maintenance"?submitGuestMaintenance:submitGuestInterest, {status:"idle"} as PublicIntakeState);
   useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
   const [commonArea, setCommonArea] = useState("no");
-  const [values, setValues] = useState<Record<string,string>>({});
+  const [values, setValues] = useState<Record<string,string>>(kind==="interest"&&initialCity?{city:initialCity}:{});
   const set = (name:string,value:string) => setValues(previous=>({...previous,[name]:value}));
   const error = (name:string) => state.fields?.[name] ? <p id={"err-"+name} className="text-sm text-red-700">{state.fields[name]}</p> : null;
   const input = (name:string,label:string,opts:React.InputHTMLAttributes<HTMLInputElement>={}) => <div><label className="label" htmlFor={name}>{label}</label><input id={name} name={name} className="input" {...opts} value={values[name]??""} onChange={e=>set(name,e.target.value)} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined}/>{error(name)}</div>;
@@ -35,10 +35,11 @@ export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTit
       {commonArea==="no"?input("apartmentNumber","Lägenhets- eller objektnummer *",{required:true,maxLength:40}):<input type="hidden" name="apartmentNumber" value=""/>}
       <fieldset><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
       {textarea("description","Beskriv vad som är fel *",true,4000)}
+      <div><label className="label" htmlFor="guestImages">Bilder på felet (valfritt)</label><input id="guestImages" name="guestImages" type="file" accept="image/jpeg,image/png,image/webp" multiple className="input" aria-describedby="guest-images-help"/><p id="guest-images-help" className="mt-1 text-xs text-stone-600">Högst tre bilder, sammanlagt 3 MB. JPG, PNG eller WebP. Om överföringen avbryts, behåll samma bilder och försök igen.</p>{error("guestImages")}</div>
     </>:<>
       <input type="hidden" name="listingSlug" value={listingSlug}/>
       {listingTitle&&<p className="rounded-lg bg-brand-50 p-3">Intresse för: {listingTitle}</p>}
-      {select("city","Önskad ort *",["","Vadstena","Skänninge","Boxholm","Valfri ort"])}
+      {input("city","Önskad ort *",{required:true,maxLength:100,list:"interest-cities",placeholder:"Välj eller skriv ort"})}<datalist id="interest-cities">{cityOptions.map(city=><option key={city} value={city}/>)}</datalist><p className="text-xs text-stone-600">Du kan också ange en annan ort där du önskar bo.</p>
       {select("rooms","Önskat antal rum",["","1","2","3","4","5+"])}
       {input("maxRent","Högsta månadshyra (kr)",{type:"number",min:0,max:1000000})}
       {input("moveIn","När vill du flytta in? (t.ex. mars eller flexibel)",{maxLength:40})}

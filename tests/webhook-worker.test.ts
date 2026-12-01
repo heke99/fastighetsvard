@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   integrationSync: vi.fn(),
   retryListingMediaDeletions: vi.fn(),
   cleanupMaintenanceStaging: vi.fn(),
+  cleanupGuestMaintenanceImages: vi.fn(),
   purgeExpiredTenantImportSources: vi.fn(),
   getCurrentUser: vi.fn(),
   getDelivery: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/repositories/maintenance-files", () => ({ cleanupMaintenanceStaging: mocks.cleanupMaintenanceStaging }));
+vi.mock("@/lib/repositories/guest-maintenance-images",()=>({cleanupGuestMaintenanceImages:mocks.cleanupGuestMaintenanceImages}));
 vi.mock("@/lib/repositories/tenant-import-records", () => ({ purgeExpiredTenantImportSources: mocks.purgeExpiredTenantImportSources }));
 vi.mock("@/lib/repositories/listing-media-deletion", () => ({ retryListingMediaDeletions: mocks.retryListingMediaDeletions }));
 vi.mock("@/lib/services/maintenance-mail", () => ({ processMaintenanceMailQueue: mocks.maintenanceMail }));
@@ -47,6 +49,7 @@ beforeEach(() => {
   mocks.claim.mockResolvedValue([]);
   mocks.retryListingMediaDeletions.mockResolvedValue({ checked: 0, removed: 0 });
   mocks.cleanupMaintenanceStaging.mockResolvedValue({ removed: 0 });
+  mocks.cleanupGuestMaintenanceImages.mockResolvedValue({removed:0});
   mocks.purgeExpiredTenantImportSources.mockResolvedValue(0);
   mocks.maintenanceMail.mockResolvedValue({ sent: 0, failed: 0 });
   mocks.portalMail.mockResolvedValue({ enabled: false, sent: 0, skipped: 0, failed: 0 });
@@ -84,7 +87,7 @@ describe("webhook queue routes", () => {
         portalMail: { enabled: false, sent: 0, skipped: 0, failed: 0 },
         integrationSync: { claimed: 0, completed: 0, pending: 0, failed: 0, processed: 0 },
       },
-      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 }, importSourcesRemoved: 0 },
+      cleanup: { listing: { checked: 0, removed: 0 }, maintenance: { removed: 0 }, guestImages:{removed:0}, importSourcesRemoved: 0 },
     });
     expect(mocks.dispatchOutbox.mock.invocationCallOrder[0]).toBeLessThan(mocks.claim.mock.invocationCallOrder[0]);
     expect(mocks.claim).toHaveBeenCalledWith(5);

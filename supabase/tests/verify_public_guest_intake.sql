@@ -36,7 +36,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public."PublicIntake" g JOIN public."MaintenanceRequest" m ON m.id=g."maintenanceRequestId" WHERE g.id=unknown_receipt->>'id' AND g."needsLinking" AND m."propertyId" IS NULL) THEN RAISE EXCEPTION 'unknown_address_lost'; END IF;
   interest := public.submit_public_intake(slug,gen_random_uuid(),'interest','{"name":"Test Person","email":"fixture@example.invalid","phone":"070 123 4567","city":"Vadstena","rooms":"2","maxRent":"9000","moveIn":"Flexibel","householdSize":"2"}'::jsonb,repeat('d',64));
   IF NOT EXISTS (SELECT 1 FROM public."PublicIntake" WHERE id=interest->>'id' AND kind='interest' AND "maxRent"=9000 AND "organizationId"=org_id) THEN RAISE EXCEPTION 'interest_not_saved'; END IF;
-  IF (SELECT count(*) FROM public."OutboxEvent" WHERE "organizationId"=org_id AND "eventType" IN ('maintenance.mail.internal','maintenance.mail.receipt','interest.mail.internal','interest.mail.receipt')) <> 6 THEN RAISE EXCEPTION 'guest_mail_not_atomic'; END IF;
+  interest := public.submit_public_intake(slug,gen_random_uuid(),'interest','{"name":"Test Person","email":"fixture@example.invalid","phone":"070 123 4567","city":"Linköping","rooms":"2"}'::jsonb,repeat('e',64));
+  IF NOT EXISTS (SELECT 1 FROM public."PublicIntake" WHERE id=interest->>'id' AND kind='interest' AND city='Linköping' AND "organizationId"=org_id) THEN RAISE EXCEPTION 'dynamic_interest_city_not_saved'; END IF;
+  IF (SELECT count(*) FROM public."OutboxEvent" WHERE "organizationId"=org_id AND "eventType" IN ('maintenance.mail.internal','maintenance.mail.receipt','interest.mail.internal','interest.mail.receipt')) <> 8 THEN RAISE EXCEPTION 'guest_mail_not_atomic'; END IF;
   EXECUTE 'RESET ROLE';
   IF has_table_privilege('anon','public."PublicIntake"','SELECT') OR has_function_privilege('anon','public.submit_public_intake(text,uuid,text,jsonb,text)','EXECUTE') OR has_function_privilege('authenticated','public.submit_public_intake(text,uuid,text,jsonb,text)','EXECUTE') THEN RAISE EXCEPTION 'guest_privilege_leak'; END IF;
 END

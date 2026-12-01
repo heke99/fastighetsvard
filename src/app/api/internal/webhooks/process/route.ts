@@ -5,6 +5,7 @@ import { processPendingDeliveries,processWebhookCronBatches } from "@/lib/servic
 import { processInboundAccountingWebhooks } from "@/lib/services/inbound-accounting";
 import { dispatchOutboxWebhooks } from "@/lib/repositories/webhook-records";
 import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files";
+import { cleanupGuestMaintenanceImages } from "@/lib/repositories/guest-maintenance-images";
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
 import { purgeExpiredTenantImportSources } from "@/lib/repositories/tenant-import-records";
 import { processIntegrationSyncQueue } from "@/lib/integrations/sync-worker";
@@ -64,16 +65,17 @@ async function processWebhookQueue(cron=false) {
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
   const startedAt = performance.now();
-  const [response, listingCleanup, maintenanceCleanup, importCleanup] = await Promise.all([
+  const [response, listingCleanup, maintenanceCleanup, importCleanup, guestCleanup] = await Promise.all([
     processWebhookQueue(true),
     retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
     cleanupMaintenanceStaging().catch((error) => { console.error("FaddeBo maintenance staging cleanup failed", error); return null; }),
     purgeExpiredTenantImportSources().catch(() => { console.error("FaddeBo expired import source cleanup failed"); return null; }),
+    cleanupGuestMaintenanceImages().catch(()=>{console.error("FaddeBo guest image cleanup failed");return null;}),
   ]);
   const payload = await response.json();
-  const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null && importCleanup !== null;
+  const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked && maintenanceCleanup !== null && importCleanup !== null && guestCleanup !== null;
   const status = response.ok && cleanupOk ? 200 : 503;
-  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup } }, { status });
+  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, maintenance: maintenanceCleanup, guestImages:guestCleanup, importSourcesRemoved: importCleanup } }, { status });
   console.info(JSON.stringify({
     event: "faddebo.cron.completed",
     status,

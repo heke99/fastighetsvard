@@ -19,7 +19,7 @@ export const maintenanceIntakeSchema = common.extend({
 }).refine(data => data.commonArea === "yes" || data.apartmentNumber.length > 0, { path: ["apartmentNumber"], message: "Ange lägenhetsnummer." });
 const optionalInteger = (max: number, min = 0) => z.union([z.literal(""),z.string().regex(/^\d+$/).refine(s => Number(s)>=min && Number(s)<=max)]);
 export const interestIntakeSchema = common.extend({
-  city: z.enum(["Vadstena","Skänninge","Boxholm","Valfri ort"]),
+  city: z.string().trim().min(1).max(100),
   rooms: z.enum(["","1","2","3","4","5+"]),
   maxRent: optionalInteger(1000000),
   moveIn: z.string().max(40),

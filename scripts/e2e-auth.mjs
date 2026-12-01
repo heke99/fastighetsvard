@@ -14,6 +14,7 @@ import { verifySavedStateBrowser } from "./e2e-saved-state.mjs";
 import { verifyOperationalRecovery } from "./e2e-operational-recovery.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 
 function localOrigin(value) {
   const url = new URL(value);
@@ -146,7 +147,8 @@ async function postGuestForm(path, values) {
 }
 const guestEmail="guest-"+randomUUID()+"@example.invalid";
 const guestFields={name:"Guest CI Test",email:guestEmail,phone:"0701234567",city:"Vadstena"};
-await postGuestForm("/felanmalan",{...guestFields,address:"Okänd testadress",apartmentNumber:"1101",commonArea:"no",masterKey:"yes",description:"Detta är ett test av felanmälan."});
+const guestImage=await sharp({create:{width:24,height:24,channels:3,background:{r:100,g:110,b:120}}}).png().toBuffer();
+await postGuestForm("/felanmalan",{...guestFields,address:"Okänd testadress",apartmentNumber:"1101",commonArea:"no",masterKey:"yes",description:"Detta är ett test av felanmälan.",guestImages:new File([guestImage],"testbild.png",{type:"image/png"})});
 await postGuestForm("/intresseanmalan",{...guestFields,rooms:"2",maxRent:"9000",moveIn:"Flexibel",householdSize:"2",wishes:"Testönskemål",listingSlug:""});
 const intake = await admin.from("PublicIntake").select("id,kind,maintenanceRequestId,needsLinking,requestedMasterKey,masterKeyVerified").eq("email",guestEmail);
 assert.equal(intake.error,null,"Read guest intake fixtures");
@@ -154,6 +156,8 @@ assert.equal(intake.data.length,2,"Both guest forms were persisted");
 const guestCase=intake.data.find(row=>row.kind==="maintenance");
 assert.ok(guestCase?.maintenanceRequestId && guestCase.needsLinking && guestCase.requestedMasterKey && !guestCase.masterKeyVerified,"Guest address and key controls");
 await expectPage("/admin/felanmalan?arende="+encodeURIComponent(guestCase.maintenanceRequestId),/Guest CI Test/,owner);
+const guestDocs=await admin.from("Document").select("id,storageKey,guestUploadPending,archivedAt,personId").eq("maintenanceRequestId",guestCase.maintenanceRequestId);assert.equal(guestDocs.error,null);assert.equal(guestDocs.data.length,1);const guestDoc=guestDocs.data[0];assert.equal(guestDoc.guestUploadPending,false);assert.equal(guestDoc.archivedAt,null);assert.equal(guestDoc.personId,null);
+const guestFilePath="/admin/felanmalan/bilaga/"+encodeURIComponent(guestDoc.id);assert.equal((await request(guestFilePath)).status,403);assert.equal((await request(guestFilePath,applicant)).status,403);const guestDownload=await request(guestFilePath,owner);assert.equal(guestDownload.status,303);const guestBytes=await fetch(guestDownload.headers.get("location"));assert.equal(guestBytes.status,200);assert.match(guestBytes.headers.get("content-type"),/^image\/jpeg/);
 await expectPage("/admin/intresseanmalningar",/Guest CI Test/,owner);
 await expectRedirect("/admin/intresseanmalningar","/mina-sidor",applicant);
 const guestMail=await admin.from("OutboxEvent").select("id").in("aggregateId",[guestCase.maintenanceRequestId,intake.data.find(row=>row.kind==="interest").id]).in("eventType",["maintenance.mail.internal","maintenance.mail.receipt","interest.mail.internal","interest.mail.receipt"]);

@@ -51,6 +51,8 @@ const optionalDate=z.string().trim().refine(v=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v
 const listingInput = z.object({
   expectedUpdatedAt,
   id: required, title: z.string().trim().min(3, "Rubriken behöver minst 3 tecken.").max(300),
+  category: z.enum(["RENTAL","COMMERCIAL"]).optional(),
+  featured: z.enum(["0","1"]).transform(value=>value==="1").optional(),
   rent: amount(9_999_999_999.99), price: amount(999_999_999_999.99),
   applicationDeadline:optionalDate.transform(v=>v?listingDeadline(v):null),
   moveInDate:optionalDate.transform(v=>v?v+"T00:00:00Z":null),
@@ -83,6 +85,8 @@ async function updateRecord(input: {
   if (error) {
     const message = error.message === "published_listing_amount_required"
       ? "En publicerad annons behöver objektets hyra eller försäljningspris."
+      : error.message === "listing_category_change_locked" ? "Kategori kan endast ändras för utkast som aldrig publicerats och saknar ansökningar, visningar och erbjudanden."
+      : error.message === "listing_category_unit_mismatch" ? "Kategorin måste passa objektets typ. Kontrollera objektsuppgifterna."
       : error.code === "PT409" || error.code === "40001" ? "Posten har ändrats av någon annan. Dina ändringar sparades inte. Kopiera det du vill behålla och ladda om sidan." : "Posten kunde inte uppdateras.";
     return { status: "error", message };
   }
@@ -161,7 +165,11 @@ export async function updateListingAction(_state: AdminFormState, formData: Form
     if (!await listingTargetInScope(organizationId, scope, { listingId: id })) {
       return { status: "error", message: "Annonsen hittades inte." };
     }
-    return await updateRecord({ type: "listing", organizationId, userId: user.id, id, values });
+    // Omitted fields must stay omitted for older clients and legacy categories.
+    const defined = Object.fromEntries(Object.entries(values).filter((entry): entry is [string, string | number | boolean | null] => entry[1] !== undefined));
+    const result = await updateRecord({ type: "listing", organizationId, userId: user.id, id, values: defined });
+    if (result.status === "success") { revalidatePath("/"); revalidatePath("/lediga-bostader"); revalidatePath("/lokaler"); }
+    return result;
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Annonsen kunde inte uppdateras." };
   }
