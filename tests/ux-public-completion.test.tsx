@@ -58,7 +58,7 @@ describe("public search recovery and filters", () => {
   it("makes the canonical floor filter editable and explains reversed amount ranges", async () => {
     const html = renderToStaticMarkup(await ListingSearchPage({ ...defaults, searchParams: { floorMin: "2", rentMin: "10000", rentMax: "5000" } }));
     expect(html).toContain('name="floorMin"');
-    expect(html).toContain("Från-beloppet är högre än till-beloppet");
+    expect(html).toContain("Det lägsta beloppet är högre än det högsta");
     expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({ floorMin: 2, rentMin: 10000, rentMax: 5000 }));
   });
 });

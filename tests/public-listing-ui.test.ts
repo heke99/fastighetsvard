@@ -77,7 +77,7 @@ describe("public listing search", () => {
 
   it("explains an impossible date without sending it to the catalog", async () => {
     const html = await renderSearch({ moveIn: "2026-02-30" });
-    expect(html).toContain("Datumet i söklänken är ogiltigt");
+    expect(html).toContain("Datumet i söklänken är inte giltigt");
     expect(searchListings.mock.calls[0][0].moveInBefore).toBeUndefined();
   });
 
