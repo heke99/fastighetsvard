@@ -83,3 +83,11 @@ must finish activation or be reviewed by support. The real service role SQL
 suite checks preservation of the previous link, replacement and replay, and
 denial after the address changes. Focused unit coverage injects provider and
 confirmation failures without sending an external email.
+
+Invitation replacement now serializes against a recent Auth creation reservation
+using the same person lock. A rolled-back SQL test verifies that an active
+reservation blocks replacement while preserving the previous link, and expired
+reservations permit the workflow to continue. A local GoTrue integration probe
+created a confirmed synthetic identity with trusted metadata, discarded the
+success response, observed the duplicate creation rejection, authenticated with
+the original credentials, and claimed exactly the bound resident account.

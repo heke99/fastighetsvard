@@ -89,6 +89,12 @@ export async function activateInvitation(token: string, password: string, _ip?: 
   }
 
   const admin = createAdminClient();
+  const reservation = await admin.rpc("reserve_invitation_auth_creation", { p_token_hash: tokenHash });
+  if (reservation.error || reservation.data !== true) {
+    const latest = await getInvitationClaimDetails(tokenHash);
+    if (latest?.acceptedAt) return { user: null, session: null };
+    throw new Error("Aktiveringen kunde inte påbörjas. Kontrollera inbjudan och försök igen.");
+  }
   let authUserId: string;
   // The invitation is the email-possession proof. App metadata can only be
   // assigned by Auth administration and binds the resulting identity.

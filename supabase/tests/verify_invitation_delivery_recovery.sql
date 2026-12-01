@@ -29,6 +29,18 @@ BEGIN
     RAISE EXCEPTION 'preparation affected the active invitation';
   END IF;
   EXECUTE 'SET LOCAL ROLE service_role';
+  IF NOT public.reserve_invitation_auth_creation(v_old) THEN RAISE EXCEPTION 'active invitation could not reserve Auth'; END IF;
+  BEGIN
+    PERFORM public.confirm_person_invitation_delivery(v_org,v_person,v_op,v_token_hash);
+    RAISE EXCEPTION 'replacement interrupted active Auth creation';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  EXECUTE 'RESET ROLE';
+  IF NOT EXISTS(SELECT 1 FROM public."Invitation" WHERE "tokenHash"=v_old AND "revokedAt" IS NULL) THEN
+    RAISE EXCEPTION 'failed replacement revoked old invitation';
+  END IF;
+  UPDATE public."Invitation" SET "authStartedAt"=CURRENT_TIMESTAMP-interval '11 minutes' WHERE "tokenHash"=v_old;
+  EXECUTE 'SET LOCAL ROLE service_role';
   IF public.confirm_person_invitation_delivery(v_org,v_person,v_op,v_token_hash)->>'confirmed' IS DISTINCT FROM 'true'
     OR public.confirm_person_invitation_delivery(v_org,v_person,v_op,v_token_hash)->>'confirmed' IS DISTINCT FROM 'true'
     OR public.prepare_person_invitation_delivery(v_org,v_person,NULL,v_op,'https://changed.example.test')->>'confirmed' IS DISTINCT FROM 'true' THEN

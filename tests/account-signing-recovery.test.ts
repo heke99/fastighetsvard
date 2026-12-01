@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   signIn: vi.fn(),
   verifyPassword: vi.fn(),
   pending: vi.fn(),
+  reserve: vi.fn(),
   invitation: vi.fn(),
   createChallenge: vi.fn(),
   confirmDelivery: vi.fn(),
@@ -25,7 +26,7 @@ vi.mock("@/lib/repositories/account-lookups", () => ({ getInvitationClaimDetails
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifyPassword } }) }));
 vi.mock("@/lib/supabase/env", () => ({ getSupabaseUrl: () => "http://supabase.invalid", getSupabasePublishableKey: () => "publishable" }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc: mocks.pending, auth: { admin: { createUser: mocks.createUser, deleteUser: mocks.deleteUser } } }),
+  createAdminClient: () => ({ rpc: (operation: string, args: unknown) => operation === "reserve_invitation_auth_creation" ? mocks.reserve(args) : mocks.pending(args), auth: { admin: { createUser: mocks.createUser, deleteUser: mocks.deleteUser } } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({ auth: { signInWithPassword: mocks.signIn } }),
@@ -34,6 +35,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: mocks.sendEmail }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.reserve.mockResolvedValue({ data: true });
   vi.stubEnv("SIGNING_OTP_PEPPER", "test-pepper-for-account-signing-recovery");
 });
 

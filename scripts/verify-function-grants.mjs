@@ -164,6 +164,7 @@ const serviceOnlyRpcNames = new Set([
   "prepare_person_invitation_delivery",
   "confirm_person_invitation_delivery",
   "pending_invitation_auth_user",
+  "reserve_invitation_auth_creation",
   "claim_outbox_jobs",
   "claim_maintenance_mail",
   "claim_portal_mail",
