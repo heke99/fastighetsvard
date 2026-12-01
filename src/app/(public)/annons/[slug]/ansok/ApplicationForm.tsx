@@ -63,7 +63,7 @@ export function ApplicationForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
 
-      {priorSubmittedAt && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Uppgifter är förifyllda från din senaste egna ansökan ({formatStockholmDateTimeInput(priorSubmittedAt)?.slice(0, 10)}). Granska och uppdatera dem innan du skickar.</p>}
+      {priorSubmittedAt && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Vi har fyllt i uppgifter från din senaste egna ansökan ({formatStockholmDateTimeInput(priorSubmittedAt)?.slice(0, 10)}). Kontrollera uppgifterna och ändra det som behövs innan du skickar ansökan.</p>}
       {state.status === "error" && (
         <div ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-800">
           {state.message}
@@ -74,7 +74,7 @@ export function ApplicationForm({
       <SessionRecoveryNotice message={state.message}/>
       <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Önskemål</legend>
-        <p className="text-sm text-stone-700">Efter att du skickat in ansökan kan du bjuda in en medsökande från Mina ansökningar.</p>
+        <p className="text-sm text-stone-700">När du har skickat ansökan kan du bjuda in en medsökande under Mina ansökningar.</p>
         <div>
           <label htmlFor="desiredMoveInDate" className="label">Önskat inflyttningsdatum</label>
           <input id="desiredMoveInDate" {...answerField("desiredMoveInDate")} type="date" aria-describedby={state.fieldErrors?.desiredMoveInDate ? "desiredMoveInDate-error" : undefined} className="input max-w-xs" />

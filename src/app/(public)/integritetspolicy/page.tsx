@@ -17,8 +17,8 @@ export default function PrivacyPage() {
         <p className="mt-2 text-sm leading-relaxed">
           Kontaktuppgifter, personnummer (för avtal och kreditprövning), uppgifter om
           bostadsansökningar (hushåll, sysselsättning, inkomst), avtalsinformation,
-          fakturor och betalningsinformation från vårt ekonomisystem samt ärendedata
-          som felanmälningar.
+          fakturor och betalningsinformation från vårt ekonomisystem samt uppgifter om ärenden,
+          till exempel felanmälningar.
         </p>
         <h2 className="mt-6 text-lg font-semibold text-stone-900">Rättslig grund och lagringstid</h2>
         <p className="mt-2 text-sm leading-relaxed">

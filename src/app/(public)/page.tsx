@@ -90,8 +90,7 @@ export default async function HomePage() {
             </h1>
             <div className="mt-5 space-y-3 text-lg leading-relaxed text-brand-100">
               <p>
-                Vi på FaddeBo förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge.
-                Vi arbetar för ett tryggt boende, låg energianvändning och personlig service.
+                Vi på FaddeBo förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge. Vi vill att du ska trivas hos oss. Därför arbetar vi med trygghet, energieffektiva fastigheter och personlig service.
               </p>
 
             </div>
@@ -136,7 +135,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Felanmälan</span>
-              <span className="block text-sm text-stone-500">Gör en felanmälan utan konto</span>
+              <span className="block text-sm text-stone-500">Anmäl fel i ditt boende utan konto</span>
             </span>
           </Link>
           <Link href="/intresseanmalan" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
@@ -145,7 +144,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Intresseanmälan</span>
-              <span className="block text-sm text-stone-500">Berätta vilken bostad du söker</span>
+              <span className="block text-sm text-stone-500">Berätta hur och var du vill bo</span>
             </span>
           </Link>
           <Link href="/lediga-bostader" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
@@ -154,7 +153,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Sök bostad</span>
-              <span className="block text-sm text-stone-500">Ansök om lediga lägenheter direkt</span>
+              <span className="block text-sm text-stone-500">Hitta och ansök om din nästa bostad</span>
             </span>
           </Link>
         </div>
@@ -168,7 +167,7 @@ export default async function HomePage() {
         listings={featured}
         favoriteIds={data.favoriteIds}
       />
-      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu har vi inga bostäder annonserade. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
+      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga bostadsannonser hos oss. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
       <Section
         id="uthyrning"
         title="Lediga bostäder"
@@ -206,7 +205,7 @@ export default async function HomePage() {
                     Ledigt från{" "}
                     {u.availableFrom
                       ? new Date(u.availableFrom).toLocaleDateString("sv-SE")
-                      : "datum ej fastställt"}
+                      : "datum ännu inte bestämt"}
                   </p>
                 </li>
               ))}
@@ -229,7 +228,7 @@ export default async function HomePage() {
         favoriteIds={data.favoriteIds}
       />
 
-      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><h2 className="text-2xl font-bold">Våra orter</h2><div className="mt-5 grid gap-4 sm:grid-cols-3">{["Vadstena", "Skänninge", "Boxholm"].map(city => <Link key={city} className="card p-5 font-semibold text-brand-800 hover:underline" href={"/lediga-bostader?city=" + encodeURIComponent(city)}>{city} →</Link>)}</div><Link className="mt-5 inline-flex min-h-11 items-center font-semibold text-brand-700 underline" href="/vara-fastigheter">Se våra fastigheter</Link></section>
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><h2 className="text-2xl font-bold">Här finns våra fastigheter</h2><div className="mt-5 grid gap-4 sm:grid-cols-3">{["Vadstena", "Skänninge", "Boxholm"].map(city => <Link key={city} className="card p-5 font-semibold text-brand-800 hover:underline" href={"/lediga-bostader?city=" + encodeURIComponent(city)}>{city} →</Link>)}</div><Link className="mt-5 inline-flex min-h-11 items-center font-semibold text-brand-700 underline" href="/vara-fastigheter">Se våra fastigheter</Link></section>
       <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6"><h2 className="text-2xl font-bold">För dig som bor hos oss</h2><div className="mt-5 flex flex-wrap gap-3"><Link className="btn-secondary" href="/boenderegler">Boenderegler</Link><Link className="btn-secondary" href="/felanmalan">Felanmälan</Link><Link className="btn-secondary" href="/mina-sidor">Mina sidor</Link></div></section>
       {/* Om oss + FAQ */}
       <section aria-labelledby="om-oss" className="bg-brand-50">
@@ -239,7 +238,7 @@ export default async function HomePage() {
               Om {brand.brandName}
             </h2>
             <p className="mt-4 leading-relaxed text-stone-600">
-              {brand.brandName} är varumärket för {brand.legalName}s fastigheter.
+              Under namnet {brand.brandName} förvaltar vi {brand.legalName}s fastigheter.
               Vi förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge
               med fokus på trygga hem, låg energianvändning och personlig service.
             </p>

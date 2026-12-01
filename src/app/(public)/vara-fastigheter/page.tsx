@@ -16,11 +16,11 @@ export default async function PropertiesPage() {
       <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">Våra fastigheter</h1>
       <p className="mt-1 max-w-2xl text-stone-500">
         {brand.brandName} förvaltar {brand.legalName}s fastigheter i
-        Östergötland. Här kan du läsa mer om de fastigheter vi presenterar på webbplatsen.
+        Östergötland. Lär känna våra fastigheter, se bilder och hitta vad som finns ledigt.
       </p>
       {groups.length === 0 ? (
         <div className="card mt-8 p-12 text-center text-stone-500">
-          Vi lägger snart upp mer information om våra fastigheter.
+          Här kommer vi att visa mer information om våra fastigheter.
         </div>
       ) : (
         <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

@@ -20,7 +20,7 @@ export default function PhotoCreditsPage() {
               <h2 className="text-lg font-semibold text-stone-900">{photo.name}</h2>
               <p>Foto: {photo.author}</p>
               <p>Licens: <a className="font-medium text-brand-700 underline" href={`https://creativecommons.org/licenses/${photo.licensePath}/`}>{photo.license}</a>.</p>
-              <p>Bearbetning: storleksanpassad och konverterad till WebP; beskärs vid visning. Den bearbetade bilden omfattas av samma licens som originalet.</p>
+              <p>Bilderna har anpassats i storlek och konverterats till WebP-format. De beskärs när de visas. Den bearbetade bilden omfattas av samma licens som originalet.</p>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 <a className="inline-flex min-h-11 items-center font-medium text-brand-700 underline" href={`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(photo.file)}`}>Original och källinformation</a>
                 <a className="inline-flex min-h-11 items-center font-medium text-brand-700 underline" href={`/hero/${photo.key}-1600.webp`}>Bearbetad bild</a>

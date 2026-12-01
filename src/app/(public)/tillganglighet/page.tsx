@@ -16,10 +16,10 @@ export default function AccessibilityPage() {
         <p>Webbplatsen är byggd med:</p>
         <ul className="list-disc space-y-1 pl-6">
           <li>Fullständig tangentbordsnavigering med synliga fokusmarkeringar.</li>
-          <li>Semantisk HTML med landmärken, rubriknivåer och beskrivande länktexter.</li>
-          <li>Skärmläsarstöd med aria-attribut i menyer, dialoger och formulär.</li>
-          <li>Tydliga formulärfel kopplade till respektive fält.</li>
-          <li>Tillräckliga färgkontraster och responsiv design för mobil och surfplatta.</li>
+          <li>En tydlig sidstruktur med rubriker, navigeringsområden och beskrivande länktexter.</li>
+          <li>Stöd för skärmläsare i menyer, dialogrutor och formulär.</li>
+          <li>Tydliga felmeddelanden vid de fält som behöver rättas.</li>
+          <li>Tillräckliga färgkontraster och en layout som anpassas till mobil och surfplatta.</li>
         </ul>
         <p>
           Upptäcker du brister i tillgängligheten? Kontakta oss på{" "}

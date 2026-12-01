@@ -120,7 +120,7 @@ export async function ListingSearchPage({
     { name: "accessible", label: "Tillgänglighetsanpassad" },
     { name: "storage", label: "Förråd" },
     { name: "shortTerm", label: "Korttidsavtal" },
-    { name: "featured", label: "Endast utvalda objekt" },
+    { name: "featured", label: "Visa endast utvalda annonser" },
   ];
   const housingCheckboxes = [
     { name: "balcony", label: "Balkong" },
@@ -249,9 +249,9 @@ export async function ListingSearchPage({
               </div>
             </details>
             {moveInValue && !moveInBefore && (
-              <p id="moveIn-error" role="status" className="form-error">Datumet i söklänken är ogiltigt och har inte använts.</p>
+              <p id="moveIn-error" role="status" className="form-error">Datumet i söklänken är inte giltigt. Välj ett nytt datum om du vill söka efter tillträde.</p>
             )}
-            {invalidRange && <p role="status" className="form-error">Från-beloppet är högre än till-beloppet. Ändra intervallet för att hitta objekt.</p>}
+            {invalidRange && <p role="status" className="form-error">Det lägsta beloppet är högre än det högsta. Ändra beloppen för att fortsätta söka.</p>}
             <div className="flex gap-2">
               <button type="submit" className="btn-primary flex-1">Filtrera</button>
               <a href={basePath} className="btn-secondary">Rensa</a>
@@ -319,7 +319,7 @@ export async function ListingSearchPage({
               </svg>
               <p role="status" className="font-semibold text-stone-700">{pageOutOfRange ? "Den här resultatsidan finns inte" : hasFilters ? "Inga objekt matchade din sökning" : "Inga lediga objekt just nu"}</p>
               <p className="max-w-sm text-sm text-stone-500">
-                {pageOutOfRange ? "Sökningen har färre sidor. Gå till första sidan för att se resultaten." : hasFilters
+                {pageOutOfRange ? "Antalet sökresultat har minskat. Gå till första sidan för att se de aktuella annonserna." : hasFilters
                   ? "Prova att bredda sökningen eller rensa filtren."
                   : category === "RENTAL" ? "Just nu har vi inga bostäder annonserade." : "Just nu har vi inga annonser i den här kategorin."}
               </p>
