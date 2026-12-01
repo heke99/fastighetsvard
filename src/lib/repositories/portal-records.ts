@@ -637,7 +637,7 @@ export async function createMySavedSearch(input: {
     const existing = await supabase.from("SavedSearch").select("id,criteria")
       .eq("organizationId", input.organizationId).eq("personId", input.personId).eq("id", id).maybeSingle();
     if (existing.error || savedSearchReceiptId(existing.data) !== id ||
-        !existing.data?.criteria || JSON.stringify(normalizeSavedSearch(existing.data.criteria as Record<string, unknown>)) !== JSON.stringify(criteria)) {
+        !existing.data?.criteria || typeof existing.data.criteria !== "object" || Array.isArray(existing.data.criteria) || JSON.stringify(normalizeSavedSearch(existing.data.criteria as Record<string, unknown>)) !== JSON.stringify(criteria)) {
       throw new Error("Sparandet kunde inte bekräftas.");
     }
   }
