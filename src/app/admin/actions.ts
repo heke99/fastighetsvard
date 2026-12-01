@@ -408,7 +408,9 @@ export async function changeListingStatusAction(
     const listingId = String(formData.get("listingId"));
     const expectedStatus = String(formData.get("expectedStatus")) as ListingStatus;
     const toStatus = String(formData.get("toStatus")) as ListingStatus;
-    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus);
+    const expectedUpdatedAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/).safeParse(formData.get("expectedUpdatedAt"));
+    if (!expectedUpdatedAt.success) return { status: "error", message: "Ladda om sidan innan du ändrar annonsstatus." };
+    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus, expectedUpdatedAt.data);
     revalidatePath("/admin/annonser");
     revalidatePath(`/admin/annonser/${listingId}/forhandsvisning`);
     revalidatePath(`/annons/${listing.slug}`);

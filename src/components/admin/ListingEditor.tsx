@@ -92,6 +92,7 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStat
     data.set("listingId", id); data.set("expectedStatus", status); data.set("toStatus", toStatus);
     try {
       if (!await save(true)) return;
+      data.set("expectedUpdatedAt", version.current);
       const response = await changeListingStatusAction({ status: "idle" }, data);
       setResult(response);
       if (response.status === "success") { setConfirmed(false); router.refresh(); }

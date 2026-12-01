@@ -349,6 +349,7 @@ export async function changeRentalListingStatus(input: {
   listingId: string;
   expectedStatus: string;
   toStatus: string;
+  expectedUpdatedAt: string;
 }) {
   const client = await createServerSupabaseClient();
   return rpc<{
@@ -357,7 +358,8 @@ export async function changeRentalListingStatus(input: {
     slug: string;
     title: string;
     status: string;
-  }>(client, "change_listing_status", {
+  }>(client, "change_listing_status_versioned", {
+    p_expected_updated_at: input.expectedUpdatedAt,
     p_listing_id: input.listingId,
     p_expected_status: input.expectedStatus,
     p_to_status: input.toStatus,

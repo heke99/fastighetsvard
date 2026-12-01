@@ -52,5 +52,11 @@ export async function createMyDocumentFileUrl(documentId: string, download: bool
   const forceDownload = download || !inlineMimeTypes.has(document.mimeType);
   const result = await createAdminClient().storage.from(document.storageBucket)
     .createSignedUrl(document.storageKey, 60, { download: forceDownload });
+  if (result.error) {
+    const status = String(result.error.statusCode ?? result.error.status);
+    if (status === "404" || status === "NoSuchKey") return null;
+    console.error("FaddeBo document URL issuance failed", { status });
+    throw new Error("Dokumentfilen kan inte öppnas just nu.");
+  }
   return result.data?.signedUrl ?? null;
 }

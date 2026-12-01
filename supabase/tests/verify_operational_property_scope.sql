@@ -54,7 +54,17 @@ BEGIN
     RAISE EXCEPTION 'property role granted organization-wide access';
   END IF;
 
-  IF public.change_listing_status(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
+  BEGIN
+    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED', timestamp '2000-01-01');
+    RAISE EXCEPTION 'a stale listing version was published';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
+  END;
+  IF public.change_listing_status_versioned(
+    v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
+    (SELECT "updatedAt" FROM public."Listing" WHERE id = v_prefix || '-listing-a')
+  )->>'status' <> 'PUBLISHED' THEN
     RAISE EXCEPTION 'owner could not publish an assigned property';
   END IF;
   IF NOT EXISTS (

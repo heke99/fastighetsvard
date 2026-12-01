@@ -83,7 +83,10 @@ export async function uploadListingMedia(input: {
   const failedIds: string[] = [];
   const failFile = (file: ListingMediaUpload) => { failed.push(file.name); failedIds.push(file.id); };
   async function clearStage(id: string) {
-    try { await staging.remove([id]); }
+    try {
+      const { error } = await staging.remove([id]);
+      if (error) console.error("FaddeBo listing stage cleanup failed after finalization", error);
+    }
     catch (error) { console.error("FaddeBo listing stage cleanup failed after finalization", error); }
   }
 
