@@ -15,3 +15,16 @@ New app and old data can complete once staff have registered the four steps.
 Local role-based SQL acceptance covers fabricated completion, resident denial,
 recording, replay, revision conflicts, finalization and replay. The existing
 suite also checks preservation of the next reservation and planned listing.
+
+# FV-GR-019 avflyttningsbesiktningar
+
+The termination list uses the existing Inspection records, scoped by
+termination and inspection type. It supports booking, rescheduling and
+cancellation for preliminary and final inspections. The current time and up
+to ten most recent events per type are visible in staff and tenant contract
+views. Portal history excludes actor identity. Timestamps display in
+Europe/Stockholm and scheduling is guarded by the termination version and
+an operation receipt. With an actual authenticated role, the local SQL test
+proved booking, stale rejection, rebooking, replay of the earlier operation
+without corrupting the new time, resident denial, cancellation, and both
+resident schedule projections.

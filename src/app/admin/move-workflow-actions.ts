@@ -145,3 +145,41 @@ export async function recordMoveOutStepAction(_previous: AdminFormState, form: F
     return { status: "error", message: "Åtgärden kunde inte genomföras. Kontrollera din behörighet och försök igen." };
   }
 }
+
+export async function scheduleMoveOutInspectionAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  try {
+    await requireStaff();
+    await requirePermission("contracts", "update");
+    const values = z.object({
+      terminationId: z.string().min(1).max(100),
+      version: z.coerce.number().int().min(0),
+      type: z.enum(["PRE_MOVE_OUT", "FINAL"]),
+      intent: z.enum(["book", "reschedule", "cancel"]),
+      operationId: z.uuid(),
+    }).safeParse(Object.fromEntries(form));
+    if (!values.success) return { status: "error", message: "Kontrollera vilken besiktning som valts." };
+    const input = values.data;
+    const scheduledAt = input.intent === "cancel" ? null : parseStockholmDateTime(form.get("scheduledAt"));
+    if (input.intent === "cancel" && form.get("confirmCancel") !== "yes") {
+      return { status: "error", message: "Bekräfta att besiktningen ska avbokas." };
+    }
+    if (input.intent !== "cancel" && !scheduledAt) {
+      return { status: "error", message: "Ange ett giltigt datum och klockslag." };
+    }
+    const client = await createServerSupabaseClient();
+    const { data, error } = await client.rpc("schedule_current_move_out_inspection", {
+      p_termination_id: input.terminationId, p_type: input.type, p_action: input.intent,
+      p_scheduled_at: scheduledAt?.toISOString() ?? null, p_expected_version: input.version, p_operation_id: input.operationId,
+    });
+    if (error?.code === "PT409") return { status: "error", message: "Besiktningen eller uppsägningen har ändrats. Ladda om och granska den aktuella tiden." };
+    if (error?.code === "22023") return { status: "error", message: "Välj en giltig tid i framtiden." };
+    if (error || data?.terminationId !== input.terminationId || data.type !== input.type || typeof data.version !== "number") {
+      return { status: "error", message: "Bokningen kunde inte bekräftas. Kontrollera om ändringen sparats." };
+    }
+    revalidatePath("/admin/uppsagningar");
+    revalidatePath("/mina-sidor/avtal", "layout");
+    return { status: "success", message: input.intent === "cancel" ? "Besiktningen är avbokad." : "Besiktningstiden är sparad." };
+  } catch {
+    return { status: "error", message: "Ändringen kunde inte genomföras. Kontrollera din behörighet och försök igen." };
+  }
+}

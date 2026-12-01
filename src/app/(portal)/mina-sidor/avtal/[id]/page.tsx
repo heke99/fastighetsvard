@@ -1,3 +1,5 @@
+import { MoveOutInspectionSummary } from "@/components/MoveOutInspectionSummary";
+import type { MoveOutInspection } from "@/lib/move-out-inspections";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -244,6 +246,14 @@ export default async function ContractDetailPage({
                   )}
                 </dd>
               </div>
+              {Array.isArray(t.inspections) && t.inspections.length > 0 && (
+                <div className="border-b border-stone-100 py-2 sm:col-span-2">
+                  <dt className="text-stone-500">Avflyttningsbesiktningar</dt>
+                  <dd className="mt-1 grid gap-3 sm:grid-cols-2">
+                    {(t.inspections as MoveOutInspection[]).map(inspection => <MoveOutInspectionSummary key={inspection.type} inspection={inspection} />)}
+                  </dd>
+                </div>
+              )}
               {t.isInternalTransfer && (
                 <div className="flex justify-between border-b border-stone-100 py-1.5 sm:col-span-2">
                   <dt className="text-stone-500">Typ</dt>
