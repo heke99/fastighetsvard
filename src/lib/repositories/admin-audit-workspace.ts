@@ -14,9 +14,16 @@ function snapshotPersonReferences(...snapshots: unknown[]) {
     if (!value || typeof value !== "object") return;
     if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
     for (const [key, item] of Object.entries(value)) {
-      if (/personId$/i.test(key) && item != null) {
-        if (typeof item !== "string" || !item.trim() || item.length > 200) { unsafe = true; return; }
-        ids.add(item);
+      // Historical snapshots may contain either scalar references or embedded
+      // person objects. An embedded identity without a usable id is not safe.
+      const nestedPerson = /^(person|tenant|coTenant|applicant|mainApplicant|coApplicant|customer)$/i.test(key)
+        && item !== null && typeof item === "object" && !Array.isArray(item);
+      const references = /personId$/i.test(key) && item != null ? [item]
+        : /personIds$/i.test(key) && item != null ? (Array.isArray(item) ? item : [null])
+        : nestedPerson ? [(item as Record<string, unknown>).id] : [];
+      for (const id of references) {
+        if (typeof id !== "string" || !id.trim() || id.length > 200) { unsafe = true; return; }
+        ids.add(id);
         if (ids.size > 50) { unsafe = true; return; }
       }
       if (key === "protectedIdentity" && item !== false && item != null) historical = true;
