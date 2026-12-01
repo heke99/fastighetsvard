@@ -6,3 +6,9 @@ Source and remaining register: https://github.com/heke99/fastighetsvard/issues/8
 - FV-GR-002 checks the Storage SDK's returned removal error after finalization. Previously committed media still receives its receipt.
 - FV-GR-047 sends temporary signed URL issuance errors through the route's existing 503 path. Explicit missing-object errors keep the 404 path.
 - Resume with FV-GR-003 and FV-GR-001. Verify the new migration and SQL suite in disposable PostgreSQL before release. Deploy the migration before rolling out the code that calls the new RPC.
+
+## PR #90 verification follow-up
+
+- Updated both SQL grant inventories after the first CI run rejected the new authenticated RPC. The property-scope suite now executes the commands under the actual PostgreSQL authenticated role and checks a stale saved version after an edit, the current version, and denial for the unassigned property even when its version is correct.
+- Added a Storage SDK returned-error replay test for FV-GR-002 and separate explicit-missing and temporary-error tests for FV-GR-047. Replaying a successful upload retries cleanup without a second write. Scheduled cleanup of abandoned staging objects remains FV-GR-001.
+- The migration is additive. The predecessor still calls the original signature. Roll forward with the migration first, then the app. Keep the legacy command for the compatible rollback window.

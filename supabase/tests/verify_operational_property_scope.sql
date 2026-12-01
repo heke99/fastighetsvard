@@ -8,6 +8,8 @@ DECLARE
   v_auth_id uuid := gen_random_uuid();
   v_owner_role text;
   v_context jsonb;
+  v_reviewed_a timestamp;
+  v_reviewed_b timestamp;
   v_message text;
 BEGIN
   SELECT id INTO STRICT v_owner_role FROM public."Role"
@@ -27,9 +29,9 @@ BEGIN
   INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city, rent)
   VALUES (v_prefix || '-unit-a', v_org, v_prefix || '-a', '1', 'APARTMENT', 'Testgatan 1', 'Teststad', 5000),
          (v_prefix || '-unit-b', v_org, v_prefix || '-b', '2', 'APARTMENT', 'Testgatan 2', 'Teststad', 5000);
-  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category)
-  VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL'),
-         (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL');
+  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category, "updatedAt")
+  VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL', timestamp '2000-01-01'),
+         (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL', timestamp '2000-01-01');
   INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
   VALUES (v_prefix || '-applicant', v_org, 'Test', 'Sökande');
   INSERT INTO public."Application" (id, "organizationId", "listingId", status)
@@ -38,10 +40,16 @@ BEGIN
   INSERT INTO public."ApplicationMember" ("applicationId", "personId", role)
   VALUES (v_prefix || '-application-a', v_prefix || '-applicant', 'MAIN_APPLICANT');
 
+  SELECT "updatedAt" INTO STRICT v_reviewed_a FROM public."Listing" WHERE id = v_prefix || '-listing-a';
+  SELECT "updatedAt" INTO STRICT v_reviewed_b FROM public."Listing" WHERE id = v_prefix || '-listing-b';
+  UPDATE public."Listing" SET description = 'Uppdaterad beskrivning A'
+  WHERE id = v_prefix || '-listing-a';
+
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claim.sub', v_auth_id::text, true);
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
 
+  SET LOCAL ROLE authenticated;
   v_context := public.current_user_context();
   IF v_context->'permissions' IS DISTINCT FROM '[]'::jsonb
       OR v_context->'roleSlugs' IS DISTINCT FROM '["property-scoped-staff"]'::jsonb
@@ -55,18 +63,26 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED', timestamp '2000-01-01');
+    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED', v_reviewed_a);
     RAISE EXCEPTION 'a stale listing version was published';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN
     GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
     IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
   END;
+  BEGIN
+    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED', v_reviewed_b);
+    RAISE EXCEPTION 'versioned publication succeeded outside the assigned property';
+  EXCEPTION WHEN SQLSTATE 'P0002' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'listing_not_found' THEN RAISE; END IF;
+  END;
   IF public.change_listing_status_versioned(
     v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
     (SELECT "updatedAt" FROM public."Listing" WHERE id = v_prefix || '-listing-a')
-  )->>'status' <> 'PUBLISHED' THEN
+  )->>'status' IS DISTINCT FROM 'PUBLISHED' THEN
     RAISE EXCEPTION 'owner could not publish an assigned property';
   END IF;
+  RESET ROLE;
   IF NOT EXISTS (
     SELECT 1 FROM public."OutboxEvent" WHERE "organizationId" = v_org
       AND "eventType" = 'listing.published' AND "aggregateId" = v_prefix || '-listing-a'
@@ -74,6 +90,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'publication_did_not_enqueue_documented_event';
   END IF;
+  SET LOCAL ROLE authenticated;
   IF public.change_application_status(v_prefix || '-application-a', 'SUBMITTED', 'RECEIVED')->>'status' <> 'RECEIVED' THEN
     RAISE EXCEPTION 'owner could not review an assigned application';
   END IF;
@@ -104,13 +121,16 @@ BEGIN
     IF v_message <> 'permission_denied' THEN RAISE; END IF;
   END;
 
+  RESET ROLE;
   INSERT INTO public."UserRole" ("userId", "roleId") VALUES (v_prefix || '-owner', v_owner_role);
+  SET LOCAL ROLE authenticated;
   IF NOT public.app_has_permission('listings:create') OR NOT public.app_has_permission('applications:read') THEN
     RAISE EXCEPTION 'organization owner lacks operational permissions';
   END IF;
   IF public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
     RAISE EXCEPTION 'organization owner could not publish across properties';
   END IF;
+  RESET ROLE;
 END;
 $test$;
 

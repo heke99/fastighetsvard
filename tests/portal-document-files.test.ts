@@ -53,6 +53,18 @@ describe("portal document files", () => {
     expect(storageFrom).not.toHaveBeenCalled();
   });
 
+  it("returns no URL when Storage confirms the object is missing", async () => {
+    readMetadata.mockResolvedValue({ data: { payload: metadata }, error: null });
+    sign.mockResolvedValue({ data: null, error: { status: 400, statusCode: "404" } });
+    await expect(createMyDocumentFileUrl("doc-1", false)).resolves.toBeNull();
+  });
+
+  it("propagates temporary Storage errors for the route to return 503", async () => {
+    readMetadata.mockResolvedValue({ data: { payload: metadata }, error: null });
+    sign.mockResolvedValue({ data: null, error: { status: 503 } });
+    await expect(createMyDocumentFileUrl("doc-1", false)).rejects.toThrow("Dokumentfilen kan inte öppnas just nu.");
+  });
+
   it.each([
     { download: false, mimeType: "application/pdf", expectedDownload: false },
     { download: true, mimeType: "application/pdf", expectedDownload: true },

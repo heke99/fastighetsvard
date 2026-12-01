@@ -138,6 +138,24 @@ describe("finalizing listing uploads", () => {
     expect(result).toEqual({ uploaded: 1, failed: ["plan.png"], uploadedIds: ["ticket-b"], failedIds: ["ticket-a"] });
     expect(operations.insert).toHaveBeenCalledTimes(1);
   });
+  it("returns the saved receipt and retries staging cleanup after a returned Storage error", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.clearStage.mockResolvedValueOnce({ error: { status: 503 } });
+    const receipt = { uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] };
+
+    expect(await uploadListingMedia(input)).toEqual(receipt);
+    operations.readMedia.mockResolvedValue({
+      data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" },
+      error: null,
+    });
+
+    expect(await uploadListingMedia(input)).toEqual(receipt);
+    expect(operations.clearStage).toHaveBeenCalledTimes(2);
+    expect(operations.clearStage).toHaveBeenLastCalledWith(["ticket-a"]);
+    expect(operations.upload).toHaveBeenCalledTimes(1);
+    expect(operations.insert).toHaveBeenCalledTimes(1);
+  });
+
   it("does not discard a committed acknowledgement when only staging cleanup loses its response", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
     operations.clearStage.mockRejectedValueOnce(new Error("cleanup response lost"));
