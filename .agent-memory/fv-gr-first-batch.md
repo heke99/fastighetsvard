@@ -201,3 +201,7 @@ Preview requests transport at most 50 names and use a stable name/person order. 
 ## FV-GR-041 building audiences
 
 Staff can select a building within a property. Preview and send share the same database rule and the snapshot identifies the building as well as the full recipient set. Building details are retained in the batch history, and resident messages retain their existing parent-property link. Under authenticated roles the SQL suite proved the scoped audience, denial of a building from another property, stale target rejection, durable replay, and historic building name. Browser verification remains pending.
+
+## FV-GR-026 invoice reconciliation
+
+A database trigger requires a supplier invoice reference on new invoiced work orders. The authenticated staff command saves the reference, status, and audit in one transaction, returning the saved result for a retry with the same reference. A worklist filter and the ordinary detail action allow reconciliation of legacy orders without a reference. Local SQL proved denial for a reader and for the old reference-free RPC, allowed transition as a staff writer, verified one audit event on replay, and completed the older record. The schema-first window intentionally prevents an older app from marking an order invoiced without evidence. Other older transitions remain available. A rollback to the former application leaves this one action paused until the compatible application returns.

@@ -21,7 +21,7 @@ export type SavedWorkReport = {
   notes?: string | null;
 };
 
-export function WorkOrderActions({ id, status, scheduledAt, supplierId, suppliers = [], action, contractor = false, report }: {
+export function WorkOrderActions({ id, status, scheduledAt, supplierId, suppliers = [], action, contractor = false, report, invoiceReferenceMissing = false }: {
   scheduledAt?: string | null;
   id: string;
   status: WorkOrderStatus;
@@ -30,8 +30,10 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
   action: (state: AdminFormState, data: FormData) => Promise<AdminFormState>;
   contractor?: boolean;
   report?: SavedWorkReport;
+  invoiceReferenceMissing?: boolean;
 }) {
-  const transitions = (workOrderTransitions[status] ?? []).filter(next => !contractor || contractorStatuses.includes(next));
+  const transitions = status === "INVOICED" && invoiceReferenceMissing && !contractor
+    ? ["INVOICED" as const] : (workOrderTransitions[status] ?? []).filter(next => !contractor || contractorStatuses.includes(next));
   const [next, setNext] = useState<WorkOrderStatus | "">(transitions[0] ?? "");
   const [values, setValues] = useState({ offeredSupplierId: supplierId ?? "", scheduledAt: formatStockholmDateTimeInput(scheduledAt) ?? "", timeReported: String(report?.timeReported ?? ""), cost: String(report?.cost ?? ""), materialsUsed: report?.materialsUsed ?? "", notes: report?.notes ?? "" });
   const [confirmed, setConfirmed] = useState(false);
@@ -46,6 +48,7 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
   const change = (name: keyof typeof values, value: string) => { setValues(current => ({ ...current, [name]: value })); setReportConfirmed(false); };
   const receivedReport = "Arbetsrapporten är mottagen. Den sparade rapporten visas ovan och väntar på förvaltningens kontroll.";
   if (!transitions.length) return <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">{status === "DONE" ? receivedReport : status === "APPROVED" ? "Arbetet är godkänt av förvaltningen." : "Det finns inga fler åtgärder för denna arbetsorder."}</p>;
+  const invoiceLabel = status === "INVOICED" && invoiceReferenceMissing ? "Registrera saknat fakturaunderlag" : WORK_ORDER_ACTION_LABELS.INVOICED;
   const destructive = next === "CANCELLED" || next === "REJECTED";
   return <form ref={preserveControlledForm} onInputCapture={() => setDirty(true)} onChangeCapture={() => setDirty(true)} action={formAction} className="space-y-4" aria-busy={pending}>
     <UnsavedChangesGuard dirty={dirty} busy={pending} />
@@ -57,7 +60,7 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
     {state.status === "error" && <SessionRecoveryNotice message={state.message} />}
     <fieldset disabled={pending} className="space-y-4 disabled:opacity-70">
       <legend className="sr-only">Uppdatera arbetsordern</legend>
-      <div><label htmlFor={`next-${id}`} className="label">Nästa steg</label><select id={`next-${id}`} name="toStatus" value={next} onChange={event => { setNext(event.target.value as WorkOrderStatus); setConfirmed(false); setReportConfirmed(false); }} className="input">{transitions.map(value => <option key={value} value={value}>{value === "BOOKED" && status === "BOOKED" ? "Boka om" : value === "IN_PROGRESS" && status === "DONE" ? "Begär fortsatt arbete" : WORK_ORDER_ACTION_LABELS[value]}</option>)}</select></div>
+      <div><label htmlFor={`next-${id}`} className="label">Nästa steg</label><select id={`next-${id}`} name="toStatus" value={next} onChange={event => { setNext(event.target.value as WorkOrderStatus); setConfirmed(false); setReportConfirmed(false); }} className="input">{transitions.map(value => <option key={value} value={value}>{value === "BOOKED" && status === "BOOKED" ? "Boka om" : value === "IN_PROGRESS" && status === "DONE" ? "Begär fortsatt arbete" : value === "INVOICED" ? invoiceLabel : WORK_ORDER_ACTION_LABELS[value]}</option>)}</select></div>
       {next === "OFFERED" && <div><label htmlFor={`supplier-${id}`} className="label">Entreprenör som ska få uppdraget</label><select id={`supplier-${id}`} name="offeredSupplierId" value={values.offeredSupplierId} onChange={event => change("offeredSupplierId", event.target.value)} required className="input"><option value="">Välj entreprenör</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></div>}
       {next === "BOOKED" && <div><label htmlFor={`scheduled-${id}`} className="label">Datum och tid (svensk tid)</label><input id={`scheduled-${id}`} name="scheduledAt" type="datetime-local" required className="input" value={values.scheduledAt} onChange={event => change("scheduledAt", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Bekräfta tillträdet med hyresgästen innan du bokar.</p></div>}
       {next === "DONE" && <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-4 sm:grid-cols-2"><legend className="px-1 font-semibold">Arbetsrapport</legend>
@@ -67,8 +70,9 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
         <div className="sm:col-span-2"><label htmlFor={`notes-${id}`} className="label">Utfört arbete och kvarstående åtgärder</label><textarea id={`notes-${id}`} name="notes" maxLength={4000} rows={3} className="input" value={values.notes} onChange={event => change("notes", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Töm ett valfritt fält för att ta bort ett tidigare värde. Rapporten blir synlig för förvaltningen. Ärendet avslutas först efter dess bedömning.</p></div>
       </fieldset>}
       {next === "DONE" && <section className="space-y-3 rounded-lg bg-stone-50 p-4" aria-labelledby={`report-review-${id}`}><h3 id={`report-review-${id}`} className="font-semibold">Granska före färdigrapportering</h3><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-medium">Arbetad tid</dt><dd>{values.timeReported ? `${values.timeReported} timmar` : "Fyll i arbetad tid ovan"}</dd></div><div><dt className="font-medium">Kostnad</dt><dd>{values.cost ? `${values.cost} kr` : "Ingen kostnad angiven"}</dd></div><div><dt className="font-medium">Material</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.materialsUsed.trim() || "Inget material angivet"}</dd></div><div><dt className="font-medium">Utfört arbete</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.notes.trim() || "Ingen beskrivning angiven"}</dd></div></dl><label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirmReport" value="yes" required checked={reportConfirmed} onChange={event => setReportConfirmed(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat rapporten och vill lämna den till förvaltningen.</span></label></section>}
+      {next === "INVOICED" && <div><label htmlFor={`invoice-${id}`} className="label">Leverantörsfakturans referens</label><input id={`invoice-${id}`} name="invoiceReference" className="input" required maxLength={120} /></div>}
       {destructive && <label className="flex min-h-11 items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required className="mt-1 h-5 w-5" />Jag bekräftar att jag vill {next === "CANCELLED" ? "avbryta arbetsordern" : "avvisa uppdraget"}.</label>}
-      <button type="submit" disabled={!next || (destructive && !confirmed) || (next === "DONE" && !reportConfirmed)} className="btn-primary w-full sm:w-auto">{pending ? "Sparar …" : next === "BOOKED" && status === "BOOKED" ? "Boka om" : next ? WORK_ORDER_ACTION_LABELS[next] : "Spara"}</button>
+      <button type="submit" disabled={!next || (destructive && !confirmed) || (next === "DONE" && !reportConfirmed)} className="btn-primary w-full sm:w-auto">{pending ? "Sparar …" : next === "BOOKED" && status === "BOOKED" ? "Boka om" : next === "INVOICED" ? invoiceLabel : next ? WORK_ORDER_ACTION_LABELS[next] : "Spara"}</button>
     </fieldset>
   </form>;
 }

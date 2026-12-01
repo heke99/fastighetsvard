@@ -96,6 +96,7 @@ const postLockAuthenticatedRpcNames = new Set([
   "preview_current_staff_message",
   "send_current_staff_message",
   "current_staff_message_history",
+  "current_staff_invoice_work_order",
 
 ]);
 

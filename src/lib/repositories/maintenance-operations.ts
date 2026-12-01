@@ -1,4 +1,5 @@
 import "server-only";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   MaintenancePriority,
@@ -196,4 +197,17 @@ export async function changeWorkOrderStatusCommand(input: {
     throw new Error("Arbetsorderns status kunde inte bekräftas. Kontrollera aktuell status innan du försöker igen.");
   }
   return receipt;
+}
+
+
+export async function invoiceWorkOrderCommand(workOrderId: string, expectedStatus: WorkOrderStatus, reference: string) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("current_staff_invoice_work_order", {
+    p_work_order_id: workOrderId, p_expected_status: expectedStatus, p_reference: reference,
+  });
+  if (error?.code === "42501") throw new Error("Du saknar behörighet att registrera fakturaunderlaget.");
+  if (error?.code === "22023") throw new Error("Ange en fakturareferens på högst 120 tecken.");
+  if (error?.code === "PT409") throw new Error(messages.optimistic_lock_conflict);
+  if (error?.code === "P0002") throw new Error(messages.work_order_not_found);
+  if (error || data?.id !== workOrderId || data.status !== "INVOICED") throw new Error("Fakturaunderlaget kunde inte bekräftas. Försök igen med samma referens.");
 }

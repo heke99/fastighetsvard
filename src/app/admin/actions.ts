@@ -8,6 +8,7 @@ import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
+import { invoiceWorkOrderCommand } from "@/lib/repositories/maintenance-operations";
 import { parseWorkReport } from "@/lib/work-report";
 import { canAssignStaffRole, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
@@ -962,14 +963,19 @@ export async function changeWorkOrderStatusAction(
     const user = await requirePermission("workorders", "update");
     const workOrderId = String(formData.get("workOrderId"));
     const toStatus = String(formData.get("toStatus")) as WorkOrderStatus;
-    await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
-      actorUserId: user.id,
-      expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
-      expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
-      offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
-      ...(toStatus === "DONE" ? { ...parseWorkReport(formData), replaceReport: formData.get("confirmReport") === "yes" } : {}),
-      scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
-    });
+    if (toStatus === "INVOICED") {
+      const expected = z.enum(["APPROVED", "INVOICED"]).parse(formData.get("expectedStatus"));
+      await invoiceWorkOrderCommand(workOrderId, expected, String(formData.get("invoiceReference") ?? ""));
+    } else {
+      await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
+        actorUserId: user.id,
+        expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
+        expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
+        offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
+        ...(toStatus === "DONE" ? { ...parseWorkReport(formData), replaceReport: formData.get("confirmReport") === "yes" } : {}),
+        scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
+      });
+    }
     revalidatePath("/admin/arbetsorder");
     revalidatePath("/admin/felanmalan");
     revalidatePath("/mina-sidor/felanmalan", "layout");
