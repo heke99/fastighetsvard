@@ -9,6 +9,7 @@ DECLARE
   v_owner_role text;
   v_context jsonb;
   v_reviewed_a timestamp;
+  v_current_a timestamp;
   v_reviewed_b timestamp;
   v_message text;
 BEGIN
@@ -43,7 +44,8 @@ BEGIN
   SELECT "updatedAt" INTO STRICT v_reviewed_a FROM public."Listing" WHERE id = v_prefix || '-listing-a';
   SELECT "updatedAt" INTO STRICT v_reviewed_b FROM public."Listing" WHERE id = v_prefix || '-listing-b';
   UPDATE public."Listing" SET description = 'Uppdaterad beskrivning A'
-  WHERE id = v_prefix || '-listing-a';
+  WHERE id = v_prefix || '-listing-a'
+  RETURNING "updatedAt" INTO STRICT v_current_a;
 
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claim.sub', v_auth_id::text, true);
@@ -78,7 +80,7 @@ BEGIN
   END;
   IF public.change_listing_status_versioned(
     v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
-    (SELECT "updatedAt" FROM public."Listing" WHERE id = v_prefix || '-listing-a')
+    v_current_a
   )->>'status' IS DISTINCT FROM 'PUBLISHED' THEN
     RAISE EXCEPTION 'owner could not publish an assigned property';
   END IF;
