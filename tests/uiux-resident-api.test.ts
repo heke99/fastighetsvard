@@ -93,8 +93,8 @@ describe("owned invoice archive boundary", () => {
     expect(response.headers.get("content-disposition")).toContain('filename="fakturor.zip"');
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
-  it("uses the same scoped source lookup for a single download and fetches the current provider file", async () => {
-    const source = rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/old.pdf" }]);
+  it.each([[false, "invoice"], [true, "credit_note"]])("uses the owned provider PDF for credit note=%s", async (isCreditNote, entityType) => {
+    const source = rows([{ id: "own", invoiceNumber: "1", isCreditNote, pdfUrl: "https://files.example.invalid/old.pdf" }]);
     const refs = {
       select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
       limit: vi.fn().mockResolvedValue({ data: [{ externalSystem: "fixture-provider", externalId: "provider-id" }], error: null }),
@@ -112,6 +112,7 @@ describe("owned invoice archive boundary", () => {
     expect(await response.text()).toContain("current");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(source.eq.mock.calls).toEqual([["organizationId", "org"], ["personId", "person"]]);
+    expect(refs.eq).toHaveBeenCalledWith("entityType", entityType);
     expect(fetchInvoicePdf).toHaveBeenCalledExactlyOnceWith("provider-id");
     expect(mocks.fetchPdf).not.toHaveBeenCalled();
   });

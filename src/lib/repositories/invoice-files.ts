@@ -7,10 +7,10 @@ import { getProviderForConnection } from "@/lib/integrations/sync";
 
 export async function listOwnedInvoiceFiles(organizationId: string, personId: string, ids: string[]) {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.from("Invoice").select("id,invoiceNumber,pdfUrl")
+  const { data, error } = await client.from("Invoice").select("id,invoiceNumber,pdfUrl,isCreditNote")
     .eq("organizationId", organizationId).eq("personId", personId).in("id", ids);
   if (error) throw new Error("Fakturorna kunde inte läsas.");
-  return (data ?? []) as { id: string; invoiceNumber: string; pdfUrl: string | null }[];
+  return (data ?? []) as { id: string; invoiceNumber: string; pdfUrl: string | null; isCreditNote: boolean }[];
 }
 
 export class InvoiceFileUnavailable extends Error {
@@ -25,7 +25,7 @@ export async function loadOwnedInvoicePdf(organizationId: string, invoice: Await
     const providers = listProviders();
     if (providers.length) {
       const refs = await admin.from("ExternalReference").select("externalSystem,externalId")
-        .eq("organizationId", organizationId).eq("invoiceId", invoice.id).eq("entityType", "invoice")
+        .eq("organizationId", organizationId).eq("invoiceId", invoice.id).eq("entityType", invoice.isCreditNote ? "credit_note" : "invoice")
         .in("externalSystem", providers).limit(2);
       if (refs.error) throw refs.error;
       if (refs.data?.length === 1) {
