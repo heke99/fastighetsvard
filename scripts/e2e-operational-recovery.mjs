@@ -5,6 +5,7 @@ import sharp from "sharp";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
+  await verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql });
   const origin = new URL(app);
   assert.equal(origin.protocol, "http:");
   assert.equal(origin.hostname, "127.0.0.1");
@@ -168,5 +169,124 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     assert.equal(runFixtureSql('SELECT count(*) FROM public."AuditEvent" WHERE "entityId"='+q(due)+" AND action='maintenance_document_purged'"),"1");
     assert.deepEqual(errors,[]);
     console.log("FAD217 browser: explicit eligible purge, document and real bytes removed, audit retained, unassessed document and bytes preserved");
+  }finally{for(const context of contexts)await context.close();await browser.close();}
+}
+
+/** Full creation and publication via the real browser; no direct fixture writes
+ * other than the existing isolated test account setup. CI disposes the stack. */
+export async function verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql }) {
+  const origin = new URL(app);
+  assert.equal(origin.protocol, "http:");
+  assert.equal(origin.hostname, "127.0.0.1");
+  const owner = await createAccount("ListingJourneyOwner", true);
+  const applicant = await createAccount("ListingJourneyApplicant");
+  const {data: actor,error} = await admin.from("User").select("id,organizationId").eq("email",owner.email).single();
+  assert.equal(error,null);
+  const org=actor.organizationId;
+  const token="Listing journey "+randomUUID();
+  const q=value=>"'"+String(value).replaceAll("'","''")+"'";
+  const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  const contexts=[],errors=[];
+  async function session(account,width){
+    const c=await browser.newContext({viewport:{width,height:900},locale:"sv-SE",timezoneId:"Europe/Stockholm"});
+    contexts.push(c);
+    if(account)await c.addCookies([...account.cookies].map(([name,value])=>({name,value:encodeURIComponent(value),url:origin.origin})));
+    const p=await c.newPage();p.on("pageerror",e=>errors.push(e.message));return p;
+  }
+  async function visit(p,path){const r=await p.goto(app+path,{waitUntil:"networkidle"});assert.equal(r?.status(),200,path);}
+  async function awaitValue(fn,predicate,message){
+    const deadline=Date.now()+45000;let v;
+    do{v=await fn();if(predicate(v))return v;await new Promise(r=>setTimeout(r,200));}while(Date.now()<deadline);
+    assert.fail(message+"; observed "+String(v));
+  }
+  const exact=v=>actual=>actual===v;
+  const staff=await session(owner,1280), guest=await session(null,390), other=await session(applicant,390);
+  try{
+    await visit(staff,"/admin/fastigheter?vy=ny");
+    await staff.locator('input[name="name"]').fill(token);
+    await staff.locator('input[name="address"]').fill("Testgatan 1");
+    await staff.locator('input[name="city"]').fill("Teststad");
+    await staff.locator('input[name="publiclyListed"]').check();
+    await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
+    const propFilter='"organizationId"='+q(org)+' AND name='+q(token);
+    const property=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Property" WHERE '+propFilter),v=>Boolean(v),"Property was persisted by UI");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE '+propFilter),"1");
+    console.log("FAD acceptance property PASS: UI created one scoped property");
+    await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
+    await staff.locator('select[name="propertyId"]').selectOption(property);
+    await staff.locator('input[name="unitNumber"]').fill(token);
+    await staff.locator('input[name="address"]').fill("Testgatan 1");
+    await staff.locator('input[name="city"]').fill("Teststad");
+    await staff.locator('input[name="rent"]').fill("5500");
+    await staff.getByRole("button",{name:"Skapa objekt",exact:true}).click();
+    const unitFilter='"organizationId"='+q(org)+' AND "propertyId"='+q(property)+' AND "unitNumber"='+q(token);
+    const unit=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Unit" WHERE '+unitFilter),v=>Boolean(v),"Unit was persisted by UI");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Unit" WHERE '+unitFilter),"1");
+    console.log("FAD acceptance unit PASS: UI created one unit linked to the property");
+    await visit(staff,"/admin/annonser?vy=ny&objekt="+encodeURIComponent(unit));
+    await staff.locator('select[name="unitId"]').selectOption(unit);
+    await staff.locator('select[name="category"]').selectOption("RENTAL");
+    await staff.locator('input[name="title"]').fill(token);
+    await staff.locator('textarea[name="description"]').fill("Synthetic listing acceptance description, never published on a hosted site.");
+    await staff.locator('input[name="rent"]').fill("5500");
+    await staff.locator('input[name="contactEmail"]').fill("listing-test@example.invalid");
+    const files=await Promise.all(Array.from({length:10},async(_,i)=>({name:"acceptance-"+i+".png",mimeType:"image/png",buffer:await sharp({create:{width:64,height:48,channels:3,background:{r:20+i*20,g:100,b:150}}}).png().toBuffer()})));
+    await staff.getByLabel("Bilder på objektet",{exact:true}).setInputFiles(files);
+    await staff.getByRole("button",{name:"Skapa annons (utkast)",exact:true}).click();
+    const listingFilter='"organizationId"='+q(org)+' AND "unitId"='+q(unit)+' AND title='+q(token);
+    const listing=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Listing" WHERE '+listingFilter),v=>Boolean(v),"Listing was persisted by UI");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Listing" WHERE '+listingFilter),"1");
+    assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
+    const mediaFilter='"unitId"='+q(unit);
+    await awaitValue(()=>runFixtureSql('SELECT count(*) FROM public."UnitMedia" WHERE '+mediaFilter),exact("10"),"All ten images were persisted");
+    await staff.getByRole("link",{name:"Fortsätt redigera och publicera",exact:true}).waitFor();
+    const media=await admin.from("UnitMedia").select("id,url,sortOrder").eq("unitId",unit).order("sortOrder").order("id");
+    assert.equal(media.error,null);assert.equal(media.data.length,10);
+    const slug=runFixtureSql('SELECT slug FROM public."Listing" WHERE id='+q(listing));
+    const publicPath="/annons/"+encodeURIComponent(slug);
+    assert.equal((await guest.request.get(app+publicPath)).status(),404,"Draft listing is not public");
+    assert.equal((await guest.request.get(app+"/api/media/annons/"+media.data[0].id)).status(),404,"Draft media is not public");
+    console.log("FAD acceptance listing/upload PASS: 1 draft, 10 media rows, anonymous draft denied");
+    const editPath="/admin/annonser?hantera="+encodeURIComponent(listing);
+    await visit(staff,editPath);
+    await staff.locator("summary").filter({hasText:"Hantera bilder"}).click();
+    const order=()=>runFixtureSql('SELECT id FROM public."UnitMedia" WHERE '+mediaFilter+' ORDER BY "sortOrder","createdAt",id LIMIT 1');
+    const before=order();
+    await staff.getByRole("button",{name:"Flytta bild 2 bakåt i ordningen",exact:true}).click();
+    const after=await awaitValue(order,v=>v!==before&&Boolean(v),"Image order changed in database");
+    await staff.getByRole("button",{name:"Gör till omslag",exact:true}).last().click();
+    const cover=await awaitValue(order,v=>v!==after&&Boolean(v),"Cover selection persisted");
+    assert.notEqual(cover,after);
+    const editor=staff.getByRole("region",{name:"Redigera annons"});
+    await editor.locator('textarea[name="description"]').fill("Updated synthetic description with ten images.");
+    await editor.locator('input[name="rent"]').fill("6250");
+    await awaitValue(()=>runFixtureSql('SELECT rent::numeric::text FROM public."Listing" WHERE id='+q(listing)),v=>Number(v)===6250,"Updated rent persisted");
+    assert.equal(runFixtureSql('SELECT description FROM public."Listing" WHERE id='+q(listing)),"Updated synthetic description with ten images.");
+    await visit(staff,editPath);
+    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
+    for(const viewport of [390,1280]){
+      await guest.setViewportSize({width:viewport,height:900});
+      await visit(guest,publicPath);
+      await guest.getByRole("heading",{name:token,exact:true}).waitFor();
+      await guest.getByText("Updated synthetic description with ten images.",{exact:true}).waitFor();
+    }
+    for(const image of media.data){
+      const response=await guest.request.get(app+"/api/media/annons/"+image.id);
+      assert.equal(response.status(),200,"Published image must be readable");
+      assert.ok((await response.body()).length>0);
+      assert.match(response.headers()["content-type"],/^image\//);
+    }
+    console.log("FAD acceptance publication PASS: persisted edit, cover/order, public mobile/desktop and 10 readable images");
+    await other.goto(app+editPath);
+    assert.ok(!new URL(other.url()).pathname.startsWith("/admin"),"Applicant cannot access staff editor");
+    await visit(staff,editPath);
+    await staff.getByRole("button",{name:"Avpublicerad",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("UNPUBLISHED"),"Unpublication persisted");
+    assert.equal((await guest.request.get(app+publicPath)).status(),404);
+    for(const image of media.data)assert.equal((await guest.request.get(app+"/api/media/annons/"+image.id)).status(),404);
+    assert.deepEqual(errors,[]);
+    console.log("FAD acceptance unpublication/access PASS: applicant denied staff editor, listing and all 10 images no longer public");
   }finally{for(const context of contexts)await context.close();await browser.close();}
 }
