@@ -42,3 +42,7 @@ The existing cron invokes the canonical expiry command in bounded batches under 
 ## FV-GR-014 early move-in
 
 The canonical move-in command checks the Stockholm calendar date under the contract lock. Before the contractual date the action requires an authenticated staff decision with a reason. The case and audit persist the reason, deciding actor, timestamp and original contractual date in the same transaction. The admin form exposes the field for future start dates. The lifecycle regression verifies rejection without a decision, the authenticated exception and replay without rewriting the decision.
+
+## FV-GR-054 document Storage outage timeout
+
+An authenticated document read returned matching bytes via the signed URL and 404 when Storage confirmed absence. Stopping only local Storage made the same route exceed a 25-second caller limit without returning 503. The document-link signing call now has a five-second upstream timeout and reports a transport error separately from confirmed absence. Other admin-client callers keep their existing transport behavior.
