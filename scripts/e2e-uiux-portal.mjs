@@ -96,7 +96,7 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     await poll(() => page.getByRole('heading', { level: 3, name: new RegExp(`^${escaped(label)} `) }).count(), value => value === 5, 'Inbox second page');
     assert.equal(new URL(page.url()).searchParams.get('q'), label);
     await visit(page, '/mina-sidor');
-    const importantSection = page.getByRole('region', { name: 'Viktig information att läsa', exact: true });
+    const importantSection = page.getByRole('region', { name: 'Viktig information från oss', exact: true });
     await importantSection.getByRole('link').filter({ hasText: important.subject }).waitFor();
     assert.equal(await unreadCount(), 55);
     await visit(page, `/mina-sidor/meddelanden?q=${encodeURIComponent(literal)}`);
@@ -238,7 +238,7 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     await page.screenshot({ path: resolve(evidence, 'portal-invoice-download-recoverable-error.png'), fullPage: true });
 
     await visit(page, `/mina-sidor/fakturor/${unpaid.id}`);
-    assert.match(await page.locator('main').innerText(), /Ingen separat betalningshändelse är registrerad/);
+    assert.match(await page.locator('main').innerText(), /Ingen separat uppgift om betalning har registrerats/);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
     for (const [label, expected] of [['OCR-nummer', unpaid.ocr], ['Bankgiro', unpaid.bankgiro], ['Återstående belopp i SEK', '875,00']]) {
       const copy = page.getByRole('button', { name: `Kopiera ${label}`, exact: true });
@@ -252,8 +252,8 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     await visit(page, `/mina-sidor/fakturor/${unpaid.id}`);
     const expectedUpdate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Stockholm' }).format(new Date(registeredAt));
     const body = await page.locator('main').innerText();
-    assert.ok(body.includes(`Senaste registrerade betalnings- eller statushändelse: ${expectedUpdate}`));
-    assert.ok(!body.includes('Ingen separat betalningshändelse är registrerad'));
+    assert.ok(body.includes(`Senast registrerade betalning eller ändring av betalningsstatus: ${expectedUpdate}`));
+    assert.ok(!body.includes('Ingen separat uppgift om betalning har registrerats'));
     const creditLink = page.getByRole('link', { name: credit.invoiceNumber, exact: true });
     assert.equal(await creditLink.getAttribute('href'), `/mina-sidor/fakturor/${credit.id}`);
     await creditLink.click();
