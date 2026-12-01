@@ -15,7 +15,21 @@ async function claimDeletions(storageKey?: string): Promise<DeletionClaim[]> {
     p_storage_key: storageKey ?? null,
   });
   if (error) throw new Error(`Mediaraderingar kunde inte reserveras (${error.code}).`);
-  return (data ?? []) as DeletionClaim[];
+  const limit = storageKey ? 1 : 30;
+  if (!Array.isArray(data) || data.length > limit) throw new Error("Mediaraderingskön gav ett ogiltigt svar.");
+  const keys = new Set<string>();
+  for (const row of data) {
+    const key = row?.storageKey;
+    if (typeof key !== "string" || !key || /[\x00-\x1f\x7f\\]/.test(key)
+        || key.split("/").some(part => !part || part === "." || part === "..")
+        || (storageKey !== undefined && key !== storageKey) || keys.has(key)
+        || typeof row.claimToken !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.claimToken)
+        || !Number.isSafeInteger(row.attempts) || row.attempts < 0) {
+      throw new Error("Mediaraderingskön gav en ogiltig reservation.");
+    }
+    keys.add(key);
+  }
+  return data as DeletionClaim[];
 }
 
 async function removeClaimedMedia(claim: DeletionClaim): Promise<boolean> {
