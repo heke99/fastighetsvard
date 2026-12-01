@@ -37,9 +37,13 @@ it("FAD-040: an authorized draft can be privately previewed without querying the
  await expect(AdminListingPreviewPage({params:Promise.resolve({id:"draft"})})).rejects.toThrow("redirect");expect(mocks.preview).not.toHaveBeenCalled();
 });
 const editorValues={title:"Rubrik",description:"Beskrivning",rent:"5000",price:"",moveInDate:"",applicationDeadline:"",contactName:"",contactEmail:"",contactPhone:""};
-function renderEditor(status:string){return renderToStaticMarkup(React.createElement(ListingEditor,{id:"listing",slug:"hidden",updatedAt:"2026-11-30T12:00:00Z",status,category:"RENTAL",values:editorValues,transitions:[]}));}
+function renderEditor(status:string,publicVisibility?: "visible" | "hidden" | "unknown"){return renderToStaticMarkup(React.createElement(ListingEditor,{id:"listing",slug:"hidden",updatedAt:"2026-11-30T12:00:00Z",status,publicVisibility,category:"RENTAL",values:editorValues,transitions:[]}));}
 it("FAD-040/049: published status links to the gated preview and legacy scheduling is explicitly manual",()=>{
  expect(renderEditor("PUBLISHED")).toContain("/admin/annonser/listing/forhandsvisning");expect(renderEditor("PUBLISHED")).not.toContain('href="/annons/hidden"');
+ expect(renderEditor("PUBLISHED","hidden")).not.toContain('href="/annons/hidden"');
+ expect(renderEditor("PUBLISHED","hidden")).toContain("Annonsen visas inte i den publika katalogen");
+ expect(renderEditor("PUBLISHED","visible")).toContain('href="/annons/hidden"');
+ expect(renderEditor("DRAFT","visible")).not.toContain('href="/annons/hidden"');
  expect(renderEditor("SCHEDULED")).toContain("Automatisk schemaläggning stöds inte.");
  expect(Object.values(listingTransitions).flat()).not.toContain("SCHEDULED");
 });

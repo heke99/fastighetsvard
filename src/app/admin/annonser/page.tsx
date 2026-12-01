@@ -2,6 +2,7 @@ import { QueryForm } from "@/components/QueryForm";
 import { getBranding } from "@/lib/branding";
 import { formatListingDeadline } from "@/lib/listing-deadline";
 import { ListingEditor } from "@/components/admin/ListingEditor";
+import { getPublicListingBySlug } from "@/lib/repositories/public-catalog";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -83,6 +84,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
   const selected = detailId ? listings[0] : undefined;
   if (detailId && !selected?.unit) notFound();
+  let publicVisibility: "visible" | "hidden" | "unknown" = "unknown";
+  if (selected?.status === "PUBLISHED") {
+    try { publicVisibility = (await getPublicListingBySlug(selected.slug))?.id === selected.id ? "visible" : "hidden"; }
+    catch { /* Fail closed: the internal preview remains available. */ }
+  }
 
   function renderListingActions(l: (typeof listings)[number]) {
     const propertyId = l.unit?.propertyId;
@@ -92,7 +98,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                   {hasPermission(user!.permissions, "viewings", "read") && <Link href={`/admin/visningar?annons=${encodeURIComponent(l.id)}`} className="btn-secondary">Visningar och deltagare</Link>}
                   {canUpdate && (
                     <div className="space-y-2">
-                      <ListingEditor slug={l.slug} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
+                      <ListingEditor slug={l.slug} publicVisibility={publicVisibility} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
                         values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
                           moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
                           contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}

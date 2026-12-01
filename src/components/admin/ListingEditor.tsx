@@ -14,8 +14,8 @@ export interface ListingEditorValues {
   moveInDate: string; applicationDeadline: string; contactName: string; contactEmail: string; contactPhone: string;
 }
 
-export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
-  id: string; slug: string; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
+export function ListingEditor({ id, slug, publicVisibility = "unknown", unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
+  id: string; slug: string; publicVisibility?: "visible" | "hidden" | "unknown"; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
   transitions: { value: string; label: string }[];
 }) {
   const router = useRouter();
@@ -127,7 +127,7 @@ export function ListingEditor({ id, slug, unitAmount, mediaCount = 0, updatedAt,
     </form>
     {result.message && <p role={result.status === "error" ? "alert" : "status"} className={`rounded-lg p-3 text-sm ${result.status === "error" ? "bg-red-50 text-red-800" : "bg-brand-50 text-brand-800"}`}>{result.message}</p>}
     <SessionRecoveryNotice message={result.message}/>
-    {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsens status är publicerad. Tillgänglighet och ansökningstid avgör om den visas publikt. <Link href={`/admin/annonser/${encodeURIComponent(id)}/forhandsvisning`} className="inline-flex min-h-11 items-center font-semibold underline">Kontrollera förhandsvisning</Link> · <Link href={`/annons/${encodeURIComponent(slug)}`} className="inline-flex min-h-11 items-center font-semibold underline">Öppna publik annons</Link></p>}
+    {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsens status är publicerad. Tillgänglighet och ansökningstid avgör om den visas publikt. <Link href={`/admin/annonser/${encodeURIComponent(id)}/forhandsvisning`} className="inline-flex min-h-11 items-center font-semibold underline">Kontrollera förhandsvisning</Link>{publicVisibility === "visible" ? <> · <Link href={`/annons/${encodeURIComponent(slug)}`} className="inline-flex min-h-11 items-center font-semibold underline">Öppna publik annons</Link></> : publicVisibility === "hidden" ? <span className="block font-medium text-amber-900">Annonsen visas inte i den publika katalogen just nu. Kontrollera objektets tillgänglighet och ansökningstid.</span> : <span className="block">Publik synlighet har inte kunnat bekräftas.</span>}</p>}
     {status === "SCHEDULED" && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Automatisk schemaläggning stöds inte. Granska annonsen och publicera manuellt när den ska bli tillgänglig.</p>}
     {transitions.length > 0 && <div className="space-y-3 border-t pt-4"><h3 className="font-semibold">Publicering och status</h3>
       {transitions.some(item => item.value === "PUBLISHED") && <div className="rounded-lg border border-stone-200 p-3 text-sm"><h4 className="font-semibold">Kontroll före publicering</h4>{missing.length ? <p className="mt-1 text-red-800">Fyll i: {missing.join(", ")}.</p> : <p className="mt-1 text-brand-800">Rubrik, beskrivning och belopp finns.</p>}{mediaCount === 0 && <p className="mt-1 text-stone-600">Inga annonsbilder finns ännu. Lägg gärna till bilder före publicering.</p>}{!values.contactEmail && !values.contactPhone && <p className="mt-1 text-stone-600">Kontaktuppgifter saknas. Lägg gärna till e-post eller telefon.</p>}</div>}
