@@ -133,6 +133,13 @@ export async function withdrawRentalApplication(applicationId: string, personId:
   });
 }
 
+export async function reconcileUnsignedRentalReservations() {
+  const admin = createAdminClient();
+  return rpc<{ checked: number; expired: number; requiresReview: number }>(
+    admin, "reconcile_unsigned_rental_reservations", { p_limit: 25 },
+  );
+}
+
 export async function reviewRentalOffer(applicationId: string) {
   const client = await createServerSupabaseClient();
   return rpc<{ applicationVersion: number; rent: number | null; startsAt: string } | null>(

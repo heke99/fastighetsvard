@@ -8,6 +8,7 @@ import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files"
 import { cleanupListingMediaStaging } from "@/lib/repositories/listing-media-staging";
 import { retryListingMediaDeletions } from "@/lib/repositories/listing-media-deletion";
 import { purgeExpiredTenantImportSources } from "@/lib/repositories/tenant-import-records";
+import { reconcileUnsignedRentalReservations } from "@/lib/repositories/rental-operations";
 import { processIntegrationSyncQueue } from "@/lib/integrations/sync-worker";
 
 function isCronRequest(req: NextRequest): boolean {
@@ -65,19 +66,20 @@ async function processWebhookQueue(cron=false) {
 export async function GET(req: NextRequest) {
   if (!isCronRequest(req)) return forbidden();
   const startedAt = performance.now();
-  const [response, listingCleanup, listingStagingCleanup, maintenanceCleanup, importCleanup] = await Promise.all([
+  const [response, listingCleanup, listingStagingCleanup, maintenanceCleanup, importCleanup, reservationExpiry] = await Promise.all([
     processWebhookQueue(true),
     retryListingMediaDeletions().catch((error) => { console.error("FaddeBo listing-media cleanup failed", error); return null; }),
     cleanupListingMediaStaging().catch((error) => { console.error("FaddeBo listing staging cleanup failed", error); return null; }),
     cleanupMaintenanceStaging().catch((error) => { console.error("FaddeBo maintenance staging cleanup failed", error); return null; }),
     purgeExpiredTenantImportSources().catch(() => { console.error("FaddeBo expired import source cleanup failed"); return null; }),
+    reconcileUnsignedRentalReservations().catch(() => { console.error("FaddeBo rental reservation expiry failed"); return null; }),
   ]);
   const payload = await response.json();
   const cleanupOk = listingCleanup !== null && listingCleanup.removed === listingCleanup.checked
     && listingStagingCleanup !== null && listingStagingCleanup.removed === listingStagingCleanup.checked
-    && maintenanceCleanup !== null && importCleanup !== null;
+    && maintenanceCleanup !== null && importCleanup !== null && reservationExpiry !== null;
   const status = response.ok && cleanupOk ? 200 : 503;
-  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, listingStaging: listingStagingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup } }, { status });
+  const result = NextResponse.json({ ...payload, cleanup: { listing: listingCleanup, listingStaging: listingStagingCleanup, maintenance: maintenanceCleanup, importSourcesRemoved: importCleanup, reservationExpiry } }, { status });
   console.info(JSON.stringify({
     event: "faddebo.cron.completed",
     status,
@@ -106,6 +108,9 @@ export async function GET(req: NextRequest) {
     listingStagingRemoved: logCount(listingStagingCleanup?.removed),
     maintenanceStagingRemoved: logCount(maintenanceCleanup?.removed),
     importSourcesRemoved: logCount(importCleanup),
+    reservationExpiryChecked: logCount(reservationExpiry?.checked),
+    reservationsExpired: logCount(reservationExpiry?.expired),
+    reservationsRequiringReview: logCount(reservationExpiry?.requiresReview),
   }));
   return result;
 }

@@ -122,6 +122,7 @@ const serviceOnlyRpcNames = new Set([
   "contract_type_for_unit",
   "rental_offer_terms",
   "expire_unsigned_rental_reservation",
+  "reconcile_unsigned_rental_reservations",
   "rental_period_is_current",
   "guard_contract_source_assets",
   "publish_contract_signing_source",

@@ -34,3 +34,7 @@ FV-GR-053: a renewed upload could recreate a deliberately removed photo after it
 ## FV-GR-008 reviewed offer terms
 
 Application detail shows the actual rent and access date calculated by PostgreSQL. The staff form sends those values and the reviewed application version together. The scoped send command takes the canonical unit, application and listing locks, checks all three reviewed values, then calls the existing offer command. Its legacy signature still serves an older app during database-first rollout. The SQL test changes the rent and access date after review, expects PT409, then sends a freshly reviewed quote and verifies the stored terms.
+
+## FV-GR-010 unsigned reservations
+
+The existing cron invokes the canonical expiry command in bounded batches under the same advisory and unit locks as offer handling. Only fully unsigned contracts with expired reservations and signing sessions are eligible. The transaction releases the unit if no binding contract or newer reservation still needs it. The cron reports partially signed cases separately for the existing manual signing workflow. The lifecycle SQL suite checks the real service_role path, the manual count, release and preservation of a replacement reservation.

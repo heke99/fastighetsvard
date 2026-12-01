@@ -21,6 +21,7 @@ DECLARE
   v_preserved_status public."ContractStatus";
   v_workflow_status public."ContractStatus";
   v_contract_version integer;
+  v_expiry jsonb;
   v_checklist jsonb := '{"identityVerified":true,"inspectionCompleted":true,"keyReceiptCompleted":true,"tenantInformationAccepted":true}';
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
@@ -120,7 +121,13 @@ BEGIN
   FOREACH v_preserved_status IN ARRAY ARRAY['PARTIALLY_SIGNED', 'SIGNED']::public."ContractStatus"[]
   LOOP
     UPDATE public."Contract" SET status = v_preserved_status WHERE id = v_contract;
-    PERFORM public.expire_unsigned_rental_reservation(v_org, v_unit);
+    PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    SET LOCAL ROLE service_role;
+    v_expiry := public.reconcile_unsigned_rental_reservations(5);
+    RESET ROLE;
+    IF v_preserved_status = 'PARTIALLY_SIGNED' AND (v_expiry->>'requiresReview')::integer < 1 THEN
+      RAISE EXCEPTION 'partial signature missing from manual reconciliation count';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_contract AND status = v_preserved_status)
        OR NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = v_contract AND status = 'ACTIVE') THEN
       RAISE EXCEPTION 'signed_contract_or_reservation_changed_by_expiration';
@@ -150,11 +157,16 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'P0011', MESSAGE = 'rollback_signature_fixture';
   EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
   END;
-  v_second_offer := public.send_rental_offer(v_other_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
-  IF NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = v_contract AND status = 'EXPIRED')
-     OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_contract AND status = 'RESCINDED') THEN
+  SET LOCAL ROLE service_role;
+  v_expiry := public.reconcile_unsigned_rental_reservations(5);
+  RESET ROLE;
+  IF (v_expiry->>'expired')::integer < 1
+     OR NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = v_contract AND status = 'EXPIRED')
+     OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = v_contract AND status = 'RESCINDED')
+     OR NOT EXISTS (SELECT 1 FROM public."Unit" WHERE id = v_unit AND status = 'PUBLISHED') THEN
     RAISE EXCEPTION 'unsigned_reservation_did_not_release';
   END IF;
+  v_second_offer := public.send_rental_offer(v_other_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
 
   v_replacement_contract := public.accept_rental_offer(v_second_offer, v_other_person)->>'contractId';
   -- FAD-137: a later cleanup must not release the replacement reservation.
