@@ -160,6 +160,7 @@ BEGIN
     'public.run_admin_move_workflow(text,text,integer,jsonb)',
     'public.run_admin_internal_transfer(text,text,integer,text,timestamp without time zone,text,text)',
     'public.current_admin_internal_transfers(integer,integer)',
+    'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)',
     'public.schedule_listing_viewing(text,public."ViewingKind",timestamp without time zone,timestamp without time zone,integer,text)',
     'public.current_person_document_catalog(text)',
     'public.current_person_document_catalog_page(text,integer,integer,text,text)',
@@ -269,6 +270,7 @@ DECLARE
     'public.send_current_staff_message(text,text,text,boolean,text,text,text)'::regprocedure::oid,
     'public.current_staff_message_history(integer,integer)'::regprocedure::oid,
     'public.current_staff_invoice_work_order(text,public."WorkOrderStatus",text)'::regprocedure::oid,
+    'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)'::regprocedure::oid,
     -- Internal helper has no external caller, including service_role.
     'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
     'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid

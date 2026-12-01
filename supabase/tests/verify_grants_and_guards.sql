@@ -47,7 +47,7 @@ DECLARE
     'current_person_active_application_count',
     'current_person_contract_catalog','current_person_upcoming_viewings','current_person_has_active_application',
     'record_current_login','toggle_favorite','set_favorite','current_person_application_detail','submit_rental_application','withdraw_rental_application',
-    'current_person_document_catalog','current_person_document_catalog_page','current_person_viewing_bookings','run_admin_move_workflow','schedule_listing_viewing',
+    'current_person_document_catalog','current_person_document_catalog_page','current_person_viewing_bookings','run_admin_move_workflow','schedule_listing_viewing','change_listing_viewing_schedule',
     'current_admin_internal_transfers','run_admin_internal_transfer',
     'current_staff_maintenance_queue',
     'set_my_optional_notifications',

@@ -209,3 +209,7 @@ A database trigger requires a supplier invoice reference on new invoiced work or
 ## FV-GR-060 explicit report clearing
 
 The first local Chromium pass retained a prefilled cost after an attempt to clear the text control. Each optional field now has an explicit clearing action that updates review state and invalidates earlier confirmation. The repeat administrator Chromium run showed both cleared preview fields and persisted nulls. The same run verified work order invoicing, building selection with invalidated preview, correctly scoped delivery, and the important-message follow-up status. The contractor browser suite includes the reopening and clearing sequence.
+
+## FV-GR-007 viewing schedule changes
+
+The staff viewing detail can reschedule or cancel the whole scheduled viewing. The owner command checks the listing's property scope and an expected schedule revision, locks in the same order as booking, and uses a stored receipt for retries. Rescheduling retains bookings and waiting-list positions. Cancellation ends them and hides the slot from booking and the public listing. Transactional notifications and existing portal email intents are generated from the same change. Actual property-level authenticated SQL checked out-of-scope denial, current and stale revisions, exact replay, full cancellation, catalogue removal and no rebooking. Ordinary browser acceptance is pending.

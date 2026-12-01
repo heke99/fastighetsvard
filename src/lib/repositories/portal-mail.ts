@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const PORTAL_MAIL_KINDS = [
   "application_received", "application_supplement_requested", "offer_sent",
   "contract_sent", "maintenance_reply", "viewing_waitlist_promoted",
-  "message_received", "viewing_booked", "viewing_waitlisted", "viewing_cancelled",
+  "message_received", "viewing_booked", "viewing_waitlisted", "viewing_cancelled", "viewing_updated",
 ] as const;
 export type PortalMailKind = typeof PORTAL_MAIL_KINDS[number];
 export type PortalMailDeliveryKind = PortalMailKind | "notification_received";
@@ -37,6 +37,7 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
       application_received: "/mina-sidor/ansokningar", application_supplement_requested: "/mina-sidor/ansokningar",
       offer_sent: "/mina-sidor/ansokningar", contract_sent: "/mina-sidor/avtal",
       maintenance_reply: "/mina-sidor/felanmalan", viewing_waitlist_promoted: "/mina-sidor/visningar",
+      viewing_updated: "/mina-sidor/visningar",
     };
     const destination = paths[kind];
     if (!destination) return null;
@@ -46,6 +47,17 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
     // is still pending, or infer it from another current record for this person.
     if (["application_supplement_requested", "offer_sent", "contract_sent", "viewing_waitlist_promoted"].includes(kind)) {
       deliveryKind = "notification_received";
+    }
+    if (kind === "viewing_updated") {
+      if (data.relatedEntityType !== "viewing" || !data.relatedEntityId) return null;
+      const current = await admin.from("Viewing").select("id").eq("organizationId", job.organizationId)
+        .eq("id", data.relatedEntityId).is("cancelledAt", null).gt("startsAt", new Date().toISOString()).maybeSingle();
+      if (current.error) throw new Error("portal_mail_source_unavailable");
+      if (!current.data) return null;
+      const booking = await admin.from("ViewingAttendee").select("id").eq("viewingId", current.data.id)
+        .eq("personId", personId).in("status", ["BOOKED", "WAITLISTED"]).maybeSingle();
+      if (booking.error) throw new Error("portal_mail_source_unavailable");
+      if (!booking.data) return null;
     }
     if (kind === "maintenance_reply" && data.relatedEntityType === "maintenance_request" && data.relatedEntityId) {
       // Verify current ownership before linking a specific protected resource.

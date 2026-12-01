@@ -9,7 +9,7 @@ export const VIEWING_KIND_LABELS: Record<string, string> = { INDIVIDUAL: "Indivi
 export const ATTENDEE_STATUS_LABELS: Record<string, string> = { INVITED: "Inbjuden", BOOKED: "Bokad", WAITLISTED: "Väntelista", CHECKED_IN: "Incheckad", ATTENDED: "Deltagit", NO_SHOW: "Utebliven", CANCELLED: "Avbokad" };
 
 export type AdminViewing = {
-  id: string; listingId: string; kind: string; startsAt: string; endsAt: string; maxAttendees: number | null; location: string | null;
+  id: string; listingId: string; cancelledAt: string | null; scheduleVersion: number; kind: string; startsAt: string; endsAt: string; maxAttendees: number | null; location: string | null;
   listing: { id: string; title: string; unit: { id: string; propertyId: string; address: string; city: string; unitNumber: string } };
   bookedCount: number; canOpenListing: boolean; canManageListing: boolean;
 };
@@ -22,14 +22,14 @@ export async function listAdminViewings(input: { page: number; pageSize: number;
   const size = parsePageSize(input.pageSize);
   const page = Number.isSafeInteger(input.page) && input.page > 0 && input.page * size <= 2_147_483_647 ? input.page : 1;
   const now = new Date().toISOString();
-  const select = "id,listingId,kind,startsAt,endsAt,maxAttendees,location,listing:Listing!inner(id,title,unit:Unit!inner(id,propertyId,address,city,unitNumber)),bookings:ViewingAttendee(count)";
+  const select = "id,listingId,cancelledAt,scheduleVersion,kind,startsAt,endsAt,maxAttendees,location,listing:Listing!inner(id,title,unit:Unit!inner(id,propertyId,address,city,unitNumber)),bookings:ViewingAttendee(count)";
   const build = (head = false) => {
     let query = admin.from("Viewing").select(select, { count: "exact", head }).eq("organizationId", user.organizationId!)
       .eq("listing.organizationId", user.organizationId!).eq("listing.unit.organizationId", user.organizationId!)
       .in("bookings.status", ["BOOKED", "CHECKED_IN", "ATTENDED"]);
     if (input.listingId) query = query.eq("listingId", input.listingId);
     if (input.viewingId) query = query.eq("id", input.viewingId);
-    else if (input.period === "upcoming") query = query.gte("endsAt", now);
+    else if (input.period === "upcoming") query = query.gte("endsAt", now).is("cancelledAt", null);
     else if (input.period === "past") query = query.lt("endsAt", now);
     return query;
   };

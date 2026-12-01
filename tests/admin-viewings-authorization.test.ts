@@ -6,9 +6,9 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks
 import { listAdminViewingAttendees, listAdminViewings, type AdminViewing } from "@/lib/repositories/admin-viewings";
 
 function query(result: unknown) {
-  return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue(result), maybeSingle: vi.fn().mockResolvedValue(result), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
+  return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(), gte: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue(result), maybeSingle: vi.fn().mockResolvedValue(result), then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
 }
-const viewing: AdminViewing = { id: "viewing", listingId: "listing", kind: "GROUP", startsAt: "2026-12-01T12:00:00", endsAt: "2026-12-01T13:00:00", maxAttendees: 4, location: null, bookedCount: 2, canOpenListing: false, canManageListing: false, listing: { id: "listing", title: "Visning", unit: { id: "unit", propertyId: "property", address: "Gatan 1", city: "Stad", unitNumber: "1" } } };
+const viewing: AdminViewing = { id: "viewing", listingId: "listing", cancelledAt: null, scheduleVersion: 0, kind: "GROUP", startsAt: "2026-12-01T12:00:00", endsAt: "2026-12-01T13:00:00", maxAttendees: 4, location: null, bookedCount: 2, canOpenListing: false, canManageListing: false, listing: { id: "listing", title: "Visning", unit: { id: "unit", propertyId: "property", address: "Gatan 1", city: "Stad", unitNumber: "1" } } };
 beforeEach(() => { vi.resetAllMocks(); mocks.permission.mockResolvedValue({ organizationId: "org", permissions: ["viewings:read"] }); });
 
 describe("staff viewing scope and recipient privacy", () => {

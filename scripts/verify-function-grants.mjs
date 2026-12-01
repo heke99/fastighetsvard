@@ -66,6 +66,7 @@ const postLockAuthenticatedRpcNames = new Set([
   "run_admin_internal_transfer",
   "current_admin_internal_transfers",
   "schedule_listing_viewing",
+  "change_listing_viewing_schedule",
   "current_person_document_catalog",
   "current_person_document_catalog_page",
   "current_staff_maintenance_queue",
