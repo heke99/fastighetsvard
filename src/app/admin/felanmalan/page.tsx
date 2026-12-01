@@ -10,6 +10,7 @@ import { MaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/Statu
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { GuestLocationFields } from "@/components/admin/GuestLocationFields";
 import { resolveGuestLocation } from "./guest-location-actions";
+import { replyToGuestMaintenance } from "./guest-reply-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createWorkOrderAction, replyToMaintenanceAction } from "../actions";
@@ -88,7 +89,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
   const requestIds = detailId ? requests.map((request) => request.id) : [];
   const [thread, mailStates, propertyChoices] = await Promise.all([
-    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage, pageSize) : Promise.resolve(null),
+    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage, pageSize, Boolean(requests[0]?.guest)) : Promise.resolve(null),
     listMaintenanceMailStates(user.organizationId, requestIds),
     detailId ? Promise.resolve([]) : listMaintenancePropertyChoices(),
   ]);
@@ -194,15 +195,16 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     <li key={reply.id} data-maintenance-read={reply.isResidentReply ? reply.id : undefined} className="rounded bg-stone-50 p-3 text-sm">
                       <p className="font-semibold">{reply.authorName} · {formatViewingDateTime(reply.createdAt)}</p>
                       <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{reply.body}</p>
+                      {reply.emailStatus && <p className="mt-1 text-xs text-stone-600">E-post · {mailStatusLabels[reply.emailStatus] ?? "Okänd status"}</p>}
                     </li>
                   ))}
                 </ul>
                 <AdminPagination documentNavigation pageSize={pageSize} page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
-                {r.guest && <p className="text-sm text-stone-600">Felanmälan gjordes utan konto. Kontakta den som anmält felet via telefon eller e-post ovan. Du kan spara interna anteckningar i ärendet.</p>}
-                {canUpdate && !r.guest && !["CLOSED", "REJECTED"].includes(r.status) && (
-                  <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
+                {r.guest && <p className="text-sm text-stone-600">Svaret skickas till kontaktadressen i felanmälan. Spara interna uppgifter under Interna anteckningar.</p>}
+                {canUpdate && !["CLOSED", "REJECTED"].includes(r.status) && (
+                  <ActionForm action={r.guest ? replyToGuestMaintenance : replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel={r.guest ? "Köa svar via e-post" : "Skicka svar"} className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
-                    <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
+                    <label htmlFor={`reply-${r.id}`} className="label">{r.guest ? "Svar till anmälaren" : "Skriv ett meddelande som hyresgästen ser"}</label>
                     <textarea id={`reply-${r.id}`} name="body" maxLength={4000} required rows={3} className="input" />
                   </ActionForm>
                 )}

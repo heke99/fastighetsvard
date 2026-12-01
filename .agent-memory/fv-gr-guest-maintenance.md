@@ -3,3 +3,7 @@
 ## FV-GR-021 property selection
 
 The ordinary guest case no longer serializes the entire property and unit catalogue into the detail page. Staff search by address and city in stable pages of 20, always limited to the case's organization and brand. Only choosing a property loads its registrable units. The operator must explicitly verify the address/location before saving. The existing locked database command continues validating the case version, organization, brand, unit membership and any master-key permission. Targeted query tests and typecheck cover page bounds and location authorization. Browser verification remains to be recorded.
+
+## FV-GR-022 guest replies
+
+The ordinary maintenance admin thread stores guest-visible comments and queue intent in one transaction. The authenticated command verifies role, organization and open guest case, and replays a durable receipt for the same operation and body. Internal notes never enter this flow. The maintenance outbox freezes provider input before sending, rechecks the guest recipient on retry, and distinguishes queued and final mail state on each rendered comment. A real provider is required to mark a guest reply handed over. PostgreSQL with authenticated app claims verifies role and organization denial, replay, changed-body conflict, single shared comment and single outbox row. Targeted worker tests cover escaped rendering, replay after uncertain delivery and recipient changes. Real external provider delivery was not run.

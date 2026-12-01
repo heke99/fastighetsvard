@@ -12,6 +12,7 @@ export interface SendEmailInput {
   /** Frozen with new outbox payloads; never added retroactively to old retries. */
   replyTo?: string;
   idempotencyKey?: string;
+  requireProvider?: true;
 }
 
 export interface MaintenanceEmailInput {
@@ -43,6 +44,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   const from = input.from ?? resolveEmailFrom();
 
   if (!apiKey) {
+    if (input.requireProvider) throw new Error("E-posttjänsten är inte konfigurerad.");
     if (
       process.env.VERCEL_ENV !== "production" &&
       (process.env.NODE_ENV !== "production" || process.env.EMAIL_LOG_LINKS === "true")
@@ -92,6 +94,10 @@ export async function sendStaffAccountEmail(to: string, url: string, roleName: s
 
 export async function sendPasswordResetEmail(to: string, url: string): Promise<void> {
   await sendEmail(addressedEmail(to, renderFaddeboEmail("password-reset", { actionUrl: url })));
+}
+
+export function renderGuestMaintenanceReplyEmail(to: string, reference: string, body: string, idempotencyKey: string): SendEmailInput {
+  return { ...addressedEmail(to, renderFaddeboEmail("guest-maintenance-reply", { reference, body }), idempotencyKey), requireProvider: true };
 }
 
 export function renderMaintenanceReceiptEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {

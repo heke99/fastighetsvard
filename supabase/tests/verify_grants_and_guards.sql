@@ -64,7 +64,7 @@ DECLARE
     'current_staff_invoice_work_order',
     'create_current_maintenance_work_order',
 
-    'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location',
+    'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location','queue_guest_maintenance_reply',
     'app_can_read_application_member','app_can_read_contract_party',
     'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing','close_partial_contract_signing','purge_retired_webhook_payloads','create_application_coapplicant_invite','accept_application_coapplicant_invite',
     'create_viewing_booking','cancel_viewing_booking','accept_rental_offer','decline_rental_offer',

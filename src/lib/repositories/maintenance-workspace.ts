@@ -9,7 +9,7 @@ import type { NoteRecord } from "@/lib/repositories/notes";
 import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-labels";
 
 /** Relations without an organization column are only read after the parent is authorized. */
-export async function getMaintenanceWorkspaceHistory(requestId: string, messagePage = 1, historyPage = 1, requestedPageSize = 50) {
+export async function getMaintenanceWorkspaceHistory(requestId: string, messagePage = 1, historyPage = 1, requestedPageSize = 50, includeGuestMail = false) {
   const pageSize = parsePageSize(requestedPageSize);
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read") || !workspaceRecordId(requestId)) return null;
@@ -25,10 +25,19 @@ export async function getMaintenanceWorkspaceHistory(requestId: string, messageP
       .order("createdAt", { ascending: false }).order("id").range((historyPage - 1) * pageSize, historyPage * pageSize - 1),
   ]);
   if ((messages.error && messages.error.code !== "PGRST103") || (history.error && history.error.code !== "PGRST103")) throw new Error("Ärendets historik kunde inte läsas.");
-  const authors = await readWorkspaceUserLabels(user.organizationId, [...new Set((messages.data ?? []).map(row => row.authorUserId).filter(Boolean))]);
+  const messageIds = (messages.data ?? []).map(message => message.id);
+  const [authors, guestReplyStates] = await Promise.all([
+    readWorkspaceUserLabels(user.organizationId, [...new Set((messages.data ?? []).map(row => row.authorUserId).filter(Boolean))]),
+    includeGuestMail && messageIds.length ? admin.from("OutboxEvent").select("aggregateId,status")
+      .eq("organizationId", user.organizationId).eq("aggregateType", "maintenance_comment")
+      .eq("eventType", "maintenance.mail.guest_reply").in("aggregateId", messageIds) : { data: [], error: null },
+  ]);
+  if (guestReplyStates.error) throw new Error("Svarens utskicksstatus kunde inte läsas.");
+  const states = new Map<string, string>((guestReplyStates.data ?? []).map(row => [row.aggregateId, row.status] as const));
   return {
     messages: (messages.data ?? []).map(({ authorPersonId, authorUserId, ...message }) => ({
       ...message, authorName: authorUserId ? authors.get(authorUserId)?.name ?? "Okänd avsändare" : "Okänd avsändare",
+      emailStatus: states.get(message.id),
       isResidentReply: !!authorPersonId && authorPersonId === requestPersonId,
     })),
     messageTotal: messages.count ?? 0, history: history.data ?? [], historyTotal: history.count ?? 0,

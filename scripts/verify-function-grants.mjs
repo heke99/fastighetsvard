@@ -74,6 +74,7 @@ const postLockAuthenticatedRpcNames = new Set([
   "acknowledge_current_staff_maintenance",
   "set_current_staff_maintenance_due_date",
   "resolve_guest_maintenance_location",
+  "queue_guest_maintenance_reply",
   "app_can_read_application_member",
   "app_can_read_contract_party",
   "submit_application_supplement",

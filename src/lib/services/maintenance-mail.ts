@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getBranding } from "@/lib/branding";
-import { renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, renderInterestMail, sendEmail, type SendEmailInput } from "@/lib/email";
+import { renderGuestMaintenanceReplyEmail, renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, renderInterestMail, sendEmail, type SendEmailInput } from "@/lib/email";
 import { encryptSecret,decryptSecret } from "@/lib/crypto";
 import {
   getMaintenanceNotificationContext,
@@ -13,7 +13,7 @@ type MaintenanceMailJob = {
   id: string;
   organizationId: string;
   aggregateId: string;
-  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt" | "interest.mail.internal" | "interest.mail.receipt";
+  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt" | "interest.mail.internal" | "interest.mail.receipt" | "maintenance.mail.guest_reply";
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
@@ -57,6 +57,25 @@ async function verifyReceiptRecipient(job: MaintenanceMailJob) {
   }
 }
 
+async function readGuestReply(job: MaintenanceMailJob) {
+  const admin = createAdminClient();
+  // The outbox is scoped to the organization, and the comment's parent is
+  // rechecked before its body or a frozen provider input can be used.
+  const { data: comment, error } = await admin.from("MaintenanceComment")
+    .select("requestId,body").eq("id", job.aggregateId).eq("isInternal", false).maybeSingle();
+  if (error || !comment) throw new Error("guest_reply_not_available");
+  const { data: request, error: requestError } = await admin.from("MaintenanceRequest")
+    .select("requestNumber,personId").eq("organizationId", job.organizationId)
+    .eq("id", comment.requestId).maybeSingle();
+  if (requestError || !request || request.personId) throw new Error("guest_reply_not_available");
+  const { data: guest, error: guestError } = await admin.from("PublicIntake").select("email")
+    .eq("organizationId", job.organizationId).eq("kind", "maintenance").eq("maintenanceRequestId", comment.requestId).maybeSingle();
+  if (guestError || !job.recipient || !guest?.email || job.recipient.trim().toLowerCase() !== guest.email.trim().toLowerCase()) {
+    throw new Error("maintenance_recipient_changed");
+  }
+  return { to: job.recipient, reference: String(request.requestNumber), body: comment.body as string };
+}
+
 export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:string) {
   const blocked = maintenanceMailRetryFailure(job);
   if (blocked) throw new Error(blocked);
@@ -67,13 +86,20 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
       if (input.to !== job.recipient) throw new Error("mail_snapshot_mismatch");
       await verifyReceiptRecipient(job);
     }
+    if (job.eventType === "maintenance.mail.guest_reply") {
+      if (input.to !== job.recipient) throw new Error("mail_snapshot_mismatch");
+      await readGuestReply(job);
+    }
     await renewMaintenanceMailLease(job, workerId);
     await sendEmail(input);
     return;
   }
   const key = `maintenance-mail/${job.id}`;
   let rendered:SendEmailInput|null;
-  if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
+  if (job.eventType === "maintenance.mail.guest_reply") {
+    const reply = await readGuestReply(job);
+    rendered = renderGuestMaintenanceReplyEmail(reply.to, reply.reference, reply.body, key);
+  } else if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
     const {data,error}=await createAdminClient().from("PublicIntake").select("id,email").eq("organizationId",job.organizationId).eq("kind","interest").eq("id",job.aggregateId).maybeSingle();
     if(error||!data)throw new Error("interest_context_missing");
     rendered=job.eventType==="interest.mail.internal"?renderInterestMail(getBranding().leasingEmail,data.id,true,key):job.recipient&&job.recipient===data.email?renderInterestMail(job.recipient,data.id,false,key):null;
