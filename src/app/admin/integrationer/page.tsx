@@ -121,7 +121,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
           <p className="w-full text-xs text-stone-600">{persons.length} av {totals.persons} personer visas. Förfina sökningen om rätt person saknas.</p>
         </QueryForm>}
         {reviewItems.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">{totals.reviews === 0 ? "Kön är tom – allt är matchat." : "Inga poster på denna sida."}</p>
+          <p className="mt-3 text-sm text-stone-500">{totals.reviews === 0 ? "Kön är tom – allt är matchat." : "Inga ärenden att granska på den här sidan."}</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {reviewItems.map((item) => (
@@ -187,7 +187,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
           </thead>
           <tbody className="divide-y divide-stone-100">
             {syncJobs.length === 0 && (
-              <tr><td colSpan={8} className="py-6 text-center text-stone-500">Inga synkjobb har körts.</td></tr>
+              <tr><td colSpan={8} className="py-6 text-center text-stone-500">Ingen synkronisering har körts ännu.</td></tr>
             )}
             {syncJobs.map((job) => (
               <tr key={job.id}>

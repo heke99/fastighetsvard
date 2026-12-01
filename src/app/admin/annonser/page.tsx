@@ -204,7 +204,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           </thead>
           <tbody role="rowgroup" className="divide-y divide-stone-100">
             {listings.length === 0 && (
-              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Inga annonser matchar sökningen." : "Inga annonser på den här sidan."}</td></tr>
+              <tr role="row"><td role="cell" colSpan={8} className="px-4 py-8 text-center text-stone-500">{q ? "Vi hittar inga annonser som matchar din sökning." : "Inga annonser på den här sidan."}</td></tr>
             )}
             {listings.map((l) => {
               const propertyId = l.unit?.propertyId;
@@ -258,7 +258,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       {creating && (
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
-          <p className="mb-4 text-sm text-stone-600">{copySource ? `Kopia av ”${copySource.title}”. Granska uppgifterna och välj nya datum. Objektets befintliga bilder används. Ansökningar, visningar och publiceringsstatus följer inte med.` : "Välj objekt och fyll i annonsen. Den sparas som utkast så att du kan granska den innan publicering."}</p>
+          <p className="mb-4 text-sm text-stone-600">{copySource ? `Kopia av ”${copySource.title}”. Granska uppgifterna och välj nya datum. Objektets befintliga bilder används. Ansökningar, visningar och publiceringsstatus följer inte med.` : "Välj vilken bostad, lokal eller annat objekt du vill annonsera och fyll i uppgifterna. Annonsen sparas som utkast så att du kan granska den innan publicering."}</p>
           {(
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">

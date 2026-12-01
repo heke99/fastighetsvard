@@ -44,7 +44,7 @@ export default async function AdminContractsPage({
 
       {detailId && <p><Link href="/admin/avtal" className="btn-secondary">Visa alla avtal</Link></p>}
       <p><Link href="/admin/omflyttningar" className="btn-secondary">Interna omflyttningar</Link></p>
-      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar avtal för vald person.</p><Link className="btn-secondary" href="/admin/avtal">Visa alla</Link></div>}
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Här visas avtalen för den person du har valt.</p><Link className="btn-secondary" href="/admin/avtal">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Avtal</caption>
