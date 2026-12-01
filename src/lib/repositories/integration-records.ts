@@ -348,16 +348,19 @@ export async function resolveSyncReviewRecord(input: {
   note?: string;
   personId?: string;
   expectedPayload?: unknown;
+  expectedUpdatedAt?: string;
   invoicePlan?: { contractId: string | null; unitId: string | null; creditsInvoiceId: string | null; status: InvoiceStatus };
 }) {
   const { data, error } = await createAdminClient().rpc("apply_sync_review_decision", {
     p_organization_id: input.organizationId, p_item_id: input.itemId, p_actor_user_id: input.actorUserId,
     p_reject: input.status === "REJECTED", p_person_id: input.personId ?? null, p_note: input.note ?? null,
     p_expected_payload: input.expectedPayload ?? null, p_invoice_plan: input.invoicePlan ?? null,
+    p_expected_updated_at: input.expectedUpdatedAt ?? null,
   });
   if (error) {
     const messages: Record<string, string> = {
       sync_review_not_found: "Granskningsposten hittades inte.",
+      sync_review_version_changed: "Granskningsposten har ändrats. Ladda om sidan.",
       sync_review_payload_changed: "Granskningsposten har ändrats. Ladda om sidan.",
       sync_review_decision_conflict: "Granskningsposten har redan behandlats med ett annat beslut.",
       sync_review_customer_protected: "Kunduppgifterna kan inte behandlas eftersom identiteten är skyddad.",

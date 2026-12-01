@@ -167,3 +167,12 @@ it("rejects a decision from an earlier version of the review screen", async () =
     .rejects.toThrow("Granskningsposten har ändrats");
   expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
 });
+
+
+it("passes the displayed review version to the transactional commit", async () => {
+  const updatedAt = "2026-12-01T10:00:00.123";
+  mocks.getSyncReviewRecord.mockResolvedValue({ id: "review", entityType: "payment", status: "PENDING", updatedAt });
+  mocks.resolveSyncReviewRecord.mockResolvedValue({ id: "review", status: "RESOLVED" });
+  await resolveReviewItem("org", "review", { actorUserId: "staff", expectedUpdatedAt: updatedAt });
+  expect(mocks.resolveSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: updatedAt }));
+});

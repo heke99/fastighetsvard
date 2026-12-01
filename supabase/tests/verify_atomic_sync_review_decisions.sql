@@ -16,6 +16,8 @@ DECLARE
   customer_payload jsonb := '{"phone":"0701234567","address":"Synthetic address"}';
   payment_payload jsonb := '{"externalId":"payment","externalInvoiceId":"missing","amount":50,"currency":"SEK","paidAt":"2026-11-30T00:00:00Z"}';
   receipt jsonb;
+  reviewed_at timestamp;
+  current_review timestamp;
 BEGIN
   INSERT INTO public."Organization"(id,name,"legalName") VALUES(org,'Queue fixture','Queue fixture AB');
   INSERT INTO public."Brand" ("organizationId",name,slug,"legalDisplayName","isPrimary") VALUES(org,'Queue fixture',org,'Queue fixture AB',true);
@@ -29,13 +31,19 @@ BEGIN
   INSERT INTO public."UserRole"("userId","roleId") VALUES(actor,org);
   INSERT INTO public."Person"(id,"organizationId","firstName","lastName",phone)
     VALUES(person,org,'Synthetic','Customer','0700000000');
-  INSERT INTO public."SyncReviewItem"(id,"organizationId","entityType","externalSystem","externalId",payload,reason) VALUES
-    (customer_item,org,'customer','mock','customer',customer_payload,'Synthetic review'),
-    (payment_item,org,'payment','mock','payment',payment_payload,'Synthetic review'),
-    (rejected_item,org,'customer','mock','other','{}','Synthetic review'),
-    (invoice_item,org,'invoice','mock','invoice',invoice_payload,'Synthetic review'),
-    (paid_item,org,'payment','mock','paid',paid_payload,'Synthetic review'),
-    (contract_item,org,'contract','mock','contract',contract_payload,'Synthetic review');
+  INSERT INTO public."SyncReviewItem"(id,"organizationId","entityType","externalSystem","externalId",payload,reason,"updatedAt") VALUES
+    (customer_item,org,'customer','mock','customer',customer_payload,'Synthetic review',CURRENT_TIMESTAMP-interval '1 minute'),
+    (payment_item,org,'payment','mock','payment',payment_payload,'Synthetic review',CURRENT_TIMESTAMP-interval '1 minute'),
+    (rejected_item,org,'customer','mock','other','{}','Synthetic review',CURRENT_TIMESTAMP-interval '1 minute'),
+    (invoice_item,org,'invoice','mock','invoice',invoice_payload,'Synthetic review',CURRENT_TIMESTAMP-interval '1 minute'),
+    (paid_item,org,'payment','mock','paid',paid_payload,'Synthetic review',CURRENT_TIMESTAMP-interval '1 minute'),
+    (contract_item,org,'contract','mock','contract',contract_payload,'Synthetic review',CURRENT_TIMESTAMP-interval '1 minute');
+  SELECT "updatedAt" INTO reviewed_at FROM public."SyncReviewItem" WHERE id=customer_item;
+  UPDATE public."SyncReviewItem" SET reason='Changed reason only' WHERE id=customer_item
+    RETURNING "updatedAt" INTO current_review;
+  IF reviewed_at IS NOT DISTINCT FROM current_review THEN
+    RAISE EXCEPTION 'review_version_fixture_did_not_change';
+  END IF;
 
   EXECUTE 'SET LOCAL ROLE service_role';
   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -47,6 +55,12 @@ BEGIN
     PERFORM public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,'{}',NULL);
     RAISE EXCEPTION 'stale_review_accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  BEGIN
+    PERFORM public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL,reviewed_at);
+    RAISE EXCEPTION 'same_payload_stale_version_accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    IF SQLERRM <> 'sync_review_version_changed' THEN RAISE; END IF;
+  END;
   BEGIN
     PERFORM public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL);
     RAISE division_by_zero;
@@ -60,9 +74,9 @@ BEGIN
   END IF;
 
   EXECUTE 'SET LOCAL ROLE service_role';
-  receipt := public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL);
+  receipt := public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL,current_review);
   IF receipt->>'status' <>'RESOLVED' OR receipt IS DISTINCT FROM
-    public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL) THEN
+    public.apply_sync_review_decision(org,customer_item,actor,false,person,NULL,customer_payload,NULL,reviewed_at) THEN
     RAISE EXCEPTION 'review_receipt_not_replayed';
   END IF;
   BEGIN

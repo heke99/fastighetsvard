@@ -518,6 +518,7 @@ export async function resolveReviewItem(
     status: resolution.reject ? "REJECTED" as const : "RESOLVED" as const,
     note: resolution.note,
     expectedPayload: item.payload,
+    expectedUpdatedAt: resolution.expectedUpdatedAt ?? item.updatedAt,
   };
   if (item.status !== "RESOLVED" && item.status !== "REJECTED" &&
       resolution.expectedUpdatedAt && item.updatedAt !== resolution.expectedUpdatedAt) {

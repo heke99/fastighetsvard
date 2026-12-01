@@ -66,6 +66,7 @@ BEGIN
     'public.review_tenant_import_source(text,text,text,jsonb,text,integer,uuid)',
     'public.purge_expired_tenant_import_sources(integer)',
     'public.apply_sync_review_decision(text,text,text,boolean,text,text,jsonb,jsonb)',
+    'public.apply_sync_review_decision(text,text,text,boolean,text,text,jsonb,jsonb,timestamp)',
     'public.operational_queue_health()',
     'public.create_portal_maintenance_request(text,text,uuid,jsonb)',
     'public.create_portal_maintenance_request(text,text,uuid,jsonb,boolean)',
