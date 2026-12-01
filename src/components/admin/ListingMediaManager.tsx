@@ -21,6 +21,16 @@ export interface ListingMediaItem {
   sortOrder: number;
 }
 
+function MediaThumbnail({ item }: { item: ListingMediaItem }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <span className="flex h-full items-center justify-center p-3 text-center text-sm text-stone-700">Bilden kunde inte visas. Öppna för att försöka igen.</span> : <img src={item.url} alt={item.caption ?? (item.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")} loading="lazy" width={320} height={240} className="h-full w-full object-cover" onError={() => setFailed(true)} />;
+}
+
+function MediaPreview({ item }: { item: ListingMediaItem }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <div role="alert" className="space-y-3 rounded-lg bg-amber-50 p-4 text-amber-900"><p>Bilden kunde inte visas. Kontrollera anslutningen och försök igen.</p><button type="button" className="btn-secondary" onClick={() => setFailed(false)}>Försök visa bilden igen</button><a href={item.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Öppna originalbild</a></div> : <img src={item.url} alt={item.caption ?? (item.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")} className="mx-auto max-h-[75dvh] max-w-full object-contain" onError={() => setFailed(true)} />;
+}
+
 function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: boolean }) {
   const captionId = useId();
   const [caption, setCaption] = useState(media.caption ?? "");
@@ -125,6 +135,7 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
   const coverId = media.find((item) => item.kind === "IMAGE")?.id;
   return (
     <div className="space-y-3">
+    <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Bilder och planritningar tillhör objektet. Ändringar av omslag, ordning, alternativtext och bilder påverkar även objektets andra annonser, inklusive publicerade annonser.</p>
     <p className="text-sm text-stone-600">Öppna en bild för att förstora den. Flytta bilder med knapparna för att ändra ordningen. Den första bilden används som omslag.</p>
     {orderResult.message && <p role={orderResult.status === "error" ? "alert" : "status"} className={orderResult.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{orderResult.message}</p>}
     <ul className="grid gap-4 sm:grid-cols-2" aria-busy={ordering}>
@@ -132,15 +143,7 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
         <li key={item.id} className="space-y-1">
           <button type="button" aria-label={`Förstora ${item.caption || (item.kind === "FLOORPLAN" ? "planritning" : `bild ${index + 1}`)}`} className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-50"
             onClick={() => { setPreview(item); dialog.current?.showModal(); }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.url}
-              alt={item.caption ?? (item.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")}
-              loading="lazy"
-              width={320}
-              height={240}
-              className="h-full w-full object-cover"
-            />
+            <MediaThumbnail key={item.url} item={item} />
             {item.id === coverId && (
               <span className="absolute left-1 top-1 rounded bg-brand-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                 Omslag
@@ -161,7 +164,7 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
     </ul>
     <dialog ref={dialog} aria-label="Förstorad bild" className="max-h-[95dvh] w-[95vw] max-w-5xl rounded-xl bg-white p-4 backdrop:bg-black/70" onClose={() => setPreview(null)}>
       <form method="dialog" className="mb-3 flex justify-end"><button className="btn-secondary" autoFocus>Stäng bild</button></form>
-      {preview && <img src={preview.url} alt={preview.caption ?? (preview.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")} className="mx-auto max-h-[75dvh] max-w-full object-contain" />}
+      {preview && <MediaPreview key={`${preview.id}:${preview.url}`} item={preview} />}
     </dialog>
     </div>
   );
