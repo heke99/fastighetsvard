@@ -10,7 +10,7 @@ import sharp from "sharp";
 export async function verifyOwnerIsolation({app,admin,createAccount,runFixtureSql}) {
   const origin=new URL(app);
   assert.equal(origin.protocol,"http:");assert.equal(origin.hostname,"127.0.0.1");
-  const accounts=await Promise.all([createAccount("ScopedOwnerA"),createAccount("ScopedOwnerB")]);
+  const accounts=[await createAccount("ScopedOwnerA"),await createAccount("ScopedOwnerB")];
   const users=await Promise.all(accounts.map(a=>admin.from("User").select("id,organizationId").eq("email",a.email).single()));
   for(const u of users)assert.equal(u.error,null);
   const org=users[0].data.organizationId;
@@ -23,6 +23,7 @@ export async function verifyOwnerIsolation({app,admin,createAccount,runFixtureSq
   const role=runFixtureSql('SELECT id FROM public."Role" WHERE slug='+q("property-owner")+' AND "organizationId" IS NULL');
   assert.ok(role);
   runFixtureSql('BEGIN; INSERT INTO public."Organization"(id,name,"legalName") VALUES('+[q(foreignOrg),q(p),q(p)].join(",")+');'+
+    'INSERT INTO public."Brand"("organizationId",name,slug,"legalDisplayName","isPrimary") VALUES('+[q(foreignOrg),q(p),q(p+"-brand"),q(p),"true"].join(",")+');'+
     fixtures.map(x=>'INSERT INTO public."Property"(id,"organizationId",name,address,city,"publiclyListed") VALUES('+[q(x.property),q(x.org),q(x.token),q("Testgatan 1"),q("Teststad"),"false"].join(",")+');'+
       'INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,status,address,city,rent) VALUES('+[q(x.unit),q(x.org),q(x.property),q(x.unit),q("APARTMENT"),q("NOT_PUBLISHED"),q("Testgatan 1"),q("Teststad"),"5000"].join(",")+');').join("")+
     users.map((u,i)=>'INSERT INTO public."UserRole"("userId","roleId","propertyId") VALUES('+[q(u.data.id),q(role),q(fixtures[i].property)].join(",")+');').join("")+
