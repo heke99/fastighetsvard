@@ -14,7 +14,14 @@ import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 
 const contractorStatuses: WorkOrderStatus[] = ["ACCEPTED", "REJECTED", "BOOKED", "IN_PROGRESS", "DONE"];
 
-export function WorkOrderActions({ id, status, scheduledAt, supplierId, suppliers = [], action, contractor = false }: {
+export type SavedWorkReport = {
+  timeReported?: number | string | null;
+  cost?: number | string | null;
+  materialsUsed?: string | null;
+  notes?: string | null;
+};
+
+export function WorkOrderActions({ id, status, scheduledAt, supplierId, suppliers = [], action, contractor = false, report }: {
   scheduledAt?: string | null;
   id: string;
   status: WorkOrderStatus;
@@ -22,10 +29,11 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
   suppliers?: { id: string; name: string }[];
   action: (state: AdminFormState, data: FormData) => Promise<AdminFormState>;
   contractor?: boolean;
+  report?: SavedWorkReport;
 }) {
   const transitions = (workOrderTransitions[status] ?? []).filter(next => !contractor || contractorStatuses.includes(next));
   const [next, setNext] = useState<WorkOrderStatus | "">(transitions[0] ?? "");
-  const [values, setValues] = useState({ offeredSupplierId: supplierId ?? "", scheduledAt: formatStockholmDateTimeInput(scheduledAt) ?? "", timeReported: "", cost: "", materialsUsed: "", notes: "" });
+  const [values, setValues] = useState({ offeredSupplierId: supplierId ?? "", scheduledAt: formatStockholmDateTimeInput(scheduledAt) ?? "", timeReported: String(report?.timeReported ?? ""), cost: String(report?.cost ?? ""), materialsUsed: report?.materialsUsed ?? "", notes: report?.notes ?? "" });
   const [confirmed, setConfirmed] = useState(false);
   const [reportConfirmed, setReportConfirmed] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -56,9 +64,9 @@ export function WorkOrderActions({ id, status, scheduledAt, supplierId, supplier
         <div><label htmlFor={`time-${id}`} className="label">Arbetad tid (timmar)</label><input id={`time-${id}`} name="timeReported" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" required className="input" value={values.timeReported} onChange={event => change("timeReported", event.target.value)} /></div>
         <div><label htmlFor={`cost-${id}`} className="label">Kostnad (kr, valfritt)</label><input id={`cost-${id}`} name="cost" type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" className="input" value={values.cost} onChange={event => change("cost", event.target.value)} /></div>
         <div className="sm:col-span-2"><label htmlFor={`materials-${id}`} className="label">Material (valfritt)</label><textarea id={`materials-${id}`} name="materialsUsed" maxLength={4000} rows={2} className="input" value={values.materialsUsed} onChange={event => change("materialsUsed", event.target.value)} /></div>
-        <div className="sm:col-span-2"><label htmlFor={`notes-${id}`} className="label">Utfört arbete och kvarstående åtgärder</label><textarea id={`notes-${id}`} name="notes" maxLength={4000} rows={3} className="input" value={values.notes} onChange={event => change("notes", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Rapporten blir synlig för förvaltningen. Ärendet avslutas först efter dess bedömning.</p></div>
+        <div className="sm:col-span-2"><label htmlFor={`notes-${id}`} className="label">Utfört arbete och kvarstående åtgärder</label><textarea id={`notes-${id}`} name="notes" maxLength={4000} rows={3} className="input" value={values.notes} onChange={event => change("notes", event.target.value)} /><p className="mt-1 text-sm text-stone-600">Töm ett valfritt fält för att ta bort ett tidigare värde. Rapporten blir synlig för förvaltningen. Ärendet avslutas först efter dess bedömning.</p></div>
       </fieldset>}
-      {next === "DONE" && <section className="space-y-3 rounded-lg bg-stone-50 p-4" aria-labelledby={`report-review-${id}`}><h3 id={`report-review-${id}`} className="font-semibold">Granska före färdigrapportering</h3><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-medium">Arbetad tid</dt><dd>{values.timeReported ? `${values.timeReported} timmar` : "Fyll i arbetad tid ovan"}</dd></div><div><dt className="font-medium">Kostnad</dt><dd>{values.cost ? `${values.cost} kr` : "Ingen kostnad angiven"}</dd></div><div><dt className="font-medium">Material</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.materialsUsed || "Inget material angivet"}</dd></div><div><dt className="font-medium">Utfört arbete</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.notes || "Ingen beskrivning angiven"}</dd></div></dl><label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirmReport" value="yes" required checked={reportConfirmed} onChange={event => setReportConfirmed(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat rapporten och vill lämna den till förvaltningen.</span></label></section>}
+      {next === "DONE" && <section className="space-y-3 rounded-lg bg-stone-50 p-4" aria-labelledby={`report-review-${id}`}><h3 id={`report-review-${id}`} className="font-semibold">Granska före färdigrapportering</h3><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="font-medium">Arbetad tid</dt><dd>{values.timeReported ? `${values.timeReported} timmar` : "Fyll i arbetad tid ovan"}</dd></div><div><dt className="font-medium">Kostnad</dt><dd>{values.cost ? `${values.cost} kr` : "Ingen kostnad angiven"}</dd></div><div><dt className="font-medium">Material</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.materialsUsed.trim() || "Inget material angivet"}</dd></div><div><dt className="font-medium">Utfört arbete</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{values.notes.trim() || "Ingen beskrivning angiven"}</dd></div></dl><label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirmReport" value="yes" required checked={reportConfirmed} onChange={event => setReportConfirmed(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat rapporten och vill lämna den till förvaltningen.</span></label></section>}
       {destructive && <label className="flex min-h-11 items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} required className="mt-1 h-5 w-5" />Jag bekräftar att jag vill {next === "CANCELLED" ? "avbryta arbetsordern" : "avvisa uppdraget"}.</label>}
       <button type="submit" disabled={!next || (destructive && !confirmed) || (next === "DONE" && !reportConfirmed)} className="btn-primary w-full sm:w-auto">{pending ? "Sparar …" : next === "BOOKED" && status === "BOOKED" ? "Boka om" : next ? WORK_ORDER_ACTION_LABELS[next] : "Spara"}</button>
     </fieldset>

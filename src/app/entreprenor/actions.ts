@@ -35,7 +35,7 @@ export async function contractorWorkOrderAction(
   const scheduledAt = formData.get("scheduledAt");
 
   try {
-    const report = toStatus === "DONE" ? parseWorkReport(formData) : {};
+    const report = toStatus === "DONE" ? { ...parseWorkReport(formData), replaceReport: formData.get("confirmReport") === "yes" } : {};
     // supplierId skickas med: backend begränsar till entreprenörens egna order.
     await changeWorkOrderStatus(user.organizationId, workOrderId, toStatus, {
       actorUserId: user.id,

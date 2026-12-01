@@ -153,6 +153,7 @@ export async function changeWorkOrderStatus(
     supplierId?: string;
     offeredSupplierId?: string;
     expectedStatus?: WorkOrderStatus;
+    replaceReport?: boolean;
     timeReported?: number;
     materialsUsed?: string;
     cost?: number;
@@ -169,6 +170,7 @@ export async function changeWorkOrderStatus(
     actorUserId: opts.actorUserId,
     supplierId: opts.supplierId,
     offeredSupplierId: opts.offeredSupplierId,
+    replaceReport: opts.replaceReport,
     timeReported: opts.timeReported,
     materialsUsed: opts.materialsUsed,
     cost: opts.cost,

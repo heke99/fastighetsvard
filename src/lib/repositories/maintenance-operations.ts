@@ -151,6 +151,7 @@ export async function changeWorkOrderStatusCommand(input: {
   actorUserId?: string;
   supplierId?: string;
   offeredSupplierId?: string;
+  replaceReport?: boolean;
   timeReported?: number;
   materialsUsed?: string;
   cost?: number;
@@ -176,6 +177,7 @@ export async function changeWorkOrderStatusCommand(input: {
     });
   } else {
     receipt = await command<Record<string, any>>("change_work_order_status", {
+    ...(input.replaceReport ? { p_replace_report: true } : {}),
     p_organization_id: input.organizationId,
     p_work_order_id: input.workOrderId,
     p_expected_status: input.expectedStatus ?? null,

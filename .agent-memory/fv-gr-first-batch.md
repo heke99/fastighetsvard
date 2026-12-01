@@ -161,3 +161,9 @@ characters of its public title. Existing favorites are backfilled only
 where the listing is still public. Earlier hidden favorites can remain
 unlabeled. The portal uses the shared 50-row pagination with deterministic
 creation-time and ID order. It reads catalog visibility only for that page.
+
+## FV-GR-025 report replacement
+
+Both first-party work order views prefill the previously saved report and preview optional fields after trimming. Confirming the report submits a new overload of the canonical work order command. It authorizes and transitions through the existing command and clears explicit empty fields in the same transaction. The old overload preserves patch behavior for existing clients. The work order lifecycle SQL test covers legacy preservation and confirmed replacement under the service role. Browser verification of a reopened order remains pending.
+
+FV-GR-058 arose when the saved-search wording change made the existing rendering test fail. The exact expectation now checks the new status message in the normal saved-search list.

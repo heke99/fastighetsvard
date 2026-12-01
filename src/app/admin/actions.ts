@@ -967,7 +967,7 @@ export async function changeWorkOrderStatusAction(
       expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
       expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
       offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
-      ...(toStatus === "DONE" ? parseWorkReport(formData) : {}),
+      ...(toStatus === "DONE" ? { ...parseWorkReport(formData), replaceReport: formData.get("confirmReport") === "yes" } : {}),
       scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
     });
     revalidatePath("/admin/arbetsorder");
