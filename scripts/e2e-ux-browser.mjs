@@ -296,6 +296,29 @@ await scenario('admin-search-and-query-filters',async()=>{
  assert.equal(await page.getByLabel('Välj objekt',{exact:true}).inputValue(),fixtures.listingUnitId);
 });
 
+await scenario('listing-object-switch-does-not-carry-over-content-or-files',async()=>{
+ const {page}=await session('owner');
+ await visit(page,`/admin/annonser?vy=ny&objekt=${fixtures.listingUnitId}`);
+ await page.getByLabel('Rubrik',{exact:true}).fill('Fel objekts rubrik');
+ await page.getByLabel('Beskrivning',{exact:true}).fill('Denna text hör enbart till det första objektet.');
+ await page.getByLabel('Hyra (kr/mån)',{exact:true}).fill('12345');
+ await page.getByLabel('Bilder på objektet',{exact:true}).setInputFiles([{name:'old-unit.png',mimeType:'image/png',buffer:readFileSync(`${directory}/fixture.png`)}]);
+ await page.getByLabel('Hitta objekt',{exact:true}).fill(`${fixtures.prefix}-catalog`);
+ const picker=page.getByLabel('Välj objekt',{exact:true});
+ await poll(()=>picker.locator('option').allTextContents(),items=>items.some(item=>item.includes(`${fixtures.prefix}-catalog`)),'Second authorized object is available');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await picker.selectOption(fixtures.catalogUnitId);
+ assert.equal(await picker.inputValue(),fixtures.listingUnitId);
+ assert.equal(await page.getByLabel('Rubrik',{exact:true}).inputValue(),'Fel objekts rubrik');
+ page.once('dialog',dialog=>dialog.accept());
+ await picker.selectOption(fixtures.catalogUnitId);
+ assert.equal(await picker.inputValue(),fixtures.catalogUnitId);
+ assert.notEqual(await page.getByLabel('Rubrik',{exact:true}).inputValue(),'Fel objekts rubrik');
+ assert.notEqual(await page.getByLabel('Beskrivning',{exact:true}).inputValue(),'Denna text hör enbart till det första objektet.');
+ assert.equal(await page.getByLabel('Hyra (kr/mån)',{exact:true}).inputValue(),'7600');
+ assert.equal(await page.getByRole('button',{name:'Ta bort old-unit.png från urvalet',exact:true}).count(),0);
+});
+
 await scenario('listing-creation-lost-response-retry',async()=>{
  const {page}=await session('owner');const title=`${fixtures.prefix} Återskapat svar ${Date.now()}`;
  await visit(page,`/admin/annonser?vy=ny&objekt=${fixtures.listingUnitId}`);

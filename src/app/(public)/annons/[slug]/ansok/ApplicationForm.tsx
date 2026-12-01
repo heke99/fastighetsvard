@@ -41,7 +41,7 @@ export function ApplicationForm({
   // React resets uncontrolled fields after a server action, including when
   // the action returns a validation error. Keep answers in this form instance.
   const [answers, setAnswers] = useState<Record<string, string>>(initialAnswers);
-  const [internalTransfer, setInternalTransfer] = useState(hasActiveContract);
+  const [internalTransfer, setInternalTransfer] = useState(false);
   const [consent, setConsent] = useState(false);
 
   function answerField(name: string) {

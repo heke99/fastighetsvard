@@ -243,7 +243,7 @@ const listingSchema = z.object({
   moveInDate: z.union([z.literal(""), z.string().date()]).optional(),
   applicationDeadline: z.union([z.literal(""), z.string().date()]).optional(),
   contactName: z.string().trim().max(200).optional(),
-  contactEmail: z.union([z.literal(""), z.string().trim().email()]).optional(),
+  contactEmail: z.union([z.literal(""), z.string().trim().max(200).email()]).optional(),
   contactPhone: z.string().trim().max(40).optional(),
   featured: z.string().optional(),
 });

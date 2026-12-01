@@ -50,14 +50,14 @@ const unitInput = z.object({
 const optionalDate=z.string().trim().refine(v=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v),"Ange ett giltigt datum.");
 const listingInput = z.object({
   expectedUpdatedAt,
-  id: required, title: required,
+  id: required, title: z.string().trim().min(3, "Rubriken behöver minst 3 tecken.").max(300),
   rent: amount(9_999_999_999.99), price: amount(999_999_999_999.99),
   applicationDeadline:optionalDate.transform(v=>v?listingDeadline(v):null),
   moveInDate:optionalDate.transform(v=>v?v+"T00:00:00Z":null),
   contactName:z.string().trim().max(200).transform(v=>v||null),
   contactEmail:z.string().trim().max(200).refine(v=>!v||z.string().email().safeParse(v).success,"Ogiltig e-post.").transform(v=>v||null),
   contactPhone:z.string().trim().max(40).transform(v=>v||null),
-  description: z.string().trim().min(1, "Fyll i annonsens beskrivning.").max(10000),
+  description: z.string().trim().min(10, "Beskrivningen behöver minst 10 tecken.").max(10000),
 });
 
 const adminPaths = {
