@@ -25,6 +25,10 @@ BEGIN
   INSERT INTO public."Property"(id,"organizationId",name,address,city,"updatedAt") VALUES(prefix||'-property',prefix,'Before','Testgatan 1','Teststad','2020-01-01');
   INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,address,city)
     VALUES(prefix||'-unit',prefix,prefix||'-property','001','APARTMENT','Testgatan 1','Teststad');
+  INSERT INTO public."Unit"(id,"organizationId","propertyId","unitNumber",type,address,city,rent)
+    VALUES(prefix||'-commercial',prefix,prefix||'-property','002','OFFICE','Testgatan 2','Teststad',8000);
+  INSERT INTO public."Listing"(id,"organizationId","unitId",title,slug,description,category,status,"updatedAt") VALUES
+    (prefix||'-listing',prefix,prefix||'-commercial','Testlokal',prefix||'-listing','En lokal för verksamhet.','RENTAL','DRAFT','2020-01-01');
   INSERT INTO public."UnitMedia"(id,"unitId",kind,url,"sortOrder") VALUES
     (prefix||'-image1',prefix||'-unit','IMAGE','/api/media/annons/'||prefix||'-image1',0),
     (prefix||'-plan',prefix||'-unit','FLOORPLAN','/api/media/annons/'||prefix||'-plan',1),
@@ -69,6 +73,28 @@ BEGIN
     RAISE EXCEPTION 'missing_version_accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  result := public.edit_listing_record_versioned(prefix,prefix||'-actor','listing',prefix||'-listing',
+    jsonb_build_object('expectedUpdatedAt','2020-01-01T00:00:00','title','Testlokal','description','En lokal för verksamhet.','category','COMMERCIAL','featured',true));
+  IF NOT EXISTS(SELECT 1 FROM public."Listing" WHERE id=prefix||'-listing' AND category='COMMERCIAL' AND featured) THEN RAISE EXCEPTION 'listing_metadata_not_saved'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public."AuditEvent" WHERE "entityId"=prefix||'-listing' AND "before"->>'category'='RENTAL' AND "after"->>'category'='COMMERCIAL') THEN RAISE EXCEPTION 'listing_metadata_audit_missing'; END IF;
+  BEGIN
+    PERFORM public.edit_listing_record_versioned(prefix,prefix||'-actor','listing',prefix||'-listing',
+      jsonb_build_object('expectedUpdatedAt',result->>'updatedAt','title','Testlokal','description','En lokal för verksamhet.','category','RENTAL'));
+    RAISE EXCEPTION 'incompatible_category_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  UPDATE public."Listing" SET status='PUBLISHED',"publishedAt"=now(),rent=8000 WHERE id=prefix||'-listing';
+  SELECT "updatedAt" INTO observed FROM public."Listing" WHERE id=prefix||'-listing';
+  BEGIN
+    PERFORM public.edit_listing_record_versioned(prefix,prefix||'-actor','listing',prefix||'-listing',
+      jsonb_build_object('expectedUpdatedAt',observed,'title','Testlokal','description','En lokal för verksamhet.','category','RENTAL'));
+    RAISE EXCEPTION 'published_category_change_accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  PERFORM public.edit_listing_record_versioned(prefix,prefix||'-actor','listing',prefix||'-listing',
+    jsonb_build_object('expectedUpdatedAt',observed,'title','Testlokal','description','En lokal för verksamhet.','featured',false));
+  IF NOT EXISTS(SELECT 1 FROM public."Listing" WHERE id=prefix||'-listing' AND category='COMMERCIAL' AND NOT featured) THEN RAISE EXCEPTION 'published_featured_not_updated'; END IF;
+  SELECT "updatedAt" INTO observed FROM public."Property" WHERE id=prefix||'-property';
   IF NOT public.reorder_listing_media(prefix,prefix||'-actor',prefix||'-unit',original_ids,ordered_ids) THEN RAISE EXCEPTION 'order_not_saved'; END IF;
   SELECT array_agg(id ORDER BY "sortOrder","createdAt",id) INTO actual_ids FROM public."UnitMedia" WHERE "unitId"=prefix||'-unit';
   IF actual_ids IS DISTINCT FROM ordered_ids THEN RAISE EXCEPTION 'wrong_saved_order'; END IF;
