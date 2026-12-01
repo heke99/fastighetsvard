@@ -72,7 +72,15 @@ export async function verifyLargeAdminQueues({ app, admin, createAccount, runFix
     const protectedRow=readPage.getByRole("row").filter({hasText:old});
     await protectedRow.getByText("Skyddad person",{exact:true}).waitFor();
     assert.ok(!(await readPage.locator("main").innerText()).includes("NEVER-RENDER-PROTECTED"));
-    const forbidden=await readPage.goto(app+"/admin/avtal?person="+person);assert.equal(forbidden.status(),404);
+    const forbidden=await readPage.goto(app+"/admin/avtal?person="+person,{waitUntil:"networkidle"});
+    // Streamed App Router not-found boundaries can return HTTP 200.
+    // Require the specific denied UI, no contract table/filter and no sensitive data.
+    assert.ok([200,404].includes(forbidden?.status()));
+    await readPage.getByRole("heading",{name:"Sidan kunde inte hittas",exact:true}).waitFor();
+    assert.equal(await readPage.getByRole("heading",{name:"Avtal",exact:true}).count(),0);
+    assert.equal(await readPage.getByText("Visar avtal för vald person.",{exact:true}).count(),0);
+    assert.equal(await readPage.getByRole("row").filter({hasText:old}).count(),0);
+    assert.ok(!(await readPage.content()).includes("NEVER-RENDER-PROTECTED"));
     await visit(readPage,"/admin/revisionslogg?post="+old);
     await readPage.getByText("Ändrade uppgifter är skyddade eller kan inte verifieras. Händelsens metadata finns kvar.",{exact:true}).first().waitFor();
     const html=await readPage.content();assert.ok(!html.includes("NEVER-RENDER-PROTECTED"));assert.ok(!html.includes("NEVER-RENDER-TOKEN"));
