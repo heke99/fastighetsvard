@@ -8,7 +8,7 @@ export function contractTypeLabel(type: string): string {
 function calendarDate(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const day = value.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || (value.length !== 10 && !utcTimestampForClient(value))) return undefined;
   const date = new Date(day + "T00:00:00Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : undefined;
 }
@@ -23,6 +23,9 @@ export function contractPeriodNotice(contract: { status?: string; isCurrentTenan
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const start = calendarDate(contract.startDate);
   const end = calendarDate(contract.endDate);
+  if ((contract.startDate != null && !start) || (contract.endDate != null && !end) || (start && end && end < start)) {
+    return "Avtalsperioden kan inte verifieras. Kontakta uthyraren.";
+  }
   if (start && start > today) return "Avtalsperioden har ännu inte börjat. Tillträde " + start + ".";
   if (end && end < today) return "Avtalsperioden har passerat. Kontakta uthyraren om statusen behöver uppdateras.";
   return null;
