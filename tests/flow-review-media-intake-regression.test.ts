@@ -12,7 +12,7 @@ describe("flow review: media and public intake", () => {
   it("retains intake data across transport failures and prevents pending edits", () => {
     const ui = source("src/components/PublicIntakeForm.tsx");
     expect(ui).toContain("ref={preserveControlledForm}");
-    expect(ui).toContain("Dina uppgifter finns kvar");
+    expect(ui).toContain('useActionState(kind==="maintenance"?submitGuestMaintenance:submitGuestInterest');
     expect(ui).toContain("fieldset disabled={pending}");
     expect(ui).toContain("UnsavedChangesGuard dirty={dirty} busy={pending}");
   });

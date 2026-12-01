@@ -10,13 +10,7 @@ import { submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/inta
 export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTitle="" }: { kind:IntakeKind; operationId:string; listingSlug?:string; listingTitle?:string }) {
   const [dirty, setDirty] = useState(false);
   const feedback = useRef<HTMLParagraphElement>(null);
-  const [state, action, pending] = useActionState(async (previous: PublicIntakeState, form: FormData): Promise<PublicIntakeState> => {
-    try {
-      const result = await (kind==="maintenance"?submitGuestMaintenance:submitGuestInterest)(previous, form);
-      if (result.status === "saved") setDirty(false);
-      return result;
-    } catch { return {status:"error", message:"Anmälan kunde inte bekräftas. Dina uppgifter finns kvar. Försök igen med samma uppgifter."}; }
-  }, {status:"idle"} as PublicIntakeState);
+  const [state, action, pending] = useActionState(kind==="maintenance"?submitGuestMaintenance:submitGuestInterest, {status:"idle"} as PublicIntakeState);
   useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
   const [commonArea, setCommonArea] = useState("no");
   const [values, setValues] = useState<Record<string,string>>({});
