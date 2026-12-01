@@ -78,6 +78,26 @@ Följ upp varje ökning av `terminalFailures` och köer där det äldsta jobbet 
 kön är tom. Matcha tid och könamn med respektive workers loggar innan jobb
 återspelas.
 
+## Äldre tillfälliga annonsbilder
+
+Databasmigrationen för äldre filer ska vara tillämpad och cron ska fungera.
+Dränera samtliga appinstanser som kunde skapa uppladdningslänkar utan att
+registrera skyddstid. Ta även bort dessa revisioner från tillåtna rollbackmål.
+Kör därefter `confirm_legacy_listing_stage_retirement()` med tjänsterollen i
+rätt miljö. Funktionen sparar databasens aktuella tid och en upprepning
+behåller samma tidpunkt.
+
+Efter tre timmar tar varje cron-körning in högst 25 objekt i befintlig
+städprocess. Urvalet går vidare i namnordning med sparad position.
+Giltiga äldre nycklar städas via Storage-API:t. En redan skyddad uppladdning
+behåller sitt skydd. Bekräfta avslut med en skrivskyddad läsning av
+`ListingStageAdoption.completedAt` och följ städningens utfall i driftloggen.
+
+Om en äldre instans ändå har tagit trafik efter registreringen ska
+adoptionskörningen pausas med `pause_legacy_listing_stage_adoption()`.
+Registrera dräneringen på nytt när sista äldre instansen är borta. Aktuell uppladdningsväg kan
+fortsätta när den skyddar nycklar före utfärdandet av uppladdningslänkar.
+
 ## Åtkomst till dokumentfiler
 
 | Ingång | Behörighetskontroll | Giltighet |
