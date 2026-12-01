@@ -198,6 +198,7 @@ BEGIN
     'public.verify_signing_challenge(text,text,text,text,text)',
     'public.change_application_status(text,public."ApplicationStatus",public."ApplicationStatus",text)',
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',
+    'public.current_listing_publication_readiness(text)',
     'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp)',
     'public.complete_unit_listings(text,text)',
     'public.change_contract_status(text,public."ContractStatus",public."ContractStatus",text)',

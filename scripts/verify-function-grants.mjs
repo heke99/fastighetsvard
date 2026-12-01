@@ -51,6 +51,7 @@ const expectedAuthenticatedSignatures = [
  */
 const postLockAuthenticatedRpcNames = new Set([
   "change_listing_status_versioned",
+  "current_listing_publication_readiness",
   // RLS-hjälpfunktion för interna anteckningar, införd i
   // 20260814094000_notes_and_media_lifecycle.sql.
   "note_entity_permission",

@@ -78,6 +78,30 @@ BEGIN
     GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
     IF v_message <> 'listing_not_found' THEN RAISE; END IF;
   END;
+  IF public.current_listing_publication_readiness(v_prefix || '-listing-b') IS NOT NULL THEN
+    RAISE EXCEPTION 'publication preflight escaped the assigned property';
+  END IF;
+
+  RESET ROLE;
+  UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
+  IF NOT COALESCE(public.current_listing_publication_readiness(v_prefix || '-listing-a')->'blockers'
+      @> '["listing_unit_unavailable"]'::jsonb, false) THEN
+    RAISE EXCEPTION 'preflight did not report the blocked unit';
+  END IF;
+  BEGIN
+    PERFORM public.change_listing_status_versioned(
+      v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
+      v_current_a
+    );
+    RAISE EXCEPTION 'the blocked unit was published';
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'listing_unit_unavailable' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  UPDATE public."Unit" SET status = 'DRAFT' WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
   IF public.change_listing_status_versioned(
     v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
     v_current_a
@@ -131,6 +155,14 @@ BEGIN
   END IF;
   IF public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
     RAISE EXCEPTION 'organization owner could not publish across properties';
+  END IF;
+  RESET ROLE;
+  UPDATE public."Listing" SET "publishAt" = CURRENT_TIMESTAMP + interval '1 day'
+  WHERE id = v_prefix || '-listing-b';
+  SET LOCAL ROLE authenticated;
+  IF public.current_listing_publication_readiness(v_prefix || '-listing-b')->>'visibleFrom' IS NULL
+      OR EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = v_prefix || '-listing-b') THEN
+    RAISE EXCEPTION 'future publication was not reported and hidden consistently';
   END IF;
   RESET ROLE;
 END;

@@ -12,6 +12,10 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   permission_denied: "Du saknar behörighet för åtgärden.",
   listing_not_found: "Annonsen hittades inte.",
   listing_not_publishable: "Annonsen behöver ett giltigt objekt, en rubrik och en beskrivning före publicering.",
+  listing_brand_inactive: "Annonsens varumärke är inaktivt.",
+  listing_category_not_public: "Annonskategorin eller objekttypen ingår inte i den publika katalogen.",
+  listing_deadline_before_publication: "Sista ansökningsdagen måste vara efter den planerade publiceringstiden.",
+  listing_unit_unavailable: "Objektets status tillåter inte publik visning.",
   listing_price_required: "Ange ett positivt försäljningspris på annonsen eller objektet före publicering.",
   listing_rent_required: "Ange en positiv månadshyra på annonsen eller objektet före publicering.",
   listing_not_open: "Annonsen är inte öppen för ansökningar.",
@@ -343,6 +347,20 @@ export async function changeRentalApplicationStatus(input: {
     p_to_status: input.toStatus,
     p_comment: input.comment ?? null,
   });
+}
+
+export async function readListingPublicationReadiness(listingId: string) {
+  const client = await createServerSupabaseClient();
+  const readiness = await rpc<{
+    updatedAt: string;
+    blockers: string[];
+    visibleFrom: string | null;
+    visible: boolean;
+  } | null>(client, "current_listing_publication_readiness", { p_listing_id: listingId });
+  return readiness && {
+    ...readiness,
+    blockers: readiness.blockers.map(code => DOMAIN_ERROR_MESSAGES[code] ?? "Publiceringskraven är inte uppfyllda."),
+  };
 }
 
 export async function changeRentalListingStatus(input: {
