@@ -10,6 +10,8 @@ import { InvoiceBulkDownload } from "./InvoiceBulkDownload";
 import styles from "./InvoiceTable.module.css";
 import { listMyInvoiceHistoryPage, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 
+import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-files";
+
 export const metadata = { title: "Mina fakturor" };
 
 export default async function MyInvoicesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; status?: string; ar?: string; manad?: string }> }) {
@@ -21,6 +23,9 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
   const filters = parsePortalInvoiceFilters(params);
   const query = { status: filters.status, ...(filters.year ? { ar: filters.year } : {}), ...(filters.month ? { manad: filters.month } : {}) };
   const { items: invoices, total } = await listMyInvoiceHistoryPage(user.personId, page, filters);
+
+  const availablePdfs = await listAvailableOwnedInvoicePdfIds(user.organizationId,
+    invoices.map(({ id, pdfUrl, isCreditNote }) => ({ id, pdfUrl, isCreditNote })));
 
   const unpaid = invoices.filter((i) =>
     UNPAID_INVOICE_STATUSES.includes(i.status)
@@ -93,7 +98,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
             <tbody role="rowgroup" className="divide-y divide-stone-100">
               {invoices.map((inv) => (
                 <tr role="row" key={inv.id} className="hover:bg-stone-50">
-                  <td role="cell" data-label="Välj PDF" className="px-4 py-3">{inv.pdfUrl ? <label className="inline-flex min-h-11 w-11 items-center justify-center"><input type="checkbox" name="invoiceId" value={inv.id} className="h-5 w-5" aria-label={`Välj faktura ${inv.invoiceNumber}`} aria-describedby="bulk-invoice-help" /></label> : <span className="text-xs text-stone-600">PDF saknas</span>}</td>
+                  <td role="cell" data-label="Välj PDF" className="px-4 py-3">{availablePdfs.has(inv.id) ? <label className="inline-flex min-h-11 w-11 items-center justify-center"><input type="checkbox" name="invoiceId" value={inv.id} className="h-5 w-5" aria-label={`Välj faktura ${inv.invoiceNumber}`} aria-describedby="bulk-invoice-help" /></label> : <span className="text-xs text-stone-600">PDF saknas</span>}</td>
                   <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
                     {inv.invoiceNumber}
                     {inv.isCreditNote && <span className="badge ml-2 bg-stone-100 text-stone-600">Kredit</span>}

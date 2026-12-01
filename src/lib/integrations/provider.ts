@@ -82,10 +82,11 @@ export type ProviderCredentials = Record<string, string>;
 
 export type ProviderFactory = (credentials: ProviderCredentials, settings?: Record<string, unknown>) => AccountingProvider;
 
-const registry = new Map<string, ProviderFactory>();
+type ProviderRegistration = { factory: ProviderFactory; invoicePdf: boolean };
+const registry = new Map<string, ProviderRegistration>();
 
-export function registerProvider(name: string, factory: ProviderFactory) {
-  registry.set(name, factory);
+export function registerProvider(name: string, factory: ProviderFactory, options?: { invoicePdf: boolean }) {
+  registry.set(name, { factory, invoicePdf: options?.invoicePdf === true });
 }
 
 export function createProvider(
@@ -93,15 +94,20 @@ export function createProvider(
   credentials: ProviderCredentials,
   settings?: Record<string, unknown>
 ): AccountingProvider {
-  const factory = registry.get(name);
-  if (!factory) {
+  const registered = registry.get(name);
+  if (!registered) {
     throw new Error(
       `Okänd bokföringsprovider: ${name}. Registrerade: ${[...registry.keys()].join(", ") || "(inga)"}`
     );
   }
-  return factory(credentials, settings);
+  return registered.factory(credentials, settings);
 }
 
 export function listProviders(): string[] {
   return [...registry.keys()];
+}
+
+/** Only adapters that can serve PDFs opt in at registration. */
+export function listInvoicePdfProviders(): string[] {
+  return [...registry].filter(([, provider]) => provider.invoicePdf).map(([name]) => name);
 }

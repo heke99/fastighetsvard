@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn(), bookings: vi.f
   rpc: vi.fn(), archive: vi.fn(), fetchPdf: vi.fn(), providers: vi.fn(), connection: vi.fn(), revalidate: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks.adminFrom }) }));
-vi.mock("@/lib/integrations/provider", () => ({ listProviders: mocks.providers }));
+vi.mock("@/lib/integrations/provider", () => ({ listInvoicePdfProviders: mocks.providers }));
 vi.mock("@/lib/integrations/sync", () => ({ getProviderForConnection: mocks.connection }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/portal-records", () => ({ updateMySavedSearch: mocks.update, listMyViewingBookingDetails: mocks.bookings, createMySavedSearch: vi.fn(), deleteMySavedSearch: vi.fn() }));
@@ -15,6 +15,7 @@ import { PATCH } from "@/app/api/auth/saved-searches/route";
 import { GET as calendar } from "@/app/api/auth/viewings/[id]/calendar/route";
 import { GET as singlePdf } from "@/app/api/auth/invoices/[id]/pdf/route";
 import { POST as download } from "@/app/api/auth/invoices/download/route";
+import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-files";
 import { updateNotificationPreference } from "@/app/(portal)/mina-sidor/profil/notifications-actions";
 
 const actor = { id: "user", personId: "person", organizationId: "org" };
@@ -93,16 +94,19 @@ describe("owned invoice archive boundary", () => {
     expect(response.headers.get("content-disposition")).toContain('filename="fakturor.zip"');
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
-  it.each([[false, "invoice"], [true, "credit_note"]])("uses the owned provider PDF for credit note=%s", async (isCreditNote, entityType) => {
-    const source = rows([{ id: "own", invoiceNumber: "1", isCreditNote, pdfUrl: "https://files.example.invalid/old.pdf" }]);
-    const refs = {
-      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [{ externalSystem: "fixture-provider", externalId: "provider-id" }], error: null }),
+  function providerRows(data: unknown[]) {
+    return {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      then: (resolve: (result: { data: unknown[]; error: null; count: number }) => void) =>
+        resolve({ data, error: null, count: data.length }),
     };
-    const connections = {
-      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [{ id: "connection" }], error: null }),
-    };
+  }
+  it.each([[false, "invoice"], [true, "credit_note"]])("uses the owned provider PDF without a stored URL for credit note=%s", async (isCreditNote, entityType) => {
+    const source = rows([{ id: "own", invoiceNumber: "1", isCreditNote, pdfUrl: null }]);
+    const refs = providerRows([{ invoiceId: "own", entityType, externalSystem: "fixture-provider", externalId: "provider-id" }]);
+    const connections = providerRows([{ id: "connection", provider: "fixture-provider" }]);
     mocks.providers.mockReturnValue(["fixture-provider"]);
     mocks.adminFrom.mockReturnValueOnce(refs).mockReturnValueOnce(connections);
     const fetchInvoicePdf = vi.fn().mockResolvedValue(Buffer.from("%PDF-1.7 current"));
@@ -112,9 +116,32 @@ describe("owned invoice archive boundary", () => {
     expect(await response.text()).toContain("current");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(source.eq.mock.calls).toEqual([["organizationId", "org"], ["personId", "person"]]);
-    expect(refs.eq).toHaveBeenCalledWith("entityType", entityType);
+    expect(refs.in).toHaveBeenCalledWith("entityType", ["invoice", "credit_note"]);
     expect(fetchInvoicePdf).toHaveBeenCalledExactlyOnceWith("provider-id");
     expect(mocks.fetchPdf).not.toHaveBeenCalled();
+  });
+  it("derives page availability in two scoped batched queries without calling providers", async () => {
+    const refs = providerRows([
+      { invoiceId: "invoice", entityType: "invoice", externalSystem: "fixture-provider", externalId: "provider-a" },
+      { invoiceId: "credit", entityType: "credit_note", externalSystem: "fixture-provider", externalId: "provider-b" },
+      { invoiceId: "missing", entityType: "invoice", externalSystem: "another", externalId: "inactive-id" },
+      { invoiceId: "wrong-type", entityType: "invoice", externalSystem: "fixture-provider", externalId: "wrong-kind" },
+    ]);
+    const connections = providerRows([{ id: "connection", provider: "fixture-provider" }]);
+    mocks.providers.mockReturnValue(["fixture-provider", "another"]);
+    mocks.adminFrom.mockReturnValueOnce(refs).mockReturnValueOnce(connections);
+    expect(await listAvailableOwnedInvoicePdfIds("org", [
+      { id: "stored", pdfUrl: "https://example.test/old.pdf", isCreditNote: false },
+      { id: "invoice", pdfUrl: null, isCreditNote: false },
+      { id: "credit", pdfUrl: null, isCreditNote: true },
+      { id: "missing", pdfUrl: null, isCreditNote: false },
+      { id: "wrong-type", pdfUrl: null, isCreditNote: true },
+    ])).toEqual(new Set(["stored", "invoice", "credit"]));
+    expect(mocks.adminFrom.mock.calls).toEqual([["ExternalReference"], ["IntegrationConnection"]]);
+    expect(refs.eq).toHaveBeenCalledExactlyOnceWith("organizationId", "org");
+    expect(refs.in).toHaveBeenCalledWith("invoiceId", ["invoice", "credit", "missing", "wrong-type"]);
+    expect(connections.eq.mock.calls).toEqual([["organizationId", "org"], ["isActive", true]]);
+    expect(mocks.connection).not.toHaveBeenCalled();
   });
   it("returns an actionable all-or-nothing error when a PDF or size guard fails", async () => {
     rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);

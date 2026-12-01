@@ -7,6 +7,8 @@ import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 
+import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-files";
+
 export const metadata = { title: "Faktura" };
 
 export default async function InvoiceDetailPage({
@@ -21,6 +23,9 @@ export default async function InvoiceDetailPage({
   const invoice = await getMyInvoice(user.personId, id);
   if (!invoice) notFound();
 
+  const hasPdf = (await listAvailableOwnedInvoicePdfIds(user.organizationId, [
+    { id, pdfUrl: invoice.pdfUrl, isCreditNote: invoice.isCreditNote },
+  ])).has(id);
   const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
   const canPay = !invoice.isCreditNote && UNPAID_INVOICE_STATUSES.includes(invoice.status)
     && Number.isFinite(remaining) && remaining > 0;
@@ -107,12 +112,12 @@ export default async function InvoiceDetailPage({
         </dl>
         {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senast registrerade betalning eller ändring av betalningsstatus: {formatViewingDateTime(paymentUpdatedAt)}.</p>
           : invoice.updatedAt && <p className="mt-3 text-sm text-stone-600">Fakturauppgifterna uppdaterades {formatViewingDateTime(invoice.updatedAt)}. Ingen separat uppgift om betalning har registrerats.</p>}
-        {invoice.pdfUrl && (
+        {hasPdf && (
           <a href={`/api/auth/invoices/${encodeURIComponent(id)}/pdf`} className="btn-secondary mt-4" download>
             Ladda ner PDF
           </a>
         )}
-        {!invoice.pdfUrl && <p className="mt-4 text-sm text-stone-600">Ingen PDF finns tillgänglig för denna faktura. Betalningsuppgifterna visas ovan.</p>}
+        {!hasPdf && <p className="mt-4 text-sm text-stone-600">Ingen PDF finns tillgänglig för denna faktura. Betalningsuppgifterna visas ovan.</p>}
       </section>
 
       {invoice.lines.length > 0 && (
