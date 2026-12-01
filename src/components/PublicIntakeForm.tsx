@@ -35,6 +35,7 @@ export function PublicIntakeForm({ kind, operationId, listingSlug="", listingTit
       {commonArea==="no"?input("apartmentNumber","Lägenhets- eller objektnummer *",{required:true,maxLength:40}):<input type="hidden" name="apartmentNumber" value=""/>}
       <fieldset><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
       {textarea("description","Beskriv vad som är fel *",true,4000)}
+      <div><label className="label" htmlFor="guestImages">Bilder på felet (valfritt)</label><input id="guestImages" name="guestImages" type="file" accept="image/jpeg,image/png,image/webp" multiple className="input" aria-describedby="guest-images-help"/><p id="guest-images-help" className="mt-1 text-xs text-stone-600">Högst tre bilder, sammanlagt 3 MB. JPG, PNG eller WebP. Om överföringen avbryts, behåll samma bilder och försök igen.</p>{error("guestImages")}</div>
     </>:<>
       <input type="hidden" name="listingSlug" value={listingSlug}/>
       {listingTitle&&<p className="rounded-lg bg-brand-50 p-3">Intresse för: {listingTitle}</p>}

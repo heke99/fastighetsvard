@@ -4,18 +4,25 @@ import { createHash } from "node:crypto";
 import { getClientIp } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readGuestImageInputs, normalizeGuestImages, finalizeGuestMaintenanceImages, type GuestImageInput } from "@/lib/repositories/guest-maintenance-images";
 import { maintenanceIntakeSchema, interestIntakeSchema, type IntakeKind, type PublicIntakeState } from "@/lib/public-intake";
 
 async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeState> {
   const parsed = (kind === "maintenance" ? maintenanceIntakeSchema : interestIntakeSchema).safeParse(Object.fromEntries(form.entries()));
   if (!parsed.success) return { status: "error", message: "Kontrollera uppgifterna och försök igen.", fields: Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), "Kontrollera fältet."])) };
   const { operationId, website: _honeypot, ...raw } = parsed.data;
-  const payload = { ...raw, ...("commonArea" in raw ? { commonArea: raw.commonArea === "yes" } : {}) };
+  let images: GuestImageInput[] = [];
+  try { if(kind==="maintenance") images=await readGuestImageInputs(form); } catch(error) { return {status:"error",message:"Kontrollera bilagorna.",fields:{guestImages:error instanceof Error?error.message:"Ogiltiga bilder."}}; }
+  const payload = { ...raw, ...("commonArea" in raw ? { commonArea: raw.commonArea === "yes" } : {}), ...(images.length?{imageManifest:images.map(({name,digest})=>({name,digest}))}:{}) };
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   try {
     const admin = createAdminClient();
     const brandSlug = getBranding().brandSlug;
     const requestHash = hash(JSON.stringify(payload));
+    async function acknowledgeMaintenance(intakeId:string,reference:string):Promise<PublicIntakeState>{
+      if(images.length){try{await finalizeGuestMaintenanceImages({brandSlug,operationId,requestHash,intakeId,images:await normalizeGuestImages(images)});}catch{return {status:"error",reference,message:`Felanmälan är registrerad (referens ${reference}), men alla bilder kunde inte bekräftas. Behåll samma uppgifter och välj samma bilder om de har försvunnit, och försök igen.`};}}
+      return {status:"saved",reference,message:"Din felanmälan är registrerad."};
+    }
     const ip = (await getClientIp()) ?? "unknown";
     const checks = [
       { scope: "public-intake-ip", subject: hash(ip), limit: ip==="unknown" ? 20 : 10, window: 3600 },
@@ -33,12 +40,13 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
           if (!savedError && saved) {
             if (kind === "interest") return {status:"saved", reference:String(saved.id), message:"Din intresseanmälan är registrerad."};
             const { data: request, error: requestError } = await admin.from("MaintenanceRequest").select("requestNumber").eq("organizationId",brand.organizationId).eq("id",saved.maintenanceRequestId).maybeSingle();
-            if (!requestError && request?.requestNumber != null) return {status:"saved", reference:String(request.requestNumber), message:"Din felanmälan är registrerad."};
+            if (!requestError && request?.requestNumber != null) return await acknowledgeMaintenance(String(saved.id),String(request.requestNumber));
           }
         }
         return { status:"error", message:"För många försök eller tillfälligt avbrott. Försök senare eller kontakta oss." };
       }
     }
+    if(images.length) { try {await normalizeGuestImages(images);} catch {return {status:"error",message:"Kontrollera bilagorna.",fields:{guestImages:"En eller flera filer kunde inte läsas som bilder."}};} }
     const { data, error } = await admin.rpc("submit_public_intake", {
       p_brand_slug: brandSlug, p_operation_id: operationId, p_kind: kind, p_payload: payload,
       p_request_hash: requestHash,
@@ -48,7 +56,8 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
       return { status:"error", message: error?.code==="PT409" ? "Detta inskick har redan behandlats med andra uppgifter. Ladda om sidan för en ny anmälan." : "Anmälan kunde inte bekräftas. Försök igen med samma uppgifter eller kontakta oss." };
     }
     const reference = kind==="maintenance" ? String(data.requestNumber) : String(data.id);
-    return { status:"saved", reference, message: kind==="maintenance" ? "Din felanmälan är registrerad." : "Din intresseanmälan är registrerad." };
+    if(kind==="maintenance")return await acknowledgeMaintenance(String(data.id),reference);
+    return { status:"saved", reference, message: "Din intresseanmälan är registrerad." };
   } catch (error) {
     console.error("Public intake failed", {kind, errorType: error instanceof Error ? error.name : "unknown"});
     return { status:"error", message:"Anmälan kunde inte bekräftas. Försök igen eller kontakta oss." };

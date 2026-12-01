@@ -197,4 +197,11 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.submit_public_intake(text,uuid,text,jsonb,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_public_intake(text,uuid,text,jsonb,text) TO service_role;
+-- Guest attachment reservations are hidden until verified bytes have been stored.
+ALTER TABLE public."Document" ADD COLUMN "guestUploadPending" boolean NOT NULL DEFAULT false;
+ALTER TABLE public."Document" ADD COLUMN "guestUploadCleanupClaimedAt" timestamptz;
+ALTER TABLE public."Document" ADD CONSTRAINT document_guest_pending_scope CHECK (
+  NOT "guestUploadPending" OR ("archivedAt" IS NOT NULL AND "personId" IS NULL AND "maintenanceRequestId" IS NOT NULL AND "storageBucket"='maintenance-files')
+);
+CREATE INDEX document_guest_pending_cleanup ON public."Document"("createdAt",id) WHERE "guestUploadPending";
 COMMIT;
