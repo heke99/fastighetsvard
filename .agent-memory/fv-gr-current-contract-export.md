@@ -25,3 +25,12 @@ if the second read cannot confirm the report. Legitimately absent invoice
 period values on a verified invoice remain blank. Targeted tests inject
 missing and duplicate rows and verify that failing exports return no CSV
 attachment or successful export audit.
+
+## FV-GR-077 property details during reporting outages
+
+The additional occupancy query on the property detail made its editing and
+related operational actions unreachable whenever the report query threw.
+The property view now keeps its independently loaded details and actions and
+shows a local availability message for this report. A server-render fault
+test rejected the actual page before the fix, then verified property data,
+editing and sanitized Swedish status after the fix.

@@ -42,7 +42,10 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const creating = !detailId && params.vy === "ny" && canCreate;
   const selected = detailId ? properties[0] : undefined;
   if (detailId && !selected) notFound();
-  const rentalOccupancy = selected ? await getRentalOccupancy(selected.id) : null;
+  const occupancy = selected ? await getRentalOccupancy(selected.id).then(
+    summary => ({ summary, unavailable: false }),
+    () => ({ summary: null, unavailable: true }),
+  ) : null;
   const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), sidstorlek: String(pageSize) })}`;
   const listingScope = propertyScopeForPermission(user, "listings", "read");
   const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
@@ -148,7 +151,12 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
           {propertyScopeIncludes(listingScope, selected.id) && <Link href={`/admin/annonser?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
         </div>
-        {rentalOccupancy && <RentalOccupancy summary={rentalOccupancy} />}
+        {occupancy?.summary && <RentalOccupancy summary={occupancy.summary} />}
+        {occupancy?.unavailable && (
+          <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Avtalsbeläggningen är tillfälligt otillgänglig. Ladda om sidan för att hämta den igen.
+          </p>
+        )}
         {renderPropertyActions(selected)}
       </article> : <div className="card p-6">Fastigheten kunde inte hittas.</div>)}
       {creating && (
