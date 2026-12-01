@@ -44,3 +44,8 @@ it("FAD089/142: unsafe differences and intermediate totals cannot be acknowledge
   expect(invoiceBalance("90071992547409.91","90071992547409.90")).toBe(.01);
   expect(()=>unpaidInvoiceTotals([{currency:"SEK",totalAmount:"90071992547409.91",paidAmount:"-0.01"}])).toThrow("summeras säkert");
 });
+
+it("FAD089/142: safe integer cents that cannot survive a numeric currency representation are not returned",()=>{
+  expect(Number.isNaN(invoiceBalance("90071992547409.91","0"))).toBe(true);
+  expect(()=>unpaidInvoiceTotals([{currency:"SEK",totalAmount:"90071992547409.91",paidAmount:"0"}])).toThrow("summeras säkert");
+});

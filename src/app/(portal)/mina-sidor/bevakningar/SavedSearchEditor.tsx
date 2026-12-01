@@ -41,14 +41,17 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
         setError("Sparandet kunde inte bekräftas. Dina ändringar finns kvar. Kontrollera listan.");
         return false;
       }
-      setBaseline({ id, updatedAt, name, criteria: normalized });
+      const savedName = name.trim();
+      setName(savedName);
+      setCriteria(normalized);
+      setBaseline({ id, updatedAt, name: savedName, criteria: normalized });
       if (navigate) { router.replace(`/mina-sidor/bevakningar?sida=${page}&sparad=1`); router.refresh(); }
       return true;
     } catch { setError("Svaret uteblev. Dina ändringar finns kvar. Försök igen med samma uppgifter."); return false; }
     finally { inFlight.current = false; setPending(false); }
   }
   function input(key: string, label: string, type = "text") {
-    return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? "any" : undefined} min={type === "number" && key !== "floorMin" ? 0 : undefined} className="input" /></div>;
+    return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? (key === "rooms" ? "0.5" : key === "floorMin" ? "1" : "any") : undefined} min={type === "number" && key !== "floorMin" ? (key === "rooms" ? 1 : 0) : undefined} className="input" /></div>;
   }
   return <>
     <UnsavedChangesGuard dirty={dirty} busy={pending} save={() => save(false)} />

@@ -37,7 +37,11 @@ export default async function ContractDetailPage({
     myParty &&
     ["TENANT", "CO_TENANT"].includes(myParty.role) &&
     contract.terminations.every(t=>["CANCELLED","COMPLETED"].includes(t.status));
-  const earliestEnd = canTerminate ? calculateEarliestEndDate(contract.noticePeriodMonths) : null;
+  let earliestEnd: Date | null = null;
+  if (canTerminate) {
+    try { earliestEnd = calculateEarliestEndDate(contract.noticePeriodMonths); }
+    catch { /* Historical invalid notice period: do not expose an unsafe termination action. */ }
+  }
   const periodNotice = myParty && ["TENANT", "CO_TENANT"].includes(myParty.role) ? contractPeriodNotice(contract) : null;
 
   return (
@@ -187,6 +191,7 @@ export default async function ContractDetailPage({
         </section>
       )}
 
+      {canTerminate && !earliestEnd && <p role="status" className="card p-4 text-sm">Uppsägningstiden kan inte verifieras. Kontakta uthyraren för att samordna slutdatum.</p>}
       {canTerminate && earliestEnd && (
         <section aria-labelledby="uppsagning" className="card border-l-4 border-l-orange-400 p-5">
           <h2 id="uppsagning" className="font-semibold text-stone-900">Säg upp avtalet</h2>

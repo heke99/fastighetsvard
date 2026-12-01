@@ -15,9 +15,16 @@ function invoiceMinorUnits(amount: number | string): number {
   return Number.isSafeInteger(minor) ? minor : NaN;
 }
 
+function minorUnitsAsNumber(minor: number): number {
+  if (!Number.isSafeInteger(minor)) return NaN;
+  const amount = minor / 100;
+  // Numeric callers (including clipboard formatting) must not receive a
+  // decimal representation that has lost a cent even if the integer was safe.
+  return invoiceMinorUnits(amount) === minor && invoiceMinorUnits(String(amount)) === minor ? amount : NaN;
+}
+
 export function invoiceBalance(total: number | string, paid: number | string): number {
-  const minor = invoiceMinorUnits(total) - invoiceMinorUnits(paid);
-  return Number.isSafeInteger(minor) ? minor / 100 : NaN;
+  return minorUnitsAsNumber(invoiceMinorUnits(total) - invoiceMinorUnits(paid));
 }
 
 export function formatInvoiceAmount(amount: number | string, currency: string): string {
@@ -49,5 +56,9 @@ export function unpaidInvoiceTotals(invoices: Array<{
     if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(remaining) || !Number.isSafeInteger(next)) throw new Error("Fakturans belopp eller valuta kan inte summeras säkert.");
     totals.set(currency, next);
   }
-  return new Map([...totals].map(([currency, minorUnits]) => [currency, minorUnits / 100]));
+  return new Map([...totals].map(([currency, minorUnits]) => {
+    const amount = minorUnitsAsNumber(minorUnits);
+    if (!Number.isFinite(amount)) throw new Error("Fakturans belopp eller valuta kan inte summeras säkert.");
+    return [currency, amount];
+  }));
 }

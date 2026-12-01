@@ -31,9 +31,15 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
     totalAmount,
     paidAmount,
   }));
-  const subtotals = Array.from(unpaidInvoiceTotals(unpaidAmounts), ([currency, amount]) =>
-    formatInvoiceAmount(amount, currency)
-  );
+  let subtotals: string[] | null = null;
+  try {
+    subtotals = Array.from(unpaidInvoiceTotals(unpaidAmounts), ([currency, amount]) =>
+      formatInvoiceAmount(amount, currency)
+    );
+  } catch {
+    // A corrupt amount must not prevent access to the individual invoices,
+    // or produce a misleading partial amount.
+  }
 
   return (
     <div className="space-y-6">
@@ -58,7 +64,8 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
       {unpaid.length > 0 && (
         <div className="card border-l-4 border-l-accent-500 p-4 text-sm">
           <p className="font-semibold text-stone-900">
-            Obetalt bland fakturorna som visas ({unpaid.length}): {subtotals.join(" · ")}.
+            {subtotals ? `Obetalt bland fakturorna som visas (${unpaid.length}): ${subtotals.join(" · ")}.`
+              : "Beloppen för de obetalda fakturorna kunde inte summeras säkert. Kontrollera de enskilda fakturorna eller kontakta uthyraren."}
           </p>
         </div>
       )}
