@@ -72,7 +72,7 @@ BEGIN
   result := public.apply_external_payment(org_id, 'test', 'payment', 'invoice', 250, 'eur', source_time, NULL, NULL, source_time + interval '1 second');
   IF result->>'status' IS DISTINCT FROM 'updated'
      OR result->>'paymentId' IS DISTINCT FROM payment_id
-     OR NOT EXISTS (SELECT 1 FROM public."PaymentAllocation" WHERE "paymentId" = payment_id AND amount = 250)
+     OR NOT EXISTS (SELECT 1 FROM public."PaymentAllocation" WHERE "paymentId" = payment_id AND amount = 250 AND "correctedAt" IS NOT NULL)
      OR (SELECT "paidAmount" FROM public."Invoice" WHERE id = invoice_id) <> 800 THEN
     RAISE EXCEPTION 'payment_correction_overwrote_snapshot_or_created_duplicate';
   END IF;

@@ -80,18 +80,35 @@ BEGIN
   THEN RAISE EXCEPTION 'closed_listing_retained_cancelled_booking'; END IF;
 
   UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = unit_id;
-  INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",status,"startDate",rent)
-  VALUES (contract_id, org_id, unit_id, 'Test', 'ACTIVE', CURRENT_DATE - 60, 5000);
+  INSERT INTO public."Contract" (id,"organizationId","unitId","contractNumber",status,"startDate","endDate",rent)
+  VALUES (contract_id, org_id, unit_id, 'Test', 'ACTIVE', CURRENT_DATE - 60, CURRENT_DATE - 1, 5000),
+         (contract_id || '-next', org_id, unit_id, 'Next', 'SENT_FOR_SIGNING', CURRENT_DATE + 10, NULL, 5000);
   INSERT INTO public."Termination" (id,"organizationId","contractId","requestedByPersonId",
     "desiredMoveOutDate","earliestEndDate","effectiveEndDate",status)
   VALUES (termination_id, org_id, contract_id, person_id, CURRENT_DATE - 1, CURRENT_DATE - 1, CURRENT_DATE - 1, 'CONFIRMED');
   INSERT INTO public."MoveOutCase" (id,"organizationId","contractId","terminationId","unitId")
   VALUES (move_out_id, org_id, contract_id, termination_id, unit_id);
+  INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,rent,"moveInDate")
+  VALUES (listing_id || '-older', org_id, unit_id, 'Äldre annons', listing_id || '-older', 'Tidigare annons', 'COMMERCIAL', 'PUBLISHED', 5000, CURRENT_DATE - 60),
+         (listing_id || '-later', org_id, unit_id, 'Kommande annons', listing_id || '-later', 'Planerad annons', 'COMMERCIAL', 'PUBLISHED', 5000, CURRENT_DATE + 10),
+         (listing_id || '-protected', org_id, unit_id, 'Reserverad annons', listing_id || '-protected', 'Planerad annons med aktiv reservation', 'COMMERCIAL', 'PUBLISHED', 5000, NULL);
+  INSERT INTO public."Reservation" (id,"organizationId","unitId","listingId","contractId","expiresAt")
+  VALUES (org_id || '-next-reservation',org_id,unit_id,listing_id || '-protected',contract_id || '-next',CURRENT_TIMESTAMP+interval '2 days');
+  INSERT INTO public."ListingPublication" ("listingId",channel,"publishedAt")
+  VALUES (listing_id || '-older','web',CURRENT_TIMESTAMP - interval '60 days'),
+         (listing_id || '-later','web',CURRENT_TIMESTAMP);
   receipt := public.complete_move_out(move_out_id, checklist);
   IF receipt IS DISTINCT FROM public.complete_move_out(move_out_id, checklist)
     OR (SELECT status FROM public."Contract" WHERE id = contract_id) <> 'ENDED'
     OR (SELECT status FROM public."Termination" WHERE id = termination_id) <> 'COMPLETED'
     OR (SELECT status FROM public."Unit" WHERE id = unit_id) <> 'BLOCKED'
+    OR (SELECT status FROM public."Listing" WHERE id = listing_id || '-older') <> 'PAUSED'
+    OR (SELECT status FROM public."Listing" WHERE id = listing_id || '-later') <> 'PUBLISHED'
+    OR (SELECT status FROM public."Listing" WHERE id = listing_id || '-protected') <> 'PUBLISHED'
+    OR (SELECT status FROM public."Reservation" WHERE id = org_id || '-next-reservation') <> 'ACTIVE'
+    OR NOT EXISTS (SELECT 1 FROM public."ListingPublication" WHERE "listingId" = listing_id || '-older' AND "unpublishedAt" IS NOT NULL)
+    OR NOT EXISTS (SELECT 1 FROM public."ListingPublication" WHERE "listingId" = listing_id || '-later' AND "unpublishedAt" IS NULL)
+    OR (SELECT count(*) FROM public."OutboxEvent" WHERE "aggregateId" = listing_id || '-older' AND "eventType" = 'listing.status_changed') <> 1
     OR (SELECT count(*) FROM public."ContractStatusEvent" WHERE "contractId" = contract_id AND "toStatus" = 'ENDED') <> 1
   THEN RAISE EXCEPTION 'move_out_not_idempotent'; END IF;
 END

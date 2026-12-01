@@ -287,6 +287,14 @@ const spec = {
     "/properties": { get: { summary: "Lista fastigheter", parameters: paginationParams, responses: { "200": { description: "Lista" } } } },
     "/buildings": { get: { summary: "Lista byggnader", parameters: paginationParams, responses: { "200": { description: "Lista" } } } },
     "/listings": { get: { summary: "Lista annonser", parameters: paginationParams, responses: { "200": { description: "Lista" } } } },
+    "/listings/visibility": { get: {
+      summary: "Stäm av annonsers publika synlighet",
+      description: "Kräver listings:read. Läs aktuell katalogstatus efter en webhook eller vid periodisk avstämning. Passerad ansökningstid och manuella ändringar ingår. Okända annonser och annonser utanför organisationen ger exists=false.",
+      parameters: [{ name: "id", in: "query", required: true, style: "form", explode: true,
+        schema: { type: "array", minItems: 1, maxItems: 100, items: { type: "string" } } }],
+      responses: { "200": { description: "Aktuell synlighet per id i data och kontrolltidpunkten i meta.checkedAt" },
+        "400": { description: "Ogiltigt annonsurval" } },
+    } },
     "/applications": { get: { summary: "Lista ansökningar", parameters: paginationParams, responses: { "200": { description: "Lista" } } } },
     "/maintenance-requests": {
       get: { summary: "Lista felanmälningar", parameters: paginationParams, responses: { "200": { description: "Lista" } } },

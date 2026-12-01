@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
@@ -394,15 +396,44 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
     assert.equal((await other.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0")).status(),200);
     assert.equal((await guest.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0",{maxRedirects:0})).status()===200,false,"Anonymous signing file denied");
-    // Delivery is a synthetic local receipt, as no external OTP mail is sent in CI.
-    // The authenticated signature itself still goes through the real canonical RPC.
-    const hash=createHash("sha256").update(randomUUID()).digest("hex");
-    const challenge=await admin.rpc("create_signing_challenge",{p_contract_id:contract,p_person_id:person.id,p_code_hash:hash,p_destination_hash:createHash("sha256").update(applicant.email).digest("hex"),p_expires_at:new Date(Date.now()+300000).toISOString()});
-    assert.equal(challenge.error,null);assert.ok(challenge.data?.challengeId);
-    const delivery=await admin.rpc("confirm_signing_challenge_delivery",{p_challenge_id:challenge.data.challengeId});
-    assert.equal(delivery.error,null);assert.equal(delivery.data,true);
-    const signed=await applicant.client.rpc("verify_contract_source_signing_challenge",{p_challenge_id:challenge.data.challengeId,p_contract_id:contract,p_document_hash:source.documentHash,p_code_hash:hash});
-    assert.equal(signed.error,null);assert.equal(signed.data?.ok,true);
+    const appLog = process.env.FADDEBO_E2E_APP_LOG ?? (process.env.RUNNER_TEMP && join(process.env.RUNNER_TEMP,
+      `faddebo-next-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}.log`));
+    assert.ok(appLog && !process.env.RESEND_API_KEY, "Require a local disabled-email log for signing acceptance");
+    const mailOffset = readFileSync(appLog).length;
+    const signingRoute = url => url.pathname === "/mina-sidor/avtal/" + contract;
+    let lostDelivery = false;
+    const dropDelivery = async route => {
+      const request = route.request();
+      if (!lostDelivery && request.method() === "POST" && request.headers()["next-action"]
+          && request.postData()?.includes("request_code")) {
+        const response = await route.fetch();
+        assert.equal(response.status(),200);
+        lostDelivery = true;
+        await route.abort("connectionreset");
+      } else await route.continue();
+    };
+    await other.route(signingRoute,dropDelivery);
+    try {
+      await other.getByRole("button",{name:"Skicka signeringskod",exact:true}).click();
+      await other.getByRole("alert").filter({hasText:"Svaret för kodbegäran uteblev"}).waitFor();
+      assert.equal(lostDelivery,true);
+    } finally { await other.unroute(signingRoute,dropDelivery); }
+    const challengeFilter = '"contractId"='+q(contract)+' AND "personId"='+q(person.id);
+    const confirmedChallenge = runFixtureSql('SELECT id FROM public."SigningChallenge" WHERE '+challengeFilter+' AND NOT "pendingDelivery"');
+    assert.ok(confirmedChallenge,"Delivery confirmation committed before the response was dropped");
+    const otp = await awaitValue(() => readFileSync(appLog).subarray(mailOffset).toString().match(/Din engångskod: (\d{6})\b/)?.[1],
+      Boolean,"Capture disabled local OTP delivery");
+    await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
+    await other.getByRole("button",{name:"Skicka signeringskod",exact:true}).click();
+    const code = other.getByLabel("Sexsiffrig signeringskod",{exact:true});
+    await code.waitFor();
+    assert.equal(await other.locator('input[name="challengeId"]').inputValue(),confirmedChallenge);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."SigningChallenge" WHERE '+challengeFilter),"1");
+    assert.equal([...readFileSync(appLog).subarray(mailOffset).toString().matchAll(/Din engångskod: \d{6}\b/g)].length,1);
+    await code.fill(otp);
+    await other.getByLabel("Jag har läst avtalsfilen och bilagorna och godkänner den här avtalsversionen.",{exact:true}).check();
+    await other.getByRole("button",{name:"Verifiera och signera",exact:true}).click();
+    await awaitValue(contractStatus,exact("SIGNED"),"Authenticated browser verified the recovered signing code");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."ContractSignature" WHERE "contractId"='+q(contract)),"1");
     assert.equal(contractStatus(),"SIGNED");
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
@@ -432,6 +463,20 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Notification" WHERE "personId"='+q(competingPerson.data.id)+" AND \"eventType\"='application_closed'"),"1");
 
     await visit(staff,"/admin/avtal?avtal="+encodeURIComponent(contract));
+    await staff.locator("summary").filter({hasText:"Bekräfta inflyttningstid"}).click();
+    const movePlan = staff.locator('form:has(input[name="scheduledAt"])');
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0,10);
+    await movePlan.locator('input[name="scheduledAt"]').fill(tomorrow + "T14:00");
+    await movePlan.getByLabel("Mötesplats").fill("Testkontoret");
+    await movePlan.getByLabel("Nästa steg för hyresgästen").fill("Ta med legitimation.");
+    await movePlan.getByRole("button",{name:"Bekräfta och visa på Mina sidor",exact:true}).click();
+    await awaitValue(() => runFixtureSql('SELECT "meetingPlace" FROM public."MoveInCase" WHERE "contractId"='+q(contract)),
+      exact("Testkontoret"),"Move-in place written to the canonical case");
+    const contractDetail="/mina-sidor/avtal/"+encodeURIComponent(contract);
+    await visit(other,contractDetail);
+    await other.getByText("Testkontoret",{exact:true}).waitFor();
+    await other.getByText("Ta med legitimation.",{exact:true}).waitFor();
+    assert.match(await other.getByRole("region",{name:"Inflyttning",exact:true}).innerText(),/14:00/);
     await staff.locator("summary").filter({hasText:"Slutför inflyttning"}).click();
     const moveInForm = staff.locator('form:has(input[name="intent"][value="move_in"])');
     for (const choice of await moveInForm.getByRole("checkbox").all()) await choice.check();

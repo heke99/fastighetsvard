@@ -31,6 +31,7 @@ BEGIN
     'public.claim_listing_media_deletions(integer,text)',
     'public.finish_listing_media_deletion(text,uuid,boolean)',
     'public.protect_listing_stage(uuid)',
+    'public.reconcile_listing_catalog_visibility(text,text[])',
     'public.begin_resumable_signing_delivery(text,text,text,uuid,text,text,timestamp)',
     'public.reconcile_unsigned_rental_reservations(integer)',
     'public.claim_listing_stage_cleanup(integer)',
@@ -205,6 +206,7 @@ BEGIN
     'public.change_listing_status(text,public."ListingStatus",public."ListingStatus")',
     'public.current_listing_publication_readiness(text)',
     'public.delete_listing_media_once(text)',
+    'public.confirm_move_in_plan(text,timestamp,timestamptz,text,text)',
     'public.review_current_rental_offer(text)',
     'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)',
     'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp)',
@@ -248,6 +250,7 @@ DECLARE
   v_session_only oid[] := ARRAY[
     'public.current_listing_publication_readiness(text)'::regprocedure::oid,
     'public.delete_listing_media_once(text)'::regprocedure::oid,
+    'public.confirm_move_in_plan(text,timestamp,timestamptz,text,text)'::regprocedure::oid,
     'public.review_current_rental_offer(text)'::regprocedure::oid,
     'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)'::regprocedure::oid,
     'public.current_staff_maintenance_queue(jsonb,integer,integer)'::regprocedure::oid,

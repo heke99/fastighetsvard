@@ -185,7 +185,7 @@ try {
     await poll(() => form.getAttribute('aria-busy'), value => value === 'false', 'Initial challenge feedback settled');
     await page.evaluate(() => new Promise(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(resolveFrame))));
     const challengeId = await challengeField.inputValue();
-    const originalCode = await poll(async () => readFileSync(appLog).subarray(beforeMail).toString().match(/Din signeringskod är (\d{6})\./)?.[1], Boolean, 'Local disabled-provider OTP capture');
+    const originalCode = await poll(async () => readFileSync(appLog).subarray(beforeMail).toString().match(/Din engångskod: (\d{6})\b/)?.[1], Boolean, 'Local disabled-provider OTP capture');
     privateCodes.add(originalCode);
     await unsigned('Before verification');
     const originalChallenge = await row('SigningChallenge', challengeId);
@@ -238,7 +238,7 @@ try {
     await resend.click();
     const newChallengeId = await poll(() => challengeField.inputValue(), value => Boolean(value) && value !== challengeId, 'Empty-field resend created a new challenge');
     await poll(() => form.getAttribute('aria-busy'), value => value === 'false', 'Resend feedback settled');
-    const newCode = await poll(async () => readFileSync(appLog).subarray(resendOffset).toString().match(/Din signeringskod är (\d{6})\./)?.[1], Boolean, 'New locally captured OTP');
+    const newCode = await poll(async () => readFileSync(appLog).subarray(resendOffset).toString().match(/Din engångskod: (\d{6})\b/)?.[1], Boolean, 'New locally captured OTP');
     privateCodes.add(newCode);
     assert.equal(await codeInput.inputValue(), '');
     assert.equal(await consent.isChecked(), false, 'A new challenge requires fresh consent.');

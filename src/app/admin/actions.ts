@@ -718,10 +718,10 @@ export async function registerExistingTenantAction(
     let invitationInfo = "";
     if (data.sendInvitation === "1" && data.email) {
       try {
-        const { activationUrl } = await createInvitation(user.organizationId!, result.person.id, user.id);
-        invitationInfo = ` Inbjudan skickad – aktiveringslänk: ${activationUrl}`;
-      } catch (e) {
-        invitationInfo = ` (Inbjudan kunde inte skapas: ${e instanceof Error ? e.message : "fel"})`;
+        await createInvitation(user.organizationId!, result.person.id, user.id);
+        invitationInfo = " Inbjudan har lämnats till e-posttjänsten.";
+      } catch {
+        invitationInfo = " Utskicket av inbjudan kunde inte bekräftas.";
       }
     }
 

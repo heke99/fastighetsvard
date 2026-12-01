@@ -37,3 +37,17 @@ export async function listOrganizationRecords(input: {
     total: count ?? 0,
   };
 }
+
+export async function readListingCatalogVisibility(organizationId: string, listingIds: string[]) {
+  const { data, error } = await createAdminClient().rpc("reconcile_listing_catalog_visibility", {
+    p_organization_id: organizationId,
+    p_listing_ids: listingIds,
+  });
+  if (error || !data || !Array.isArray(data.listings) || typeof data.checkedAt !== "string") {
+    throw new Error("Annonsers publika synlighet kunde inte hämtas.");
+  }
+  return data as {
+    checkedAt: string;
+    listings: { id: string; exists: boolean; isPublic: boolean; visibleFrom: string | null }[];
+  };
+}

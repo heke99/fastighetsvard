@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePermission, requireStaff } from "@/lib/auth";
+import { parseStockholmDateTime } from "@/lib/stockholm-time";
 import { moveChecklists } from "@/lib/move-checklists";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { AdminFormState } from "./actions";
@@ -86,4 +87,33 @@ export async function cancelRequestedTerminationAction(_previous:AdminFormState,
     revalidatePath("/mina-sidor","layout");
     return {status:"success",message:"Uppsägningsbegäran återtogs."};
   }catch{return {status:"error",message:"Åtgärden kunde inte genomföras."};}
+}
+
+
+export async function confirmMoveInPlanAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
+  try {
+    await requireStaff();
+    await requirePermission("contracts", "update");
+    const plan = z.object({
+      id: z.string().min(1).max(100),
+      expectedUpdatedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/),
+      meetingPlace: z.string().trim().min(1).max(200),
+      nextStep: z.string().trim().min(1).max(500),
+    }).safeParse(Object.fromEntries(form));
+    const scheduledAt = parseStockholmDateTime(form.get("scheduledAt"));
+    if (!plan.success || !scheduledAt) return { status: "error", message: "Ange tid, mötesplats och nästa steg." };
+    const client = await createServerSupabaseClient();
+    const { data, error } = await client.rpc("confirm_move_in_plan", {
+      p_case_id: plan.data.id, p_expected_updated_at: plan.data.expectedUpdatedAt,
+      p_scheduled_at: scheduledAt.toISOString(), p_meeting_place: plan.data.meetingPlace, p_next_step: plan.data.nextStep,
+    });
+    if (error?.code === "PT409") return { status: "error", message: "Inflyttningen har ändrats. Ladda om och granska den nya planen." };
+    if (error?.code === "22023") return { status: "error", message: "Välj en framtida tid på eller efter tillträdesdagen." };
+    if (error || data?.moveInId !== plan.data.id) return { status: "error", message: "Inflyttningsplanen kunde inte bekräftas." };
+    revalidatePath("/admin/avtal");
+    revalidatePath("/mina-sidor/avtal", "layout");
+    return { status: "success", message: "Inflyttningstiden är bekräftad och visas på Mina sidor." };
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Inflyttningsplanen kunde inte bekräftas." };
+  }
 }

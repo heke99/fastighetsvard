@@ -86,7 +86,7 @@ export async function createInvitation(
   });
   const url = `${getAppUrl()}/aktivera/${token}`;
   await sendInvitationEmail(invitation.email, url);
-  return { invitation, activationUrl: url };
+  return invitation;
 }
 
 export interface TenantImportRow {

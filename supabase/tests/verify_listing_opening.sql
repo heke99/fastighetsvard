@@ -87,6 +87,16 @@ BEGIN
 
     SELECT EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = v_listing_id)
       INTO v_catalog_open;
+    SET LOCAL ROLE service_role;
+    IF (public.reconcile_listing_catalog_visibility(v_prefix, ARRAY[v_listing_id])->'listings'->0->>'isPublic')::boolean
+      IS DISTINCT FROM v_scenario.expected_open THEN
+      RAISE EXCEPTION 'integration visibility differs for %', v_scenario.name;
+    END IF;
+    IF (public.reconcile_listing_catalog_visibility(v_prefix || '-other', ARRAY[v_listing_id])->'listings'->0->>'exists')::boolean
+      IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'integration visibility escaped organization scope';
+    END IF;
+    RESET ROLE;
     BEGIN
       v_result := public.submit_rental_application(v_listing_id, v_prefix || '-person', '{}',
         v_listing_id, v_listing_id);

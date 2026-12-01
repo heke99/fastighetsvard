@@ -52,6 +52,7 @@ const expectedAuthenticatedSignatures = [
 const postLockAuthenticatedRpcNames = new Set([
   "change_listing_status_versioned",
   "delete_listing_media_once",
+  "confirm_move_in_plan",
   "review_current_rental_offer",
   "send_reviewed_rental_offer",
   "current_listing_publication_readiness",
@@ -121,6 +122,7 @@ const serviceOnlyRpcNames = new Set([
   "guard_signing_storage_immutable",
   "contract_type_for_unit",
   "rental_offer_terms",
+  "reconcile_listing_catalog_visibility",
   "begin_resumable_signing_delivery",
   "expire_unsigned_rental_reservation",
   "reconcile_unsigned_rental_reservations",

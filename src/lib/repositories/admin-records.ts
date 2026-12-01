@@ -519,20 +519,42 @@ export async function getAdminApplicationDetail(applicationId: string) {
   return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplementRows, offers: offerRows };
 }
 
+const moveInWorklists = ["move_in_30_days", "move_in_overdue", "move_in_completed", "move_in_waiting_activation"];
+const moveInRelation = "moveInWork:MoveInCase!inner(status)";
+const stockholmCalendarDay = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+function filterMoveInWorklist(query: any, status: string, organizationId: string, now = new Date()) {
+  if (status === "move_in_waiting_activation") return query.eq("status", "SIGNED");
+  const cases = query.eq("moveInWork.organizationId", organizationId);
+  if (status === "move_in_completed") return cases.eq("moveInWork.status", "COMPLETED");
+  const today = stockholmCalendarDay.format(now);
+  const open = cases.eq("status", "ACTIVE").in("moveInWork.status", ["PENDING", "IN_PROGRESS"]);
+  if (status === "move_in_overdue") return open.lt("startDate", today);
+  const upperBound = new Date(today + "T00:00:00Z");
+  upperBound.setUTCDate(upperBound.getUTCDate() + 31);
+  return open.gte("startDate", today).lt("startDate", upperBound.toISOString().slice(0, 10));
+}
+
 export async function listAdminContracts(organizationId: string, status?: string, page = 1, personId?: string, contractId?: string, requestedPageSize = 50) {
   const pageSize = parsePageSize(requestedPageSize);
   const admin = createAdminClient();
-  let query = admin
-    .from("Contract")
-    .select(personId ? "id,unitId,contractNumber,type,status,version,startDate,endDate,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt,matchingParty:ContractParty!inner(personId)" : "id,unitId,contractNumber,type,status,version,startDate,endDate,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt", { count: "exact" })
+  const moveInWorklist = status != null && moveInWorklists.includes(status);
+  const projection = ["id,unitId,contractNumber,type,status,version,startDate,endDate,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt"];
+  if (personId) projection.push("matchingParty:ContractParty!inner(personId)");
+  if (moveInWorklist && status !== "move_in_waiting_activation") projection.push(moveInRelation);
+
+  let query = admin.from("Contract").select(projection.join(","), { count: "exact" })
     .eq("organizationId", organizationId);
   if (contractId) query = query.eq("id", contractId);
   if (personId) query = query.eq("matchingParty.personId", personId);
-  if (status === "move_in_30_days") {
-    const { today, endDate } = dashboardMoveWindow();
-    query = query.in("status", ["SIGNED", "ACTIVE"]).gte("startDate", today).lte("startDate", endDate);
-  } else if(status==="awaiting_signature") query=query.in("status",["SENT_FOR_SIGNING","PARTIALLY_SIGNED"]); else if(status && ["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].includes(status)) query=query.eq("status",status);
-  const { data, error, count } = await query.order("createdAt", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
+  if (moveInWorklist && status) query = filterMoveInWorklist(query, status, organizationId);
+  else if (status === "awaiting_signature") query = query.in("status", ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"]);
+  else if (status && ["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].includes(status)) query = query.eq("status", status);
+  const { data, error, count } = await query.order(moveInWorklist ? "startDate" : "createdAt", {
+    ascending: moveInWorklist && status !== "move_in_completed",
+  }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
   if (error && error.code !== "PGRST103") fail("Avtalsadministration", error);
   const contracts = (data ?? []) as unknown as Row[];
   const ids = contracts.map((row) => String(row.id));
@@ -554,7 +576,7 @@ export async function listAdminContracts(organizationId: string, status?: string
         })
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("MoveInCase").select("id,contractId,status,completedAt")
+      ? admin.from("MoveInCase").select("id,contractId,status,completedAt,updatedAt,scheduledAt,meetingPlace,nextStep")
         .eq("organizationId", organizationId).in("contractId", ids)
       : Promise.resolve({ data: [], error: null }),
   ]);
@@ -1054,12 +1076,13 @@ export async function listAdminPersons(
 async function countAdminRows(
   table: string,
   organizationId: string,
-  configure?: (query: any) => any
+  configure?: (query: any) => any,
+  projection = "id"
 ): Promise<number> {
   const admin = createAdminClient();
   let query: any = admin
     .from(table)
-    .select("id", { count: "exact", head: true })
+    .select(projection, { count: "exact", head: true })
     .eq("organizationId", organizationId);
   if (configure) query = configure(query);
   const { count, error } = await query;
@@ -1109,10 +1132,10 @@ async function getAdminDashboardMetricsFallback(
     count("workorders", "WorkOrder", (query) => query
       .eq("priority", "URGENT")
       .not("status", "in", "(DONE,APPROVED,INVOICED,CANCELLED)")),
-    count("contracts", "Contract", (query) => query
-      .in("status", ["SIGNED", "ACTIVE"])
-      .gte("startDate", today)
-      .lte("startDate", endDate)),
+    hasPermission(actor.permissions, "contracts", "read")
+      ? countAdminRows("Contract", organizationId,
+        query => filterMoveInWorklist(query, "move_in_30_days", organizationId, now), "id," + moveInRelation)
+      : Promise.resolve(0),
     count("terminations", "Termination", (query) => query
       .gte("effectiveEndDate", today)
       .lte("effectiveEndDate", endDate)

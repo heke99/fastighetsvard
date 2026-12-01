@@ -290,7 +290,7 @@ export async function getMyInvoice(
     }),
     readAllRelationRows((afterId) => {
       const page = supabase.from("PaymentAllocation")
-        .select("id,paymentId,amount,createdAt")
+        .select("id,paymentId,amount,createdAt,correctedAt")
         .eq("invoiceId", invoiceId).order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     }),

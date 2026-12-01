@@ -641,7 +641,7 @@ await scenario('contract-signing-full-file-cycle',async()=>{
   const file=await applicant.context.request.get(await files.first().getAttribute('href'));assert.equal(file.status(),200);assert.match((await file.body()).subarray(0,5).toString(),/^%PDF/);
   const logPath=process.env.FADDEBO_E2E_APP_LOG;assert.ok(logPath,'Set FADDEBO_E2E_APP_LOG for local disabled-email OTP capture');const offset=readFileSync(logPath).length;
   await applicant.page.getByRole('button',{name:'Skicka signeringskod',exact:true}).click();await applicant.page.getByLabel('Sexsiffrig signeringskod',{exact:true}).waitFor({timeout:30000});
-  const code=await poll(async()=>readFileSync(logPath).subarray(offset).toString().match(/Din signeringskod är (\d{6})\./)?.[1],value=>Boolean(value),'Local signing mail capture');
+  const code=await poll(async()=>readFileSync(logPath).subarray(offset).toString().match(/Din engångskod: (\d{6})\b/)?.[1],value=>Boolean(value),'Local signing mail capture');
   await applicant.page.getByLabel('Sexsiffrig signeringskod',{exact:true}).fill(code);await applicant.page.getByLabel('Jag har läst avtalsfilen och bilagorna och godkänner den här avtalsversionen.',{exact:true}).check();await applicant.page.getByRole('button',{name:'Verifiera och signera',exact:true}).click();
   await poll(()=>row('Contract',contractId),r=>r.status==='SIGNED','Verified OTP signature',30000);
   const signatures=await db.query('SELECT * FROM public."ContractSignature" WHERE "contractId"=$1',[contractId]);assert.equal(signatures.rowCount,1);assert.equal(signatures.rows[0].personId,fixtures.accounts.applicant.personId);

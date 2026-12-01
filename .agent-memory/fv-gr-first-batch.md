@@ -92,3 +92,53 @@ The challenge now saves and returns the same database precision and
 preserves the original resend cooldown. The signing source SQL suite checks
 identical pending receipts, confirmed replay, digest and recipient binding,
 and one rate-limit charge per operation.
+
+## FV-GR-015 and FV-GR-016 move-in worklist and tenant plan
+
+The 30-day and overdue queues read open MoveInCase records joined to active
+contracts, using the Stockholm calendar and stable start-date ordering.
+Completed cases and signed contracts awaiting activation are separate
+filters. The dashboard uses the same population as the 30-day link.
+Staff confirm the time, meeting place and next step on the same case under
+a version lock. The resident contract read returns the three fields only to
+a tenant or co-tenant of that active contract. The browser journey confirms
+the plan in admin and reads it back signed in as the other actor.
+
+## FV-GR-017 old listings after move-out
+
+The canonical move-out transaction pauses existing stale public listings,
+ends their open publications and records audit and outbox intent. The
+workflow keeps later planned dates and a later contract's reservations and
+captured listings. Republish through the normal reviewed publication action.
+
+## FV-GR-006 integration visibility
+
+The authenticated integration route `GET /api/v1/listings/visibility?id=…`
+checks up to 100 tracked IDs against the same current catalog in one
+database read. It reports a database check time and treats unknown and
+out-of-organization IDs identically. Applications passing their deadline
+and direct staff changes affect the next read. Existing listing fields and
+publication webhook consumers retain their contracts.
+
+## FV-GR-028 and FV-GR-039 presentation
+
+Portal invoice detail keeps the historical payment fields but only enables
+the three copy actions when the invoice status allows payment, its balance
+is positive and it is not a credit invoice. Tenant registration and the
+invitation service no longer return or display the activation URL.
+The registration receipt distinguishes handoff to email from an
+unconfirmed send without echoing provider messages.
+
+FV-GR-057: the browser signing tools looked for a retired sentence in the
+local disabled-email plaintext. That prevented the tests from verifying
+the authenticated OTP flow after the email template had changed. The
+tools now parse the current "Din engångskod" line and keep the code out
+of their outputs.
+
+## FV-GR-030 payment correction time
+
+The external payment command records the application time on its allocation
+only when a corrected payment is actually applied. The resident invoice
+reads the timestamp via its existing owned allocations and shows it beside
+the original payment date, even if the invoice status did not change.
+Legacy allocations keep a null correction timestamp.
