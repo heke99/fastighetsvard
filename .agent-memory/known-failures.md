@@ -1,5 +1,20 @@
 # Known Failures
 
+## FAILURE-0011: Host replay resumed with its hydration cursor inside the child
+
+Status: SOURCE FIXED; LOCAL NEGATIVE/POSITIVE CONTROLS PASS; HOSTED GATES PENDING
+
+Final PR69 main E2E46542674451 rejected React418/HTML during import resume.
+Its candidate was not promoted. The bundled React19.2 canary lacks merged
+React c18662405, so a lazy node resolving within a yield can replay its parent
+host fiber without restoring the cursor. Exact old-bundle controls reproduce
+the error; the merged correction preserves the existing DOM while still
+detecting real mismatches. The unified version/hash guard, deterministic
+webpack cache version and actual emitted-code check now cover both this fix
+and the existing ping fix. See next-react-hydration-replay-20261201.md for
+executed evidence, remaining Chromium/application gates and removal conditions.
+
+
 ## FAILURE-0010: Completed work and signing lost their durable UI receipts
 
 Status: RESOLVED; VERIFIED LOCALLY ON XMM1wM9PbOHsIvK4TvGrh

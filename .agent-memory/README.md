@@ -42,6 +42,7 @@ chain of thought, large terminal logs or source-file copies here.
 
 - `fad-completion-20261201.md`: integrated 196/220/237 work and exact verification boundaries.
 - `fad-146-enforcement-2026-12-01.md`: prepared main ruleset and remaining administration/enforcement requirements.
+- `next-react-hydration-replay-20261201.md`: final-main React418 failure, exact upstream correction, renderer controls and release continuation.
 
 ## Earlier domain checkpoints (2026-11-30)
 

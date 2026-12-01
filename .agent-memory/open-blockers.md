@@ -4,7 +4,7 @@ The original requirements for all252 IDs are recovered privately; missing-source
 
 GitHub repository administration is not provided by the connector and the available browser is signed out; FAD146 protection and its intentional-red enforcement proof remain open. The real staging economic-provider adapter/credentials and actual property photograph assets must be identified before those external acceptance boundaries can close. Resend DNS and real external email are explicitly deferred.
 
-The working production Supabase project is `dmigdfbvudzexvdnbvrj`, under the existing kundexa connection, with 139 applied migrations, compared exactly by version and name on 2026-12-01. The two completion migrations are not applied at this source checkpoint.
+The working production Supabase project is `dmigdfbvudzexvdnbvrj`, under the existing kundexa connection, with141 applied migrations, compared exactly by version and name on2026-12-01. Both completion migrations and their SQL hashes are verified. PR69 is merged, but final main E2E failed React418; the hydration follow-up must pass before promotion. The application rollback drill PR68→PR67→PR68 is complete; enforced FAD146 rules and negative blocking proof still need administration login.
 
 ## Historical boundaries
 

@@ -4,8 +4,10 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Backport only the render-phase ping branch merged in React c0d218f:
+// Backport the render-phase ping branch and HostComponent hydration replay
+// restoration from these two merged React changes:
 // https://github.com/react/react/commit/c0d218f0f3e02ed581f74096e56baa947213135d
+// https://github.com/react/react/commit/c18662405cc436646411647f8a8965c1c0594c3c
 // Keep Next's bundled React/ReactDOM versions and their existing MIT notices.
 // See .agent-memory/next-react-ping-backport.md before changing these guards.
 const require = createRequire(import.meta.url);
@@ -19,6 +21,40 @@ export const replacements = {
     before: "? 0 === (executionContext & 2) && prepareFreshStack(root, 0)",
     after: "? 0 === (executionContext & 2)\n        ? prepareFreshStack(root, 0)\n        : (workInProgressRootPingedLanes |= pingedLanes)",
   },
+};
+
+function hydrationReplacement(mode) {
+  const indent = mode === "development" ? "    " : "";
+  const fiber = mode === "development" ? "unitOfWork" : "next";
+  // DOM renderers always support hydration. Keep the remaining merged helper
+  // semantics, including insertion recovery, without widening the tag-5 call.
+  const helper = [
+    "function popHydrationStateOnInterruptedWork(fiber) {",
+    "  if (fiber !== hydrationParentFiber) return;",
+    "  if (!isHydrating) {",
+    "    popToNextHostParent(fiber);",
+    "    isHydrating = true;",
+    "    return;",
+    "  }",
+    "  popToNextHostParent(fiber);",
+    "  if (fiber.tag === 5 && fiber.stateNode != null) {",
+    "    nextHydratableInstance = fiber.stateNode;",
+    "  }",
+    "}",
+  ].map((line) => indent + line).join("\n");
+  const helperBefore = `${indent}function resetHydrationState() {`;
+  const callBefore = `${indent}    case 5:\n${indent}      resetHooksOnUnwind(${fiber});\n${indent}    default:\n${indent}      unwindInterruptedWork(current, ${fiber}),`;
+  return {
+    helperBefore,
+    helperAfter: `${helper}\n${helperBefore}`,
+    callBefore,
+    callAfter: callBefore.replace(`resetHooksOnUnwind(${fiber});`, `resetHooksOnUnwind(${fiber});\n${indent}      popHydrationStateOnInterruptedWork(${fiber});`),
+  };
+}
+
+export const hydrationReplacements = {
+  development: hydrationReplacement("development"),
+  production: hydrationReplacement("production"),
 };
 
 const sha256 = (source) => createHash("sha256").update(source).digest("hex");
@@ -59,12 +95,22 @@ export function applyNextReactPingPatch({
     const original = readFileSync(path, "utf8");
     const hash = sha256(original);
     if (hash === file.afterSha256) return { path, source: original, file, needsPatch: false };
-    if (hash !== file.beforeSha256) {
+    if (hash !== file.beforeSha256 && hash !== file.pingOnlySha256) {
       throw new Error(`Unknown SHA256 for ${file.path}: ${hash}. No files were changed; review the installed Next package.`);
     }
-    const replacement = replacements[file.mode];
-    requireEqual(original.split(replacement.before).length - 1, 1, `${file.path} patch occurrences`);
-    const source = original.replace(replacement.before, replacement.after);
+    let source = original;
+    if (hash === file.beforeSha256) {
+      const replacement = replacements[file.mode];
+      requireEqual(source.split(replacement.before).length - 1, 1, `${file.path} ping patch occurrences`);
+      source = source.replace(replacement.before, replacement.after);
+    }
+    requireEqual(sha256(source), file.pingOnlySha256, `${file.path} ping-only SHA256`);
+    const hydration = hydrationReplacements[file.mode];
+    for (const hunk of ["helper", "call"]) {
+      const before = hydration[`${hunk}Before`];
+      requireEqual(source.split(before).length - 1, 1, `${file.path} hydration ${hunk} occurrences`);
+      source = source.replace(before, hydration[`${hunk}After`]);
+    }
     requireEqual(sha256(source), file.afterSha256, `${file.path} patched SHA256`);
     return { path, source, file, needsPatch: true };
   });
