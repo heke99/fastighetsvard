@@ -26,7 +26,7 @@ export default async function AdminListingPreviewPage({ params }: { params: Prom
 
   const { listing, unit } = preview;
   const [media, publicListing] = await Promise.all([
-    listUnitMedia({ organizationId: user.organizationId, unitId: unit.id }),
+    listUnitMedia({ organizationId: user.organizationId, unitId: unit.id, listingId: listing.id }),
     listing.status === "PUBLISHED" ? getPublicListingBySlug(listing.slug) : null,
   ]);
   const images = media.filter((item) => item.kind === "IMAGE");

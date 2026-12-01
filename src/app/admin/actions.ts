@@ -10,7 +10,7 @@ import { requireOperationalPermission, requirePermission, requireStaff, AuthErro
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { parseWorkReport } from "@/lib/work-report";
 import { canAssignStaffRole, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
-import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
+import { editListingGallery } from "@/lib/repositories/listing-gallery";
 import {
   deleteDraftListing,
   deleteProperty,
@@ -233,6 +233,7 @@ const optionalListingAmount = (label: string, max: number) =>
   }, `${label} måste vara ett positivt belopp med högst två decimaler.`);
 
 const listingSchema = z.object({
+  copySourceId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/).optional(),
   operationId: z.string().uuid("Skapandeförsöket saknar en giltig nyckel. Ladda om sidan."),
   unitId: z.string().min(1, "Välj objekt.").max(128),
   title: z.string().trim().min(3, "Rubrik krävs.").max(300),
@@ -283,6 +284,7 @@ export async function createListingAction(
     const media = readStagedListingMedia(formData, {
       organizationId: user.organizationId!, userId: user.id, unitId: data.unitId,
     });
+    if(data.copySourceId && !await listingTargetInScope(user.organizationId!,propertyScopeForPermission(user,"listings","read"),{listingId:data.copySourceId,unitId:data.unitId})) return {status:"error",message:"Källannonsen hittades inte."};
     const baseSlug = slugify(data.title);
     creationAttempted = true;
     const result = await createListingRecord({
@@ -303,6 +305,7 @@ export async function createListingAction(
         contactEmail: data.contactEmail || null,
         contactPhone: data.contactPhone || null,
         featured: data.featured === "1",
+        ...(data.copySourceId ? {copySourceId:data.copySourceId} : {}),
         seoTitle: data.title,
         seoDescription: data.description.slice(0, 160),
       },
@@ -314,6 +317,7 @@ export async function createListingAction(
       mediaResult = await uploadListingMedia({
         organizationId: user.organizationId!,
         unitId: data.unitId,
+        listingId:listing.id,
         media,
       });
     } catch (error) {
@@ -368,6 +372,7 @@ export async function uploadListingMediaAction(
     const result = await uploadListingMedia({
       organizationId: user.organizationId!,
       unitId,
+      listingId,
       media,
     });
     try {
@@ -391,7 +396,7 @@ export async function uploadListingMediaAction(
       status: "success",
       message: result.failed.length > 0
         ? `${result.uploaded} filer laddades upp. ${result.failed.length} filer misslyckades.`
-        : `${result.uploaded} filer laddades upp och visas på objektets annonser.`,
+        : `${result.uploaded} filer laddades upp och visas på annonsen.`,
       data: { uploadedIds: result.uploadedIds, failedIds: result.failedIds },
     };
   } catch (e) {
@@ -422,61 +427,12 @@ export async function changeListingStatusAction(
 // Media: borttagning och omslagsbild
 // ---------------------------------------------------------------------------
 
-export async function deleteListingMediaAction(
-  _prev: AdminFormState,
-  formData: FormData
-): Promise<AdminFormState> {
-  try {
-    const user = await requireOperationalPermission("listings", "update");
-    const mediaId = String(formData.get("mediaId") ?? "");
-    if (formData.get("confirmMediaRemoval") !== "1") return { status: "error", message: "Bekräfta att filen ska tas bort från alla objektets annonser." };
-    if (!mediaId) return { status: "error", message: "Bilden saknas." };
-
-    const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(user.organizationId!, scope, { mediaId })) {
-      return { status: "error", message: "Bilden hittades inte." };
-    }
-    const result = await deleteUnitMedia({ organizationId: user.organizationId!, mediaId });
-    if (!result.deleted) return { status: "error", message: "Bilden hittades inte." };
-
-    await audit({
-      organizationId: user.organizationId,
-      userId: user.id,
-      action: "delete",
-      entityType: "unit_media",
-      entityId: mediaId,
-      before: { unitId: result.unitId, storageRemoved: result.storageRemoved },
-    });
-    revalidatePath("/admin/annonser");
-    revalidatePath("/admin/objekt");
-    return { status: "success", message: "Bilden togs bort." };
-  } catch (e) {
-    return errState(e);
-  }
+export async function deleteListingMediaAction(_prev:AdminFormState,formData:FormData):Promise<AdminFormState>{
+  if(formData.get("confirmMediaRemoval")!=="1")return {status:"error",message:"Bekräfta borttagningen från annonsen."};
+  return editListingGallery(formData,"remove","Bilden togs bort.");
 }
-
-export async function setListingMediaCoverAction(
-  _prev: AdminFormState,
-  formData: FormData
-): Promise<AdminFormState> {
-  try {
-    const user = await requireOperationalPermission("listings", "update");
-    const mediaId = String(formData.get("mediaId") ?? "");
-    if (!mediaId) return { status: "error", message: "Bilden saknas." };
-
-    const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(user.organizationId!, scope, { mediaId })) {
-      return { status: "error", message: "Bilden hittades inte." };
-    }
-    const result = await setUnitMediaCover({ organizationId: user.organizationId!, mediaId });
-    if (!result.updated) return { status: "error", message: "Bilden hittades inte." };
-
-    revalidatePath("/admin/annonser");
-    revalidatePath("/admin/objekt");
-    return { status: "success", message: "Bilden är nu omslagsbild." };
-  } catch (e) {
-    return errState(e);
-  }
+export async function setListingMediaCoverAction(_prev:AdminFormState,formData:FormData):Promise<AdminFormState>{
+  return editListingGallery(formData,"cover","Bilden är nu omslagsbild.");
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ describe("flow review: media and public intake", () => {
     expect(ui).toContain("onError={() => setFailed(true)}");
     expect(ui).toContain("Försök visa bilden igen");
     expect(ui).toContain("onClick={() => setFailed(false)}");
-    expect(ui).toContain("inklusive publicerade annonser");
+    expect(ui).toContain("gäller endast denna annons");
   });
   it("retains intake data across transport failures and prevents pending edits", () => {
     const ui = source("src/components/PublicIntakeForm.tsx");

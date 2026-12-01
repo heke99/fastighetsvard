@@ -140,7 +140,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                           Hantera bilder ({l.unit.media.length})
                         </summary>
                         <div className="mt-2 min-w-0">
-                          <ListingMediaManager unitId={l.unitId} media={l.unit.media} />
+                          <ListingMediaManager listingId={l.id} unitId={l.unitId} media={l.unit.media} />
                         </div>
                       </details>
 
@@ -264,11 +264,11 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
       {creating && (
         <section aria-labelledby="ny-annons" className="card p-5">
           <h2 id="ny-annons" tabIndex={-1} className="mb-2 scroll-mt-32 font-semibold text-stone-900">Annonsuppgifter</h2>
-          <p className="mb-4 text-sm text-stone-600">{copySource ? `Kopia av ”${copySource.title}”. Granska uppgifterna och välj nya datum. Objektets befintliga bilder används. Ansökningar, visningar och publiceringsstatus följer inte med.` : "Välj vilken bostad, lokal eller annat objekt du vill annonsera och fyll i uppgifterna. Annonsen sparas som utkast så att du kan granska den innan publicering."}</p>
+          <p className="mb-4 text-sm text-stone-600">{copySource ? `Kopia av ”${copySource.title}”. Granska uppgifterna och välj nya datum. Källannonsens bildgalleri kopieras utan att ändra källannonsen. Ansökningar, visningar och publiceringsstatus följer inte med.` : "Välj vilken bostad, lokal eller annat objekt du vill annonsera och fyll i uppgifterna. Annonsen sparas som utkast så att du kan granska den innan publicering."}</p>
           {(
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialCategory={copySource?.category} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} initialPrice={copySource?.price == null ? undefined : String(copySource.price)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
+                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} copySourceId={copyId} initialCategory={copySource?.category} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} initialPrice={copySource?.price == null ? undefined : String(copySource.price)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
                   <input id="moveInDate" name="moveInDate" type="date" className="input" />

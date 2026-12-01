@@ -5,10 +5,11 @@ import { useListingUploadSelection } from "./ListingUploadForm";
 
 type Unit = { id: string; label: string; rent: string; price: string; title: string; description: string; type: string };
 const categoryFor = (unit?: Unit) => ["COMMERCIAL", "OFFICE", "RETAIL", "WAREHOUSE"].includes(unit?.type ?? "") ? "COMMERCIAL" : "RENTAL";
-export function NewListingChoices({ units, initialUnitId, initialCategory, initialRent, initialPrice, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; initialCategory?: string; initialRent?: string; initialPrice?: string; initialTitle?: string; initialDescription?: string }) {
+export function NewListingChoices({ units, initialUnitId, copySourceId, initialCategory, initialRent, initialPrice, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; copySourceId?: string; initialCategory?: string; initialRent?: string; initialPrice?: string; initialTitle?: string; initialDescription?: string }) {
   const initialUnit = units.find(unit => unit.id === initialUnitId);
   const uploadSelection = useListingUploadSelection();
   const touched = useRef(new Set<string>(Object.entries({ category: initialCategory, rent: initialRent, price: initialPrice, title: initialTitle, description: initialDescription }).filter(([, value]) => value !== undefined).map(([key]) => key)));
+  const [copying, setCopying] = useState(Boolean(copySourceId));
   const [query, setQuery] = useState("");
   const [unitId, setUnitId] = useState(units.some(unit => unit.id === initialUnitId) ? initialUnitId! : "");
   const [selected, setSelected] = useState(units.find(unit => unit.id === initialUnitId));
@@ -28,6 +29,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
     if (nextId === unitId) return;
     if ((unitId || touched.current.size || uploadSelection?.hasFiles) && !window.confirm("Byta objekt? Rubrik, beskrivning, kategori, belopp och valda bilder återställs. Kontrollera även datum och kontaktuppgifter efter bytet.")) return;
     uploadSelection?.clear();
+    setCopying(false);
     touched.current.clear();
     setUnitId(nextId); setSelected(unit);
     setCategory(categoryFor(unit));
@@ -53,6 +55,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
   const matches = selected && !results.some(unit => unit.id === selected.id) ? [selected, ...results] : results;
   return (
     <>
+      {copying && unitId===initialUnitId && copySourceId && <input type="hidden" name="copySourceId" value={copySourceId}/>}
       <div className="sm:col-span-2">
         <label htmlFor="unit-search" className="label">Hitta objekt</label>
         <input id="unit-search" type="search" maxLength={120} className="input" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Sök adress eller objektsnummer i hela beståndet" aria-describedby="unit-search-status" />
