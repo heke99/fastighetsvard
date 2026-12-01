@@ -121,6 +121,7 @@ const serviceOnlyRpcNames = new Set([
   "guard_signing_storage_immutable",
   "contract_type_for_unit",
   "rental_offer_terms",
+  "begin_resumable_signing_delivery",
   "expire_unsigned_rental_reservation",
   "reconcile_unsigned_rental_reservations",
   "rental_period_is_current",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
@@ -11,9 +11,33 @@ import { signContractAction, terminateContractAction, type ContractFormState } f
 const initialState: ContractFormState = { status: "idle" };
 
 export function SignContractForm({ contractId, documentHash }: { contractId: string; documentHash: string }) {
+  const deliveryOperation = useRef<string | null>(null);
+  const storageKey = `faddebo:signing-delivery:${contractId}:${documentHash}`;
   const [state, formAction, pending] = useActionState(async (previous: ContractFormState, form: FormData): Promise<ContractFormState> => {
-    try { return await signContractAction(previous, form); }
-    catch { return { ...previous, status: "error", message: "Signeringssvaret kunde inte hämtas. Din kod och bekräftelse finns kvar. Försök igen eller kontrollera avtalets status." }; }
+    const requestingCode = form.get("operation") === "request_code";
+    if (requestingCode) {
+      if (!deliveryOperation.current) {
+        try { deliveryOperation.current = sessionStorage.getItem(storageKey); } catch { /* Continue in memory. */ }
+      }
+      deliveryOperation.current ??= crypto.randomUUID();
+      try { sessionStorage.setItem(storageKey, deliveryOperation.current); } catch { /* Continue in memory. */ }
+      form.set("deliveryOperationId", deliveryOperation.current);
+    }
+    try {
+      const result = await signContractAction(previous, form);
+      if (requestingCode && (result.status === "code_sent" || result.restartCodeRequest || result.requiresReload)) {
+        deliveryOperation.current = null;
+        try { sessionStorage.removeItem(storageKey); } catch { /* The in-memory operation was cleared. */ }
+      }
+      return result;
+    } catch {
+      return {
+        ...previous, status: "error",
+        message: requestingCode
+          ? "Svaret för kodbegäran uteblev. Försök igen med samma begäran."
+          : "Signeringssvaret kunde inte hämtas. Din kod och bekräftelse finns kvar. Försök igen eller kontrollera avtalets status.",
+      };
+    }
   }, initialState);
   const router = useRouter();
   const [code, setCode] = useState("");

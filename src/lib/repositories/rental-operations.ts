@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
-import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
+import { SigningCodeRateLimitError, SigningCodeRestartRequired } from "@/lib/signing-code-availability";
 
 const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   person_mismatch: "Åtgärden tillhör inte den inloggade personen.",
@@ -260,6 +260,7 @@ export interface SigningChallengeResult {
   email: string;
   expiresAt: string;
   retryAt?: string;
+  deliveryConfirmed?: boolean;
 }
 
 export async function confirmSigningChallengeDelivery(challengeId: string) {
@@ -275,8 +276,29 @@ export async function createEmailSigningChallenge(input: {
   codeHash: string;
   destinationHash: string;
   expiresAt: Date;
+  operation?: { id: string; documentHash: string };
 }): Promise<SigningChallengeResult> {
   const admin = createAdminClient();
+  if (input.operation) {
+    const challenge = await rpc<SigningChallengeResult & { rateLimited?: boolean; restartRequired?: boolean }>(
+      admin, "begin_resumable_signing_delivery", {
+        p_contract_id: input.contractId,
+        p_person_id: input.personId,
+        p_document_hash: input.operation.documentHash,
+        p_operation_id: input.operation.id,
+        p_code_hash: input.codeHash,
+        p_destination_hash: input.destinationHash,
+        p_expires_at: input.expiresAt.toISOString(),
+      },
+    );
+    if (challenge.restartRequired) throw new SigningCodeRestartRequired();
+    const retryAt = utcTimestampForClient(challenge.retryAt);
+    if (challenge.rateLimited) {
+      if (retryAt) throw new SigningCodeRateLimitError(retryAt);
+      throw new Error("För många kodförfrågningar. Försök igen senare.");
+    }
+    return { ...challenge, retryAt };
+  }
   const { data: limit, error: limitError } = await admin.rpc("consume_rate_limit", {
     p_scope: "signing_otp_issue", p_subject: input.personId, p_limit: 5, p_window_seconds: 600,
   });

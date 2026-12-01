@@ -31,6 +31,7 @@ BEGIN
     'public.claim_listing_media_deletions(integer,text)',
     'public.finish_listing_media_deletion(text,uuid,boolean)',
     'public.protect_listing_stage(uuid)',
+    'public.begin_resumable_signing_delivery(text,text,text,uuid,text,text,timestamp)',
     'public.reconcile_unsigned_rental_reservations(integer)',
     'public.claim_listing_stage_cleanup(integer)',
     'public.finish_listing_stage_cleanup(uuid,uuid)',

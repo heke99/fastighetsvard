@@ -73,3 +73,22 @@ FV-GR-055: the new withdrawal UI initially added a second portal read and
 broke the application-participant component regression. The reason is now
 part of the existing scoped detail response. This also removes the extra
 request from every main applicant's detail page.
+
+## FV-GR-009 resumable signing code email
+
+The pending challenge records a durable per-request UUID. The browser keeps
+only this retry UUID until it sees the server receipt. The service derives
+the same OTP from a server secret and the operation, contract, version and
+recipient binding, so no plaintext OTP is stored. The provider request uses
+the challenge ID as its idempotency key and a confirmed replay skips the
+provider. The existing confirmation command retires the previous verified
+delivery only after the new provider call succeeds. An expired or superseded
+request instructs the browser to start a new operation. Apply the migration
+before releasing the browser code. External delivery remains deferred.
+
+FV-GR-056: during verification, the initial receipt had more timestamp
+precision than the stored expiry, changing the result after a lost response.
+The challenge now saves and returns the same database precision and
+preserves the original resend cooldown. The signing source SQL suite checks
+identical pending receipts, confirmed replay, digest and recipient binding,
+and one rate-limit charge per operation.

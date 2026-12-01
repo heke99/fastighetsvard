@@ -1,4 +1,4 @@
-import { randomInt } from "crypto";
+import { randomUUID } from "crypto";
 import { hmacSha256, sha256 } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email";
 import { renderFaddeboEmail } from "@/lib/email-templates";
@@ -59,14 +59,20 @@ export async function requestContractSigningCode(input: {
   personId: string;
   verifiedEmail: string;
   documentHash: string;
+  operationId?: string;
 }) {
-  const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+  const operationId = input.operationId ?? randomUUID();
+  const destinationHash = sha256(input.verifiedEmail.toLowerCase().trim());
+  const seed = signingOtpHash(JSON.stringify(["signing-delivery", operationId, input.contractId,
+    input.personId, input.documentHash, destinationHash]));
+  const code = (parseInt(seed.slice(0, 12), 16) % 1_000_000).toString().padStart(6, "0");
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
   const challenge = await createEmailSigningChallenge({
     contractId: input.contractId,
     personId: input.personId,
     codeHash: signingOtpHash(code),
-    destinationHash: sha256(input.verifiedEmail.toLowerCase().trim()),
+    destinationHash,
+    operation: { id: operationId, documentHash: input.documentHash },
     expiresAt,
   });
 
@@ -77,13 +83,19 @@ export async function requestContractSigningCode(input: {
     throw new Error("E-postadressen har ändrats. Logga in igen för att signera.");
   }
 
-  await sendEmail({
-    to: input.verifiedEmail,
-    replyTo: getBranding().supportEmail,
-    ...renderFaddeboEmail("signing-code", { code }),
-  });
-
-  await confirmSigningChallengeDelivery(challenge.challengeId);
+  if (!challenge.deliveryConfirmed) {
+    try {
+      await sendEmail({
+        to: input.verifiedEmail.toLowerCase().trim(),
+        replyTo: getBranding().supportEmail,
+        idempotencyKey: `signing-code:${challenge.challengeId}`,
+        ...renderFaddeboEmail("signing-code", { code }),
+      });
+    } catch {
+      throw new Error("Leveranstjänsten kunde inte bekräfta koden. Försök igen med samma begäran.");
+    }
+    await confirmSigningChallengeDelivery(challenge.challengeId);
+  }
 
   return {
     challengeId: challenge.challengeId,

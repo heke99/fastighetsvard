@@ -14,6 +14,9 @@ DECLARE
   source jsonb;
   replacement jsonb;
   challenge jsonb;
+  challenge_replay jsonb;
+  delivery_operation uuid := gen_random_uuid();
+  destination_hash text := encode(extensions.digest(convert_to(org || '@example.invalid', 'UTF8'), 'sha256'), 'hex');
   first_signature jsonb;
   replayed_signature jsonb;
   package_assets jsonb;
@@ -88,8 +91,27 @@ BEGIN
   END;
 
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
-  challenge := public.create_signing_challenge(contract_id, person_id, 'code', 'destination', LOCALTIMESTAMP + interval '5 minutes');
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  SET LOCAL ROLE service_role;
+  challenge := public.begin_resumable_signing_delivery(contract_id, person_id, replacement->>'documentHash',
+    delivery_operation, 'code', destination_hash, LOCALTIMESTAMP + interval '5 minutes');
+  challenge_replay := public.begin_resumable_signing_delivery(contract_id, person_id, replacement->>'documentHash',
+    delivery_operation, 'code', destination_hash, LOCALTIMESTAMP + interval '9 minutes');
+  IF challenge_replay IS DISTINCT FROM challenge THEN
+    RAISE EXCEPTION 'pending_delivery_did_not_return_identical_receipt';
+  END IF;
   PERFORM public.confirm_signing_challenge_delivery(challenge->>'challengeId');
+  challenge_replay := public.begin_resumable_signing_delivery(contract_id, person_id, replacement->>'documentHash',
+    delivery_operation, 'code', destination_hash, LOCALTIMESTAMP + interval '9 minutes');
+  IF challenge_replay->>'challengeId' IS DISTINCT FROM challenge->>'challengeId'
+    OR challenge_replay->>'deliveryConfirmed' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'confirmed_delivery_lost_its_receipt';
+  END IF;
+  RESET ROLE;
+  IF (SELECT "requestCount" FROM public."RateLimitBucket" WHERE scope = 'signing_otp_issue' AND subject = person_id)
+    IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'delivery_replay_consumed_a_new_code_request';
+  END IF;
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   IF public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id,
       replacement->>'documentHash', NULL)->>'error' IS DISTINCT FROM 'invalid_signing_code' THEN
