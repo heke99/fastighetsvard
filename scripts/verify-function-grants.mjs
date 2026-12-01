@@ -122,6 +122,8 @@ const serviceOnlyRpcNames = new Set([
   "assert_service_role",
   "sync_viewing_application_status",
   "append_listing_media",
+  "append_listing_media_for_listing",
+  "edit_listing_media_gallery",
   "register_listing_media_recovery",
   "set_listing_media_cover",
   "edit_listing_record",
