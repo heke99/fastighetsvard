@@ -59,6 +59,17 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.109.1
+      # Temporary generator on this branch only. Removed before release.
+      - name: Generate canonical filename for saved-search forward migration
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          supabase migration new saved_search_featured_filter
+          find supabase/migrations -maxdepth 1 -name '*_saved_search_featured_filter.sql' -printf 'FAD_MIGRATION_FILE=%f\n'
       - name: Isolate local Supabase
         run: python3 scripts/configure-ci-supabase.py
       - run: supabase start
