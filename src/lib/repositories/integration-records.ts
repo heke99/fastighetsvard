@@ -332,7 +332,7 @@ export async function finishIntegrationSyncJob(input: {
 export async function getSyncReviewRecord(organizationId: string, itemId: string) {
   const { data, error } = await createAdminClient()
     .from("SyncReviewItem")
-    .select("id,entityType,externalSystem,externalId,payload,status")
+    .select("id,entityType,externalSystem,externalId,payload,status,updatedAt")
     .eq("organizationId", organizationId)
     .eq("id", itemId)
     .maybeSingle();

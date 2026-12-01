@@ -505,7 +505,7 @@ export async function runSyncJob(
 export async function resolveReviewItem(
   organizationId: string,
   reviewItemId: string,
-  resolution: { personId?: string; actorUserId: string; note?: string; reject?: boolean }
+  resolution: { personId?: string; actorUserId: string; note?: string; reject?: boolean; expectedUpdatedAt?: string }
 ) {
   const item = await getSyncReviewRecord(organizationId, reviewItemId);
   if (!item) throw new Error("Granskningsposten hittades inte.");
@@ -519,6 +519,10 @@ export async function resolveReviewItem(
     note: resolution.note,
     expectedPayload: item.payload,
   };
+  if (item.status !== "RESOLVED" && item.status !== "REJECTED" &&
+      resolution.expectedUpdatedAt && item.updatedAt !== resolution.expectedUpdatedAt) {
+    throw new Error("Granskningsposten har ändrats. Ladda om sidan.");
+  }
   if (resolution.reject || item.status === "RESOLVED" || item.status === "REJECTED") {
     return resolveSyncReviewRecord(decision);
   }

@@ -160,3 +160,10 @@ it("FAD-198: a fallback invoice match is scoped to its billing period and never 
  expect(mocks.findActiveContractsForPerson).toHaveBeenCalledWith("org","person","2026-12-01");
  expect(mocks.persistExternalInvoiceRecord).toHaveBeenCalledWith(expect.objectContaining({contractId:null,unitId:null}));
 });
+
+it("rejects a decision from an earlier version of the review screen", async () => {
+  mocks.getSyncReviewRecord.mockResolvedValue({ id: "review", entityType: "payment", status: "PENDING", updatedAt: "current" });
+  await expect(resolveReviewItem("org", "review", { actorUserId: "staff", expectedUpdatedAt: "older" }))
+    .rejects.toThrow("Granskningsposten har ändrats");
+  expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
+});

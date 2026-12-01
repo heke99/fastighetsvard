@@ -36,7 +36,7 @@ BEGIN
     RAISE EXCEPTION 'sync_review_decision_conflict' USING ERRCODE='PT409';
   END IF;
   IF p_reject IS NULL OR length(p_note)>500 THEN RAISE EXCEPTION 'sync_review_invalid' USING ERRCODE='22023'; END IF;
-  IF NOT p_reject AND item.payload IS DISTINCT FROM p_expected_payload THEN
+  IF item.payload IS DISTINCT FROM p_expected_payload THEN
     RAISE EXCEPTION 'sync_review_payload_changed' USING ERRCODE='PT409';
   END IF;
 

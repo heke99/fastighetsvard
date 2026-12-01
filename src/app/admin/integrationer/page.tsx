@@ -143,6 +143,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
                     {!restrictedReviewIds.has(item.id) && <ActionForm action={resolveReviewItemAction} submitLabel={["payment","contract"].includes(item.entityType)?"Kör om":"Matcha och kör om"} className="flex flex-wrap items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />
+                      <input type="hidden" name="expectedUpdatedAt" value={item.updatedAt} />
                       <ReviewMatchFields
                         reviewId={item.id}
                         entityType={item.entityType}
@@ -152,6 +153,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                     </ActionForm>}
                     <ActionForm action={resolveReviewItemAction} submitLabel="Avvisa posten" className="flex items-end gap-2">
                       <input type="hidden" name="reviewItemId" value={item.id} />
+                      <input type="hidden" name="expectedUpdatedAt" value={item.updatedAt} />
                       <input type="hidden" name="reject" value="1" />
                       <div className="flex-1">
                         <label htmlFor={`note-${item.id}`} className="label">Anteckning</label>

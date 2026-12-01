@@ -1164,6 +1164,7 @@ export async function resolveReviewItemAction(
       personId: personId || undefined,
       actorUserId: user.id,
       reject,
+      expectedUpdatedAt: z.string().min(1).max(40).parse(formData.get("expectedUpdatedAt")),
       note: z.string().trim().max(500).parse(String(formData.get("note") ?? "")) || undefined,
     });
     revalidatePath("/admin/integrationer");

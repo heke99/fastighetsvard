@@ -1274,7 +1274,7 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
       .order("id").range(...range(pages.jobs)),
     admin
       .from("SyncReviewItem")
-      .select("id,syncJobId,entityType,externalSystem,externalId,payload,reason,status,createdAt",{count:"exact"})
+      .select("id,syncJobId,entityType,externalSystem,externalId,payload,reason,status,createdAt,updatedAt",{count:"exact"})
       .eq("organizationId", organizationId)
       .eq("status", "PENDING")
       .order("createdAt", { ascending: true })

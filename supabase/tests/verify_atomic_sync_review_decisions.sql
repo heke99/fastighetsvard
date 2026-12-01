@@ -75,7 +75,7 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN
     IF SQLERRM <> 'sync_review_payment_unresolved' THEN RAISE; END IF;
   END;
-  IF public.apply_sync_review_decision(org,rejected_item,actor,true,NULL,'Reject',NULL,NULL)->>'status' <> 'REJECTED' THEN
+  IF public.apply_sync_review_decision(org,rejected_item,actor,true,NULL,'Reject','{}',NULL)->>'status' <> 'REJECTED' THEN
     RAISE EXCEPTION 'review_not_rejected';
   END IF;
   IF public.apply_sync_review_decision(org,invoice_item,actor,false,person,NULL,invoice_payload,'{"status":"SENT"}')->>'status' <> 'RESOLVED'
