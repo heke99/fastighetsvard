@@ -19,8 +19,9 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
     const admin = createAdminClient();
     const brandSlug = getBranding().brandSlug;
     const requestHash = hash(JSON.stringify(payload));
+    let normalizedImages: Awaited<ReturnType<typeof normalizeGuestImages>> | undefined;
     async function acknowledgeMaintenance(intakeId:string,reference:string):Promise<PublicIntakeState>{
-      if(images.length){try{await finalizeGuestMaintenanceImages({brandSlug,operationId,requestHash,intakeId,images:await normalizeGuestImages(images)});}catch{return {status:"error",reference,message:`Felanmälan är registrerad (referens ${reference}), men alla bilder kunde inte bekräftas. Behåll samma uppgifter och välj samma bilder om de har försvunnit, och försök igen.`};}}
+      if(images.length){try{await finalizeGuestMaintenanceImages({brandSlug,operationId,requestHash,intakeId,images:normalizedImages ?? await normalizeGuestImages(images)});}catch{return {status:"error",reference,message:`Felanmälan är registrerad (referens ${reference}), men alla bilder kunde inte bekräftas. Behåll samma uppgifter och välj samma bilder om de har försvunnit, och försök igen.`};}}
       return {status:"saved",reference,message:"Din felanmälan är registrerad."};
     }
     const ip = (await getClientIp()) ?? "unknown";
@@ -46,7 +47,7 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
         return { status:"error", message:"För många försök eller tillfälligt avbrott. Försök senare eller kontakta oss." };
       }
     }
-    if(images.length) { try {await normalizeGuestImages(images);} catch {return {status:"error",message:"Kontrollera bilagorna.",fields:{guestImages:"En eller flera filer kunde inte läsas som bilder."}};} }
+    if(images.length) { try {normalizedImages=await normalizeGuestImages(images);} catch {return {status:"error",message:"Kontrollera bilagorna.",fields:{guestImages:"En eller flera filer kunde inte läsas som bilder."}};} }
     const { data, error } = await admin.rpc("submit_public_intake", {
       p_brand_slug: brandSlug, p_operation_id: operationId, p_kind: kind, p_payload: payload,
       p_request_hash: requestHash,

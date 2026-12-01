@@ -7,6 +7,7 @@ const BUCKET="maintenance-files";
 const MAX_TOTAL=3*1024*1024;
 const MAX_FILES=3;
 const HOUR=3600000;
+const timestamp=(value:unknown)=>Date.parse(/(?:Z|[+-]\d\d:\d\d)$/i.test(String(value))?String(value):String(value)+"Z");
 const digest=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
 export type GuestImageInput={name:string;digest:string;bytes:Buffer};
 type NormalizedImage={name:string;digest:string;bytes:Buffer};
@@ -45,7 +46,7 @@ export async function finalizeGuestMaintenanceImages(input:{brandSlug:string;ope
   const lookup=()=>admin.from("Document").select("id,storageKey,sha256,guestUploadPending,guestUploadCleanupClaimedAt,archivedAt,purgeRequestedAt,createdAt").eq("id",id).eq("organizationId",org).eq("maintenanceRequestId",requestId).is("personId",null).maybeSingle();
   let {data:doc,error}=await lookup();if(error)throw error;
   if(doc&&!doc.guestUploadPending){if(doc.storageKey!==storageKey||doc.sha256!==image.digest||doc.archivedAt||doc.purgeRequestedAt)throw Error("Guest image unavailable");continue;}
-  if(["CLOSED","REJECTED"].includes(request.status)||Date.now()-Date.parse(String(request.createdAt).replace(/Z?$/,"Z"))>=23*HOUR)throw Error("Guest upload expired");
+  if(["CLOSED","REJECTED"].includes(request.status)||Date.now()-timestamp(request.createdAt)>=23*HOUR)throw Error("Guest upload expired");
   if(!doc){
    // A hidden durable reservation precedes permanent bytes. Cleanup can find
    // abandoned uploads without guessing whether an insert was committed.
@@ -55,7 +56,7 @@ export async function finalizeGuestMaintenanceImages(input:{brandSlug:string;ope
   }
   if(doc.storageKey!==storageKey||doc.sha256!==image.digest||doc.guestUploadCleanupClaimedAt||doc.purgeRequestedAt)throw Error("Guest image conflict");
   if(!doc.guestUploadPending){if(doc.archivedAt)throw Error("Guest image archived");continue;}
-  if(Date.now()-Date.parse(String(doc.createdAt).replace(/Z?$/,"Z"))>=23*HOUR)throw Error("Guest upload expired");
+  if(Date.now()-timestamp(doc.createdAt)>=23*HOUR)throw Error("Guest upload expired");
   const saved=await storage.upload(storageKey,image.bytes,{contentType:"image/jpeg",upsert:false});
   if(saved.error){const existing=await storage.download(storageKey);if(existing.error||!existing.data||digest(Buffer.from(await existing.data.arrayBuffer()))!==image.digest)throw Error("Guest image storage failed");}
   const final=await admin.from("Document").update({guestUploadPending:false,archivedAt:null}).eq("id",id).eq("organizationId",org).eq("maintenanceRequestId",requestId).eq("sha256",image.digest).eq("guestUploadPending",true).is("guestUploadCleanupClaimedAt",null).is("purgeRequestedAt",null).select("id").maybeSingle();
