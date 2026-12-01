@@ -43,7 +43,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
           Leveranser signeras med HMAC (header <code className="rounded bg-stone-100 px-1">X-OET-Signature</code>).
         </p>
         {subscriptions.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-500">Inga prenumerationer.</p>
+          <p className="mt-3 text-sm text-stone-500">{totals.subscriptions ? "Inga prenumerationer på denna sida." : "Inga prenumerationer."}</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {subscriptions.map((sub) => (
@@ -90,7 +90,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
           </thead>
           <tbody className="divide-y divide-stone-100">
             {deliveries.length === 0 && (
-              <tr><td colSpan={6} className="py-6 text-center text-stone-500">Inga leveranser.</td></tr>
+              <tr><td colSpan={6} className="py-6 text-center text-stone-500">{totals.deliveries ? "Inga leveranser på denna sida." : "Inga leveranser."}</td></tr>
             )}
             {deliveries.map((d) => (
               <tr key={d.id}>
@@ -139,7 +139,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
           </thead>
           <tbody className="divide-y divide-stone-100">
             {inboundEvents.length === 0 && (
-              <tr><td colSpan={5} className="py-6 text-center text-stone-500">Inga inkommande händelser.</td></tr>
+              <tr><td colSpan={5} className="py-6 text-center text-stone-500">{totals.inbound ? "Inga inkommande händelser på denna sida." : "Inga inkommande händelser."}</td></tr>
             )}
             {inboundEvents.map((e) => (
               <tr key={e.id}>
