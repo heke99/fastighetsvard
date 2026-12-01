@@ -21,7 +21,27 @@ not evidence of enforced branch protection. The API requires Administration writ
 The original close criteria also require intentional-red merge/promotion
 blocking, an exact-green delivery and a performed rollback drill.
 
-Required verification: administrator activates and reads back the no-bypass
-main ruleset; record an intentionally red PR blocked from merge, the effective
-production promotion restriction, exact-head green delivery and rollback drill.
+## Executed rollback and current access boundary
+
+PR68/main f36ec8aaf295ee46ac2946fed553098cec3dde53 passed all four main jobs
+in46539247986 and was promoted to dpl_nbAwAfhWpwbsZRq15zDQwGivE39m.
+The controlled Vercel rollback used `request_rollback` to prior PR67/main
+544048122338583074f66e40482dfd140e3d9a6b,
+dpl_Aqo1HFQSE75Rkrvvi2irRgcEbo3u, after rechecking its all-green main CI.
+All three production aliases and home/catalog/admin-login smoke matched PR67.
+PR68 was then promoted again; all three aliases and home/login matched PR68.
+This was an application rollback before the two completion schema migrations,
+not a database restore or a claim that arbitrary old builds support new schema.
+
+The API accepted autoAssignCustomDomains=false after restoration. The project
+read model omits that field, so literal config readback is not claimed. The
+later PR69 production candidate remained staged on its branch alias while main
+CI ran; its failed E2E was not bypassed. Staging is not an enforced CI gate.
+
+Browser fallback reached the actual GitHub rules and Vercel project settings
+sign-in pages. Neither browser is signed in. No credential workaround was used.
+Required verification: administrator login, activation/readback of the no-bypass
+main ruleset and Vercel checks, then an intentionally red PR blocked from merge
+and an effectively blocked production promotion. The exact-green PR68 delivery
+and performed rollback are recorded above; the remaining proof is not implied.
 FAD-146 remains partial. Do not equate manual release checks with a server gate.

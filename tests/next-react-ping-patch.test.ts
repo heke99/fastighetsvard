@@ -5,27 +5,37 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createContext, runInContext, runInNewContext } from "node:vm";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { applyNextReactPingPatch, manifest, replacements } from "../scripts/patch-next-react-ping.mjs";
+import { applyNextReactPingPatch, hydrationReplacements, manifest, replacements } from "../scripts/patch-next-react-ping.mjs";
 
 const require = createRequire(import.meta.url);
 const nextRoot = dirname(require.resolve("next/package.json"));
 const temporaryRoots: string[] = [];
 const hash = (source: string) => createHash("sha256").update(source).digest("hex");
-type RendererFile = { path: string; mode: "development" | "production"; beforeSha256: string; afterSha256: string };
+type RendererFile = { path: string; mode: "development" | "production"; beforeSha256: string; pingOnlySha256: string; afterSha256: string };
 
 // Tests exercise the real pinned renderers, including the before-patch negative
-// control. Reversing our exact hunk is allowed only when both full hashes match.
+// control. Reverse both hydration hunks and the ping hunk only when the full
+// combined, intermediate and upstream hashes prove every reconstruction.
 const originals = new Map<string, string>(manifest.files.map((file) => {
   let source = readFileSync(join(nextRoot, file.path), "utf8");
   if (hash(source) === file.afterSha256) {
+    const hydration = hydrationReplacements[file.mode as keyof typeof hydrationReplacements];
+    for (const hunk of ["helper", "call"] as const) {
+      expect(source.split(hydration[`${hunk}After`]).length).toBe(2);
+      source = source.replace(hydration[`${hunk}After`], hydration[`${hunk}Before`]);
+    }
+    expect(hash(source)).toBe(file.pingOnlySha256);
+  }
+  if (hash(source) === file.pingOnlySha256) {
     const replacement = replacements[file.mode as keyof typeof replacements];
+    expect(source.split(replacement.after).length).toBe(2);
     source = source.replace(replacement.after, replacement.before);
   }
   expect(hash(source)).toBe(file.beforeSha256);
   return [file.path, source];
 }));
 
-function installation() {
+function installation(stage: "original" | "ping-only" = "original") {
   const root = mkdtempSync(join(tmpdir(), "next-react-ping-"));
   temporaryRoots.push(root);
   const metadata = ["package.json", ...manifest.channels.flatMap((channel) => [
@@ -38,7 +48,11 @@ function installation() {
   }
   for (const [relative, source] of originals) {
     mkdirSync(dirname(join(root, relative)), { recursive: true });
-    writeFileSync(join(root, relative), source);
+    const file = manifest.files.find((entry) => entry.path === relative)!;
+    const ping = replacements[file.mode as keyof typeof replacements];
+    const contents = stage === "ping-only" ? source.replace(ping.before, ping.after) : source;
+    expect(hash(contents)).toBe(stage === "ping-only" ? file.pingOnlySha256 : file.beforeSha256);
+    writeFileSync(join(root, relative), contents);
   }
   return root;
 }
@@ -64,12 +78,32 @@ describe("Next bundled React patch integrity", () => {
     for (const file of manifest.files) expect(hash(readFileSync(join(root, file.path), "utf8"))).toBe(file.beforeSha256);
   });
 
+  it("upgrades the ten known ping-only bundles while rejecting them for a build", () => {
+    const root = installation("ping-only");
+    expect(() => applyNextReactPingPatch({ nextRoot: root, checkOnly: true })).toThrow("10 Next React renderers are unpatched");
+    for (const file of manifest.files) expect(hash(readFileSync(join(root, file.path), "utf8"))).toBe(file.pingOnlySha256);
+    expect(applyNextReactPingPatch({ nextRoot: root })).toEqual({ nextVersion: "15.5.29", patched: 10, verified: 10 });
+    for (const file of manifest.files) expect(hash(readFileSync(join(root, file.path), "utf8"))).toBe(file.afterSha256);
+  });
+
   it("rejects an unknown file before modifying any known file", () => {
     const root = installation();
     const last = manifest.files.at(-1)!;
     writeFileSync(join(root, last.path), originals.get(last.path)! + "\n// Unexpected dependency contents\n");
     expect(() => applyNextReactPingPatch({ nextRoot: root })).toThrow("Unknown SHA256");
     for (const file of manifest.files.slice(0, -1)) expect(hash(readFileSync(join(root, file.path), "utf8"))).toBe(file.beforeSha256);
+  });
+
+  it("rejects an incomplete hydration hunk before upgrading any ping-only bundle", () => {
+    const root = installation("ping-only");
+    const last = manifest.files.at(-1)!;
+    const hydration = hydrationReplacements[last.mode as keyof typeof hydrationReplacements];
+    const lastPath = join(root, last.path);
+    const partial = readFileSync(lastPath, "utf8").replace(hydration.helperBefore, hydration.helperAfter);
+    writeFileSync(lastPath, partial);
+    expect(() => applyNextReactPingPatch({ nextRoot: root })).toThrow("Unknown SHA256");
+    expect(readFileSync(lastPath, "utf8")).toBe(partial);
+    for (const file of manifest.files.slice(0, -1)) expect(hash(readFileSync(join(root, file.path), "utf8"))).toBe(file.pingOnlySha256);
   });
 
   it("rejects an unreviewed Next release even when its bundles otherwise match", () => {
@@ -98,8 +132,11 @@ describe("Next bundled React patch integrity", () => {
     applyNextReactPingPatch({ nextRoot: root });
     const file = manifest.files.at(-1)!;
     writeFileSync(join(root, file.path), originals.get(file.path)!);
-    expect(() => applyNextReactPingPatch({ nextRoot: root, checkOnly: true })).toThrow("1 Next React renderers are unpatched");
-    expect(applyNextReactPingPatch({ nextRoot: root }).patched).toBe(1);
+    const intermediate = manifest.files.at(-2)!;
+    const ping = replacements[intermediate.mode as keyof typeof replacements];
+    writeFileSync(join(root, intermediate.path), originals.get(intermediate.path)!.replace(ping.before, ping.after));
+    expect(() => applyNextReactPingPatch({ nextRoot: root, checkOnly: true })).toThrow("2 Next React renderers are unpatched");
+    expect(applyNextReactPingPatch({ nextRoot: root }).patched).toBe(2);
     expect(applyNextReactPingPatch({ nextRoot: root, checkOnly: true }).verified).toBe(10);
   });
 

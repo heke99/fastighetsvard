@@ -1,5 +1,11 @@
 # Next 15.5.29 — synchronous React ping backport
 
+2026-12-01 extension: the same guarded installer/manifest now also applies the
+separate merged hydration replay correction c18662405. Original, ping-only
+and combined full-file identities are recorded. The emitted-build guard
+verifies both behaviors. Read next-react-hydration-replay-20261201.md for the
+current release blocker and evidence; the ping-only history below is retained.
+
 Status: VERIFIED LOCALLY on production build XMM1wM9PbOHsIvK4TvGrh.
 Hosted release acceptance remains the release owner's separate gate.
 Updated 2026-11-28 UTC during the original UI/UX completion.

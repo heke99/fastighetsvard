@@ -4,17 +4,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import nextConfig from "../next.config";
-import { manifest, replacements } from "../scripts/patch-next-react-ping.mjs";
+import { manifest, replacements, hydrationReplacements } from "../scripts/patch-next-react-ping.mjs";
 import { verifyNextReactPingBuild } from "../scripts/verify-next-react-ping-build.mjs";
 
 const require = createRequire(import.meta.url);
 const { minify } = require("next/dist/build/swc");
 const nextRoot = dirname(require.resolve("next/package.json"));
 const roots: string[] = [];
-const compiled: Record<string, { original: string; patched: string }> = {};
+const compiled: Record<string, { original: string; pingOnly: string; patched: string; patchedInline: string }> = {};
 
-function functionSource(source: string) {
-  const start = source.indexOf("function pingSuspendedRoot(");
+function functionSource(source: string, name: string) {
+  const start = source.indexOf(`function ${name}(`);
   const end = source.indexOf("\n}", start);
   if (start < 0 || end < 0) throw new Error("Missing production renderer fixture");
   return source.slice(start, end + 2);
@@ -25,12 +25,18 @@ beforeAll(async () => {
   // check must prove behavior regardless of names or that optimization.
   for (const channel of manifest.channels) {
     const path = join(nextRoot, "dist/compiled", channel.reactDomPackage, "cjs/react-dom-client.production.js");
-    const patched = functionSource(readFileSync(path, "utf8"));
+    const renderer = readFileSync(path, "utf8");
+    const ping = functionSource(renderer, "pingSuspendedRoot");
+    const replay = functionSource(renderer, "replaySuspendedUnitOfWork");
+    const helper = functionSource(renderer, "popHydrationStateOnInterruptedWork");
+    const patched = `self.fixtureRenderer=${ping};${helper};self.fixtureReplay=${replay};`;
     const original = patched.replace(replacements.production.after, replacements.production.before);
-    compiled[channel.reactDomPackage] = { original: "", patched: "" };
-    for (const [name, source] of Object.entries({ original, patched })) {
-      const result = await minify(`self.fixtureReactVersion=${JSON.stringify(channel.reactVersion)};self.fixtureRenderer=${source};`, { compress: true, mangle: true });
-      compiled[channel.reactDomPackage][name as "original" | "patched"] = result.code;
+    const pingOnly = patched.replace(hydrationReplacements.production.callAfter, hydrationReplacements.production.callBefore);
+    const patchedInline = `(()=>{${patched}})();`;
+    compiled[channel.reactDomPackage] = { original: "", pingOnly: "", patched: "", patchedInline: "" };
+    for (const [name, source] of Object.entries({ original, pingOnly, patched, patchedInline })) {
+      const result = await minify(`self.fixtureReactVersion=${JSON.stringify(channel.reactVersion)};${source}`, { compress: true, mangle: true });
+      compiled[channel.reactDomPackage][name as keyof typeof compiled[string]] = result.code;
     }
   }
 });
@@ -83,6 +89,18 @@ describe("emitted production renderer gate", () => {
     expect(result.buildId).toBe("synthetic-production-artifact");
     expect(result.verified).toHaveLength(1);
     expect(result.verified[0].file).toBe("static/chunks/renderer.js");
+    expect(result.verified[0].hydration).toBeDefined();
+  });
+
+  it.each(["react-dom", "react-dom-experimental"])("rejects the cached ping-only %s even with the unused hydration helper present", (channel) => {
+    const root = buildFixture({ renderer: compiled[channel].pingOnly });
+    expect(() => verifyNextReactPingBuild({ buildDirectory: root })).toThrow("cursor restore helper");
+  });
+
+  it.each(["react-dom", "react-dom-experimental"])("executes %s hydration restore after SWC inlines the helper into its replay branch", (channel) => {
+    const root = buildFixture({ renderer: compiled[channel].patchedInline });
+    const result = verifyNextReactPingBuild({ buildDirectory: root });
+    expect(result.verified[0].hydration.helper).toBe("inline");
   });
 
   it("rejects a stale renderer even when another emitted renderer is correct", () => {

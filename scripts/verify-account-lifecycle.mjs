@@ -97,6 +97,7 @@ check(
   containsAll("src/app/admin/actions.ts", [
     "createStaffUserAction",
     "inviteManagedAuthUser",
+    "canAssignStaffRole(user, role)",
     "provisionStaffUser",
     "staff_invitation",
   ]) && containsAll("src/lib/supabase/users.ts", [
@@ -105,8 +106,13 @@ check(
     "claim_mode",
   ]) && containsAll("src/app/admin/anvandare/page.tsx", [
     "canAssignAdminRoles",
-    '!["superadmin", "org-admin"].includes(role.slug)',
+    "roles.filter(role => canAssignStaffRole(user,",
     "Skapa och skicka aktiveringsmejl",
+  ]) && containsAll("src/lib/permissions.ts", [
+    "export function canAssignStaffRole",
+    '["superadmin", "org-admin"].includes(role.slug)',
+    'role.permissions.includes("*")',
+    "role.permissions.every(permission => isValidPermission(permission)",
   ])
 );
 check(

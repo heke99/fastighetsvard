@@ -90,7 +90,8 @@ check("Annonsadmin kan ladda upp bilder och planritningar",
   && listingUploadForm.includes('type="file"')
   && listingUploadForm.includes("uploadToSignedUrl"));
 check("Annonsmedia är objekt- och organisationsavgränsad", listingMedia.includes('.eq("organizationId", input.organizationId)') && listingMedia.includes('.eq("unitId", input.unitId)'));
-check("Annonsmedia sparas canonical och visas publikt", listingMedia.includes('.from("UnitMedia")') && adminRecords.includes('mediaByUnit') && publicListing.includes('unit.media.filter'));
+check("Annonsmedia sparas canonical och visas publikt", listingMedia.includes('.from("UnitMedia")') && adminRecords.includes('mediaByUnit')
+  && publicListing.includes('listingMediaOfKind(unit.media, "IMAGE")') && publicListing.includes('listingMediaOfKind(unit.media, "FLOORPLAN")'));
 check("Mediafel efter annonskapande orsakar inte dubbla annonser", adminActions.includes("listing media upload failed after listing creation") && adminActions.includes("mediaResult = { uploaded: 0"));
 
 if (failures.length) {

@@ -1,5 +1,21 @@
 # Remaining FAD completion — 2026-12-01
 
+## Executed follow-up to the source checkpoint below
+
+PR69 head e96e6459cc4bab77867d4b2f8d02059e385bd434 passed all four jobs in
+46540935505, including57 SQL suites and both new browser journeys. Both listed
+migrations are now installed with exact stored-SQL hash verification and
+141/141 canonical version/name entries. The eligible transfer recovery count
+was0 and no production business rows changed. PR69 merged as
+bdca7b375013d033f2d279e2fd225bf1e82956c3. Main46542674451 then passed three jobs
+but E2E failed with React418 during import resume; its staged deployment was
+not promoted. Follow `next-react-hydration-replay-20261201.md` and the follow-up
+PR release journal. The earlier pending/UNVERIFIED language below is the
+historical source checkpoint, superseded only by these specific outcomes.
+
+The controlled PR68→PR67→PR68 application rollback drill also passed. FAD146
+still needs administrator access and actual negative enforcement evidence.
+
 ## Scope and original criteria
 
 This continuation finishes the remaining source work from the thirteenth

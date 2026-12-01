@@ -38,6 +38,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run verify:email-templates
+      - run: npm run verify:accounts
+      - run: npm run verify:login-dashboard
+      - run: npm run verify:consistency
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:concurrency
@@ -131,6 +134,8 @@ jobs:
           exit 1
       - name: Install browser for authenticated and responsive acceptance
         run: npx playwright install --with-deps chromium
+      - name: Verify hydration replay with real Chromium and both renderer controls
+        run: node scripts/e2e-react-hydration.mjs
       - run: npm run test:e2e
       - run: node scripts/e2e-auth.mjs
       - name: Print application log on failure

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { applyNextReactPingPatch, manifest } from "./patch-next-react-ping.mjs";
+import { verifyEmittedHydrationReplay } from "./verify-next-react-hydration-build.mjs";
 
 const require = createRequire(import.meta.url);
 const { parse } = require("next/dist/compiled/acorn");
@@ -100,7 +101,7 @@ export function verifyNextReactPingBuild({ buildDirectory = resolve(".next") } =
       const properties = new Set([...nodes(node, true)].filter((item) => item.type === "MemberExpression" && identifier(item.object, root) && !item.computed && identifier(item.property)).map((item) => item.property.name));
       if (!["pingCache", "pingedLanes", "suspendedLanes", "warmLanes"].every((property) => properties.has(property))) continue;
       verifyEmittedPingFunction(source, node);
-      verified.push({ file, function: node.id?.name ?? "anonymous" });
+      verified.push({ file, function: node.id?.name ?? "anonymous", hydration: verifyEmittedHydrationReplay(source, tree) });
     }
     if (verified.length === before) throw new Error(`Unrecognized emitted React renderer structure in ${file}.`);
   }
@@ -112,7 +113,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     if (process.argv.length !== 2) throw new Error("Usage: node scripts/verify-next-react-ping-build.mjs");
     const result = verifyNextReactPingBuild();
-    console.log(`[next-react-ping] Build ${result.buildId}: ${result.verified.length} emitted App Router renderer(s) passed synchronous/async/urgent recovery.`);
+    console.log(`[next-react-ping] Build ${result.buildId}: ${result.verified.length} emitted App Router renderer(s) passed synchronous/async/urgent recovery and hydration replay.`);
   } catch (error) {
     console.error(`[next-react-ping] ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

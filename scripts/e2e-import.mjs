@@ -28,10 +28,12 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
   let stage = "initial navigation";
   let actionPosts = 0;
   let faultInjected = false;
+  let documentNumber = 0;
   const unexpectedErrors = [];
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) documentNumber += 1; });
   page.on("pageerror", error => {
     if (failureMode === "none" || /hydration|Minified React error #418/i.test(error.message)) {
-      unexpectedErrors.push(`${stage} (${new URL(page.url()).pathname}): ${error.message}`);
+      unexpectedErrors.push(`${new Date().toISOString()} ${stage} document ${documentNumber} (${new URL(page.url()).pathname}): ${error.stack ?? error.message}`);
     }
   });
   await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
@@ -102,13 +104,22 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
 
     // A new document load has neither the original textarea nor the stale
     // client receipt. The saved job must supply the confirmed database offset.
-    stage = "resume navigation";
+    stage = "resume document load";
     failureMode = "none";
     await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
     await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
     await assertProgress(100);
     console.log("FAD154: fresh page restored database offset");
+    assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
+    // Repeat the saved-job load with the JavaScript cache warm. Both documents
+    // must hydrate cleanly before any resumed batch can change the receipt.
+    stage = "resume cached document reload";
+    await page.reload();
+    await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
+    await assertProgress(100);
+    assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
     assert.equal(await page.getByLabel("CSV-innehåll", { exact: true }).inputValue(), "");
+    stage = "resume batch processing";
     await page.getByRole("button", { name: "Fortsätt importen", exact: true }).click();
     await page.getByText("Import klar: 500 skapade, 0 överhoppade, 0 fel.", { exact: true }).waitFor({ timeout: 120000 });
     await assertProgress(500);
