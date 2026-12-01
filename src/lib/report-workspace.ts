@@ -1,16 +1,18 @@
+import { rentalOccupancyRate } from "@/lib/rental-occupancy";
 import { applicationStatusOptions, invoiceStatusText } from "@/components/StatusBadges";
 import { maintenanceStatusLabels } from "@/lib/status-labels";
 import type { UnitType, UnitStatus } from "@/lib/database-types";
 
 export const REPORT_UNIT_TYPES: Record<UnitType, string> = { APARTMENT: "Hyreslägenhet", APARTMENT_SALE: "Bostadsrätt", COMMERCIAL: "Lokal", OFFICE: "Kontor", RETAIL: "Butik", WAREHOUSE: "Lager", GARAGE: "Garage", PARKING: "Parkering", STORAGE: "Förråd", STUDENT: "Studentbostad", SHORT_TERM: "Korttidsboende", LAND: "Mark", PROPERTY_SALE: "Fastighet till salu" };
 const unitStatuses: Record<UnitStatus, string> = { DRAFT: "Utkast", NOT_PUBLISHED: "Ej publicerad", UPCOMING: "Kommande", PUBLISHED: "Publicerad", APPLICATION_OPEN: "Ansökan öppen", VIEWING: "Visning", OFFER_SENT: "Erbjudande skickat", RESERVED: "Reserverad", CONTRACT_SENT: "Avtal skickat", RENTED: "Uthyrd", FOR_SALE: "Till salu", BIDDING: "Budgivning", SOLD: "Såld", RENOVATING: "Renoveras", BLOCKED: "Spärrad", NOT_RENTABLE: "Ej uthyrningsbar", ARCHIVED: "Arkiverad" };
-export const REPORT_METRICS = { units: "Objekt", applications: "Ansökningar", maintenance: "Felanmälningar", work_orders: "Arbetsorder", move_ins: "Slutförda inflyttningar", terminations: "Registrerade uppsägningar", listings: "Annonser", invoices: "Fakturor och krediter" } as const;
+export const REPORT_METRICS = { units: "Objekt", occupancy: "Avtalsbeläggning", applications: "Ansökningar", maintenance: "Felanmälningar", work_orders: "Arbetsorder", move_ins: "Slutförda inflyttningar", terminations: "Registrerade uppsägningar", listings: "Annonser", invoices: "Fakturor och krediter" } as const;
 export type ReportMetric = keyof typeof REPORT_METRICS;
+export const isSnapshotMetric = (metric?: ReportMetric) => metric === "units" || metric === "occupancy";
 export type ReportPeriod = "current" | "previous" | "snapshot";
 export type ReportFilters = { from: string; to: string; propertyId: string; unitType: string; metric?: ReportMetric; status: string; currency: string; period: ReportPeriod; page: number; compare: boolean };
 export type ReportGroup = { period: ReportPeriod; kind: ReportMetric; status: string; currency: string | null; count: number; amount: number; paid: number; ordinary_count: number; overdue_count: number; overdue_balance: number };
 export type ReportRow = { kind: ReportMetric; id: string; number: string; status: string; day: string | null; unit_id: string | null; property_id: string | null; property_name: string | null; unit_number: string | null; unit_type: string | null; amount: number; paid: number; currency: string | null; credit: boolean; overdue: boolean; overdue_balance: number; contract_id: string | null; period: ReportPeriod };
-export type ReportSnapshot = { from: string; to: string; previousFrom: string; previousTo: string; days: number; asOf: string; property: { id: string; name: string } | null; groups: ReportGroup[]; rows: ReportRow[]; total: number };
+export type ReportSnapshot = { from: string; to: string; previousFrom: string; previousTo: string; days: number; asOf: string; occupancyReferenceDay: string; property: { id: string; name: string } | null; groups: ReportGroup[]; rows: ReportRow[]; total: number };
 const single = (value: string | string[] | undefined) => typeof value === "string" ? value : "";
 export const reportDay = (now = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 export function shiftReportDay(day: string, days: number) { const date = new Date(`${day}T12:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); }
@@ -29,10 +31,10 @@ export function parseReportFilters(params: Record<string, string | string[] | un
   if (status && !/^([A-Z_]{1,40}|ordinary|overdue)$/.test(status)) errors.push("Statusurvalet är ogiltigt.");
   if (currency && !/^[A-Z]{3}$/.test(currency)) errors.push("Valutan är ogiltig.");
   const rawPeriod = single(params.period) || "current";
-  if (!["current", "previous", "snapshot"].includes(rawPeriod) || (rawPeriod === "snapshot" && metric && metric !== "units")) errors.push("Jämförelseperioden är ogiltig.");
+  if (!["current", "previous", "snapshot"].includes(rawPeriod) || (rawPeriod === "snapshot" && metric && !isSnapshotMetric(metric as ReportMetric))) errors.push("Jämförelseperioden är ogiltig.");
   const page = /^\d+$/.test(single(params.sida)) ? Number(params.sida) : 1;
   if (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000) errors.push("Sidan är ogiltig.");
-  return { errors, filters: { from, to, propertyId, unitType, metric: metric ? metric as ReportMetric : undefined, status, currency, period: metric === "units" ? "snapshot" : rawPeriod as ReportPeriod, page, compare: params.jamfor !== "ingen" } satisfies ReportFilters };
+  return { errors, filters: { from, to, propertyId, unitType, metric: metric ? metric as ReportMetric : undefined, status, currency, period: isSnapshotMetric(metric as ReportMetric) ? "snapshot" : rawPeriod as ReportPeriod, page, compare: params.jamfor !== "ingen" } satisfies ReportFilters };
 }
 
 export function reportQuery(filters: ReportFilters, changes: Partial<ReportFilters> = {}) {
@@ -45,6 +47,7 @@ export const reportHref = (filters: ReportFilters, changes: Partial<ReportFilter
 export function reportStatusLabel(metric: ReportMetric, status: string) {
   if (status === "ordinary") return "Ordinarie fakturor";
   if (status === "overdue") return "Förfallna fakturor";
+  if (metric === "occupancy") return ({ OCCUPIED: "Aktuellt aktivt avtal", AVAILABLE: "Tillgänglig utan aktuellt avtal", VACANT: "Övrigt utan aktuellt avtal" } as Record<string, string>)[status] ?? "Okänd status";
   if (metric === "units") return unitStatuses[status as UnitStatus] ?? "Okänd status";
   if (metric === "applications") return applicationStatusOptions.find(option => option.value === status)?.label ?? "Okänd status";
   if (metric === "maintenance") return maintenanceStatusLabels[status as keyof typeof maintenanceStatusLabels] ?? "Okänd status";
@@ -58,7 +61,13 @@ export function buildReportMeasures(snapshot: ReportSnapshot): ReportMeasure[] {
   const groups = snapshot.groups;
   const sum = (metric: ReportMetric, period: ReportPeriod, field: keyof Pick<ReportGroup, "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance"> = "count", status?: string, currency?: string) => groups.filter(g => g.kind === metric && g.period === period && (!status || g.status === status) && (!currency || g.currency === currency)).reduce((total, g) => total + Number(g[field]), 0);
   const result: ReportMeasure[] = [];
-  const add = (metric: ReportMetric, label: string, section: string, field: "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance" = "count", status?: string, currency?: string, drillStatus = status) => result.push({ key: [metric,field,status,currency].join("-"), label, section, metric, status: drillStatus, currency, format: ["amount", "paid", "overdue_balance"].includes(field) ? "money" : "number", current: sum(metric, metric === "units" ? "snapshot" : "current", field, status, currency), previous: metric === "units" ? null : sum(metric, "previous", field, status, currency) });
+  const add = (metric: ReportMetric, label: string, section: string, field: "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance" = "count", status?: string, currency?: string, drillStatus = status) => result.push({ key: [metric,field,status,currency].join("-"), label, section, metric, status: drillStatus, currency, format: ["amount", "paid", "overdue_balance"].includes(field) ? "money" : "number", current: sum(metric, isSnapshotMetric(metric) ? "snapshot" : "current", field, status, currency), previous: isSnapshotMetric(metric) ? null : sum(metric, "previous", field, status, currency) });
+  const eligible = sum("occupancy", "snapshot"), occupied = sum("occupancy", "snapshot", "count", "OCCUPIED");
+  add("occupancy", "Hyresbeståndets objekt", "Aktuell avtalsbeläggning");
+  add("occupancy", "Objekt med aktuellt avtal", "Aktuell avtalsbeläggning", "count", "OCCUPIED");
+  result.push({ key: "occupancy-share", label: "Aktuell avtalsbeläggning", section: "Aktuell avtalsbeläggning", metric: "occupancy", status: "OCCUPIED", format: "percent", current: rentalOccupancyRate(occupied, eligible), previous: null });
+  add("occupancy", "Tillgängliga utan aktuellt avtal", "Aktuell avtalsbeläggning", "count", "AVAILABLE");
+  add("occupancy", "Övriga utan aktuellt avtal", "Aktuell avtalsbeläggning", "count", "VACANT");
   add("units", "Totalt antal objekt", "Aktuellt bestånd");
   const total = sum("units", "snapshot"), rented = sum("units", "snapshot", "count", "RENTED");
   result.push({ key: "units-rented-share", label: "Andel med status Uthyrd", section: "Aktuellt bestånd", metric: "units", status: "RENTED", format: "percent", current: total ? Math.round(rented / total * 1000) / 10 : 0, previous: null });

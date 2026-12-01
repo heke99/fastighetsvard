@@ -43,6 +43,7 @@ export default async function AdminContractsPage({
       <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />{personId && <input type="hidden" name="person" value={personId} />}<label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option><option value="move_in_30_days">Inflyttning inom 30 dagar</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{contractStatusText(s)}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></QueryForm></header>
 
       {detailId && <p><Link href="/admin/avtal" className="btn-secondary">Visa alla avtal</Link></p>}
+      <p><Link href="/admin/omflyttningar" className="btn-secondary">Interna omflyttningar</Link></p>
       {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar avtal för vald person.</p><Link className="btn-secondary" href="/admin/avtal">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
