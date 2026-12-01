@@ -12,6 +12,7 @@ import { verifyRentalOccupancyBrowser } from "./e2e-rental-occupancy.mjs";
 import { verifyInternalTransferBrowser } from "./e2e-internal-transfer.mjs";
 import { verifySavedStateBrowser } from "./e2e-saved-state.mjs";
 import { verifyOperationalRecovery } from "./e2e-operational-recovery.mjs";
+import { verifyMoveOutBrowser } from "./e2e-move-out.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -943,3 +944,4 @@ await verifyRentalOccupancyBrowser({ app, admin, createAccount, runFixtureSql })
 await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql });
 
 await verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql });
+await verifyMoveOutBrowser({ app, admin, createAccount, runFixtureSql });

@@ -28,3 +28,12 @@ an operation receipt. With an actual authenticated role, the local SQL test
 proved booking, stale rejection, rebooking, replay of the earlier operation
 without corrupting the new time, resident denial, cancellation, and both
 resident schedule projections.
+
+The ordinary browser paths passed against the merged local production build
+on port 3365 using the staff, tenant and non-party sessions. Verification
+covered book, reschedule and cancel, tenant current time and audit history,
+denied non-party, reloading a saved checklist step and completed tenancy.
+The reschedule was tested with the committed response deliberately dropped.
+The same request recovered the stored result with one audit event, and a
+second tab with a previously reviewed version could not cancel the new time.
+The same scenario runs from the CI authentication E2E entry point.
