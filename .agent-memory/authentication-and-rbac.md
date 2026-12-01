@@ -63,3 +63,13 @@ Custom roles require a human-readable responsibility description and canonical
 `resource:action` permissions. Only a superadmin may create a role containing
 the global `*` permission. This is enforced in both the server action and the
 service-role-only PostgreSQL function.
+
+FV-GR-038 (2026-12-01): invitation activation verifies a pending Auth account
+against the invitation ID, person and organization in Auth administrator-owned
+app metadata and the current confirmed mailbox. After an ambiguous creation, a
+separate cookie-free client verifies the original password before the existing
+atomic claim. Completed links redirect to login, including if the claim response
+was lost. Legacy pending identities without trusted binding require support
+review. SQL coverage exercises the service role, denial for untrusted and
+foreign metadata, and one saved account. Focused Vitest also covers lost Auth
+and claim responses.

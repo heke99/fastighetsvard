@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   createUser: vi.fn(),
   deleteUser: vi.fn(),
   signIn: vi.fn(),
+  verifyPassword: vi.fn(),
+  pending: vi.fn(),
   invitation: vi.fn(),
   createChallenge: vi.fn(),
   confirmDelivery: vi.fn(),
@@ -20,8 +22,10 @@ vi.mock("@/lib/repositories/rental-operations", () => ({
   confirmSigningChallengeDelivery: mocks.confirmDelivery,
 }));
 vi.mock("@/lib/repositories/account-lookups", () => ({ getInvitationClaimDetails: mocks.invitation }));
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { signInWithPassword: mocks.verifyPassword } }) }));
+vi.mock("@/lib/supabase/env", () => ({ getSupabaseUrl: () => "http://supabase.invalid", getSupabasePublishableKey: () => "publishable" }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ auth: { admin: { createUser: mocks.createUser, deleteUser: mocks.deleteUser } } }),
+  createAdminClient: () => ({ rpc: mocks.pending, auth: { admin: { createUser: mocks.createUser, deleteUser: mocks.deleteUser } } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({ auth: { signInWithPassword: mocks.signIn } }),
@@ -47,6 +51,36 @@ describe("account and signing recovery", () => {
       user: { userId: "app-user" }, session: null,
     });
     expect(mocks.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("resumes only the invitation-bound identity after Auth creation loses its response", async () => {
+    mocks.invitation.mockResolvedValue({ id: "invite", personId: "person", organizationId: "org",
+      email: "fixture@example.invalid", expiresAt: "2099-01-01T00:00:00Z", person: { firstName: "Test", lastName: "User" } });
+    mocks.createUser.mockRejectedValue(new Error("reply lost"));
+    mocks.pending.mockResolvedValue({ data: "bound-id" });
+    mocks.verifyPassword.mockResolvedValue({ data: { user: { id: "other-id" } } });
+    await expect(activateInvitation("fixture-token", "password")).rejects.toThrow("samma lösenord");
+    expect(mocks.claim).not.toHaveBeenCalled();
+
+    mocks.verifyPassword.mockResolvedValue({ data: { user: { id: "bound-id" } } });
+    mocks.claim.mockResolvedValue({ userId: "app-user" });
+    await expect(activateInvitation("fixture-token", "password")).resolves.toMatchObject({ user: { userId: "app-user" } });
+    expect(mocks.createUser).toHaveBeenCalledWith(expect.objectContaining({
+      app_metadata: { faddebo_invitation_id: "invite", faddebo_invitation_person_id: "person", faddebo_invitation_org_id: "org" },
+    }));
+    expect(mocks.claim).toHaveBeenCalledWith(expect.objectContaining({ authUserId: "bound-id", requireBoundAuth: true }));
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("returns a login result when a committed claim loses its response", async () => {
+    mocks.invitation.mockResolvedValueOnce({ id: "invite", email: "fixture@example.invalid",
+      expiresAt: "2099-01-01T00:00:00Z", person: { firstName: "Test", lastName: "User" } })
+      .mockResolvedValueOnce({ acceptedAt: "2026-12-01" });
+    mocks.createUser.mockResolvedValue({ data: { user: { id: "bound-id" } } });
+    mocks.claim.mockRejectedValue(new Error("claim response lost"));
+    await expect(activateInvitation("fixture-token", "password")).resolves.toEqual({ user: null, session: null });
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(mocks.signIn).not.toHaveBeenCalled();
   });
 
   it("does not replace the delivered signing code when the resend email fails", async () => {

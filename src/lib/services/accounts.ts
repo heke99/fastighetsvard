@@ -1,8 +1,10 @@
+import { createClient } from "@supabase/supabase-js";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { sha256 } from "@/lib/crypto";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { getAppUrl } from "@/lib/app-url";
 import { authReturnHref, authReturnPath } from "@/lib/auth-return";
-import { claimInvitation, InvitationClaimRejected } from "@/lib/repositories/rental-operations";
+import { claimInvitation } from "@/lib/repositories/rental-operations";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -80,42 +82,64 @@ export async function registerAccount(input: RegisterInput) {
 export async function activateInvitation(token: string, password: string, _ip?: string) {
   const tokenHash = sha256(token);
   const invitation = await getInvitationClaimDetails(tokenHash);
-  if (
-    !invitation ||
-    invitation.acceptedAt ||
-    !utcTimestampForClient(invitation.expiresAt) ||
-    Date.parse(utcTimestampForClient(invitation.expiresAt)!) <= Date.now()
-  ) {
+  if (invitation?.acceptedAt) return { user: null, session: null };
+  const expiresAt = utcTimestampForClient(invitation?.expiresAt);
+  if (!invitation?.person || !expiresAt || Date.parse(expiresAt) <= Date.now()) {
     throw new Error("Inbjudan är ogiltig eller har gått ut.");
   }
 
   const admin = createAdminClient();
-  const { data: authData, error: authError } = await admin.auth.admin.createUser({
+  let authUserId: string;
+  // The invitation is the email-possession proof. App metadata can only be
+  // assigned by Auth administration and binds the resulting identity.
+  const created = await admin.auth.admin.createUser({
     email: invitation.email,
     password,
-    // Detta är inte vanlig självregistrering. E-postinnehavet verifieras genom
-    // den single-use token som skickades till den bundna adressen.
     email_confirm: true,
+    app_metadata: {
+      faddebo_invitation_id: invitation.id,
+      faddebo_invitation_person_id: invitation.personId,
+      faddebo_invitation_org_id: invitation.organizationId,
+    },
     user_metadata: {
       first_name: invitation.person.firstName,
       last_name: invitation.person.lastName,
       claim_mode: "invitation",
       invitation_id: invitation.id,
     },
-  });
-  if (authError || !authData.user) throw new Error(authError?.message ?? "Kunde inte aktivera kontot.");
+  }).catch(() => null);
+
+  if (created?.data?.user?.id && !created.error) {
+    authUserId = created.data.user.id;
+  } else {
+    const latest = await getInvitationClaimDetails(tokenHash);
+    if (latest?.acceptedAt) return { user: null, session: null };
+
+    const pending = await admin.rpc("pending_invitation_auth_user", { p_token_hash: tokenHash });
+    if (pending.error || typeof pending.data !== "string") {
+      throw new Error("Aktiveringen kunde inte bekräftas. Försök igen eller kontakta oss.");
+    }
+    // This client does not write browser cookies. Confirm the pending
+    // identity's password before allowing the atomic database claim.
+    const verifier = createClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const verified = await verifier.auth.signInWithPassword({ email: invitation.email, password }).catch(() => null);
+    if (verified?.error || verified?.data?.user?.id !== pending.data) {
+      throw new Error("Ange samma lösenord som du valde när du först öppnade inbjudan.");
+    }
+    authUserId = pending.data;
+  }
 
   let claimed: Awaited<ReturnType<typeof claimInvitation>>;
   try {
-    claimed = await claimInvitation({ tokenHash, authUserId: authData.user.id });
+    claimed = await claimInvitation({ tokenHash, authUserId, requireBoundAuth: true });
   } catch (error) {
-    if (error instanceof InvitationClaimRejected) {
-      await admin.auth.admin.deleteUser(authData.user.id).catch(() => undefined);
-    }
+    const latest = await getInvitationClaimDetails(tokenHash).catch(() => null);
+    if (latest?.acceptedAt) return { user: null, session: null };
     throw error;
   }
 
-  // A committed invitation claim must survive an Auth service outage.
   const session = await signIn(invitation.email, password).catch(() => null);
   return { user: claimed, session };
 }

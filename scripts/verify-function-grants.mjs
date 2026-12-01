@@ -157,6 +157,8 @@ const serviceOnlyRpcNames = new Set([
   "rebook_work_order",
   "claim_idempotent_operation",
   "claim_invitation",
+  "claim_bound_invitation",
+  "pending_invitation_auth_user",
   "claim_outbox_jobs",
   "claim_maintenance_mail",
   "claim_portal_mail",

@@ -347,7 +347,7 @@ export async function verifyEmailSigningChallenge(input: {
 
 export class InvitationClaimRejected extends Error {}
 
-export async function claimInvitation(input: { tokenHash: string; authUserId: string }) {
+export async function claimInvitation(input: { tokenHash: string; authUserId: string; requireBoundAuth?: boolean }) {
   const result = await rpc<{
     ok: boolean;
     error?: string;
@@ -355,7 +355,7 @@ export async function claimInvitation(input: { tokenHash: string; authUserId: st
     personId?: string;
     organizationId?: string;
     invitationId?: string;
-  }>(createAdminClient(), "claim_invitation", {
+  }>(createAdminClient(), input.requireBoundAuth ? "claim_bound_invitation" : "claim_invitation", {
     p_token_hash: input.tokenHash,
     p_auth_user_id: input.authUserId,
   });

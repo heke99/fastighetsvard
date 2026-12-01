@@ -16,7 +16,8 @@ export async function getInvitationPreview(tokenHash: string) {
     .maybeSingle();
   if (error) failure("Inbjudningskontroll", error.code);
   const expiresAt = utcTimestampForClient(invitation?.expiresAt);
-  if (!invitation || invitation.acceptedAt || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
+  if (invitation?.acceptedAt) return { acceptedAt: String(invitation.acceptedAt) };
+  if (!invitation || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
 
   const { data: person, error: personError } = await admin
     .from("Person")
@@ -29,7 +30,7 @@ export async function getInvitationPreview(tokenHash: string) {
       person.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) return null;
 
   return {
-    acceptedAt: invitation.acceptedAt as string | null,
+    acceptedAt: null,
     expiresAt,
     firstName: String(person.firstName),
   };
@@ -93,7 +94,8 @@ export async function getInvitationClaimDetails(tokenHash: string) {
     .maybeSingle();
   if (error) failure("Inbjudningsclaim", error.code);
   const expiresAt = utcTimestampForClient(invitation?.expiresAt);
-  if (!invitation || invitation.acceptedAt || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
+  if (invitation?.acceptedAt) return { acceptedAt: String(invitation.acceptedAt) };
+  if (!invitation || !expiresAt || Date.parse(expiresAt) <= Date.now()) return null;
   const { data: person, error: personError } = await admin
     .from("Person")
     .select("firstName,lastName,email")
@@ -105,8 +107,10 @@ export async function getInvitationClaimDetails(tokenHash: string) {
       person.email.trim().toLowerCase() !== invitation.email.trim().toLowerCase()) return null;
   return {
     id: String(invitation.id),
+    personId: String(invitation.personId),
+    organizationId: String(invitation.organizationId),
     email: String(invitation.email),
-    acceptedAt: invitation.acceptedAt as string | null,
+    acceptedAt: null,
     expiresAt,
     person: {
       firstName: String(person.firstName),
