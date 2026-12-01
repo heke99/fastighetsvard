@@ -22,7 +22,7 @@ export async function updateStaffAccessAction(
     }
     const parsed = staffAccessInput.safeParse(Object.fromEntries(formData));
     if (!parsed.success) {
-      return { status: "error", message: "Välj en roll eller bekräfta avstängningen." };
+      return { status: "error", message: "Bekräfta att kontot ska stängas av." };
     }
     const input = parsed.data;
     if (input.userId === actor.id) return { status: "error", message: "Du kan inte ändra din egen åtkomst här." };
@@ -31,6 +31,7 @@ export async function updateStaffAccessAction(
       actorUserId: actor.id,
       userId: input.userId,
       operation: input.operation,
+      roleId: null,
     });
     revalidatePath("/admin/anvandare");
     return {
@@ -79,7 +80,8 @@ export async function reviewStaffRoleChangeAction(_previous: StaffRoleReviewStat
     if (!actor.organizationId || !actor.roleSlugs.includes("superadmin")) {
       return { status: "error", message: "En superadmin behöver ändra personalens åtkomst." };
     }
-    if (!input.success || (input.data.intent === "confirm" && !input.data.version) || input.data.userId === actor.id) {
+    if (input.success && input.data.userId === actor.id) return { status: "error", message: "Du kan inte ändra din egen åtkomst här." };
+    if (!input.success || (input.data.intent === "confirm" && !input.data.version)) {
       return { status: "error", message: "Välj en roll och granska åtkomsten före bekräftelse." };
     }
     const { intent, userId, roleId, version } = input.data;

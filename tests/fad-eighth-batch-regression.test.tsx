@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { updateStaffAccessAction } from "@/app/admin/anvandare/staff-access-actions";
+import { reviewStaffRoleChangeAction, updateStaffAccessAction } from "@/app/admin/anvandare/staff-access-actions";
 import RetentionReviewPage from "@/app/admin/hyresgaster/gallring/page";
 import SavedSearchesPage from "@/app/(portal)/mina-sidor/bevakningar/page";
 import { WorkOrderSummary } from "@/components/admin/WorkOrderSummary";
@@ -31,7 +31,18 @@ it("FAD-011: the saved-search UI does not promise automatic email or SMS",async(
   expect(html).toContain("Visa träffar");
 });
 it("FAD-079: own staff access cannot be inadvertently disabled or reassigned in this workspace",async()=>{
-  for(const operation of ["deactivate","reassign"]){const form=new FormData();form.set("userId","owner");form.set("operation",operation);form.set("confirm","yes");form.set("roleId","role");expect(await updateStaffAccessAction({status:"idle"},form)).toMatchObject({status:"error",message:expect.stringContaining("egen åtkomst")});}
+  const selfDisable = new FormData();
+  selfDisable.set("userId", "owner");
+  selfDisable.set("operation", "deactivate");
+  selfDisable.set("confirm", "yes");
+  expect(await updateStaffAccessAction({status:"idle"},selfDisable)).toMatchObject({status:"error",message:expect.stringContaining("egen åtkomst")});
+  const selfReview = new FormData();
+  selfReview.set("intent", "review");
+  selfReview.set("userId", "owner");
+  selfReview.set("roleId", "role");
+  selfReview.set("version", "");
+  expect(await reviewStaffRoleChangeAction({status:"idle"},selfReview)).toMatchObject({status:"error",message:expect.stringContaining("egen åtkomst")});
+  expect(mocks.rpc).not.toHaveBeenCalled();
   expect(mocks.staff).not.toHaveBeenCalled();
   const form=new FormData();form.set("userId","staff");form.set("operation","deactivate");form.set("confirm","yes");
   expect(await updateStaffAccessAction({status:"idle"},form)).toMatchObject({status:"success"});
