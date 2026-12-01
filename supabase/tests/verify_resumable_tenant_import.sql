@@ -136,11 +136,12 @@ BEGIN
   v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0);
   v_second_id := v_job->>'id';
   v_job := public.tenant_import_job_command(v_org,v_actor,'cancel',v_second_id);
-  IF v_job->>'status' <> 'FAILED' OR (SELECT "sourceRows" FROM public."ImportJob" WHERE id=v_second_id) IS NOT NULL THEN RAISE EXCEPTION 'cancel_retained_source'; END IF;
+  IF v_job->>'status' <> 'FAILED' OR v_job->>'finishReason' IS DISTINCT FROM 'operator' OR (SELECT "sourceRows" FROM public."ImportJob" WHERE id=v_second_id) IS NOT NULL THEN RAISE EXCEPTION 'cancel_retained_source'; END IF;
   v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0);
   IF v_job->>'id' = v_second_id THEN RAISE EXCEPTION 'cancelled_source_cannot_start_fresh_job'; END IF;
   UPDATE public."ImportJob" SET "sourceExpiresAt"=clock_timestamp()-interval '1 second' WHERE id=v_job->>'id';
   v_count := public.purge_expired_tenant_import_sources(100);
+  IF public.tenant_import_job_command(v_org,v_actor,'read',v_job->>'id')->>'finishReason' IS DISTINCT FROM 'source_expired' THEN RAISE EXCEPTION 'expired_source_reason_missing'; END IF;
   IF v_count < 1 OR EXISTS (SELECT 1 FROM public."ImportJob" WHERE id=v_job->>'id' AND "sourceRows" IS NOT NULL) THEN RAISE EXCEPTION 'expired_source_not_purged'; END IF;
 
   IF has_function_privilege('anon','public.preview_tenant_import_rows(text,text,jsonb)','EXECUTE')

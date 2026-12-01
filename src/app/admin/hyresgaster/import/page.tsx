@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { ImportInteractive } from "./ImportInteractive";
 import { tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
+import { tenantImportFinishLabel } from "@/lib/tenant-import-progress";
 import { listAdminImportJobs } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Import av hyresgäster" };
@@ -65,7 +66,8 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
                 <th scope="col" className="py-2 pr-4 text-right">Rader</th>
                 <th scope="col" className="py-2 pr-4 text-right">Skapade</th>
                 <th scope="col" className="py-2 pr-4 text-right">Överhoppade</th>
-                <th scope="col" className="py-2 text-right">Fel</th>
+                <th scope="col" className="py-2 pr-4 text-right">Fel</th>
+                <th scope="col" className="py-2 text-right">Obehandlade</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -74,14 +76,15 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
                   <td data-label="Datum" className="py-2 pr-4">{new Date(job.createdAt).toLocaleString("sv-SE")}</td>
                   <td data-label="Status" className="py-2 pr-4">
                     <span className={`badge ${job.status === "COMPLETED" ? "bg-brand-100 text-brand-800" : job.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-accent-500/20 text-accent-600"}`}>
-                      {({ COMPLETED: "Slutförd", COMPLETED_WITH_ERRORS: "Slutförd med fel", FAILED: "Avslutad", RUNNING: "Kan fortsättas", PREVIEW: "Förhandsgranskning", ROLLED_BACK: "Återställd" } as Record<string,string>)[job.status] ?? "Okänd status"}
+                      {({ COMPLETED: "Slutförd", COMPLETED_WITH_ERRORS: "Slutförd med fel", FAILED: tenantImportFinishLabel(job.finishReason), RUNNING: "Kan fortsättas", PREVIEW: "Förhandsgranskning", ROLLED_BACK: "Återställd" } as Record<string,string>)[job.status] ?? "Okänd status"}
                     </span>
                     {job.sourceHash && <Link className="ml-2 underline" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>{job.status === "RUNNING" ? "Fortsätt importen" : "Visa resultat"}</Link>}
                   </td>
                   <td data-label="Rader" className="py-2 pr-4 text-right">{job.totalRows}</td>
                   <td data-label="Skapade" className="py-2 pr-4 text-right">{job.successRows}</td>
                   <td data-label="Överhoppade" className="py-2 pr-4 text-right">{job.skippedRows}</td>
-                  <td data-label="Fel" className="py-2 text-right">{job.errorRows}</td>
+                  <td data-label="Fel" className="py-2 pr-4 text-right">{job.errorRows}</td>
+                  <td data-label="Obehandlade" className="py-2 text-right">{Math.max(0, job.totalRows - job.successRows - job.skippedRows - job.errorRows)}</td>
                 </tr>
               ))}
             </tbody>

@@ -175,3 +175,7 @@ The public form retains only its server-generated operation ID and a brand-bound
 ## FV-GR-048 document links
 
 The incident runbook documents which routes use per-request authorization and which issue short-lived Storage redirects. Local Storage confirmed a 60-second token returned the original bytes and rejected the same URL after the expiration timestamp with InvalidJWT. Document-level decisions requiring immediate revocation would require delivery through an app authorization check on each request.
+
+## FV-GR-036 import termination
+
+Active import jobs now retain whether their source was removed after the retention deadline or by an operator's cancellation, with expiry taking precedence after the deadline. The log shows created and unprocessed counts, and old jobs without a persisted reason retain an explicit unknown reason. Local SQL acceptance proved durable cancellation and automatic expiry, removal of source data, and existing 500-row retry behavior. The regular Chromium scenario checks cancellation and the new summary.

@@ -71,7 +71,7 @@ export async function listAdminApiKeys(organizationId: string) {
 export async function listAdminImportJobs(organizationId: string, importType: string) {
   const { data, error } = await createAdminClient()
     .from("ImportJob")
-    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash")
+    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash,finishReason")
     .eq("organizationId", organizationId)
     .eq("importType", importType)
     .order("createdAt", { ascending: false })

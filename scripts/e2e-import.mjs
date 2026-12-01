@@ -151,10 +151,11 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     const cancelledId = await jobFromPage();
     failureMode = "none";
     await page.getByRole("button", { name: "Avsluta och radera underlaget", exact: true }).click();
-    await page.getByRole("status").filter({ hasText: "Importen är avslutad. 50 av 70 rader" }).waitFor();
-    const cancelled = await admin.from("ImportJob").select("status,sourceRows,rowResults").eq("organizationId", org).eq("id", cancelledId).single();
+    await page.getByRole("status").filter({ hasText: "Avbruten av förvaltaren. 0 skapade, 20 obehandlade." }).waitFor();
+    const cancelled = await admin.from("ImportJob").select("status,sourceRows,rowResults,finishReason").eq("organizationId", org).eq("id", cancelledId).single();
     assert.equal(cancelled.error, null);
     assert.equal(cancelled.data.status, "FAILED");
+    assert.equal(cancelled.data.finishReason, "operator");
     assert.equal(cancelled.data.sourceRows, null);
     assert.equal(cancelled.data.rowResults.length, 50);
     const downloadEvent = page.waitForEvent("download");
