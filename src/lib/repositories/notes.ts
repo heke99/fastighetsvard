@@ -109,12 +109,21 @@ export async function listNotes(input: {
 export async function listNotesPage(input: { organizationId: string; entityType: NoteEntityType; entityId: string; page: number; pageSize?: number }) {
   const size = parsePageSize(input.pageSize);
   const page = Number.isSafeInteger(input.page) && input.page > 0 && input.page * size <= 2_147_483_647 ? input.page : 1;
-  const { data, error, count } = await createAdminClient().from("Note")
-    .select("id,entityType,entityId,body,isInternal,createdAt,updatedAt,authorUserId", { count: "exact" })
-    .eq("organizationId", input.organizationId).eq("entityType", input.entityType).eq("entityId", input.entityId).is("deletedAt", null)
-    .order("createdAt", { ascending: false }).order("id").range((page - 1) * size, page * size - 1);
+  const admin = createAdminClient();
+  const scoped = (head = false) => admin.from("Note")
+    .select("id,entityType,entityId,body,isInternal,createdAt,updatedAt,authorUserId", { count: "exact", head })
+    .eq("organizationId", input.organizationId).eq("entityType", input.entityType).eq("entityId", input.entityId).is("deletedAt", null);
+  const { data, error, count } = await scoped().order("createdAt", { ascending: false }).order("id").range((page - 1) * size, page * size - 1);
   if (error && error.code !== "PGRST103") throw new Error(`Anteckningarna kunde inte läsas (${error.code}).`);
-  return { items: await hydrateAuthors((data ?? []) as NoteRow[], input.organizationId), total: count ?? 0 };
+  let total = count;
+  if (error?.code === "PGRST103" && total == null) {
+    const recount = await scoped(true);
+    if (recount.error) throw new Error("Antalet anteckningar kunde inte läsas.");
+    total = recount.count;
+  }
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0 ||
+      (!error && !Array.isArray(data))) throw new Error("Anteckningshistoriken kunde inte verifieras.");
+  return { items: await hydrateAuthors((data ?? []) as NoteRow[], input.organizationId), total };
 }
 
 /** Anteckningar för flera objekt av samma typ, grupperade per objekt. */

@@ -16,7 +16,7 @@ export async function readWorkspaceUserLabels(organizationId: string, userIds: s
   const personMap = new Map((people.data ?? []).map(person => [person.id, person] as const));
   return new Map(userRows.map(user => {
     const person = user.personId ? personMap.get(user.personId) : undefined;
-    const protectedPerson = user.personId && (!person || person.protectedIdentity);
+    const protectedPerson = user.personId && person?.protectedIdentity !== false;
     const name = protectedPerson ? "Skyddad användare" : `${person?.firstName ?? ""} ${person?.lastName ?? ""}`.trim() || (allowEmailFallback && user.email ? user.email : "Användare utan namn");
     return [user.id, { id: user.id, name }] as const;
   }));

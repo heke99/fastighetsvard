@@ -1,6 +1,7 @@
 import type { Database } from "@/lib/database-types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasSyncWork, syncCommand } from "@/lib/integrations/sync-work";
+import { redactAuditSecrets } from "@/lib/audit-redaction";
 
 export interface AuditInput {
   organizationId?: string | null;
@@ -17,22 +18,7 @@ export interface AuditInput {
 }
 
 /** Fält som aldrig får hamna i revisionsloggen i klartext. */
-const SENSITIVE_KEYS = new Set([
-  "password", "passwordHash", "tokenHash", "secret", "keyHash",
-  "credentialsEncrypted", "twoFactorSecret", "personalNumber",
-]);
-
-export function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out[k] = SENSITIVE_KEYS.has(k) ? "[REDACTED]" : redact(v);
-    }
-    return out;
-  }
-  return value;
-}
+export const redact = redactAuditSecrets;
 
 export async function audit(input: AuditInput) {
   const data = {
