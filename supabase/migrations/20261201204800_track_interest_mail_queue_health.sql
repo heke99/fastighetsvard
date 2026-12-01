@@ -10,14 +10,16 @@ AS $$
   ), jobs(name, is_pending, is_retry, is_terminal, created_at) AS (
     SELECT CASE
       WHEN "eventType" IN ('application.submitted', 'contract.activated', 'listing.published') THEN 'webhook_outbox'
-      WHEN "eventType" IN ('maintenance.mail.internal', 'maintenance.mail.receipt', 'interest.mail.internal', 'interest.mail.receipt') THEN 'maintenance_mail'
+      WHEN "eventType" IN ('maintenance.mail.internal', 'maintenance.mail.receipt', 'maintenance.mail.status',
+        'maintenance.mail.guest_reply', 'interest.mail.internal', 'interest.mail.receipt') THEN 'maintenance_mail'
       ELSE 'portal_mail'
     END, status <> 'DEAD_LETTER', "attemptCount" > 1 OR status = 'FAILED',
       status = 'DEAD_LETTER', "createdAt" AT TIME ZONE 'UTC'
     FROM public."OutboxEvent"
     WHERE status IN ('PENDING', 'PROCESSING', 'FAILED', 'DEAD_LETTER')
       AND (("webhookEligible" AND "eventType" IN ('application.submitted', 'contract.activated', 'listing.published'))
-        OR "eventType" IN ('maintenance.mail.internal', 'maintenance.mail.receipt', 'interest.mail.internal', 'interest.mail.receipt',
+        OR "eventType" IN ('maintenance.mail.internal', 'maintenance.mail.receipt', 'maintenance.mail.status',
+        'maintenance.mail.guest_reply', 'interest.mail.internal', 'interest.mail.receipt',
           'portal.mail.notification', 'portal.mail.message', 'portal.mail.viewing'))
     UNION ALL
     SELECT 'webhook_delivery', status <> 'DEAD_LETTER', attempts > 1 OR status = 'FAILED',
