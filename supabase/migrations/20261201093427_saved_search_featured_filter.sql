@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Allow the existing public featured filter in the canonical atomic edit.
 -- Preserve actor/organization ownership, locking, optimistic version, audit and grants.
 CREATE OR REPLACE FUNCTION public.update_my_saved_search(
@@ -52,3 +54,5 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.update_my_saved_search(text,text,text,jsonb,timestamp) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.update_my_saved_search(text,text,text,jsonb,timestamp) TO authenticated;
+
+COMMIT;
