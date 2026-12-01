@@ -66,6 +66,7 @@ export function createMaintenanceRequestCommand(input: {
       p_idempotency_key: apiOperation.key,
       p_request_hash: apiOperation.requestHash,
       p_payload: payload,
+      p_transactional_webhook: true,
     });
   }
   if (operationId) {
@@ -75,6 +76,7 @@ export function createMaintenanceRequestCommand(input: {
       p_person_id: personId,
       p_operation_id: operationId,
       p_payload: { ...payload, discoveredAt: payload.discoveredAt?.toISOString() },
+      p_transactional_webhook: true,
     });
   }
   return command<Record<string, any>>("create_maintenance_request", {

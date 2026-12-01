@@ -40,10 +40,15 @@ BEGIN
   END;
   UPDATE public."Contract" SET "startDate" = CURRENT_DATE - 10 WHERE id = contract_id;
 
-  first_receipt := public.create_portal_maintenance_request(org_id, person_id, operation_id, payload);
-  retry_receipt := public.create_portal_maintenance_request(org_id, person_id, operation_id, payload);
+  INSERT INTO public."WebhookSubscription"(id,"organizationId",url,secret,events)
+    VALUES(org_id,org_id,'https://example.test/webhooks','synthetic',ARRAY['maintenance_request.created']);
+  EXECUTE 'SET LOCAL ROLE service_role';
+  first_receipt := public.create_portal_maintenance_request(org_id, person_id, operation_id, payload,true);
+  retry_receipt := public.create_portal_maintenance_request(org_id, person_id, operation_id, payload,true);
+  EXECUTE 'RESET ROLE';
   IF retry_receipt IS DISTINCT FROM first_receipt || '{"replayed":true}'::jsonb
     OR (SELECT count(*) FROM public."MaintenanceRequest" WHERE "organizationId" = org_id) <> 1
+    OR (SELECT count(*) FROM public."WebhookDelivery" WHERE "organizationId"=org_id AND "eventType"='maintenance_request.created') <> 1
     OR (SELECT count(*) FROM public."Notification" WHERE "organizationId" = org_id) <> 1 THEN
     RAISE EXCEPTION 'maintenance_retry_not_idempotent';
   END IF;

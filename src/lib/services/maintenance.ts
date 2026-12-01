@@ -52,7 +52,7 @@ export async function createMaintenanceRequest(
     ...input,
     actorUserId,
   });
-  if (request.replayed) return request;
+  if (input.apiOperation || input.operationId || request.replayed) return request;
   await runPostCommitEffects([
     {
       label: "created webhook",
