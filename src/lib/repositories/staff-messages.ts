@@ -31,10 +31,10 @@ export async function staffMessagePropertyChoices() {
   return (result.data ?? []).sort((left, right) => left.name.localeCompare(right.name, "sv"));
 }
 
-export async function previewStaffMessage(draft: StaffMessageDraft): Promise<StaffMessagePreview> {
+export async function previewStaffMessage(draft: StaffMessageDraft, recipientPage = 1): Promise<StaffMessagePreview> {
   await requirePermission("messages", "create");
   const client = await createServerSupabaseClient();
-  const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important });
+  const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important, p_page: recipientPage });
   if (result.error) fail(result.error);
   return { ...result.data, draft } as StaffMessagePreview;
 }

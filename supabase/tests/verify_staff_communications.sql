@@ -200,6 +200,49 @@ END;
 $history_receipt$;
 RESET ROLE;
 
+DO $audience_pages$
+DECLARE
+  prefix text := current_setting('ux.message_fixture');
+  first_page jsonb;
+  second_page jsonb;
+  receipt jsonb;
+BEGIN
+  INSERT INTO public."Person"(id,"organizationId","firstName","lastName","optionalNotificationsEnabled")
+    SELECT prefix||'-page-'||n, prefix, 'Z synthetic '||lpad(n::text,2,'0'), 'Tenant', true FROM generate_series(1,53) n;
+  INSERT INTO public."ContractParty"("contractId","personId",role)
+    SELECT prefix||'-contract-1', prefix||'-page-'||n, 'CO_TENANT' FROM generate_series(1,53) n;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
+  second_page := public.preview_current_staff_message(prefix||'-property', false, 2);
+  IF first_page->>'recipientCount' IS DISTINCT FROM '54'
+    OR jsonb_array_length(first_page->'recipients') <> 50
+    OR jsonb_array_length(second_page->'recipients') <> 4
+    OR first_page->>'snapshot' IS DISTINCT FROM second_page->>'snapshot'
+    OR first_page->>'snapshot' IS DISTINCT FROM public.preview_current_staff_message(prefix||'-property', false)->>'snapshot'
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(first_page->'recipients') a
+      JOIN jsonb_array_elements(second_page->'recipients') b ON b.value->>'name' = a.value->>'name') THEN
+    RAISE EXCEPTION 'invalid_recipient_pages: %', second_page;
+  END IF;
+  EXECUTE 'RESET ROLE';
+
+  -- Change a recipient shown only on page two before attempting to send.
+  UPDATE public."Person" SET "optionalNotificationsEnabled" = false WHERE id = prefix||'-page-53';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Pagination','Synthetic',false,first_page->>'snapshot',gen_random_uuid()::text);
+    RAISE EXCEPTION 'page_two_change_did_not_invalidate_send';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
+  receipt := public.send_current_staff_message(prefix||'-property','Pagination','Synthetic',false,first_page->>'snapshot',gen_random_uuid()::text);
+  EXECUTE 'RESET ROLE';
+  IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 53 THEN
+    RAISE EXCEPTION 'send_did_not_include_full_audience';
+  END IF;
+END;
+$audience_pages$;
+
 DO $grants$
 BEGIN
   IF has_function_privilege('anon','public.preview_current_staff_message(text,boolean)','execute')

@@ -193,3 +193,7 @@ The authorized cron response and structured completion event now include six ind
 ## FV-GR-040 message reach
 
 Staff history distinguishes copies stored, currently reachable verified accounts, and read copies. Important notifications report the number of unread recipients who cannot currently access their copy, without exposing any names. The authenticated SQL communication suite verified counts for both optional and important notices and preserved the existing organization and resident isolation. Full staff browser verification remains pending.
+
+## FV-GR-042 message audience paging
+
+Preview requests transport at most 50 names and use a stable name/person order. Page navigation checks that the current full audience still matches the reviewed snapshot. The actual send continues to validate every recipient inside its transaction. Under authenticated roles the SQL suite verified 50 and 4 recipients on separate pages, stable snapshots, rejection after an off-page change, and 53 copies after a fresh preview.

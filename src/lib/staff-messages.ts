@@ -3,6 +3,7 @@ export interface StaffMessagePreview {
   propertyName: string;
   recipientCount: number;
   excludedByPreference: number;
+  recipientPage: number;
   recipients: { name: string; activeAccount: boolean }[];
   snapshot: string;
   draft: StaffMessageDraft;

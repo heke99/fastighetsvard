@@ -172,6 +172,7 @@ BEGIN
     'public.current_contractor_work_order_calendar(date,date,integer,integer)',
     'public.current_person_application_prefill()',
     'public.preview_current_staff_message(text,boolean)',
+    'public.preview_current_staff_message(text,boolean,integer)',
     'public.send_current_staff_message(text,text,text,boolean,text,text)',
     'public.current_staff_message_history(integer,integer)',
 
@@ -259,6 +260,7 @@ DECLARE
     'public.set_current_staff_maintenance_due_date(text,date,integer)'::regprocedure::oid,
     'public.resolve_guest_maintenance_location(text,text,text,timestamp without time zone,boolean)'::regprocedure::oid,
     'public.preview_current_staff_message(text,boolean)'::regprocedure::oid,
+    'public.preview_current_staff_message(text,boolean,integer)'::regprocedure::oid,
     'public.send_current_staff_message(text,text,text,boolean,text,text)'::regprocedure::oid,
     'public.current_staff_message_history(integer,integer)'::regprocedure::oid,
     -- Internal helper has no external caller, including service_role.
