@@ -61,3 +61,15 @@ it("FAD143 masks protected and unresolved person references in related entity sn
   for (const id of ["8", "9", "10", "12"]) expect(result.events.find(row => row.id === id)).toMatchObject({ protectedDetails: true, before: null, after: null });
   expect(result.events.find(row => row.id === "11")).toMatchObject({ protectedDetails: false, before: { parties: [{ personId: "ordinary" }] } });
 });
+
+it("FAD143 masks embedded person identities and plural references without a protection marker", async () => {
+  records.AuditEvent.push(event("13", "contract", "c4", { tenant: { id: "protected", name: "private" } }));
+  records.AuditEvent.push(event("14", "invoice", "i2", { customer: { id: "unknown", name: "private" } }));
+  records.AuditEvent.push(event("15", "application", "a", { applicant: { name: "unresolved" } }));
+  records.AuditEvent.push(event("16", "contract", "c5", { personIds: ["ordinary", "protected"] }));
+  records.AuditEvent.push(event("17", "contract", "c6", { tenant: { id: "ordinary", name: "public" } }));
+  records.AuditEvent.push(event("18", "contract", "c7", { personIds: "ordinary" }));
+  const result = await listAdminAuditWorkspace("org", filters);
+  for (const id of ["13", "14", "15", "16", "18"]) expect(result.events.find(row => row.id === id)).toMatchObject({ protectedDetails: true, before: null, after: null });
+  expect(result.events.find(row => row.id === "17")).toMatchObject({ protectedDetails: false, before: { tenant: { id: "ordinary", name: "public" } } });
+});

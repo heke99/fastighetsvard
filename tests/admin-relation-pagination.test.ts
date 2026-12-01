@@ -31,3 +31,23 @@ describe("complete admin relation pagination (FAD-185)", () => {
       .rejects.toThrow("did not advance");
   });
 });
+
+it("FAD185 rejects overlapping pages even when the last cursor advances", async () => {
+  const fetch = vi.fn(async (after: string | null) => ({
+    data: after === null ? [{ id: "a" }, { id: "b" }] : [{ id: "a" }, { id: "c" }],
+    error: null,
+  }));
+  await expect(readAllRelationRows(fetch)).rejects.toThrow("did not advance");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("FAD148 rejects null pages instead of displaying incomplete history as complete", async () => {
+  const fetch = vi.fn(async (after: string | null) => ({
+    data: after === null ? [{ id: "a" }] : null, error: null,
+  }));
+  await expect(readAllRelationRows(fetch)).rejects.toThrow("no valid page");
+});
+it("FAD185 rejects duplicate or malformed identities within a page", async () => {
+  for (const data of [[{ id: "a" }, { id: "a" }], [{ id: " " }]]) {
+    await expect(readAllRelationRows(async () => ({ data, error: null }))).rejects.toThrow("invalid identity");
+  }
+});
