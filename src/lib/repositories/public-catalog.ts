@@ -352,7 +352,13 @@ export async function isFavoriteListing(personId: string, listingId: string) {
 
 export const getCurrentActiveTenancy = cache(async () => {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("current_active_tenancy_summary");
+  let result = await supabase.rpc("current_active_tenancy_summary");
+  // The read is idempotent. A dropped connection must not be interpreted as
+  // an absent tenancy or change which actions are offered to the resident.
+  if (result.error && (result.status === 0 || result.status >= 500)) {
+    result = await supabase.rpc("current_active_tenancy_summary");
+  }
+  const { data, error } = result;
   if (error) fail("Aktivt hyresförhållande", error);
   return Array.isArray(data) && data.length > 0 ? data[0] as { address: string; city: string } : null;
 });
