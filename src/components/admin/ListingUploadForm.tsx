@@ -6,12 +6,13 @@ import { prepareListingMediaAction, type AdminFormState } from "@/app/admin/acti
 import { LISTING_STAGE_BUCKET, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "@/lib/listing-upload";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ActionForm } from "./ActionForm";
+import { listingFileAccept, needsListingConversion, convertListingFile } from "@/lib/listing-file-conversion";
 
 type UploadGrant = { path: string; token: string; ticket: string; expiresAt: number; upsert: boolean; scope: string };
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
 type UploadState = "waiting" | "uploading" | "uploaded" | "error";
 const uploadLabels: Record<UploadState, string> = { waiting: "Väntar på uppladdning", uploading: "Laddar upp …", uploaded: "Uppladdad · sparar kopplingen till objektet", error: "Uppladdningen misslyckades · filen finns kvar för nytt försök" };
-const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void; clear: () => void } | null>(null);
+const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void; append: (kind: ListingMediaKind, files: File[]) => void; clear: () => void } | null>(null);
 
 export function useListingUploadSelection() {
   const context = useContext(FilesContext);
@@ -31,8 +32,9 @@ export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; labe
   if (!context) return null;
   return <div className="space-y-2">
     <label htmlFor={id} className="label">{label}</label>
-    <input id={id} type="file" accept={LISTING_MEDIA_MIME_TYPES.join(",")} multiple disabled={context.busy} className="input"
-      onChange={event => { context.replace(kind, [...context.files.filter(item => item.kind === kind).map(item => item.file), ...Array.from(event.target.files ?? [])]); event.target.value = ""; }} />
+    <input id={id} type="file" accept={listingFileAccept(kind)} multiple disabled={context.busy} className="input"
+      onChange={event => { const additions = Array.from(event.target.files ?? []); event.target.value = ""; context.append(kind, additions); }} />
+    <p className="text-xs text-stone-600">{kind === "FLOORPLAN" ? "PDF-planritningar omvandlas till en bild per sida. Originalfilen sparas inte." : "JPG, PNG, WebP, AVIF och HEIC/HEIF när webbläsaren kan läsa formatet."}</p>
     <ul className="grid grid-cols-2 gap-2">{previews.map(({ file, url }, index) => <li key={`${file.name}-${file.size}-${index}`} className="rounded-lg border bg-white p-2">
       <img src={url} alt={`Förhandsvisning: ${file.name}`} width={160} height={120} className="aspect-[4/3] w-full rounded object-cover" />
       <p className="mt-1 break-words text-xs">{file.name} · {(file.size / 1024 / 1024).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MB</p>
@@ -50,6 +52,8 @@ export function ListingUploadForm({ action, submitLabel, children }: {
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const [uploadStates, setUploadStates] = useState(new Map<File, UploadState>());
   const [error, setError] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const preparingRef = useRef(false);
   const [progress, setProgress] = useState<{ completed: number; total: number; phase: string } | null>(null);
   const [created, setCreated] = useState<{ id: string; message: string } | null>(null);
   const [uncertainCreation, setUncertainCreation] = useState(false);
@@ -73,7 +77,26 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     setError(""); setFiles(next);
   }
 
+  async function append(kind: ListingMediaKind, additions: File[]) {
+    if (!additions.length || preparingRef.current || progress) return;
+    const existing = files.filter(item => item.kind === kind).map(item => item.file);
+    if (!additions.some(needsListingConversion)) { replace(kind, [...existing, ...additions]); return; }
+    preparingRef.current = true; setPreparing(true); setError("");
+    try {
+      const converted: File[] = [];
+      for (const file of additions) {
+        const remaining = LISTING_MEDIA_MAX_FILES - files.length - converted.length;
+        if (remaining < 1) throw Error("Du kan välja högst 12 bilder och PDF-sidor per uppladdning.");
+        converted.push(...await convertListingFile(file, kind, remaining));
+      }
+      replace(kind, [...existing, ...converted]);
+    } catch (cause) {
+      setError((cause instanceof Error ? cause.message : "Filen kunde inte förberedas.") + " Ditt tidigare urval finns kvar.");
+    } finally { preparingRef.current = false; setPreparing(false); }
+  }
+
   async function submit(state: AdminFormState, formData: FormData): Promise<AdminFormState> {
+    if (preparingRef.current) return {status:"error",message:"Filerna förbereds fortfarande. Försök igen när de är klara."};
     setError("");
     const data = (created || uncertainCreation) && creationSnapshot.current ? copyData(creationSnapshot.current) : copyData(formData);
     const unitId = String(data.get("unitId") ?? "");
@@ -175,12 +198,13 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     setError("Du kan redigera uppgifterna och börja ett nytt försök. Dina valda filer finns kvar.");
   }
 
-  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null, replace, clear: () => { setFiles([]); setUploadStates(new Map()); setError(""); } }}>
+  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null || preparing, replace, append, clear: () => { setFiles([]); setUploadStates(new Map()); setError(""); } }}>
     {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4"><p className="font-medium text-brand-900">{created.message}</p><Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link></div>}
-    {(!created || files.length > 0) && <ActionForm action={submit} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
+    {(!created || files.length > 0) && <ActionForm action={submit} submitDisabled={preparing} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
       {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är redan sparat. Slutför de kvarvarande filerna här.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>
-        : <fieldset disabled={progress !== null || uncertainCreation} className="space-y-4">{children}</fieldset>}
+        : <fieldset disabled={progress !== null || uncertainCreation || preparing} className="space-y-4">{children}</fieldset>}
       {uncertainCreation && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-stone-700"><p role="status">Uppgifterna behålls tills vi fått svar på om annonsen sparades. Försök igen eller öppna objektets annonser. <Link href={`/admin/annonser?objekt=${encodeURIComponent(String(creationSnapshot.current?.get("unitId") ?? ""))}`} className="text-brand-700 underline">Visa objektets annonser</Link></p><p>Om du börjar om tas ett redan sparat utkast inte bort.</p><label className="flex min-h-11 items-start gap-2"><input type="checkbox" checked={resetConfirmed} disabled={progress !== null} onChange={event => setResetConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0" />Jag har granskat objektets annonser och vill starta ett nytt försök.</label><button type="button" className="btn-secondary" disabled={!resetConfirmed || progress !== null} onClick={restartCreation}>Avsluta försöket och börja om</button></div>}
+      {preparing && <p role="status" aria-live="polite" className="text-sm text-brand-800">Förbereder filer och planritningar …</p>}
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       {progress && <div role="status" aria-live="polite" className="space-y-2 rounded-lg bg-brand-50 p-3"><p className="text-sm">{progress.phase}{progress.total > 0 && ` ${progress.completed} av ${progress.total} filer.`}</p>{progress.total > 0 && <progress className="w-full" max={progress.total} value={progress.completed} aria-label="Uppladdade filer" />}</div>}
     </ActionForm>}

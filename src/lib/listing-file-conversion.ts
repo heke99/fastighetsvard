@@ -1,0 +1,52 @@
+import { LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "./listing-upload";
+
+const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+const isHeic = (file: File) => /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+export const needsListingConversion = (file: File) => isPdf(file) || isHeic(file);
+export function listingFileAccept(kind: ListingMediaKind) {
+  return [...LISTING_MEDIA_MIME_TYPES, "image/heic", "image/heif", ".heic", ".heif", ...(kind === "FLOORPLAN" ? ["application/pdf", ".pdf"] : [])].join(",");
+}
+const basename = (file: File) => file.name.replace(/\.[^.]*$/, "").slice(0,200);
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+  return new Promise((resolve,reject) => canvas.toBlob(blob => blob && blob.size > 0 && blob.size <= LISTING_MEDIA_MAX_BYTES ? resolve(blob) : reject(Error("Den konverterade bilden kunde inte sparas inom filgränsen.")),type,quality));
+}
+async function convertHeic(file: File): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image(); image.src = url;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 40_000_000) throw Error("Bildstorleken stöds inte.");
+    const scale = Math.min(1,2400/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas = document.createElement("canvas"); canvas.width=Math.max(1,Math.round(image.naturalWidth*scale)); canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    try {const context=canvas.getContext("2d");if(!context)throw Error("Bildkonvertering saknas.");context.drawImage(image,0,0,canvas.width,canvas.height);const blob=await canvasBlob(canvas,"image/jpeg",0.9);return new File([blob],basename(file)+".jpg",{type:"image/jpeg",lastModified:file.lastModified});}
+    finally {canvas.width=0;canvas.height=0;}
+  } catch {throw Error("Den här webbläsaren kan inte konvertera HEIC/HEIF. Öppna bilden på din enhet och exportera som JPG, eller använd ett format som webbläsaren stöder.");}
+  finally {URL.revokeObjectURL(url);}
+}
+async function convertPdf(file: File, remaining: number): Promise<File[]> {
+  // PDF bytes never leave the browser. Only static PNG pages enter the existing
+  // image staging pipeline. The worker is same-origin and no CSP exception is added.
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf-worker/pdf.worker.min.mjs";
+  const task = pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useWasm:false,isEvalSupported:false,useSystemFonts:true,stopAtErrors:true,maxImageSize:40_000_000});
+  try {
+    const pdf=await task.promise;
+    if(pdf.numPages<1 || pdf.numPages>remaining)throw Error("PDF-filen har fler sidor än det finns lediga filplatser (högst 12 totalt).");
+    const result: File[]=[];
+    for(let i=1;i<=pdf.numPages;i++){
+      const page=await pdf.getPage(i);const initial=page.getViewport({scale:1});
+      if(!Number.isFinite(initial.width)||!Number.isFinite(initial.height)||initial.width<=0||initial.height<=0)throw Error("PDF-sidan har ogiltig storlek.");
+      const viewport=page.getViewport({scale:Math.min(3,2400/Math.max(initial.width,initial.height))});
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+      try {const canvasContext=canvas.getContext("2d");if(!canvasContext)throw Error("PDF-konvertering saknas i webbläsaren.");await page.render({canvas,canvasContext,viewport}).promise;const blob=await canvasBlob(canvas,"image/png");result.push(new File([blob],basename(file)+"-sida-"+i+".png",{type:"image/png",lastModified:file.lastModified}));}
+      finally {canvas.width=0;canvas.height=0;page.cleanup();}
+    }
+    return result;
+  } finally {await task.destroy();}
+}
+export async function convertListingFile(file: File, kind: ListingMediaKind, remaining: number): Promise<File[]> {
+  if(file.size<1||file.size>LISTING_MEDIA_MAX_BYTES)throw Error("Välj en fil på högst 15 MB.");
+  if(isPdf(file)) {if(kind!=="FLOORPLAN")throw Error("PDF-filer kan endast läggas till som planritningar.");return convertPdf(file,remaining);}
+  if(isHeic(file)) return [await convertHeic(file)];
+  return [file];
+}

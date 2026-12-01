@@ -21,6 +21,7 @@ export function ActionForm({
   className,
   renderResult,
   initialOperationId,
+  submitDisabled = false,
 }: {
   action: (prev: AdminFormState, formData: FormData) => Promise<AdminFormState>;
   submitLabel: string;
@@ -29,6 +30,7 @@ export function ActionForm({
   className?: string;
   renderResult?: (data: Record<string, unknown>) => React.ReactNode;
   initialOperationId?: string;
+  submitDisabled?: boolean;
 }) {
   const feedbackRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -83,7 +85,7 @@ export function ActionForm({
       {state.status === "success" && state.data && renderResult
         ? renderResult(state.data)
         : null}
-      <button type="submit" disabled={pending} className={`min-h-11 min-w-11 max-w-full whitespace-normal [overflow-wrap:anywhere] ${submitClassName}`}>
+      <button type="submit" disabled={pending || submitDisabled} className={`min-h-11 min-w-11 max-w-full whitespace-normal [overflow-wrap:anywhere] ${submitClassName}`}>
         {pending ? "Arbetar …" : submitLabel}
       </button>
     </form>

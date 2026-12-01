@@ -23,3 +23,5 @@ next-env.d.ts
 /public/hero/*.webp
 /public/hero/*.tmp
 /public/hero/credits.json
+
+/public/pdf-worker/

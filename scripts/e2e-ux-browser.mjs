@@ -319,6 +319,15 @@ await scenario('listing-object-switch-does-not-carry-over-content-or-files',asyn
  assert.equal(await page.getByRole('button',{name:'Ta bort old-unit.png från urvalet',exact:true}).count(),0);
 });
 
+await scenario('floorplan-pdf-is-converted-to-static-image',async()=>{
+ const {page}=await session('owner');
+ const {createSigningPdfFixture}=await import('./fixtures/signing-pdf.mjs');
+ await visit(page,`/admin/annonser?vy=ny&objekt=${fixtures.listingUnitId}`);
+ await page.getByLabel('Planritningar',{exact:true}).setInputFiles({name:'plan.pdf',mimeType:'application/pdf',buffer:createSigningPdfFixture('Synthetic floorplan')});
+ await page.getByRole('button',{name:'Ta bort plan-sida-1.png från urvalet',exact:true}).waitFor({timeout:30000});
+ assert.ok(await page.getByRole('img',{name:'Förhandsvisning: plan-sida-1.png',exact:true}).count());
+});
+
 await scenario('listing-creation-lost-response-retry',async()=>{
  const {page}=await session('owner');const title=`${fixtures.prefix} Återskapat svar ${Date.now()}`;
  await visit(page,`/admin/annonser?vy=ny&objekt=${fixtures.listingUnitId}`);
