@@ -27,9 +27,10 @@ export async function POST(request: Request) {
     return new Response(new Uint8Array(archive), { headers: { ...headers, "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="fakturor.zip"' } });
   } catch (cause) {
     if (cause instanceof InvoiceFileUnavailable) {
-      return error(cause.missing
+      if (cause.reason === "too_large") return error(`PDF för faktura ${cause.invoiceNumber} är för stor för ZIP. Hämta fakturan enskilt.`, 413);
+      return error(cause.reason === "missing"
         ? `Faktura ${cause.invoiceNumber} saknar PDF.`
-        : `PDF för faktura ${cause.invoiceNumber} kunde inte hämtas. Försök igen.`, cause.missing ? 404 : 502);
+        : `PDF för faktura ${cause.invoiceNumber} kunde inte hämtas. Försök igen.`, cause.reason === "missing" ? 404 : 502);
     }
     return error(cause instanceof Error && cause.message === "invoice_archive_too_large"
       ? "De valda PDF-filerna är för stora för en gemensam hämtning. Välj färre fakturor eller hämta dem en i taget."

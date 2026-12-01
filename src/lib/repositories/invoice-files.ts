@@ -14,7 +14,10 @@ export async function listOwnedInvoiceFiles(organizationId: string, personId: st
 }
 
 export class InvoiceFileUnavailable extends Error {
-  constructor(public readonly invoiceNumber: string, public readonly missing = false) {
+  constructor(
+    public readonly invoiceNumber: string,
+    public readonly reason: "missing" | "too_large" | "unavailable" = "unavailable",
+  ) {
     super("invoice_pdf_unavailable");
   }
 }
@@ -73,6 +76,7 @@ export async function listAvailableOwnedInvoicePdfIds(organizationId: string | n
 export async function loadOwnedInvoicePdf(
   organizationId: string,
   invoice: Awaited<ReturnType<typeof listOwnedInvoiceFiles>>[number],
+  maxBytes = INVOICE_ARCHIVE_MAX_BYTES,
 ) {
   try {
     const sources = await listOwnedInvoicePdfSources(organizationId, [invoice]);
@@ -81,16 +85,17 @@ export async function loadOwnedInvoicePdf(
       const { provider } = await getProviderForConnection(source.connectionId, organizationId);
       const pdf = await provider.fetchInvoicePdf(source.externalId);
       if (pdf) {
-        if (pdf.length > INVOICE_ARCHIVE_MAX_BYTES || pdf.length < 8 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+        if (pdf.length > maxBytes) throw new InvoiceFileUnavailable(invoice.invoiceNumber, "too_large");
+        if (pdf.length < 8 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
           throw new Error("invalid_provider_pdf");
         }
         return pdf;
       }
     }
-    if (!invoice.pdfUrl) throw new InvoiceFileUnavailable(invoice.invoiceNumber, true);
-    return await downloadInvoicePdf(invoice.pdfUrl);
+    if (!invoice.pdfUrl) throw new InvoiceFileUnavailable(invoice.invoiceNumber, "missing");
+    return await downloadInvoicePdf(invoice.pdfUrl, maxBytes);
   } catch (error) {
     if (error instanceof InvoiceFileUnavailable) throw error;
-    throw new InvoiceFileUnavailable(invoice.invoiceNumber);
+    throw new InvoiceFileUnavailable(invoice.invoiceNumber, error instanceof Error && error.message === "invoice_pdf_too_large" ? "too_large" : "unavailable");
   }
 }

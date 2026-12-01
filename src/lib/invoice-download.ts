@@ -3,23 +3,27 @@ import { resolvePublicWebhookTarget } from "@/lib/webhook-destination";
 
 export const INVOICE_DOWNLOAD_LIMIT = 10;
 export const INVOICE_ARCHIVE_MAX_BYTES = 4 * 1024 * 1024;
+export const INVOICE_SINGLE_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Uses a pinned public TLS destination. Redirects and ambient credentials are
  * deliberately excluded, even for URLs already stored on an owned invoice. */
-export async function downloadInvoicePdf(value: string): Promise<Buffer> {
+export async function downloadInvoicePdf(value: string, maxBytes = INVOICE_ARCHIVE_MAX_BYTES): Promise<Buffer> {
   const { url, address } = await resolvePublicWebhookTarget(value);
   return new Promise((resolve, reject) => {
     const req = request({ hostname: address, port: 443, servername: url.hostname, path: url.pathname + url.search,
       method: "GET", agent: false, rejectUnauthorized: true, signal: AbortSignal.timeout(8000),
       headers: { Host: url.hostname, Accept: "application/pdf", "Accept-Encoding": "identity" } }, res => {
-      if (res.statusCode !== 200 || Number(res.headers["content-length"] ?? 0) > INVOICE_ARCHIVE_MAX_BYTES ||
+      if (res.statusCode !== 200 ||
         (res.headers["content-encoding"] && res.headers["content-encoding"] !== "identity")) {
         res.destroy(); reject(new Error("invoice_pdf_unavailable")); return;
+      }
+      if (Number(res.headers["content-length"] ?? 0) > maxBytes) {
+        res.destroy(); reject(new Error("invoice_pdf_too_large")); return;
       }
       const chunks: Buffer[] = []; let length = 0;
       res.on("data", (chunk: Buffer) => {
         length += chunk.length;
-        if (length > INVOICE_ARCHIVE_MAX_BYTES) { res.destroy(); reject(new Error("invoice_archive_too_large")); return; }
+        if (length > maxBytes) { res.destroy(); reject(new Error("invoice_pdf_too_large")); return; }
         chunks.push(Buffer.from(chunk));
       });
       res.on("end", () => {
@@ -67,7 +71,7 @@ export function invoiceZip(files: Array<{ invoiceNumber: string; data: Buffer }>
 
 export async function createInvoiceArchive<T extends { invoiceNumber: string; pdfUrl: string | null }>(
   invoices: T[],
-  download: (value: string, invoice: T) => Promise<Buffer> = downloadInvoicePdf,
+  download: (value: string, invoice: T) => Promise<Buffer> = (value) => downloadInvoicePdf(value),
 ) {
   if (!invoices.length || invoices.length > INVOICE_DOWNLOAD_LIMIT) throw new Error("invoice_selection_invalid");
   const files: Array<{ invoiceNumber: string; data: Buffer }> = []; let size = 0;

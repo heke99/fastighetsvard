@@ -9,7 +9,7 @@ vi.mock("@/lib/integrations/sync", () => ({ getProviderForConnection: mocks.conn
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/portal-records", () => ({ updateMySavedSearch: mocks.update, listMyViewingBookingDetails: mocks.bookings, createMySavedSearch: vi.fn(), deleteMySavedSearch: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }));
-vi.mock("@/lib/invoice-download", () => ({ createInvoiceArchive: mocks.archive, downloadInvoicePdf: mocks.fetchPdf, INVOICE_DOWNLOAD_LIMIT: 10, INVOICE_ARCHIVE_MAX_BYTES: 4 * 1024 * 1024 }));
+vi.mock("@/lib/invoice-download", () => ({ createInvoiceArchive: mocks.archive, downloadInvoicePdf: mocks.fetchPdf, INVOICE_DOWNLOAD_LIMIT: 10, INVOICE_ARCHIVE_MAX_BYTES: 4 * 1024 * 1024, INVOICE_SINGLE_MAX_BYTES: 50 * 1024 * 1024 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 import { PATCH } from "@/app/api/auth/saved-searches/route";
 import { GET as calendar } from "@/app/api/auth/viewings/[id]/calendar/route";
@@ -119,6 +119,45 @@ describe("owned invoice archive boundary", () => {
     expect(refs.in).toHaveBeenCalledWith("entityType", ["invoice", "credit_note"]);
     expect(fetchInvoicePdf).toHaveBeenCalledExactlyOnceWith("provider-id");
     expect(mocks.fetchPdf).not.toHaveBeenCalled();
+  });
+  it("streams an owned provider PDF above the archive limit in chunks but rejects it for ZIP", async () => {
+    rows([{ id: "own", invoiceNumber: "LARGE-1", isCreditNote: false, pdfUrl: null }]);
+    const refs = providerRows([{ invoiceId: "own", entityType: "invoice", externalSystem: "fixture-provider", externalId: "provider-id" }]);
+    const connections = providerRows([{ id: "connection", provider: "fixture-provider" }]);
+    mocks.providers.mockReturnValue(["fixture-provider"]);
+    mocks.adminFrom.mockImplementation(table => table === "ExternalReference" ? refs : connections);
+    const document = Buffer.alloc(5 * 1024 * 1024, 0x2e);
+    document.write("%PDF-1.7");
+    mocks.connection.mockResolvedValue({ provider: { fetchInvoicePdf: vi.fn().mockResolvedValue(document) } });
+
+    const response = await singlePdf(new Request("https://example.invalid/pdf"), { params: Promise.resolve({ id: "own" }) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const reader = response.body!.getReader();
+    const chunks: Buffer[] = [];
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      chunks.push(Buffer.from(part.value));
+    }
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(Buffer.concat(chunks).equals(document)).toBe(true);
+
+    mocks.archive.mockImplementation(async (invoices, load) => load("", invoices[0]));
+    const archived = await download(request("/api/auth/invoices/download", { ids: ["own"] }));
+    expect(archived.status).toBe(413);
+    expect(archived.headers.get("content-disposition")).toBeNull();
+    expect((await archived.json()).error.message).toContain("PDF för faktura LARGE-1");
+  });
+  it("passes the single-file bound to the pinned source and reports an oversized individual PDF", async () => {
+    const storedUrl = "https://files.example.invalid/own.pdf";
+    rows([{ id: "own", invoiceNumber: "LARGE-2", isCreditNote: false, pdfUrl: storedUrl }]);
+    mocks.fetchPdf.mockRejectedValue(new Error("invoice_pdf_too_large"));
+    const response = await singlePdf(new Request("https://example.invalid/pdf"), { params: Promise.resolve({ id: "own" }) });
+    expect(mocks.fetchPdf).toHaveBeenCalledExactlyOnceWith(storedUrl, 50 * 1024 * 1024);
+    expect(response.status).toBe(413);
+    expect((await response.json()).error.message).toContain("PDF för faktura LARGE-2");
   });
   it("derives page availability in two scoped batched queries without calling providers", async () => {
     const refs = providerRows([
