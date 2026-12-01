@@ -28,7 +28,7 @@ async function convertPdf(file: File, remaining: number): Promise<File[]> {
   // image staging pipeline. The worker is same-origin and no CSP exception is added.
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf-worker/pdf.worker.min.mjs";
-  const task = pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useWasm:false,isEvalSupported:false,useSystemFonts:true,stopAtErrors:true,maxImageSize:40_000_000});
+  const task = pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useWasm:false,useSystemFonts:true,stopAtErrors:true,maxImageSize:40_000_000});
   try {
     const pdf=await task.promise;
     if(pdf.numPages<1 || pdf.numPages>remaining)throw Error("PDF-filen har fler sidor än det finns lediga filplatser (högst 12 totalt).");
