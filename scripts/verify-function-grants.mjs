@@ -160,6 +160,8 @@ const serviceOnlyRpcNames = new Set([
   "claim_idempotent_operation",
   "claim_invitation",
   "claim_bound_invitation",
+  "prepare_person_invitation_delivery",
+  "confirm_person_invitation_delivery",
   "pending_invitation_auth_user",
   "claim_outbox_jobs",
   "claim_maintenance_mail",

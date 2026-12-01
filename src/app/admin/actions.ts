@@ -743,15 +743,13 @@ export async function sendInvitationFormAction(_previous: AdminFormState, formDa
     const detail = await getAdminPersonDetail(personId);
     if (!detail?.person?.email) return { status: "error", message: "Personen kan inte bjudas in eller saknar e-postadress." };
     try {
-      await createInvitation(user.organizationId!, personId, user.id);
+      const operationId = z.uuid().optional().parse(formData.get("operationId") ?? undefined);
+      await createInvitation(user.organizationId!, personId, user.id, operationId);
     } catch {
-      // A timeout may occur after token issuance or after email acceptance.
-      // Never claim delivery and always allow a deliberate retry.
-      revalidatePath("/admin/hyresgaster");
-      return { status: "error", message: "Utskicket kunde inte bekräftas. Kontrollera adressen och skicka vid behov en ny inbjudan." };
+      return { status: "error", message: "Utskicket kunde inte bekräftas. Försök igen med samma utskick eller kontakta support om det inte går att slutföra." };
     }
     revalidatePath("/admin/hyresgaster");
-    return { status: "success", message: "Inbjudan skickades till e-postleverantören." };
+    return { status: "success", message: "E-postleverantören har accepterat inbjudan och aktiveringslänken är giltig.", data: { nextOperationId: randomUUID() } };
   } catch(error) { return errState(error); }
 }
 export async function sendInvitationAction(formData: FormData): Promise<void> {

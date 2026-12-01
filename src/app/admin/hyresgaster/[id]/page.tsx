@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApplicationStatusBadge, ContractStatusBadge, InvoiceStatusBadge, MaintenanceStatusBadge } from "@/components/StatusBadges";
@@ -57,7 +58,7 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
         <p className="font-medium">{account ? account.isActive ? account.emailVerifiedAt ? "Aktivt konto · e-post verifierad" : "Konto skapat · e-post väntar på verifiering" : "Avstängt konto" : "Inget inloggningskonto"}</p>
         {account?.lastLoginAt && <p className="text-sm text-stone-600">Senast inloggad {date(account.lastLoginAt)}.</p>}
         {invitationState.label && <p className="text-sm text-stone-600">{invitationState.label}{invitation?.expiresAt ? ` · giltig till ${date(invitation.expiresAt)}` : ""}.</p>}
-        {!account && (canUpdate && person.email ? <ActionForm action={sendInvitationFormAction} submitLabel={invitationState.hasHistory ? "Skicka ny inbjudan" : "Bjud in till Mina sidor"}><input type="hidden" name="personId" value={id}/><p className="text-sm text-stone-600">Inbjudan skickas till den registrerade e-postadressen. En ny inbjudan ersätter tidigare aktiveringslänk.</p></ActionForm> : <p className="text-sm text-stone-600">{!person.email ? "En e-postadress behövs för att bjuda in personen." : "Du har läsbehörighet. En behörig kollega kan skicka inbjudan."}</p>)}
+        {!account && (canUpdate && person.email ? <ActionForm action={sendInvitationFormAction} initialOperationId={randomUUID()} submitLabel={invitationState.hasHistory ? "Skicka ny inbjudan" : "Bjud in till Mina sidor"}><input type="hidden" name="personId" value={id}/><p className="text-sm text-stone-600">Inbjudan skickas till den registrerade e-postadressen. Den tidigare länken gäller tills e-postleverantören har accepterat utskicket och länkbytet har sparats.</p></ActionForm> : <p className="text-sm text-stone-600">{!person.email ? "En e-postadress behövs för att bjuda in personen." : "Du har läsbehörighet. En behörig kollega kan skicka inbjudan."}</p>)}
       </section>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {contracts && <Link href={`/admin/avtal?${personQuery}`} className="card p-4"><p className="text-sm text-stone-600">Avtal</p><p className="text-2xl font-bold">{contracts.total}</p></Link>}

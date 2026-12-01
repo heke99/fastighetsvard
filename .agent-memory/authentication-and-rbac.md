@@ -73,3 +73,13 @@ was lost. Legacy pending identities without trusted binding require support
 review. SQL coverage exercises the service role, denial for untrusted and
 foreign metadata, and one saved account. Focused Vitest also covers lost Auth
 and claim responses.
+
+FV-GR-037 (2026-12-01): tenant invitations prepare a durable delivery record
+before contacting Resend. Retries use its original application origin, token
+and provider key. The previous link is revoked only when provider acceptance
+is followed by atomic database confirmation. An ambiguous delivery can be
+retried within 23 hours. A request with a bound Auth identity already pending
+must finish activation or be reviewed by support. The real service role SQL
+suite checks preservation of the previous link, replacement and replay, and
+denial after the address changes. Focused unit coverage injects provider and
+confirmation failures without sending an external email.

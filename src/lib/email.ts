@@ -84,8 +84,8 @@ function addressedEmail(to: string, rendered: RenderedEmail, idempotencyKey?: st
   return { from: resolveEmailFrom(), to, replyTo: getBranding().supportEmail, ...rendered, ...(idempotencyKey ? { idempotencyKey } : {}) };
 }
 
-export async function sendInvitationEmail(to: string, url: string): Promise<void> {
-  await sendEmail(addressedEmail(to, renderFaddeboEmail("tenant-invitation", { actionUrl: url })));
+export async function sendInvitationEmail(to: string, url: string, idempotencyKey?: string): Promise<void> {
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("tenant-invitation", { actionUrl: url }), idempotencyKey));
 }
 
 export async function sendStaffAccountEmail(to: string, url: string, roleName: string): Promise<void> {

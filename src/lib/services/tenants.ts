@@ -1,12 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { parse, CsvError } from "csv-parse/sync";
-import { generateToken, hmacSha256, safeEqual, sha256 } from "@/lib/crypto";
+import { hmacSha256, safeEqual, sha256 } from "@/lib/crypto";
 import type { Person } from "@/lib/database-types";
 import { sendInvitationEmail } from "@/lib/email";
 import { getAppUrl } from "@/lib/app-url";
 import { getSupabaseSecretKey } from "@/lib/supabase/env";
 import { registerExistingTenantCommand } from "@/lib/repositories/tenant-operations";
 import {
-  createInvitationRecord,
+  prepareInvitationDelivery,
+  confirmInvitationDelivery,
   findTenantPerson,
   previewImportRowsRecord,
   tenantImportJobCommand,
@@ -74,19 +76,15 @@ export async function registerExistingTenant(
 export async function createInvitation(
   organizationId: string,
   personId: string,
-  actorUserId?: string
+  actorUserId?: string,
+  operationId: string = randomUUID(),
 ) {
-  const token = generateToken(32);
-  const invitation = await createInvitationRecord({
-    organizationId,
-    personId,
-    tokenHash: sha256(token),
-    expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14),
-    actorUserId,
-  });
-  const url = `${getAppUrl()}/aktivera/${token}`;
-  await sendInvitationEmail(invitation.email, url);
-  return invitation;
+  const delivery = await prepareInvitationDelivery({ organizationId, personId, actorUserId, operationId, appOrigin: getAppUrl() });
+  if (delivery.confirmed) return;
+  const token = hmacSha256(getSupabaseSecretKey(), JSON.stringify(["tenant-invitation-delivery", delivery.id]));
+  const url = `${delivery.appOrigin}/aktivera/${token}`;
+  await sendInvitationEmail(delivery.email, url, `tenant-invitation/${delivery.id}`);
+  await confirmInvitationDelivery({ organizationId, personId, deliveryId: delivery.id, tokenHash: sha256(token) });
 }
 
 export interface TenantImportRow {
