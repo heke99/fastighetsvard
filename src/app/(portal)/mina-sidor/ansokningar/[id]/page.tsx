@@ -34,6 +34,7 @@ type ApplicationDetail = {
   canWithdraw: boolean;
   isMainApplicant: boolean;
   supplementRequest: string | null;
+  withdrawalReason?: string | null;
   coApplicantCount?:number;
   answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
 };
@@ -64,12 +65,6 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
     offer = offerResult.data as React.ComponentProps<typeof ApplicationOffer>["offer"] | null;
     isInternalTransfer = applicationResult.data?.isInternalTransfer === true;
   }
-  const lastOffer = detail.isMainApplicant && !offer
-    ? await client.from("Offer").select("status,withdrawalReason")
-      .eq("applicationId", id).eq("personId", user.personId)
-      .order("version", { ascending: false }).order("id").limit(1).maybeSingle()
-    : null;
-  const withdrawalReason = lastOffer?.data?.status === "WITHDRAWN" ? lastOffer.data.withdrawalReason : null;
   const answers = answerFields.flatMap(([key, label]) => {
     const value = detail.answers?.[key];
     return typeof value === "number" || (typeof value === "string" && value.trim())
@@ -119,10 +114,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       {detail.isMainApplicant && ["SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT"].includes(detail.status) && (
         <CreateCoApplicantInviteForm applicationId={detail.id} />
       )}
-      {withdrawalReason && (
+      {detail.withdrawalReason && (
         <section className="card space-y-2 p-5">
           <h2 className="font-semibold">Erbjudandet har återkallats</h2>
-          <p className="text-sm text-stone-700">{withdrawalReason}</p>
+          <p className="text-sm text-stone-700">{detail.withdrawalReason}</p>
         </section>
       )}
       {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}

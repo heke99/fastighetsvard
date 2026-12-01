@@ -68,3 +68,8 @@ draft, ten files, contested publication, offer, reservation, signing,
 activation, matching-round closure and move-in. The document route returned
 303 with matching hash, 404 after explicit absence, and 503 after 5.1 seconds
 while only the local Storage container was stopped.
+
+FV-GR-055: the new withdrawal UI initially added a second portal read and
+broke the application-participant component regression. The reason is now
+part of the existing scoped detail response. This also removes the extra
+request from every main applicant's detail page.
