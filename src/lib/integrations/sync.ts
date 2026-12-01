@@ -19,7 +19,7 @@ import {
   getIntegrationContract,
   getIntegrationInvoice,
   isIntegrationContractParty,
-  getPendingSyncReview,
+  getSyncReviewRecord,
   persistExternalInvoiceRecord,
   queueSyncReviewRecord,
   resolveSyncReviewRecord,
@@ -260,7 +260,9 @@ export async function upsertExternalInvoice(
   organizationId: string,
   externalSystem: string,
   inv: ExternalInvoice,
-  opts: { syncJobId?: string } = {}
+  opts: { syncJobId?: string; commitReview?: (plan: {
+    contractId: string | null; unitId: string | null; creditsInvoiceId: string | null; status: InvoiceStatus;
+  }) => Promise<void> } = {}
 ): Promise<"created" | "updated" | "skipped" | "review"> {
   const entityType = inv.isCreditNote ? "credit_note" : "invoice";
   const existingRef = await findExternalReferenceRecord(
@@ -281,12 +283,13 @@ export async function upsertExternalInvoice(
     organizationId, externalSystem, "customer", inv.externalCustomerId
   );
   if (current && customerRef?.personId && current.personId !== customerRef.personId) {
-    await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId,
+    if (!opts.commitReview) await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId,
       inv, "Fakturans externa kund har ändrats och stämmer inte med den sparade fakturans person.");
     return "review";
   }
   const personId = current?.personId ?? customerRef?.personId ?? null;
   if (!personId) {
+    if (opts.commitReview) return "review";
     await queueForReview(organizationId, opts.syncJobId ?? null,"customer",externalSystem,inv.externalCustomerId,{externalId:inv.externalCustomerId},"Bekräfta extern kundidentitet innan fakturagranskning.");
     await queueForReview(
       organizationId,
@@ -301,7 +304,7 @@ export async function upsertExternalInvoice(
   }
 
   const review = async (reason: string): Promise<"review"> => {
-    await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId, inv, reason);
+    if (!opts.commitReview) await queueForReview(organizationId, opts.syncJobId ?? null, "invoice", externalSystem, inv.externalId, inv, reason);
     return "review";
   };
   // Koppla till avtal: via externt avtals-ID eller fakturareferens.
@@ -357,6 +360,11 @@ export async function upsertExternalInvoice(
         String(original.currency).trim().toUpperCase() !== String(inv.currency ?? current?.currency ?? "SEK").trim().toUpperCase()) {
       return review("Kreditfakturans ursprung, kund eller valuta stämmer inte.");
     }
+  }
+
+  if (opts.commitReview) {
+    await opts.commitReview({ contractId, unitId, creditsInvoiceId, status: newStatus });
+    return "skipped";
   }
 
   const result = await persistExternalInvoiceRecord({
@@ -499,26 +507,24 @@ export async function resolveReviewItem(
   reviewItemId: string,
   resolution: { personId?: string; actorUserId: string; note?: string; reject?: boolean }
 ) {
-  const item = await getPendingSyncReview(organizationId, reviewItemId);
+  const item = await getSyncReviewRecord(organizationId, reviewItemId);
   if (!item) throw new Error("Granskningsposten hittades inte.");
 
-  if (resolution.reject) {
-    return resolveSyncReviewRecord({
-      organizationId,
-      itemId: item.id,
-      actorUserId: resolution.actorUserId,
-      status: "REJECTED",
-      note: resolution.note,
-    });
+  const decision = {
+    organizationId,
+    itemId: item.id,
+    actorUserId: resolution.actorUserId,
+    personId: resolution.personId,
+    status: resolution.reject ? "REJECTED" as const : "RESOLVED" as const,
+    note: resolution.note,
+    expectedPayload: item.payload,
+  };
+  if (resolution.reject || item.status === "RESOLVED" || item.status === "REJECTED") {
+    return resolveSyncReviewRecord(decision);
   }
 
-  // Do not rely on the review UI to protect historical customer data. A direct
-  // submission must recheck the current scoped identity before any mutation.
   if (item.entityType === "customer" && await restrictCustomerReviewForDisplay(organizationId, {
-    entityType: item.entityType,
-    externalSystem: item.externalSystem,
-    externalId: item.externalId,
-    payload: item.payload,
+    entityType: item.entityType, externalSystem: item.externalSystem, externalId: item.externalId, payload: item.payload,
   })) {
     throw new Error("Kunduppgifterna kan inte behandlas eftersom identiteten är skyddad eller inte kunde kontrolleras.");
   }
@@ -528,64 +534,19 @@ export async function resolveReviewItem(
     if (matches.length !== 1 || matches[0].protectedIdentity) throw new Error("Välj en tillgänglig person i den här organisationen.");
   }
 
-  if (item.entityType === "customer" && resolution.personId) {
-    const existing=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",item.externalId);
-    if(existing?.personId && existing.personId!==resolution.personId) throw new Error("Kund-ID har redan en annan identitetskoppling.");
-    await upsertExternalReferenceRecord({
-      organizationId,
-      externalSystem: item.externalSystem,
-      entityType: "customer",
-      externalId: item.externalId,
-      personId: resolution.personId,
-      syncStatus: "synced",
+  if (item.entityType === "invoice") {
+    if (!resolution.personId) throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
+    const payload = item.payload as unknown as ExternalInvoice;
+    const mapping = await findExternalReferenceRecord(organizationId, item.externalSystem, "customer", payload.externalCustomerId);
+    if (mapping?.personId !== resolution.personId) {
+      throw new Error("Kundkopplingen måste först bekräftas separat under kundgranskning. Ingen koppling har ändrats.");
+    }
+    let receipt: Awaited<ReturnType<typeof resolveSyncReviewRecord>> | undefined;
+    const result = await upsertExternalInvoice(organizationId, item.externalSystem, payload, {
+      commitReview: async invoicePlan => { receipt = await resolveSyncReviewRecord({ ...decision, invoicePlan }); },
     });
-    const {applyInboundCustomerEvent}=await import("@/lib/repositories/inbound-webhook-records");
-    const payload=item.payload as {phone?:string,address?:string};
-    if(payload.phone!==undefined || payload.address!==undefined){
-      const result=await applyInboundCustomerEvent({organizationId,provider:item.externalSystem,externalId:item.externalId,data:{phone:payload.phone,address:payload.address}});
-      if(result==="review") throw new Error("Kundändringen kräver fortfarande granskning.");
-    }
-  } else if (item.entityType === "invoice") {
-    if (resolution.personId) {
-      const payload = item.payload as unknown as ExternalInvoice;
-      const mapping=await findExternalReferenceRecord(organizationId,item.externalSystem,"customer",payload.externalCustomerId);
-      if(mapping?.personId!==resolution.personId) {
-        throw new Error("Kundkopplingen måste först bekräftas separat under kundgranskning. Ingen koppling har ändrats.");
-      }
-      const result = await upsertExternalInvoice(organizationId, item.externalSystem, payload);
-      if (result === "review") throw new Error("Fakturan kräver fortfarande granskning.");
-    } else {
-      throw new Error("Välj en person innan fakturan kan behandlas på nytt.");
-    }
-  } else if (item.entityType === "contract") {
-    if (resolution.personId) throw new Error("Avtalsreferenser ska granskas utan ett separat personval.");
-    const {applyInboundContractReference}=await import("@/lib/repositories/inbound-webhook-records");
-    const payload=item.payload as {externalContractId?:string,contractNumber?:string};
-    if(!payload.externalContractId || !payload.contractNumber || !await applyInboundContractReference({organizationId,provider:item.externalSystem,externalContractId:payload.externalContractId,contractNumber:payload.contractNumber})) throw new Error("Avtalsreferensen är fortfarande inte entydig.");
-  } else if (item.entityType === "payment") {
-    const payload = item.payload as unknown as ExternalPayment;
-    const result = await upsertExternalPayment(organizationId, item.externalSystem, payload);
-    if (result === "review") throw new Error("Betalningen kräver fortfarande granskning.");
-  } else {
-    throw new Error("Posten saknar uppgifterna som krävs för att slutföra granskningen.");
+    if (result === "review" || !receipt) throw new Error("Fakturan kräver fortfarande granskning.");
+    return receipt;
   }
-
-  const resolved = await resolveSyncReviewRecord({
-    organizationId,
-    itemId: item.id,
-    actorUserId: resolution.actorUserId,
-    status: "RESOLVED",
-    note: resolution.note,
-  });
-
-  await audit({
-    organizationId,
-    userId: resolution.actorUserId,
-    action: "sync_review_resolved",
-    entityType: "sync_review_item",
-    entityId: item.id,
-    after: { personId: resolution.personId ?? null, rejected: resolution.reject ?? false },
-  });
-
-  return resolved;
+  return resolveSyncReviewRecord(decision);
 }

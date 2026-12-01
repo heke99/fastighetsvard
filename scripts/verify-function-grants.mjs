@@ -197,6 +197,7 @@ const serviceOnlyRpcNames = new Set([
   "dispatch_outbox_webhooks",
   "fail_idempotent_operation",
   "persist_external_invoice",
+  "apply_sync_review_decision",
   "provision_staff_user",
   "update_staff_access",
   "review_staff_role_change",

@@ -329,13 +329,12 @@ export async function finishIntegrationSyncJob(input: {
   return data as unknown as Row;
 }
 
-export async function getPendingSyncReview(organizationId: string, itemId: string) {
+export async function getSyncReviewRecord(organizationId: string, itemId: string) {
   const { data, error } = await createAdminClient()
     .from("SyncReviewItem")
     .select("id,entityType,externalSystem,externalId,payload,status")
     .eq("organizationId", organizationId)
     .eq("id", itemId)
-    .eq("status", "PENDING")
     .maybeSingle();
   if (error) fail("Integrationsgranskningspost", error);
   return data as unknown as Row | null;
@@ -347,22 +346,34 @@ export async function resolveSyncReviewRecord(input: {
   actorUserId: string;
   status: "RESOLVED" | "REJECTED";
   note?: string;
+  personId?: string;
+  expectedPayload?: unknown;
+  invoicePlan?: { contractId: string | null; unitId: string | null; creditsInvoiceId: string | null; status: InvoiceStatus };
 }) {
-  const { data, error } = await createAdminClient()
-    .from("SyncReviewItem")
-    .update({
-      status: input.status,
-      resolvedByUserId: input.actorUserId,
-      resolvedAt: new Date().toISOString(),
-      resolutionNote: input.note ?? null,
-    })
-    .eq("organizationId", input.organizationId)
-    .eq("id", input.itemId)
-    .eq("status", "PENDING")
-    .select("id,status")
-    .single();
-  if (error) fail("Lös integrationsgranskningspost", error);
-  return data as unknown as Row;
+  const { data, error } = await createAdminClient().rpc("apply_sync_review_decision", {
+    p_organization_id: input.organizationId, p_item_id: input.itemId, p_actor_user_id: input.actorUserId,
+    p_reject: input.status === "REJECTED", p_person_id: input.personId ?? null, p_note: input.note ?? null,
+    p_expected_payload: input.expectedPayload ?? null, p_invoice_plan: input.invoicePlan ?? null,
+  });
+  if (error) {
+    const messages: Record<string, string> = {
+      sync_review_not_found: "Granskningsposten hittades inte.",
+      sync_review_payload_changed: "Granskningsposten har ändrats. Ladda om sidan.",
+      sync_review_decision_conflict: "Granskningsposten har redan behandlats med ett annat beslut.",
+      sync_review_customer_protected: "Kunduppgifterna kan inte behandlas eftersom identiteten är skyddad.",
+      sync_review_customer_bound: "Kund-ID har redan en annan identitetskoppling.",
+      sync_review_person_unavailable: "Välj en tillgänglig person i den här organisationen.",
+      sync_review_contract_ambiguous: "Avtalsreferensen är fortfarande inte entydig.",
+      sync_review_customer_mapping_required: "Kundkopplingen måste först bekräftas separat under kundgranskning. Ingen koppling har ändrats.",
+      sync_review_invoice_unresolved: "Fakturan kräver fortfarande granskning.",
+      sync_review_payment_unresolved: "Betalningen kräver fortfarande granskning.",
+    };
+    throw new Error(messages[error.message] ?? "Granskningsbeslutet kunde inte bekräftas.");
+  }
+  if (!data || data.id !== input.itemId || data.status !== input.status) {
+    throw new Error("Granskningsbeslutet saknar en verifierbar kvittens.");
+  }
+  return data as { id: string; status: "RESOLVED" | "REJECTED" };
 }
 
 /** Verify that an explicit invoice contract actually belongs to the billed party. */

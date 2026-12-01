@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   applyExternalPayment: vi.fn(),
   findExternalReferenceRecord: vi.fn(),
   findIntegrationPersonMatches: vi.fn(),
-  getPendingSyncReview: vi.fn(),
+  getSyncReviewRecord: vi.fn(),
   persistExternalInvoiceRecord: vi.fn(),
   upsertExternalReferenceRecord: vi.fn(),
   resolveSyncReviewRecord: vi.fn(),
@@ -45,7 +45,7 @@ describe("FAD-241: failed invoice review does not remap customers", () => {
   const payload = { externalId:"invoice",externalCustomerId:"customer",externalContractId:"unmapped-contract",status:"sent" };
   const item = { id:"review", entityType:"invoice",externalSystem:"provider",externalId:"invoice",payload };
   it("rejects a mismatched selection before any domain write", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.findIntegrationPersonMatches.mockResolvedValue([{id:"selected",protectedIdentity:false}]);
     mocks.findExternalReferenceRecord.mockResolvedValue({personId:"existing"});
     await expect(resolveReviewItem("org","review",{actorUserId:"staff",personId:"selected"})).rejects.toThrow("Ingen koppling har ändrats");
@@ -54,11 +54,11 @@ describe("FAD-241: failed invoice review does not remap customers", () => {
     expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
   });
   it("keeps a review pending when the invoice still cannot be matched", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.findIntegrationPersonMatches.mockResolvedValue([{id:"selected",protectedIdentity:false}]);
     mocks.findExternalReferenceRecord.mockImplementation(async (_org,_provider,type) => type === "customer" ? {personId:"selected"} : null);
     await expect(resolveReviewItem("org","review",{actorUserId:"staff",personId:"selected"})).rejects.toThrow("Fakturan kräver fortfarande granskning");
-    expect(mocks.queueSyncReviewRecord).toHaveBeenCalled();
+    expect(mocks.queueSyncReviewRecord).not.toHaveBeenCalled();
     expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
     expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();
     expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe("FAD-143: direct customer review resolution", () => {
   const item = { id: "review", entityType: "customer", externalSystem: "provider",
     externalId: "customer", payload: { email: "fixture@example.invalid" } };
   it("cannot remap a protected identity by submitting a different person", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.findExternalReferenceRecord.mockResolvedValue(null);
     mocks.findIntegrationPersonMatches.mockResolvedValue([{ id: "protected", protectedIdentity: true }]);
     await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
@@ -111,7 +111,7 @@ describe("FAD-143: direct customer review resolution", () => {
     expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
   });
   it("leaves the review pending when the identity check fails", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.findExternalReferenceRecord.mockRejectedValue(new Error("lookup failed"));
     await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
       .rejects.toThrow("lookup failed");
@@ -119,7 +119,7 @@ describe("FAD-143: direct customer review resolution", () => {
     expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();
   });
   it("retains deliberate rejection without reading protected contact data", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.resolveSyncReviewRecord.mockResolvedValue({ id: "review", status: "REJECTED" });
     await expect(resolveReviewItem("org", "review", { actorUserId: "staff", reject: true }))
       .resolves.toMatchObject({ status: "REJECTED" });
@@ -127,18 +127,19 @@ describe("FAD-143: direct customer review resolution", () => {
     expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
   });
   it("keeps an ordinary, unmatched customer eligible for explicit resolution", async () => {
-    mocks.getPendingSyncReview.mockResolvedValue(item);
+    mocks.getSyncReviewRecord.mockResolvedValue(item);
     mocks.findExternalReferenceRecord.mockResolvedValue(null);
     mocks.findIntegrationPersonMatches.mockImplementation(async (_org, field) =>
       field === "id" ? [{ id: "selected", protectedIdentity: false }] : []);
     mocks.resolveSyncReviewRecord.mockResolvedValue({ id: "review", status: "RESOLVED" });
     await expect(resolveReviewItem("org", "review", { actorUserId: "staff", personId: "selected" }))
       .resolves.toMatchObject({ status: "RESOLVED" });
-    expect(mocks.upsertExternalReferenceRecord).toHaveBeenCalledWith(expect.objectContaining({ personId: "selected", organizationId: "org" }));
+    expect(mocks.resolveSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({ personId: "selected", organizationId: "org" }));
+    expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
   });
 });
 
-it("FAD-046: a missing payment invoice leaves the review open",async()=>{mocks.getPendingSyncReview.mockResolvedValue({id:"review",entityType:"payment",externalSystem:"provider",externalId:"payment",payload:{externalId:"payment",externalInvoiceId:"missing",amount:100,paidAt:"2026-11-30T00:00:00Z",currency:"SEK"}});mocks.applyExternalPayment.mockResolvedValue({status:"review",reason:"invoice_not_found"});await expect(resolveReviewItem("org","review",{actorUserId:"staff"})).rejects.toThrow("Betalningen kräver fortfarande granskning");expect(mocks.resolveSyncReviewRecord).not.toHaveBeenCalled();});
+it("FAD-046: a missing payment invoice leaves the review open",async()=>{mocks.getSyncReviewRecord.mockResolvedValue({id:"review",entityType:"payment",externalSystem:"provider",externalId:"payment",payload:{externalId:"payment",externalInvoiceId:"missing",amount:100,paidAt:"2026-11-30T00:00:00Z",currency:"SEK"}});mocks.resolveSyncReviewRecord.mockRejectedValue(new Error("Betalningen kräver fortfarande granskning."));await expect(resolveReviewItem("org","review",{actorUserId:"staff"})).rejects.toThrow("Betalningen kräver fortfarande granskning");expect(mocks.applyExternalPayment).not.toHaveBeenCalled();});
 
 it("FAD-199: existing invoice with a changed external customer is reviewed without altering any money or contract",async()=>{mocks.findExternalReferenceRecord.mockImplementation(async(_org,_provider,type)=>type==="invoice"?{invoiceId:"invoice-local"}:type==="customer"?{personId:"other"}:null);mocks.getIntegrationInvoice.mockResolvedValue({id:"invoice-local",personId:"original",contractId:"contract",unitId:"unit",currency:"SEK"});const invoice={externalId:"invoice",invoiceNumber:"100",externalCustomerId:"customer",invoiceDate:"2026-11-30",dueDate:"2026-12-30",totalAmount:123,status:"sent" as const};await expect(upsertExternalInvoice("org","provider",invoice)).resolves.toBe("review");expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({entityType:"invoice",reason:expect.stringContaining("externa kund har ändrats")}));expect(mocks.persistExternalInvoiceRecord).not.toHaveBeenCalled();});
 
