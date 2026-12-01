@@ -10,7 +10,7 @@ export default async function Page({
 }) {
   return ListingSearchPage({
     title: "Lediga bostäder",
-    description: "Sök och filtrera bland våra publicerade hyreslägenheter.",
+    description: "Här hittar du våra annonserade hyreslägenheter. Använd filtren för att hitta en bostad som passar dig.",
     category: "RENTAL",
     basePath: "/lediga-bostader",
     searchParams: await searchParams,

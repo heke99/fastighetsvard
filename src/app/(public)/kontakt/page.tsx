@@ -11,7 +11,7 @@ export default function ContactPage() {
       <header className="rounded-2xl bg-brand-900 p-6 text-white sm:p-10">
         <p className="text-sm font-medium text-brand-100">Vi hjälper dig</p>
         <h1 className="mt-2 text-3xl font-bold sm:text-4xl">Kontakta oss</h1>
-        <p className="mt-3 max-w-2xl leading-relaxed text-brand-50">Söker du en bostad, vill du anmäla ett fel eller har du frågor om ditt boende? Välj rätt kontaktväg nedan.</p>
+        <p className="mt-3 max-w-2xl leading-relaxed text-brand-50">Vill du hyra hos oss, anmäla ett fel eller få hjälp med en fråga om ditt boende? Här hittar du våra kontaktuppgifter och formulär.</p>
       </header>
 
       <section aria-labelledby="contact-urgent" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
@@ -24,7 +24,7 @@ export default function ContactPage() {
       <div className="mt-8 grid items-stretch gap-4 sm:grid-cols-2" aria-label="Välj kontaktväg">
         <section id="uthyrning" aria-labelledby="leasing-heading" className="card flex min-w-0 scroll-mt-28 flex-col p-5 sm:p-6">
           <h2 id="leasing-heading" className="text-xl font-bold text-stone-900">Uthyrning</h2>
-          <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">Söker du en bostad? Berätta vad du söker utan att skapa konto. För lokaler, se lediga lokaler eller kontakta uthyrningen. En intresseanmälan är inte en bindande ansökan.</p>
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">Berätta vilken bostad du söker genom att lämna en intresseanmälan. Du behöver inte skapa ett konto. Söker du en lokal kan du se våra lediga lokaler eller kontakta uthyrningen. En intresseanmälan är inte en bindande ansökan.</p>
           <div className="mt-5 flex flex-col gap-2">
             <Link href="/intresseanmalan" className="btn-primary min-h-11 w-full justify-center text-center">Gör en intresseanmälan</Link>
             <Link href="/lediga-bostader" className="btn-secondary min-h-11 w-full justify-center text-center">Lediga bostäder</Link>
@@ -35,7 +35,7 @@ export default function ContactPage() {
 
         <section id="felanmalan" aria-labelledby="maintenance-heading" className="card flex min-w-0 scroll-mt-28 flex-col p-5 sm:p-6">
           <h2 id="maintenance-heading" className="text-xl font-bold text-stone-900">Felanmälan</h2>
-          <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">Anmäl fel i din bostad, lokal eller fastighet. Du behöver inte ha ett konto. Har du redan gjort en anmälan via Mina sidor kan du följa den där.</p>
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-stone-600">Berätta för oss om något är fel i din bostad, lokal eller fastighet. Formuläret kan användas utan konto. Har du anmält felet via Mina sidor kan du följa ditt ärende där.</p>
           <div className="mt-5 flex flex-col gap-2">
             <Link href="/felanmalan" className="btn-primary min-h-11 w-full justify-center text-center">Gör en felanmälan</Link>
             <Link href="/mina-sidor/felanmalan" className="btn-secondary min-h-11 w-full justify-center text-center">Mina felanmälningar</Link>
@@ -46,7 +46,7 @@ export default function ContactPage() {
 
         <section id="kundtjanst" aria-labelledby="support-heading" className="card min-w-0 scroll-mt-28 p-5 sm:p-6">
           <h2 id="support-heading" className="text-xl font-bold text-stone-900">Kundtjänst</h2>
-          <p className="mt-2 text-sm text-stone-600">Frågor om hyra, fakturor, avtal eller annat som rör ditt boende.</p>
+          <p className="mt-2 text-sm text-stone-600">Kontakta oss om du har frågor om hyran, en faktura, ditt avtal eller annat som rör ditt boende.</p>
           <p className="mt-3 text-sm font-medium text-stone-700">Vardagar 08–11</p>
           {brand.phone && <p className="text-sm"><a href={`tel:${brand.phone.href}`} className="inline-flex min-h-11 items-center font-medium text-brand-700 underline">{brand.phone.display}</a></p>}
           <p className="text-sm"><a href={`mailto:${brand.supportEmail}`} className="inline-flex min-h-11 items-center break-all font-medium text-brand-700 underline">{brand.supportEmail}</a></p>
@@ -64,7 +64,7 @@ export default function ContactPage() {
             <p>{brand.legalName}</p><p>{brand.postalAddress}</p>
             <p>Org.nr {brand.organizationNumber}</p>
           </address>
-          <p className="mt-4 text-sm text-stone-600">Kontakta oss inför ett besök.</p>
+          <p className="mt-4 text-sm text-stone-600">Hör av dig innan du besöker oss.</p>
           <Link href="/vara-fastigheter" className="mt-4 inline-flex min-h-11 items-center font-semibold text-brand-700 underline">Se våra fastigheter</Link>
         </section>
       </div>

@@ -8,11 +8,11 @@ export const metadata = { title: "Vanliga frågor" };
 const faqs: { q: string; a: ReactNode }[] = [
   {
     q: "Hur ansöker jag om en lägenhet?",
-    a: <>Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>, öppna annonsen och skapa ett konto för att skicka en formell ansökan. Du kan följa ansökan på Mina sidor.</>,
+    a: <>Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>, öppna annonsen för den bostad du är intresserad av och skapa ett konto för att skicka din ansökan. Sedan kan du följa ansökan på Mina sidor.</>,
   },
   {
     q: "Kan jag anmäla intresse utan konto?",
-    a: <>Ja, fyll i vår <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">intresseanmälan</Link>. Berätta vad du söker. Det är inte en reservation eller en formell ansökan om en specifik bostad.</>,
+    a: <>Ja, fyll i vår <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">intresseanmälan</Link>. Berätta vilken bostad du söker. En intresseanmälan är inte en reservation eller en ansökan om en viss bostad.</>,
   },
   {
     q: "Kan jag söka ny lägenhet fast jag redan hyr hos er?",
@@ -20,15 +20,15 @@ const faqs: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Var hittar jag mina fakturor?",
-    a: "Under Mina sidor → Mina fakturor. Fakturorna hämtas från vårt ekonomisystem och visar OCR, förfallodatum, belopp och betalningsstatus.",
+    a: "Logga in på Mina sidor och välj Mina fakturor. Där visas de fakturor som finns tillgängliga från vårt ekonomisystem, med OCR-nummer, förfallodatum, belopp och betalningsstatus.",
   },
   {
     q: "Hur säger jag upp mitt avtal?",
-    a: "Logga in på Mina sidor, öppna ditt avtal och välj Säg upp avtal. Systemet visar din uppsägningstid och räknar ut tidigaste möjliga slutdatum.",
+    a: "Logga in på Mina sidor, öppna ditt avtal och välj Säg upp avtal. Där ser du din uppsägningstid och det tidigaste möjliga slutdatumet, som beräknas automatiskt.",
   },
   {
     q: "Hur gör jag en felanmälan?",
-    a: <>Använd vårt <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmälningsformulär</Link> utan konto eller anmäl via Mina sidor för att följa ärendet där. Vid akuta fel, vänta inte på formulärsvar. <EmergencyContact /></>,
+    a: <>Använd vårt <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmälningsformulär</Link> utan konto eller anmäl via Mina sidor för att följa ärendet där. Vid akuta fel ska du inte vänta på svar från formuläret. <EmergencyContact /></>,
   },
   {
     q: "Var hittar jag boendereglerna?",
@@ -36,7 +36,7 @@ const faqs: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Vad krävs för att bli godkänd som hyresgäst?",
-    a: "Vi gör en samlad bedömning av inkomst, referenser och eventuella betalningsanmärkningar. Krav kan variera per objekt och framgår i annonsens kravprofil.",
+    a: "Vi gör en samlad bedömning av inkomst, referenser och eventuella betalningsanmärkningar. Kraven kan variera mellan olika bostäder och lokaler. Du ser vad som gäller i annonsen.",
   },
   {
     q: "Hur behandlar ni mina personuppgifter?",
