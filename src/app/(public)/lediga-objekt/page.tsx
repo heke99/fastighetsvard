@@ -10,7 +10,7 @@ export default async function Page({
 }) {
   return ListingSearchPage({
     title: "Lediga bostäder och lokaler",
-    description: "Sök och filtrera bland våra publicerade bostäder och lokaler.",
+    description: "Här finns våra aktuella annonser för bostäder och lokaler. Använd filtren för att anpassa din sökning.",
     basePath: "/lediga-objekt",
     searchParams: await searchParams,
   });

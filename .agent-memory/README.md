@@ -38,6 +38,11 @@ Never store credentials, `.env` contents, tokens, private keys, personal
 numbers, tenant documents, customer data, production rows, full conversations,
 chain of thought, large terminal logs or source-file copies here.
 
+## Public website wording (2026-12-01)
+
+- `public-language-20261201.md`: landlord voice, preserved public information,
+  unchanged form behavior and release continuation.
+
 ## Current completion batch (2026-12-01)
 
 - `fad-completion-20261201.md`: integrated 196/220/237 work and exact verification boundaries.

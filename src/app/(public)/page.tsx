@@ -86,12 +86,12 @@ export default async function HomePage() {
         <div className="relative mx-auto max-w-7xl px-4 pb-32 pt-16 sm:px-6 sm:pb-32 sm:pt-24">
           <div className="max-w-2xl">
             <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">
-              Hitta hem hos FaddeBo
+              Din hyresvärd i Östergötland
             </h1>
             <div className="mt-5 space-y-3 text-lg leading-relaxed text-brand-100">
               <p>
-                FaddeBo förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge
-                – alltid med fokus på trygghet, energieffektivitet och personlig service.
+                Vi på FaddeBo förvaltar bostäder och lokaler i Vadstena, Boxholm och Skänninge.
+                Vi arbetar för ett tryggt boende, låg energianvändning och personlig service.
               </p>
 
             </div>
@@ -136,7 +136,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Felanmälan</span>
-              <span className="block text-sm text-stone-500">Anmäl fel utan konto</span>
+              <span className="block text-sm text-stone-500">Gör en felanmälan utan konto</span>
             </span>
           </Link>
           <Link href="/intresseanmalan" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
@@ -162,13 +162,13 @@ export default async function HomePage() {
 
       <Section
         id="featured"
-        title="Utvalda objekt"
+        title="Utvalda bostäder och lokaler"
         moreHref="/lediga-objekt?featured=1"
-        moreLabel="Alla utvalda objekt"
+        moreLabel="Se alla utvalda annonser"
         listings={featured}
         favoriteIds={data.favoriteIds}
       />
-      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga publicerade bostäder. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
+      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu har vi inga bostäder annonserade. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
       <Section
         id="uthyrning"
         title="Lediga bostäder"
@@ -191,7 +191,7 @@ export default async function HomePage() {
         <section aria-labelledby="kommande" className="bg-white">
           <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
             <h2 id="kommande" className="mb-5 text-xl font-bold text-stone-900 sm:text-2xl">
-              Kommande lediga objekt
+              Snart ledigt
             </h2>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {data.upcoming.map((u) => (
@@ -213,7 +213,7 @@ export default async function HomePage() {
             </ul>
             <p className="mt-4 text-sm text-stone-500">
               Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
-              för att söka bland publicerade objekt och spara en sökning.
+              för att se våra aktuella bostadsannonser och spara din sökning.
             </p>
           </div>
         </section>
@@ -222,7 +222,7 @@ export default async function HomePage() {
       {/* Senast publicerade */}
       <Section
         id="senaste"
-        title="Senast publicerade"
+        title="Nya annonser"
         moreHref="/lediga-objekt"
         moreLabel="Fler bostäder och lokaler"
         listings={latest}
@@ -244,9 +244,9 @@ export default async function HomePage() {
               med fokus på trygga hem, låg energianvändning och personlig service.
             </p>
             <p className="mt-3 leading-relaxed text-stone-600">
-              På Mina sidor kan hyresgäster se avtal och fakturor, skicka
-              felanmälningar och följa sina ärenden. Bostadssökande kan skapa
-              profil, spara favoriter och följa sina ansökningar. Du kan också <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
+              Som hyresgäst har du dina avtal och tillgängliga fakturor samlade på Mina sidor.
+              Där kan du också göra en felanmälan och följa ditt ärende. Söker du bostad kan du
+              skapa en profil, spara favoriter och följa dina ansökningar. Du kan också <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
             </p>
             <Link href="/kontakt" className="btn-primary mt-6">
               Kontakta oss
@@ -259,22 +259,22 @@ export default async function HomePage() {
                 <dt className="font-semibold text-stone-900">Hur ansöker jag om en lägenhet?</dt>
                 <dd className="mt-1 text-sm text-stone-600">
                   Skapa ett konto, öppna annonsen och klicka på &quot;Ansök&quot;. Du kan
-                  ansöka även om du redan hyr en bostad av oss – ange då gärna att
-                  det gäller intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
+                  ansöka även om du redan hyr en bostad hos oss. Ange då gärna att
+                  du vill byta bostad inom FaddeBo, så kallad intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
                 </dd>
               </div>
               <div className="card p-4">
                 <dt className="font-semibold text-stone-900">Var hittar jag mina fakturor?</dt>
                 <dd className="mt-1 text-sm text-stone-600">
-                  Under Mina sidor → Mina fakturor visas fakturor som finns tillgängliga för ditt konto.
+                  Logga in på Mina sidor och välj Mina fakturor. Där hittar du de fakturor som finns tillgängliga för ditt konto.
                 </dd>
               </div>
               <div className="card p-4">
                 <dt className="font-semibold text-stone-900">Hur säger jag upp mitt avtal?</dt>
                 <dd className="mt-1 text-sm text-stone-600">
                   Logga in på Mina sidor, öppna ditt avtal och välj &quot;Säg upp
-                  avtal&quot;. Systemet räknar automatiskt ut tidigaste utflyttningsdatum
-                  utifrån din uppsägningstid.
+                  avtal&quot;. Du får då se det tidigaste utflyttningsdatumet,
+                  som beräknas automatiskt utifrån din uppsägningstid.
                 </dd>
               </div>
             </dl>
