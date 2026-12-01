@@ -1,3 +1,5 @@
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
+
 const stockholmOffset = new Intl.DateTimeFormat("en", {
   timeZone: "Europe/Stockholm",
   timeZoneName: "longOffset",
@@ -17,8 +19,11 @@ export function listingDeadline(date: string): string {
 }
 
 export function formatListingDeadline(value: Date | string): string {
-  const instant = typeof value === "string" && !/(?:Z|[+-]\d\d(?::?\d\d)?)$/i.test(value)
-    ? new Date(`${value}Z`)
-    : new Date(value);
-  return Number.isFinite(instant.getTime()) ? instant.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }) : "Datum saknas";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = utcTimestampForClient(value + "T00:00:00Z");
+    return day ? value : "Datum saknas";
+  }
+  const timestamp = typeof value === "string" ? utcTimestampForClient(value) : undefined;
+  const instant = typeof value === "string" ? (timestamp ? new Date(timestamp) : null) : value;
+  return instant && Number.isFinite(instant.getTime()) ? instant.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }) : "Datum saknas";
 }

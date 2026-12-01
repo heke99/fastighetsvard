@@ -78,3 +78,15 @@ describe("authoritative signing resend availability", () => {
     expect(error).not.toBeInstanceOf(SigningCodeRateLimitError); expect(error.retryAt).toBeUndefined(); expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
   });
 });
+
+it("FAD121/234: update accepts only the new canonical identity and original version receipt",async()=>{
+  const input={organizationId:"org",personId:"person",id:"original",name:"Test",criteria:{basePath:"/lokaler",rentMax:"08000.00"},expectedUpdatedAt:"2026-11-30T12:00:00"};
+  const updatedAt="2026-11-30T12:01:00.123456";
+  for(const receipt of [null,{id:"other",updatedAt},{id:"other",updatedAt:"invalid"}]){
+    mocks.rpc.mockResolvedValueOnce({data:receipt,error:null});
+    expect(await updateMySavedSearch(input)).toMatchObject({status:503});
+  }
+  mocks.rpc.mockImplementationOnce(async (_name:unknown,args:{p_next_id:string})=>({data:{id:args.p_next_id,updatedAt},error:null}));
+  expect(await updateMySavedSearch(input)).toMatchObject({data:{id:expect.stringMatching(/^[a-f0-9]{64}$/),updatedAt}});
+  expect(mocks.rpc).toHaveBeenLastCalledWith("update_my_saved_search",expect.objectContaining({p_criteria:{basePath:"/lokaler",rentMax:"8000"}}));
+});

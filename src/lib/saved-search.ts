@@ -18,7 +18,13 @@ export function normalizeSavedSearch(values: Record<string, unknown>) {
     if (field==="sort") { if (sorts.includes(value) && !(sale && value.startsWith("rent_")) && !(!sale && value.startsWith("price_"))) criteria[field]=value; continue; }
     if (field==="moveIn") { const date = new Date(value+"T00:00:00Z"); if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===value) criteria[field]=value; continue; }
     if (textFields.includes(field)) { criteria[field]=value.slice(0,200); continue; }
-    if (/^-?\d+(?:\.\d+)?$/.test(value)) { const n=Number(value); if(Number.isFinite(n) && Math.abs(n)<=1000000000 && (field==="floorMin" || n>=0)) criteria[field]=String(n); }
+    if (/^-?\d+(?:\.\d+)?$/.test(value)) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || Math.abs(n) > 1000000000 || (field !== "floorMin" && n < 0)) continue;
+      if (field === "rooms" && (n < 1 || !Number.isInteger(n * 2))) continue;
+      if (field === "floorMin" && !Number.isInteger(n)) continue;
+      criteria[field] = String(n);
+    }
   }
   return criteria;
 }
@@ -66,4 +72,14 @@ export function describeSavedSearch(criteria: Record<string, unknown>) {
   }
   if (sort) parts.push(sortLabels[sort]);
   return parts.join(" · ");
+}
+
+/** A category switch permanently removes values unavailable in the new form. */
+export function changeSavedSearchCategory(criteria: Record<string, unknown>, basePath: string) {
+  return normalizeSavedSearch({ ...criteria, basePath });
+}
+export function savedSearchReceiptId(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const id = (value as Record<string, unknown>).id;
+  return typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? id : undefined;
 }

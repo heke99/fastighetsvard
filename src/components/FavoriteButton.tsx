@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { favoriteUpdates } from "@/lib/favorite-updates";
+import { favoriteResponseMatches, favoriteUpdates } from "@/lib/favorite-updates";
 import { favoriteLoginHref } from "@/lib/favorite-login";
 
 export function FavoriteButton({
@@ -26,29 +26,33 @@ export function FavoriteButton({
     setFavorite(initialFavorite);
   }, [initialFavorite, listingId]);
 
-  useEffect(() => favoriteUpdates.subscribe(listingId, update => {
+  useEffect(() => {
+    setError(null);
+    return favoriteUpdates.subscribe(listingId, update => {
     setPending(update.pending);
     if (update.pending) setError(null);
     if (update.favorite !== undefined) setFavorite(update.favorite);
     if (update.error) setError(update.error);
-  }), [listingId]);
+    });
+  }, [listingId]);
 
   async function toggle() {
     if ((removeOnly && !favorite) || !favoriteUpdates.begin(listingId)) return;
+    const desired = !favorite;
     try {
       const response = await fetch("/api/auth/favorites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ listingId, favorite: !favorite }),
+        body: JSON.stringify({ listingId, favorite: desired }),
       });
       if (response.status === 401) {
         router.push(favoriteLoginHref(listingHref));
         return;
       }
       if (!response.ok) throw new Error();
-      const { favorite: nextFavorite } = await response.json();
-      if (typeof nextFavorite !== "boolean") throw new Error();
-      favoriteUpdates.resolve(listingId, nextFavorite);
+      const result = await response.json();
+      if (!favoriteResponseMatches(result, desired)) throw new Error();
+      favoriteUpdates.resolve(listingId, desired);
       router.refresh();
     } catch {
       favoriteUpdates.fail(listingId,"Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
@@ -60,7 +64,7 @@ export function FavoriteButton({
   if (removeOnly) {
     return (
       <div>
-        <button type="button" onClick={toggle} disabled={pending || !favorite} className="btn-secondary">
+        <button type="button" onClick={toggle} disabled={pending || !favorite} aria-busy={pending} className="btn-secondary">
           {pending ? "Tar bort …" : "Ta bort favorit"}
         </button>
         {error && <p role="alert" className="form-error">{error}</p>}

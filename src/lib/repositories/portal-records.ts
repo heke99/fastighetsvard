@@ -1,6 +1,8 @@
 import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { sha256 } from "@/lib/crypto";
+import { normalizeSavedSearch, savedSearchReceiptId } from "@/lib/saved-search";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { invoiceDateRange, type PortalInvoiceFilters } from "@/lib/portal-invoice-filters";
@@ -83,16 +85,21 @@ export async function getMySavedSearch(personId: string, id: string) {
 
 export async function updateMySavedSearch(input: { organizationId: string; personId: string; id: string; name: string; criteria: Record<string, string>; expectedUpdatedAt: string }) {
   const client = await createServerSupabaseClient();
-  const nextId = sha256(JSON.stringify([input.organizationId, input.personId, input.criteria]));
+  const criteria = normalizeSavedSearch(input.criteria);
+  const nextId = sha256(JSON.stringify([input.organizationId, input.personId, criteria]));
   const { data, error } = await client.rpc("update_my_saved_search", {
-    p_id: input.id, p_next_id: nextId, p_name: input.name, p_criteria: input.criteria, p_expected_updated_at: input.expectedUpdatedAt,
+    p_id: input.id, p_next_id: nextId, p_name: input.name, p_criteria: criteria, p_expected_updated_at: input.expectedUpdatedAt,
   });
   if (error) {
     const conflict = error.code === "PT409" || error.code === "23505";
     const missing = error.code === "P0002";
     return { error: conflict ? (error.message.includes("already_exists") ? "En sökning med dessa filter finns redan sparad. Öppna den från listan." : "Sökningen har ändrats. Ladda om listan innan du sparar igen.") : missing ? "Sökningen finns inte längre." : "Sökningen kunde inte sparas. Försök igen.", status: conflict ? 409 : missing ? 404 : 500 };
   }
-  return { data: data as { id: string; updatedAt: string } };
+  const receipt = data as { id?: unknown; updatedAt?: unknown } | null;
+  if (savedSearchReceiptId(receipt) !== nextId || typeof receipt?.updatedAt !== "string" || !utcTimestampForClient(receipt.updatedAt)) {
+    return { error: "Sparandet kunde inte bekräftas. Kontrollera listan innan du försöker igen.", status: 503 };
+  }
+  return { data: { id: nextId, updatedAt: receipt.updatedAt } };
 }
 
 const INVOICE_COLUMNS = [
@@ -604,8 +611,9 @@ export async function createMySavedSearch(input: {
   criteria: Record<string, string>;
 }) {
   const supabase = await createServerSupabaseClient();
-  // The criteria are normalized in a stable order before reaching this repository.
-  const id = sha256(JSON.stringify([input.organizationId, input.personId, input.criteria]));
+  // Canonicalize at the persistence boundary as well as the public route.
+  const criteria = normalizeSavedSearch(input.criteria);
+  const id = sha256(JSON.stringify([input.organizationId, input.personId, criteria]));
   const { data, error } = await supabase
     .from("SavedSearch")
     .upsert({
@@ -613,12 +621,15 @@ export async function createMySavedSearch(input: {
       organizationId: input.organizationId,
       personId: input.personId,
       name: input.name,
-      criteria: input.criteria,
+      criteria,
       emailAlerts: false,
     }, { onConflict: "id", ignoreDuplicates: true })
     .select("id");
   if (error) fail("Skapa bevakning", error);
-  return { id, created: data.length > 0 };
+  if (!Array.isArray(data) || data.length > 1 || (data.length === 1 && data[0].id !== id)) {
+    throw new Error("Sparandet kunde inte bekräftas.");
+  }
+  return { id, created: data.length === 1 };
 }
 
 export async function deleteMySavedSearch(personId: string, id: string) {
@@ -644,7 +655,7 @@ export async function getMyGdprExport(organizationId: string, personId: string) 
 
 export async function hasMySavedSearch(organizationId:string, personId:string, criteria:Record<string,string>) {
  const client=await createServerSupabaseClient();
- const id=sha256(JSON.stringify([organizationId,personId,criteria]));
+ const id=sha256(JSON.stringify([organizationId,personId,normalizeSavedSearch(criteria)]));
  const {data,error}=await client.from("SavedSearch").select("id").eq("id",id).eq("personId",personId).maybeSingle();
  if(error) fail("Sparad sökning",error);
  return Boolean(data);

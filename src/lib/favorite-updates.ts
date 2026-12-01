@@ -15,7 +15,7 @@ export function createFavoriteUpdates() {
       const group = listeners.get(id) ?? new Set<Listener>();
       group.add(listener); listeners.set(id, group);
       listener(active.get(id) ?? { pending: false });
-      return () => { group.delete(listener); if (!group.size) listeners.delete(id); };
+      return () => { group.delete(listener); if (!group.size && listeners.get(id) === group) listeners.delete(id); };
     },
     begin(id: string) {
       if (active.has(id)) return false;
@@ -42,3 +42,8 @@ export function createFavoriteUpdates() {
 }
 
 export const favoriteUpdates = createFavoriteUpdates();
+
+/** An explicit set request must not acknowledge the opposite state. */
+export function favoriteResponseMatches(value: unknown, desired: boolean): boolean {
+  return !!value && typeof value === "object" && (value as Record<string, unknown>).favorite === desired;
+}
