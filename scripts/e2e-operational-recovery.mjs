@@ -242,10 +242,21 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await staff.getByRole("link",{name:"Fortsätt redigera och publicera",exact:true}).waitFor();
     const media=await admin.from("UnitMedia").select("id,url,sortOrder").eq("unitId",unit).order("sortOrder").order("id");
     assert.equal(media.error,null);assert.equal(media.data.length,10);
+    console.log("FAD acceptance upload persisted PASS: one draft and 10 stored media records");
     const slug=runFixtureSql('SELECT slug FROM public."Listing" WHERE id='+q(listing));
     const publicPath="/annons/"+encodeURIComponent(slug);
-    assert.equal((await guest.request.get(app+publicPath)).status(),404,"Draft listing is not public");
-    assert.equal((await guest.request.get(app+"/api/media/annons/"+media.data[0].id)).status(),404,"Draft media is not public");
+    // Next App Router may stream the not-found boundary with HTTP 200.
+    // Require the real unavailable UI, absence of private data and denied bytes.
+    async function assertUnavailable(privateDescription){
+      const response=await guest.goto(app+publicPath,{waitUntil:"networkidle"});
+      assert.ok([200,404].includes(response?.status()),"Unavailable listing returns an expected document response");
+      await guest.getByRole("heading",{name:"Annonsen är inte tillgänglig",exact:true}).waitFor();
+      assert.equal(await guest.getByRole("heading",{name:token,exact:true}).count(),0);
+      assert.equal(await guest.getByText(privateDescription,{exact:true}).count(),0);
+      assert.equal(await guest.getByRole("link",{name:"Ansök om objektet",exact:true}).count(),0);
+      for(const image of media.data)assert.equal((await guest.request.get(app+"/api/media/annons/"+image.id)).status(),404,"Private image must remain inaccessible");
+    }
+    await assertUnavailable("Synthetic listing acceptance description, never published on a hosted site.");
     console.log("FAD acceptance listing/upload PASS: 1 draft, 10 media rows, anonymous draft denied");
     const editPath="/admin/annonser?hantera="+encodeURIComponent(listing);
     await visit(staff,editPath);
@@ -284,8 +295,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await visit(staff,editPath);
     await staff.getByRole("button",{name:"Avpublicerad",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("UNPUBLISHED"),"Unpublication persisted");
-    assert.equal((await guest.request.get(app+publicPath)).status(),404);
-    for(const image of media.data)assert.equal((await guest.request.get(app+"/api/media/annons/"+image.id)).status(),404);
+    await assertUnavailable("Updated synthetic description with ten images.");
     assert.deepEqual(errors,[]);
     console.log("FAD acceptance unpublication/access PASS: applicant denied staff editor, listing and all 10 images no longer public");
   }finally{for(const context of contexts)await context.close();await browser.close();}
