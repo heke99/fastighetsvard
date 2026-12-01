@@ -196,6 +196,7 @@ const serviceOnlyRpcNames = new Set([
   "persist_external_invoice",
   "provision_staff_user",
   "update_staff_access",
+  "review_staff_role_change",
   "list_document_retention_review",
   "purge_retained_maintenance_document",
   "provision_supplier",
