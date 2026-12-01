@@ -179,3 +179,9 @@ The incident runbook documents which routes use per-request authorization and wh
 ## FV-GR-036 import termination
 
 Active import jobs now retain whether their source was removed after the retention deadline or by an operator's cancellation, with expiry taking precedence after the deadline. The log shows created and unprocessed counts, and old jobs without a persisted reason retain an explicit unknown reason. Local SQL acceptance proved durable cancellation and automatic expiry, removal of source data, and existing 500-row retry behavior. The regular Chromium scenario checks cancellation and the new summary.
+
+## FV-GR-052 release evidence
+
+Read-only production Supabase transaction confirmed 142 migrations and latest `20261201093427`. The set exactly matches main `b0efead`. The 17 additional PR migration versions `20261201200000` through `20261201201600` are absent from production, as expected before deployment. A separate build of `b0efead` passed a local Chromium smoke on the migrated schema for public routes and a committed guest maintenance intake. The release gates still require exact candidate CI, post-migration readback and any additional rollback flows required for the release.
+
+FV-GR-059 arose when the guest receipt recovery added two cases that disable form editing and the old source test asserted the literal pending-only expression. The test now checks the complete condition. The real interrupted-response browser scenario also proves the behavior after a successful commit.
