@@ -937,6 +937,6 @@ await verifySigningPackage({ admin, app, organizationId: signingOrg, tenant: att
 await verifyListingMediaRuntime({ app, admin, runFixtureSql });
 
 await verifyImportBrowser({ app, admin, createAccount, runFixtureSql });
+await verifySavedStateBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyRentalOccupancyBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql });
-await verifySavedStateBrowser({ app, admin, createAccount, runFixtureSql });
