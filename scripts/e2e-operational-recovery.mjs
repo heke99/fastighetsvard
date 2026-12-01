@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
@@ -298,5 +299,94 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await assertUnavailable("Updated synthetic description with ten images.");
     assert.deepEqual(errors,[]);
     console.log("FAD acceptance unpublication/access PASS: applicant denied staff editor, listing and all 10 images no longer public");
+    // Republish the same actual listing and exercise the continuous leasing journey.
+    await visit(staff,editPath);
+    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Republication persisted");
+    const {data:person,error:personError}=await admin.from("Person").select("id,organizationId").eq("email",applicant.email).single();
+    assert.equal(personError,null);assert.equal(person.organizationId,org);
+    await visit(other,publicPath+"/ansok");
+    await other.locator('select[name="employment"]').selectOption("student");
+    await other.locator('input[name="monthlyIncome"]').fill("30000");
+    await other.locator('input[name="consent"]').check();
+    await other.getByRole("button",{name:"Skicka ansökan",exact:true}).click();
+    const appFilter='"listingId"='+q(listing)+' AND "mainApplicantPersonId"='+q(person.id);
+    const application=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Application" WHERE '+appFilter),v=>Boolean(v),"Application persisted");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Application" WHERE '+appFilter),"1");
+    await other.waitForURL(/\/mina-sidor\/ansokningar\?skickad=/);
+    const detail="/admin/ansokningar/"+encodeURIComponent(application);
+    const appStatus=()=>runFixtureSql('SELECT status FROM public."Application" WHERE id='+q(application));
+    assert.equal(appStatus(),"SUBMITTED");
+    for(const next of ["RECEIVED","UNDER_REVIEW"]){
+      await visit(staff,detail);
+      const action=staff.locator('form:has(input[name="toStatus"][value="'+next+'"])');
+      await action.locator('button[type="submit"]').click();
+      await awaitValue(appStatus,exact(next),"Application transition "+next);
+    }
+    await visit(staff,detail);
+    const send=staff.locator("form").filter({has:staff.getByRole("button",{name:"Skicka erbjudande",exact:true})});
+    await send.locator('input[name="confirm"]').check();
+    await send.getByRole("button",{name:"Skicka erbjudande",exact:true}).click();
+    await awaitValue(appStatus,exact("OFFER_SENT"),"Offer sent");
+    const offer=runFixtureSql('SELECT id FROM public."Offer" WHERE "applicationId"='+q(application)+' AND status=\'SENT\'');
+    assert.ok(offer);
+    await visit(other,"/mina-sidor/ansokningar/"+encodeURIComponent(application));
+    await other.getByRole("button",{name:"Acceptera erbjudandet",exact:true}).click();
+    await other.getByRole("button",{name:"Bekräfta och acceptera",exact:true}).click();
+    const contract=await awaitValue(()=>runFixtureSql('SELECT coalesce("contractId",\'\') FROM public."Offer" WHERE id='+q(offer)),v=>Boolean(v),"Accepted offer created contract");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Contract" WHERE "unitId"='+q(unit)),"1");
+    assert.equal(Number(runFixtureSql('SELECT rent::text FROM public."Contract" WHERE id='+q(contract))),6250);
+    assert.equal(appStatus(),"CONTRACT_SENT");
+    const contractStatus=()=>runFixtureSql('SELECT status FROM public."Contract" WHERE id='+q(contract));
+    assert.equal(contractStatus(),"SENT_FOR_SIGNING");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Reservation" WHERE "contractId"='+q(contract)+' AND status=\'ACTIVE\''),"1");
+    console.log("FAD acceptance application/offer PASS: browser submission, staff review, offer, applicant acceptance, frozen rent and one contract/reservation");
+    const signingPath="/admin/avtal/"+encodeURIComponent(contract)+"/signering";
+    await visit(staff,signingPath);
+    await staff.locator('input[name="source"]').setInputFiles({name:"acceptance-contract.pdf",mimeType:"application/pdf",buffer:createSigningPdfFixture()});
+    await staff.getByRole("button",{name:"Publicera signeringsunderlag",exact:true}).click();
+    const source=await awaitValue(async()=>{
+      const r=await applicant.client.rpc("current_contract_signing_source",{p_contract_id:contract});
+      assert.equal(r.error,null);
+      return r.data;
+    },v=>Boolean(v?.canSign&&v?.documentHash&&v?.versionId),"Applicant sees published signing source");
+    await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
+    assert.equal((await other.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0")).status(),200);
+    assert.equal((await guest.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0",{maxRedirects:0})).status()===200,false,"Anonymous signing file denied");
+    // Delivery is a synthetic local receipt, as no external OTP mail is sent in CI.
+    // The authenticated signature itself still goes through the real canonical RPC.
+    const hash=createHash("sha256").update(randomUUID()).digest("hex");
+    const challenge=await admin.rpc("create_signing_challenge",{p_contract_id:contract,p_person_id:person.id,p_code_hash:hash,p_destination_hash:createHash("sha256").update(applicant.email).digest("hex"),p_expires_at:new Date(Date.now()+300000).toISOString()});
+    assert.equal(challenge.error,null);assert.ok(challenge.data?.challengeId);
+    const delivery=await admin.rpc("confirm_signing_challenge_delivery",{p_challenge_id:challenge.data.challengeId});
+    assert.equal(delivery.error,null);assert.equal(delivery.data,true);
+    const signed=await applicant.client.rpc("verify_contract_source_signing_challenge",{p_challenge_id:challenge.data.challengeId,p_contract_id:contract,p_document_hash:source.documentHash,p_code_hash:hash});
+    assert.equal(signed.error,null);assert.equal(signed.data?.ok,true);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ContractSignature" WHERE "contractId"='+q(contract)),"1");
+    assert.equal(contractStatus(),"SIGNED");
+    await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
+    await other.getByText("Du har signerat avtalet.",{exact:true}).waitFor();
+    await visit(staff,signingPath);
+    const finalForm=staff.locator("form").filter({has:staff.getByRole("button",{name:"Kontrasignera avtalet",exact:true})});
+    await finalForm.locator('input[name="confirm"]').check();
+    await finalForm.getByRole("button",{name:"Kontrasignera avtalet",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT ("landlordCountersignedAt" IS NOT NULL AND "finalDocumentHash" IS NOT NULL)::text FROM public."Contract" WHERE id='+q(contract)),exact("true"),"Countersignature and final document stored");
+    await visit(staff,"/admin/avtal?avtal="+encodeURIComponent(contract));
+    const activation=staff.locator('form:has(input[name="toStatus"][value="ACTIVE"])');
+    await activation.locator('input[name="confirm"]').check();
+    await activation.locator('button[type="submit"]').click();
+    await awaitValue(contractStatus,exact("ACTIVE"),"Contract activation persisted");
+    assert.equal(runFixtureSql('SELECT status FROM public."Unit" WHERE id='+q(unit)),"RENTED");
+    assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"COMPLETED");
+    assert.equal(runFixtureSql('SELECT status FROM public."Reservation" WHERE "contractId"='+q(contract)),"CONVERTED");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."PersonRole" WHERE "personId"='+q(person.id)+' AND role=\'TENANT\''),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."MoveInCase" WHERE "contractId"='+q(contract)),"1");
+    assert.equal(appStatus(),"CLOSED");
+    await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
+    await other.getByText("Du har signerat avtalet.",{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);
+    console.log("FAD acceptance leasing PASS: same listing/application/contract, actual PDF publication, verified signature with synthetic delivery, browser countersignature/activation, tenant role, rented unit and one move-in case");
+
   }finally{for(const context of contexts)await context.close();await browser.close();}
 }
