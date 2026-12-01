@@ -10,17 +10,38 @@ import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/rela
 
 type Row = Record<string, any>;
 
-function publicRelatedPerson(row:Row):Row { return row.protectedIdentity ? {id:row.id,firstName:"Skyddad",lastName:"person",protectedIdentity:true,email:null,phone:null} : row; }
+function publicRelatedPerson(row:Row):Row { return row.protectedIdentity !== false ? {id:row.id,firstName:"Skyddad",lastName:"person",protectedIdentity:true,email:null,phone:null} : row; }
 
 function fail(operation: string, error: { code?: string } | null): never {
   throw new Error(`${operation} misslyckades (${error?.code ?? "database_error"}).`);
+}
+
+/** Recover stale URL pages without reporting a nonempty organization as empty. */
+async function verifiedAdminPageTotal(
+  count: number | null,
+  error: { code?: string } | null,
+  operation: string,
+  recount: () => PromiseLike<{ count: number | null; error: { code?: string } | null }>,
+) {
+  if (error && error.code !== "PGRST103") fail(operation, error);
+  if (error?.code === "PGRST103" && count == null) {
+    const first = await recount();
+    if (first.error && first.error.code !== "PGRST103") fail(operation, first.error);
+    count = first.count;
+  }
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error(`${operation}: antalet poster kunde inte verifieras.`);
+  }
+  return count;
 }
 
 function groupBy(rows: Row[], key: string) {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
     const id = String(row[key]);
-    grouped.set(id, [...(grouped.get(id) ?? []), row]);
+    const bucket = grouped.get(id);
+    if (bucket) bucket.push(row);
+    else grouped.set(id, [row]);
   }
   return grouped;
 }
@@ -138,11 +159,11 @@ export async function listAdminProperties(organizationId: string, search?: strin
   if (propertyId) query = query.eq("id", propertyId);
   const { data, error, count } = await query.order("city").order("name").order("id")
     .range(propertyId ? 0 : (page - 1) * pageSize, propertyId ? 0 : page * pageSize - 1);
-  if (error && error.code !== "PGRST103") fail("Fastigheter", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Fastigheter", () => query.range(0, 0));
   return {
     items: ((data ?? []) as unknown as Row[]).map(property => ({ ...property, _count: {
       units: Number(property.unitCount?.[0]?.count ?? 0), buildings: Number(property.buildingCount?.[0]?.count ?? 0),
-    } })) as Row[], total: count ?? 0,
+    } })) as Row[], total: pageTotal,
   };
 }
 
@@ -331,7 +352,7 @@ export async function listAdminListings(
       ? Promise.resolve({ data: [], error: null })
       : unitOptionsQuery.order("unitNumber", { ascending: true }).order("id", { ascending: true }).limit(50),
   ]);
-  if (error && error.code !== "PGRST103") fail("Annonslista", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Annonslista", () => listingsQuery.range(0, 0));
   if (unitOptionError) fail("Annonsobjekt", unitOptionError);
   const listings = (data ?? []) as unknown as Row[];
   const unitIds = [...new Set(listings.map((row) => row.unitId).filter(Boolean))];
@@ -370,7 +391,7 @@ export async function listAdminListings(
       },
     })) as Row[],
     units: (unitOptions ?? []) as unknown as Row[],
-    total: count ?? 0,
+    total: pageTotal,
   };
 }
 
@@ -394,7 +415,7 @@ export async function listAdminApplications(
     .order("createdAt", { ascending: false })
     .order("id", { ascending: true })
     .range(options.offset, options.offset + options.limit - 1);
-  if (error && error.code !== "PGRST103") fail("Ansökningar", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Ansökningar", () => query.range(0, 0));
   const applications = (data ?? []) as unknown as Row[];
   const ids = applications.map((row) => String(row.id));
   const listingIds = [...new Set(applications.map((row) => row.listingId).filter(Boolean))];
@@ -457,7 +478,7 @@ export async function listAdminApplications(
       members: memberGroups.get(String(application.id)) ?? [],
       offers: offerGroups.get(String(application.id)) ?? [],
     })) as Row[],
-    total: count ?? 0,
+    total: pageTotal,
   };
 }
 
@@ -533,7 +554,7 @@ export async function listAdminContracts(organizationId: string, status?: string
     query = query.in("status", ["SIGNED", "ACTIVE"]).gte("startDate", today).lte("startDate", endDate);
   } else if(status==="awaiting_signature") query=query.in("status",["SENT_FOR_SIGNING","PARTIALLY_SIGNED"]); else if(status && ["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].includes(status)) query=query.eq("status",status);
   const { data, error, count } = await query.order("createdAt", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
-  if (error && error.code !== "PGRST103") fail("Avtalsadministration", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Avtalsadministration", () => query.range(0, 0));
   const contracts = (data ?? []) as unknown as Row[];
   const ids = contracts.map((row) => String(row.id));
   const unitIds = [...new Set(contracts.map((row) => row.unitId).filter(Boolean))];
@@ -586,7 +607,7 @@ export async function listAdminContracts(organizationId: string, status?: string
     unit: unitMap.get(String(contract.unitId)) ?? null,
     parties: partyGroups.get(String(contract.id)) ?? [],
     externalReferences: referenceGroups.get(String(contract.id)) ?? [],
-  })) as Row[], total: count ?? 0 };
+  })) as Row[], total: pageTotal };
 }
 
 export async function listAdminInvoices(organizationId: string, status?: string, page = 1, personId?: string, invoiceId?: string, requestedPageSize = 50) {
@@ -600,7 +621,7 @@ export async function listAdminInvoices(organizationId: string, status?: string,
   if (personId) query = query.eq("personId", personId);
   if(status==="overdue_group") query=query.in("status",["OVERDUE","REMINDED","COLLECTION"]); else if(status && ["DRAFT","SENT","PARTIALLY_PAID","PAID","OVERDUE","REMINDED","COLLECTION","CREDITED","CANCELLED","DISPUTED"].includes(status)) query=query.eq("status",status);
   const { data, error, count } = await query.order("invoiceDate", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
-  if (error && error.code !== "PGRST103") fail("Fakturaadministration", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Fakturaadministration", () => query.range(0, 0));
   const invoices = (data ?? []) as unknown as Row[];
   const ids = invoices.map((row) => String(row.id));
   const personIds = [...new Set(invoices.map((row) => row.personId).filter(Boolean))];
@@ -634,7 +655,7 @@ export async function listAdminInvoices(organizationId: string, status?: string,
     person: persons.get(String(invoice.personId)) ?? null,
     contract: contracts.get(String(invoice.contractId)) ?? null,
     externalReferences: references.get(String(invoice.id)) ?? [],
-  })) as Row[], total: count ?? 0 };
+  })) as Row[], total: pageTotal };
 }
 
 export async function listAdminMaintenance(
@@ -708,7 +729,7 @@ export async function listAdminMaintenance(
       unit: units.get(String(request.unitId)) ?? null,
       property: properties.get(String(request.propertyId)) ?? null,
       person: persons.get(String(request.personId)) ?? null,
-      contactPhone: persons.get(String(request.personId))?.protectedIdentity ? null : request.contactPhone,
+      contactPhone: request.personId != null && persons.get(String(request.personId))?.protectedIdentity !== false ? null : request.contactPhone,
       workOrders: workOrders.get(String(request.id)) ?? [],
       attachments: documents.get(String(request.id)) ?? [],
     })) as Row[],
@@ -739,7 +760,7 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
       .range((page-1)*pageSize,page*pageSize-1),
     listUnitPropertyChoices(organizationId),
   ]);
-  if (error && error.code !== "PGRST103") fail("Objektadministration", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Objektadministration", () => query.range(0, 0));
   if (propertyError) fail("Objektfastigheter", propertyError);
   const units = (data ?? []) as unknown as Row[];
   const unitIds = units.map((row) => String(row.id));
@@ -791,7 +812,7 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
       contracts: contractGroups.get(String(unit.id)) ?? [],
     })) as Row[],
     properties: (propertyData ?? []) as unknown as Row[],
-    total: count ?? 0,
+    total: pageTotal,
   };
 }
 
@@ -808,7 +829,7 @@ export async function listAdminTerminations(organizationId: string, page = 1, up
   }
   const { data, error, count } = await query
     .order("requestedAt", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
-  if (error && error.code !== "PGRST103") fail("Uppsägningar", error);
+  const pageTotal = await verifiedAdminPageTotal(count, error, "Uppsägningar", () => query.range(0, 0));
   const rows = (data ?? []) as unknown as Row[];
   const contractIds = [...new Set(rows.map((row) => row.contractId).filter(Boolean))];
   const personIds = [...new Set(rows.map((row) => row.requestedByPersonId).filter(Boolean))];
@@ -851,7 +872,7 @@ export async function listAdminTerminations(organizationId: string, page = 1, up
     moveOut: moveOuts.get(row.id) ?? null,
     contract: contractMap.get(String(row.contractId)) ?? null,
     requestedBy: persons.get(String(row.requestedByPersonId)) ?? null,
-  })) as Row[], total: count ?? 0 };
+  })) as Row[], total: pageTotal };
 }
 
 function escapeAdminSearch(search: string) {
@@ -1205,27 +1226,28 @@ export async function listAdminWebhooks(organizationId: string, pages={subscript
     .select("id,subscriptionId,eventType,status,attempts,lastAttemptAt,lastStatusCode,lastError,deliveredAt,createdAt,subscription:WebhookSubscription!WebhookDelivery_subscriptionId_fkey(id,url,isActive,organizationId)",{count:"exact"})
     .eq("organizationId",organizationId).eq("subscription.organizationId",organizationId);
   if (failedOnly) deliveryQuery = deliveryQuery.in("status", ["FAILED", "DEAD_LETTER"]);
-  const [subscriptionResult, deliveryResult, inboundResult] = await Promise.all([
-    admin.from("WebhookSubscription")
+  const subscriptionQuery = admin.from("WebhookSubscription")
       .select("id,url,events,isActive,disabledAt,disabledReason,retiredAt,createdAt,deliveryCount:WebhookDelivery!WebhookDelivery_subscriptionId_fkey(count)",{count:"exact"})
-      .eq("organizationId",organizationId).eq("deliveryCount.organizationId",organizationId)
-      .order("createdAt",{ascending:false}).order("id").range(...range(pages.subscriptions)),
-    deliveryQuery
-      .order("createdAt",{ascending:false}).order("id").range(...range(pages.deliveries)),
-    admin.from("InboundWebhookEvent")
+      .eq("organizationId",organizationId).eq("deliveryCount.organizationId",organizationId);
+  const inboundQuery = admin.from("InboundWebhookEvent")
       .select("id,provider,eventId,eventType,signatureValid,processedAt,processingError,createdAt",{count:"exact"})
-      .eq("organizationId",organizationId)
-      .order("createdAt",{ascending:false}).order("id").range(...range(pages.inbound)),
+      .eq("organizationId",organizationId);
+  const [subscriptionResult, deliveryResult, inboundResult] = await Promise.all([
+    subscriptionQuery.order("createdAt",{ascending:false}).order("id").range(...range(pages.subscriptions)),
+    deliveryQuery.order("createdAt",{ascending:false}).order("id").range(...range(pages.deliveries)),
+    inboundQuery.order("createdAt",{ascending:false}).order("id").range(...range(pages.inbound)),
   ]);
-  if(subscriptionResult.error && subscriptionResult.error.code !== "PGRST103") fail("Webhook-prenumerationer",subscriptionResult.error);
-  if(deliveryResult.error && deliveryResult.error.code !== "PGRST103") fail("Webhook-leveranser",deliveryResult.error);
-  if(inboundResult.error && inboundResult.error.code !== "PGRST103") fail("Inkommande webhooks",inboundResult.error);
+  const [subscriptionTotal,deliveryTotal,inboundTotal] = await Promise.all([
+    verifiedAdminPageTotal(subscriptionResult.count,subscriptionResult.error,"Webhook-prenumerationer",()=>subscriptionQuery.range(0,0)),
+    verifiedAdminPageTotal(deliveryResult.count,deliveryResult.error,"Webhook-leveranser",()=>deliveryQuery.range(0,0)),
+    verifiedAdminPageTotal(inboundResult.count,inboundResult.error,"Inkommande webhooks",()=>inboundQuery.range(0,0)),
+  ]);
   const subscriptions=((subscriptionResult.data??[]) as unknown as Row[]).map(({deliveryCount,...row})=>({...row,_count:{deliveries:Number(deliveryCount?.[0]?.count??0)}}));
   return {
     subscriptions:subscriptions as Row[],
     deliveries:((deliveryResult.data??[]) as unknown as Row[]).map(row=>({...row,subscription:row.subscription?.organizationId===organizationId?row.subscription:null})) as Row[],
     inboundEvents:(inboundResult.data??[]) as unknown as Row[],
-    totals:{subscriptions:subscriptionResult.count??0,deliveries:deliveryResult.count??0,inbound:inboundResult.count??0}
+    totals:{subscriptions:subscriptionTotal,deliveries:deliveryTotal,inbound:inboundTotal}
   };
 }
 
@@ -1239,28 +1261,24 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
     .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt,managed,itemsTotal,nextAttemptAt,log,connection:IntegrationConnection!IntegrationSyncJob_connectionId_fkey(name,organizationId)",{count:"exact"})
     .eq("organizationId", organizationId);
   if (failedOnly) jobQuery = jobQuery.eq("status", "FAILED");
-  const [connectionResult, jobResult, reviewResult, personResult] = await Promise.all([
-    admin
-      .from("IntegrationConnection")
+  const connectionQuery = admin.from("IntegrationConnection")
       .select("id,provider,name,isActive,settings,lastSyncAt,createdAt,updatedAt",{count:"exact"})
-      .eq("organizationId", organizationId)
-      .order("createdAt", { ascending: false })
-      .order("id").range(...range(pages.connections)),
-    jobQuery
-      .order("createdAt", { ascending: false })
-      .order("id").range(...range(pages.jobs)),
-    admin
-      .from("SyncReviewItem")
+      .eq("organizationId", organizationId);
+  const reviewQuery = admin.from("SyncReviewItem")
       .select("id,syncJobId,entityType,externalSystem,externalId,payload,reason,status,createdAt",{count:"exact"})
       .eq("organizationId", organizationId)
-      .eq("status", "PENDING")
-      .order("createdAt", { ascending: true })
-      .order("id").range(...range(pages.reviews)),
+      .eq("status", "PENDING");
+  const [connectionResult, jobResult, reviewResult, personResult] = await Promise.all([
+    connectionQuery.order("createdAt",{ascending:false}).order("id").range(...range(pages.connections)),
+    jobQuery.order("createdAt",{ascending:false}).order("id").range(...range(pages.jobs)),
+    reviewQuery.order("createdAt",{ascending:true}).order("id").range(...range(pages.reviews)),
     personQuery.order("lastName").order("id").limit(50),
   ]);
-  if (connectionResult.error && connectionResult.error.code !== "PGRST103") fail("Integrationsanslutningar", connectionResult.error);
-  if (jobResult.error && jobResult.error.code !== "PGRST103") fail("Integrationsjobb", jobResult.error);
-  if (reviewResult.error && reviewResult.error.code !== "PGRST103") fail("Integrationsgranskning", reviewResult.error);
+  const [connectionTotal,jobTotal,reviewTotal] = await Promise.all([
+    verifiedAdminPageTotal(connectionResult.count,connectionResult.error,"Integrationsanslutningar",()=>connectionQuery.range(0,0)),
+    verifiedAdminPageTotal(jobResult.count,jobResult.error,"Integrationsjobb",()=>jobQuery.range(0,0)),
+    verifiedAdminPageTotal(reviewResult.count,reviewResult.error,"Integrationsgranskning",()=>reviewQuery.range(0,0)),
+  ]);
   if (personResult.error) fail("Integrationspersoner", personResult.error);
   const connections = (connectionResult.data ?? []) as unknown as Row[];
   return {
@@ -1271,7 +1289,7 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
     })) as Row[],
     reviewItems: (reviewResult.data ?? []) as unknown as Row[],
     persons: personResult.data ?? [],
-    totals: { connections: connectionResult.count ?? 0, jobs: jobResult.count ?? 0, reviews: reviewResult.count ?? 0, persons: personResult.count ?? 0 },
+    totals: { connections: connectionTotal, jobs: jobTotal, reviews: reviewTotal, persons: personResult.count ?? 0 },
   };
 }
 
