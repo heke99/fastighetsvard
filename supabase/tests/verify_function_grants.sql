@@ -173,7 +173,9 @@ BEGIN
     'public.current_person_application_prefill()',
     'public.preview_current_staff_message(text,boolean)',
     'public.preview_current_staff_message(text,boolean,integer)',
+    'public.preview_current_staff_message(text,boolean,integer,text)',
     'public.send_current_staff_message(text,text,text,boolean,text,text)',
+    'public.send_current_staff_message(text,text,text,boolean,text,text,text)',
     'public.current_staff_message_history(integer,integer)',
 
     'public.current_staff_maintenance_queue(jsonb,integer,integer)',
@@ -261,10 +263,13 @@ DECLARE
     'public.resolve_guest_maintenance_location(text,text,text,timestamp without time zone,boolean)'::regprocedure::oid,
     'public.preview_current_staff_message(text,boolean)'::regprocedure::oid,
     'public.preview_current_staff_message(text,boolean,integer)'::regprocedure::oid,
+    'public.preview_current_staff_message(text,boolean,integer,text)'::regprocedure::oid,
     'public.send_current_staff_message(text,text,text,boolean,text,text)'::regprocedure::oid,
+    'public.send_current_staff_message(text,text,text,boolean,text,text,text)'::regprocedure::oid,
     'public.current_staff_message_history(integer,integer)'::regprocedure::oid,
     -- Internal helper has no external caller, including service_role.
-    'public.staff_message_recipients(text,boolean)'::regprocedure::oid
+    'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
+    'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid
   ];
 BEGIN
   FOREACH v_function IN ARRAY v_session_only LOOP

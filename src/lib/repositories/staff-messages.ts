@@ -13,7 +13,7 @@ export class StaffMessageError extends Error {
 function fail(error: { code?: string; message?: string }): never {
   if (error.code === "PT409") throw new StaffMessageError("Mottagarna har ändrats sedan förhandsgranskningen. Granska mottagarna på nytt innan du skickar.", true);
   if (error.code === "42501") throw new StaffMessageError("Behörighet saknas. Logga in igen om sessionen har gått ut.", true);
-  if (error.code === "P0002") throw new StaffMessageError("Fastigheten är inte tillgänglig. Välj en fastighet igen.", true);
+  if (error.code === "P0002") throw new StaffMessageError("Fastigheten eller byggnaden är inte tillgänglig. Välj målgruppen igen.", true);
   if (error.message?.includes("staff_message_no_recipients")) throw new StaffMessageError("Det finns inga aktuella mottagare för utskicket.", true);
   if (error.code === "23505") throw new StaffMessageError("Utskicket har redan använts för ett annat innehåll. Öppna ett nytt meddelande.", true);
   throw new StaffMessageError("Utskicket kunde inte bekräftas. Dina uppgifter finns kvar. Kontrollera utskickshistoriken innan du försöker igen.");
@@ -28,13 +28,28 @@ export async function staffMessagePropertyChoices() {
     return afterId === null ? query : query.gt("id", afterId);
   });
   if (result.error) throw new Error("Fastigheterna kunde inte läsas.");
-  return (result.data ?? []).sort((left, right) => left.name.localeCompare(right.name, "sv"));
+  const buildings = await readAllRelationRows(afterId => {
+    const query = createAdminClient().from("Building").select("id,propertyId,name,address")
+      .eq("organizationId", actor.organizationId!).order("id").limit(RELATION_PAGE_SIZE);
+    return afterId === null ? query : query.gt("id", afterId);
+  });
+  if (buildings.error) throw new Error("Byggnaderna kunde inte läsas.");
+  const byProperty = new Map<string, NonNullable<typeof buildings.data>>();
+  for (const building of buildings.data ?? []) {
+    const items = byProperty.get(building.propertyId) ?? [];
+    items.push(building);
+    byProperty.set(building.propertyId, items);
+  }
+  return (result.data ?? []).map(property => ({
+    ...property, buildings: (byProperty.get(property.id) ?? []).sort((left, right) => left.name.localeCompare(right.name, "sv")),
+  })).sort((left, right) => left.name.localeCompare(right.name, "sv"));
 }
 
 export async function previewStaffMessage(draft: StaffMessageDraft, recipientPage = 1): Promise<StaffMessagePreview> {
   await requirePermission("messages", "create");
   const client = await createServerSupabaseClient();
-  const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important, p_page: recipientPage });
+  const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important, p_page: recipientPage,
+    ...(draft.buildingId ? { p_building_id: draft.buildingId } : {}) });
   if (result.error) fail(result.error);
   return { ...result.data, draft } as StaffMessagePreview;
 }
@@ -45,6 +60,7 @@ export async function sendStaffMessage(draft: StaffMessageDraft, snapshot: strin
   const result = await client.rpc("send_current_staff_message", {
     p_property_id: draft.propertyId, p_subject: draft.subject, p_body: draft.body, p_important: draft.important,
     p_snapshot: snapshot, p_operation_id: operationId,
+    ...(draft.buildingId ? { p_building_id: draft.buildingId } : {}),
   });
   if (result.error) fail(result.error);
   return result.data as StaffMessageReceipt;

@@ -1,6 +1,7 @@
-export interface StaffMessageDraft { propertyId: string; subject: string; body: string; important: boolean }
+export interface StaffMessageDraft { propertyId: string; buildingId?: string; subject: string; body: string; important: boolean }
 export interface StaffMessagePreview {
   propertyName: string;
+  buildingName?: string | null;
   recipientCount: number;
   excludedByPreference: number;
   recipientPage: number;
@@ -17,7 +18,7 @@ export interface StaffMessageFormState {
 }
 export interface StaffMessageHistoryItem {
   id: string; subject: string; body: string; isImportant: boolean; recipientCount: number;
-  createdAt: string; propertyName: string; storedCount: number; readCount: number; reachableCount: number; manualFollowUpCount: number; actorName: string;
+  createdAt: string; propertyName: string; buildingName?: string | null; storedCount: number; readCount: number; reachableCount: number; manualFollowUpCount: number; actorName: string;
 }
 
 export const STAFF_MESSAGE_TEMPLATES = [
@@ -27,7 +28,7 @@ export const STAFF_MESSAGE_TEMPLATES = [
 ] as const;
 
 export function sameStaffMessageDraft(left: StaffMessageDraft, right: StaffMessageDraft) {
-  return left.propertyId === right.propertyId && left.subject.trim() === right.subject.trim()
+  return left.propertyId === right.propertyId && (left.buildingId || "") === (right.buildingId || "") && left.subject.trim() === right.subject.trim()
     && left.body.trim() === right.body.trim() && left.important === right.important;
 }
 

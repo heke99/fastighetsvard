@@ -197,3 +197,7 @@ Staff history distinguishes copies stored, currently reachable verified accounts
 ## FV-GR-042 message audience paging
 
 Preview requests transport at most 50 names and use a stable name/person order. Page navigation checks that the current full audience still matches the reviewed snapshot. The actual send continues to validate every recipient inside its transaction. Under authenticated roles the SQL suite verified 50 and 4 recipients on separate pages, stable snapshots, rejection after an off-page change, and 53 copies after a fresh preview.
+
+## FV-GR-041 building audiences
+
+Staff can select a building within a property. Preview and send share the same database rule and the snapshot identifies the building as well as the full recipient set. Building details are retained in the batch history, and resident messages retain their existing parent-property link. Under authenticated roles the SQL suite proved the scoped audience, denial of a building from another property, stale target rejection, durable replay, and historic building name. Browser verification remains pending.

@@ -7,13 +7,14 @@ import { hasUnfilledMessageTemplate, sameStaffMessageDraft, type StaffMessageFor
 
 const draftSchema = z.object({
   propertyId: z.string().min(1, "Välj fastighet.").max(128),
+  buildingId: z.string().max(128).optional(),
   subject: z.string().trim().min(1, "Ange en rubrik.").max(200, "Rubriken får ha högst 200 tecken."),
   body: z.string().trim().min(1, "Skriv ett meddelande.").max(8000, "Meddelandet får ha högst 8 000 tecken."),
   important: z.boolean(),
 });
 
 export async function staffMessageFormAction(previous: StaffMessageFormState, form: FormData): Promise<StaffMessageFormState> {
-  const parsed = draftSchema.safeParse({ propertyId: form.get("propertyId"), subject: form.get("subject"), body: form.get("body"), important: form.get("important") === "yes" });
+  const parsed = draftSchema.safeParse({ propertyId: form.get("propertyId"), buildingId: form.get("buildingId") || undefined, subject: form.get("subject"), body: form.get("body"), important: form.get("important") === "yes" });
   if (!parsed.success) return { ...previous, status: "error", message: parsed.error.issues[0]?.message ?? "Kontrollera meddelandet." };
   if (hasUnfilledMessageTemplate(parsed.data.subject) || hasUnfilledMessageTemplate(parsed.data.body)) return { ...previous, status: "error", message: "Ersätt mallens markerade uppgifter inom dubbla klamrar innan du granskar eller skickar meddelandet." };
   try {

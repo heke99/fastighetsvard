@@ -243,6 +243,49 @@ BEGIN
 END;
 $audience_pages$;
 
+DO $building_audience$
+DECLARE
+  prefix text := current_setting('ux.message_fixture');
+  preview jsonb;
+  receipt jsonb;
+  operation_id text := gen_random_uuid()::text;
+BEGIN
+  INSERT INTO public."Building"(id,"organizationId","propertyId",name) VALUES
+    (prefix||'-building-a',prefix,prefix||'-property','Hus A'),
+    (prefix||'-building-b',prefix,prefix||'-property','Hus B'),
+    (prefix||'-building-other',prefix,prefix||'-empty','Annat hus');
+  UPDATE public."Unit" SET "buildingId" = prefix||'-building-a' WHERE id = prefix||'-unit-2';
+  UPDATE public."Unit" SET "buildingId" = prefix||'-building-b' WHERE id = prefix||'-unit-1';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  preview := public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-a');
+  IF preview->>'recipientCount' IS DISTINCT FROM '1' OR preview->>'buildingName' IS DISTINCT FROM 'Hus A' THEN
+    RAISE EXCEPTION 'building_preview_scope_incorrect';
+  END IF;
+  BEGIN
+    PERFORM public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-other');
+    RAISE EXCEPTION 'outside_property_building_preview_accepted';
+  EXCEPTION WHEN no_data_found THEN NULL; END;
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-b');
+    RAISE EXCEPTION 'different_building_snapshot_accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  receipt := public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-a');
+  IF receipt IS DISTINCT FROM public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-a') THEN
+    RAISE EXCEPTION 'building_receipt_not_replayed';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items') item
+    WHERE item->>'id'=receipt->>'batchId' AND item->>'buildingName' = 'Hus A') THEN
+    RAISE EXCEPTION 'building_history_missing';
+  END IF;
+  EXECUTE 'RESET ROLE';
+  IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 1
+    OR NOT EXISTS (SELECT 1 FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId'
+      AND "recipientPersonId" = prefix||'-a' AND "relatedEntityId" = prefix||'-property') THEN
+    RAISE EXCEPTION 'building_delivery_scope_incorrect';
+  END IF;
+END;
+$building_audience$;
+
 DO $grants$
 BEGIN
   IF has_function_privilege('anon','public.preview_current_staff_message(text,boolean)','execute')
