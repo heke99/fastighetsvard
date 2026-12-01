@@ -20,7 +20,28 @@ BEGIN
     OR EXISTS(SELECT 1 FROM public.api_tenant_catalog WHERE id=protected_id) THEN RAISE EXCEPTION 'protected_identity_exposed_in_api'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.api_customer_catalog WHERE id=regular_id)
     OR NOT EXISTS(SELECT 1 FROM public.api_tenant_catalog WHERE id=regular_id) THEN RAISE EXCEPTION 'regular_identity_missing'; END IF;
-  IF NOT EXISTS(SELECT 1 FROM public.admin_unit_report_export WHERE id=org_id||'-unit' AND "firstName"='Skyddad' AND "lastName"='person') THEN RAISE EXCEPTION 'protected_name_not_masked'; END IF;
+  UPDATE public."Contract" SET "endDate"=(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date+3 WHERE id=org_id||'-contract';
+  INSERT INTO public."Contract"(id,"organizationId","unitId","contractNumber",status,"startDate",rent)
+    VALUES(org_id||'-future-contract',org_id,org_id||'-unit','FUTURE','ACTIVE',
+      (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date+4,5000);
+  INSERT INTO public."ContractParty"("contractId","personId",role)
+    VALUES(org_id||'-future-contract',regular_id,'TENANT');
+  EXECUTE 'SET LOCAL ROLE service_role';
+  IF NOT EXISTS(SELECT 1 FROM public.admin_unit_report_export WHERE id=org_id||'-unit'
+    AND "contractNumber"='FIXTURE' AND "firstName"='Skyddad' AND "lastName"='person') THEN
+    RAISE EXCEPTION 'current_contract_selection_or_protected_mask_incorrect';
+  END IF;
+  EXECUTE 'RESET ROLE';
+
+  INSERT INTO public."Termination"(id,"organizationId","contractId","requestedByPersonId","desiredMoveOutDate","earliestEndDate","effectiveEndDate",status)
+    SELECT org_id||'-ended', org_id, org_id||'-contract', protected_id, day-1, day-1, day-1, 'CONFIRMED'
+    FROM (SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date AS day) fixture;
+  EXECUTE 'SET LOCAL ROLE service_role';
+  IF NOT EXISTS (SELECT 1 FROM public.admin_unit_report_export WHERE id=org_id||'-unit'
+    AND "contractNumber" IS NULL AND "firstName" IS NULL AND "lastName" IS NULL) THEN
+    RAISE EXCEPTION 'ended_or_future_report_contract_visible';
+  END IF;
+  EXECUTE 'RESET ROLE';
   BEGIN
     PERFORM public.upsert_external_customer(org_id,'Fixture','Protected',addr,null,false,null,null,null,null,'fixture-provider','fixture-external-id');
     RAISE EXCEPTION 'protected_identity_matched';
