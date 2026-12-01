@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), adminRpc: vi.fn()
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: mocks.adminRpc }) }));
-import { listMyApplicationPage, listMyInvoiceHistoryPage, updateMySavedSearch, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
+import { listMyApplicationPage, listMyInvoiceHistoryPage, updateMySavedSearch, deleteMySavedSearch, setMyFavorite, toggleMyFavorite, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 import { createEmailSigningChallenge } from "@/lib/repositories/rental-operations";
 import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
 import { getContractorCalendar } from "@/lib/repositories/contractor-calendar";
@@ -89,4 +89,28 @@ it("FAD121/234: update accepts only the new canonical identity and original vers
   mocks.rpc.mockImplementationOnce(async (_name:unknown,args:{p_next_id:string})=>({data:{id:args.p_next_id,updatedAt},error:null}));
   expect(await updateMySavedSearch(input)).toMatchObject({data:{id:expect.stringMatching(/^[a-f0-9]{64}$/),updatedAt}});
   expect(mocks.rpc).toHaveBeenLastCalledWith("update_my_saved_search",expect.objectContaining({p_criteria:{basePath:"/lokaler",rentMax:"8000"}}));
+});
+
+it("FAD021/162: missing or contradictory favorite RPC receipts cannot acknowledge removal",async()=>{
+  for(const data of [null,undefined,"false",true]){
+    mocks.rpc.mockResolvedValueOnce({data,error:null});
+    await expect(setMyFavorite("listing",false)).rejects.toThrow("kunde inte bekräftas");
+  }
+  mocks.rpc.mockResolvedValueOnce({data:false,error:null});
+  await expect(setMyFavorite("listing",false)).resolves.toBe(false);
+  mocks.rpc.mockResolvedValueOnce({data:null,error:null});
+  await expect(toggleMyFavorite("listing")).rejects.toThrow("kunde inte bekräftas");
+});
+it("FAD022/230: missing or foreign deletion receipts cannot masquerade as idempotent absence",async()=>{
+  const select=vi.fn();
+  const q={delete:()=>q,eq:vi.fn(()=>q),select};
+  mocks.from.mockReturnValue(q);
+  for(const data of [null,[{id:"foreign"}],[{id:"search"},{id:"search"}]]){
+    select.mockResolvedValueOnce({data,error:null});
+    await expect(deleteMySavedSearch("person","search")).rejects.toThrow("kunde inte bekräftas");
+  }
+  select.mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({data:[{id:"search"}],error:null});
+  await expect(deleteMySavedSearch("person","search")).resolves.toBe(false);
+  await expect(deleteMySavedSearch("person","search")).resolves.toBe(true);
+  expect(q.eq).toHaveBeenCalledWith("personId","person");
 });

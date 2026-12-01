@@ -5,16 +5,24 @@ import { sha256 } from "@/lib/crypto";
 import { createMySavedSearch } from "@/lib/repositories/portal-records";
 import { NextRequest } from "next/server";
 
-const { upsert, select } = vi.hoisted(() => {
+const { upsert, select, readExisting, scopedFilters } = vi.hoisted(() => {
   const select = vi.fn();
-  return { select, upsert: vi.fn(() => ({ select })) };
+  const readExisting = vi.fn();
+  const scopedFilters = vi.fn();
+  return { select, readExisting, scopedFilters, upsert: vi.fn(() => ({ select })) };
 });
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: async () => ({ personId: "person-1", organizationId: "org-1" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createServerSupabaseClient: async () => ({ from: () => ({ upsert }) }),
+  createServerSupabaseClient: async () => ({ from: () => ({
+    upsert,
+    select: () => {
+      const q = { eq: (key:string,value:unknown) => { scopedFilters(key,value); return q; }, maybeSingle: readExisting };
+      return q;
+    },
+  }) }),
 }));
 
 describe("saved listing searches", () => {
@@ -46,6 +54,7 @@ describe("saved listing searches", () => {
     const id = sha256(JSON.stringify(["org-1","person-1",{basePath:"/lokaler",q:"lager",city:"Vadstena"}]));
     select.mockResolvedValueOnce({ data: [{ id }], error: null });
     select.mockResolvedValueOnce({ data: [], error: null });
+    readExisting.mockResolvedValueOnce({data:{id,criteria:{city:"Vadstena",q:"lager",basePath:"/lokaler"}},error:null});
     const request = (criteria: Record<string, string>) => new NextRequest(
       "https://example.test/api/auth/saved-searches",
       { method: "POST", body: JSON.stringify({ name: "Min sökning", criteria }) },
@@ -76,6 +85,9 @@ it("FAD221: switching categories removes hidden housing filters permanently",()=
 it("FAD234: direct persistence callers receive the same canonical identity", async()=>{
   select.mockResolvedValueOnce({data:[],error:null}).mockResolvedValueOnce({data:[],error:null});
   const base={organizationId:"org-1",personId:"person-1",name:"Test"};
+  const canonical={basePath:"/lokaler",city:"Motala",rentMax:"8000"};
+  const id=sha256(JSON.stringify([base.organizationId,base.personId,canonical]));
+  readExisting.mockResolvedValueOnce({data:{id,criteria:canonical},error:null}).mockResolvedValueOnce({data:{id,criteria:canonical},error:null});
   const a=await createMySavedSearch({...base,criteria:{basePath:"/lokaler",rentMax:"08000.00",city:"Motala"}});
   const b=await createMySavedSearch({...base,criteria:{city:"Motala",rentMax:"8000",basePath:"/lokaler",rooms:"4"}});
   expect(a).toEqual(b);
@@ -87,4 +99,20 @@ it("FAD121: a missing, contradictory or malformed save receipt is not a success"
   }
   for(const value of [null,{}, {id:" "},{id:"../other"},{id:1}]) expect(savedSearchReceiptId(value)).toBeUndefined();
   expect(savedSearchReceiptId({id:"saved-search"})).toBe("saved-search");
+});
+
+it("FAD121/234: ignored insert conflicts require a matching scoped existing search",async()=>{
+  const base={organizationId:"org-1",personId:"person-1",name:"Test",criteria:{basePath:"/lokaler",city:"Motala"}};
+  const id=sha256(JSON.stringify([base.organizationId,base.personId,base.criteria]));
+  for(const existing of [null,{id,criteria:{basePath:"/lokaler",city:"Other"}}]){
+    select.mockResolvedValueOnce({data:[],error:null});
+    readExisting.mockResolvedValueOnce({data:existing,error:null});
+    await expect(createMySavedSearch(base)).rejects.toThrow("kunde inte bekräftas");
+  }
+  select.mockResolvedValueOnce({data:[],error:null});
+  readExisting.mockResolvedValueOnce({data:{id,criteria:{city:"Motala",basePath:"/lokaler"}},error:null});
+  await expect(createMySavedSearch(base)).resolves.toEqual({id,created:false});
+  expect(scopedFilters).toHaveBeenCalledWith("organizationId","org-1");
+  expect(scopedFilters).toHaveBeenCalledWith("personId","person-1");
+  expect(scopedFilters).toHaveBeenCalledWith("id",id);
 });

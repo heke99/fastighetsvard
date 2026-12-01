@@ -66,14 +66,22 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',own_auth::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',own_auth)::text,true);
   EXECUTE 'SET LOCAL ROLE authenticated';
-  result := public.update_my_saved_search(old_id,next_id,'Updated name','{"basePath":"/lediga-bostader","city":"B"}',before_time);
-  replay := public.update_my_saved_search(old_id,next_id,'Updated name','{"basePath":"/lediga-bostader","city":"B"}',before_time);
+  result := public.update_my_saved_search(old_id,next_id,'Updated name','{"basePath":"/lediga-bostader","city":"B","featured":"1"}',before_time);
+  replay := public.update_my_saved_search(old_id,next_id,'Updated name','{"basePath":"/lediga-bostader","city":"B","featured":"1"}',before_time);
   IF result IS DISTINCT FROM replay OR result->>'id' <> next_id OR EXISTS(SELECT 1 FROM public."SavedSearch" WHERE id = old_id)
-    OR NOT EXISTS(SELECT 1 FROM public."SavedSearch" WHERE id = next_id AND name = 'Updated name' AND "createdAt" = TIMESTAMP '2026-01-01' AND NOT "emailAlerts") THEN
+    OR NOT EXISTS(SELECT 1 FROM public."SavedSearch" WHERE id = next_id AND name = 'Updated name' AND "createdAt" = TIMESTAMP '2026-01-01' AND criteria->>'featured' = '1' AND NOT "emailAlerts") THEN
     RAISE EXCEPTION 'saved_search_edit_not_atomic_or_replayable';
   END IF;
   BEGIN
-    PERFORM public.update_my_saved_search(next_id,next_id,'Stale overwrite','{"basePath":"/lediga-bostader","city":"B"}',before_time);
+    PERFORM public.update_my_saved_search(next_id,next_id,'Invalid featured','{"basePath":"/lediga-bostader","city":"B","featured":"0"}',(result->>'updatedAt')::timestamp);
+    RAISE EXCEPTION 'invalid_featured_filter_was_accepted';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
+  BEGIN
+    PERFORM public.update_my_saved_search(next_id,next_id,'Unknown filter','{"basePath":"/lediga-bostader","unknownFilter":"1"}',(result->>'updatedAt')::timestamp);
+    RAISE EXCEPTION 'unknown_filter_was_accepted';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
+  BEGIN
+    PERFORM public.update_my_saved_search(next_id,next_id,'Stale overwrite','{"basePath":"/lediga-bostader","city":"B","featured":"1"}',before_time);
     RAISE EXCEPTION 'stale_edit_was_accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   BEGIN

@@ -593,7 +593,10 @@ async function updateMyFavorite(
     throw new Error("Annonsen hittades inte.");
   }
   if (error) fail("Favorituppdatering", error);
-  return data === true;
+  if (typeof data !== "boolean" || (command === "set_favorite" && data !== parameters.p_favorite)) {
+    throw new Error("Favorituppdateringen kunde inte bekräftas. Kontrollera listan.");
+  }
+  return data;
 }
 
 export async function toggleMyFavorite(listingId: string) {
@@ -629,6 +632,15 @@ export async function createMySavedSearch(input: {
   if (!Array.isArray(data) || data.length > 1 || (data.length === 1 && data[0].id !== id)) {
     throw new Error("Sparandet kunde inte bekräftas.");
   }
+  if (data.length === 0) {
+    // An ignored conflict is not proof that the caller owns a matching row.
+    const existing = await supabase.from("SavedSearch").select("id,criteria")
+      .eq("organizationId", input.organizationId).eq("personId", input.personId).eq("id", id).maybeSingle();
+    if (existing.error || savedSearchReceiptId(existing.data) !== id ||
+        !existing.data?.criteria || typeof existing.data.criteria !== "object" || Array.isArray(existing.data.criteria) || JSON.stringify(normalizeSavedSearch(existing.data.criteria as Record<string, unknown>)) !== JSON.stringify(criteria)) {
+      throw new Error("Sparandet kunde inte bekräftas.");
+    }
+  }
   return { id, created: data.length === 1 };
 }
 
@@ -641,7 +653,10 @@ export async function deleteMySavedSearch(personId: string, id: string) {
     .eq("personId", personId)
     .select("id");
   if (error) fail("Ta bort bevakning", error);
-  return (data ?? []).length > 0;
+  if (!Array.isArray(data) || data.length > 1 || (data.length === 1 && data[0].id !== id)) {
+    throw new Error("Borttagningen kunde inte bekräftas. Kontrollera listan.");
+  }
+  return data.length === 1;
 }
 
 export async function getMyGdprExport(organizationId: string, personId: string) {
