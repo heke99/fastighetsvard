@@ -68,6 +68,7 @@ export async function getOwnedListingForMedia(input: {
 export async function uploadListingMedia(input: {
   organizationId: string;
   unitId: string;
+  listingId?: string;
   media: ListingMediaUpload[];
 }): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[] }> {
   if (input.media.length === 0) return { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
@@ -77,6 +78,12 @@ export async function uploadListingMedia(input: {
     .eq("id", input.unitId).eq("organizationId", input.organizationId).maybeSingle();
   if (unitError || !unit) throw new Error("Objektet kunde inte verifieras för mediauppladdning.");
 
+  async function linked(mediaId: string) {
+    if (!input.listingId) return true;
+    const { data,error } = await admin.from("ListingMedia").select("id").eq("listingId",input.listingId).eq("mediaId",mediaId).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
+  }
   const staging = admin.storage.from(LISTING_STAGE_BUCKET);
   const failed: string[] = [];
   const uploadedIds: string[] = [];
@@ -93,6 +100,7 @@ export async function uploadListingMedia(input: {
         .select("id,kind,storageKey").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
       if (existingError) throw existingError;
       if (existing) {
+        if (!await linked(file.id)) throw new Error("Media belongs to another gallery");
         const expectedKey = `${input.organizationId}/${input.unitId}/${file.kind.toLowerCase()}/${file.id}.${extensionFor(file.type)}`;
         if (existing.storageKey !== expectedKey || existing.kind !== file.kind) throw new Error("Media identity differs from the upload");
         const stored = await admin.storage.from(BUCKET).download(expectedKey);
@@ -140,8 +148,8 @@ export async function uploadListingMedia(input: {
         if (stored.error || !stored.data || !Buffer.from(await stored.data.arrayBuffer()).equals(buffer)) throw uploadError;
       }
 
-      const { error: mediaError } = await admin.rpc("append_listing_media", {
-        p_organization_id: input.organizationId, p_unit_id: input.unitId,
+      const { error: mediaError } = await admin.rpc(input.listingId ? "append_listing_media_for_listing" : "append_listing_media", {
+        p_organization_id: input.organizationId, p_unit_id: input.unitId, ...(input.listingId ? { p_listing_id: input.listingId } : {}),
         p_media_id: file.id, p_kind: kind, p_storage_key: storageKey,
       });
       if (mediaError) {
@@ -149,7 +157,7 @@ export async function uploadListingMedia(input: {
         // never remove an unverified permanent object after an uncertain commit.
         const { data: committed, error: checkError } = await admin.from("UnitMedia")
           .select("id,storageKey").eq("id", file.id).eq("unitId", input.unitId).maybeSingle();
-        if (checkError || !committed || committed.storageKey !== storageKey) throw mediaError;
+        if (checkError || !committed || committed.storageKey !== storageKey || !await linked(file.id)) throw mediaError;
       }
       uploadedIds.push(file.id);
       await clearStage(file.id);

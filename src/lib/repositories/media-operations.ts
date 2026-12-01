@@ -46,6 +46,7 @@ async function getOwnedMedia(input: {
 export async function listUnitMedia(input: {
   organizationId: string;
   unitId: string;
+  listingId?: string;
 }): Promise<UnitMediaRecord[]> {
   const admin = createAdminClient();
   const { data: unit, error: unitError } = await admin
@@ -56,6 +57,17 @@ export async function listUnitMedia(input: {
     .maybeSingle();
   if (unitError) throw new Error(`Objektet kunde inte verifieras (${unitError.code}).`);
   if (!unit) return [];
+  if (input.listingId) {
+    const {data: listing,error: listingError}=await admin.from("Listing").select("id").eq("id",input.listingId).eq("organizationId",input.organizationId).eq("unitId",input.unitId).maybeSingle();
+    if(listingError)throw listingError;
+    if(!listing)return [];
+    const {data,error}=await readAllRelationRows(afterId=>{
+      const page=admin.from("ListingMedia").select("id,mediaId,caption,sortOrder,createdAt,media:UnitMedia!inner(id,unitId,kind,url,storageKey)").eq("listingId",input.listingId!).order("id").limit(RELATION_PAGE_SIZE);
+      return afterId===null?page:page.gt("id",afterId);
+    });
+    if(error)throw error;
+    return ((data??[]) as unknown as Array<{media:UnitMediaRecord;caption:string|null;sortOrder:number;createdAt:string;mediaId:string}>).sort((a,b)=>a.sortOrder-b.sortOrder||a.createdAt.localeCompare(b.createdAt)||a.mediaId.localeCompare(b.mediaId)).map(row=>({...row.media,caption:row.caption,sortOrder:row.sortOrder}));
+  }
 
   const { data, error } = await readAllRelationRows(afterId => {
     let query = admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder,storageKey,createdAt")

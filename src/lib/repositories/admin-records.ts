@@ -341,29 +341,27 @@ export async function listAdminListings(
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? readAllRelationRows((afterId) => {
-          const page = admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder,createdAt")
-            .in("unitId", unitIds).order("id").limit(RELATION_PAGE_SIZE);
+          const page = admin.from("ListingMedia").select("id,listingId,mediaId,caption,sortOrder,createdAt,media:UnitMedia!inner(id,unitId,kind,url)")
+            .in("listingId", listings.map(l=>String(l.id))).order("id").limit(RELATION_PAGE_SIZE);
           return afterId === null ? page : page.gt("id", afterId);
         })
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (unitsResult.error) fail("Annonsens objekt", unitsResult.error);
   if (mediaResult.error) fail("Annonsmedia", mediaResult.error);
-  const orderedMedia = (mediaResult.data ?? [])
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt));
-  const mediaByUnit = groupBy(orderedMedia.map(({ id, unitId, kind, url, caption, sortOrder }) => ({
-    id, unitId, kind, url, caption, sortOrder,
-  })), "unitId");
+  const orderedMedia = ((mediaResult.data ?? []) as unknown as Row[])
+    .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt) || left.mediaId.localeCompare(right.mediaId));
+  const mediaByListing = groupBy(orderedMedia.map(row => ({...row.media, listingId:row.listingId,caption:row.caption,sortOrder:row.sortOrder})), "listingId");
   const unitMap = new Map<string, Row>(
     ((unitsResult.data ?? []) as unknown as Row[]).map((row) => [
       String(row.id),
-      { ...row, media: mediaByUnit.get(String(row.id)) ?? [] },
+      row,
     ] as const)
   );
   return {
     listings: listings.map((listing) => ({
       ...listing,
-      unit: unitMap.get(String(listing.unitId)) ?? null,
+      unit: unitMap.has(String(listing.unitId)) ? {...unitMap.get(String(listing.unitId)),media:mediaByListing.get(String(listing.id))??[]} : null,
       _count: {
         applications: Number(listing.applicationCount?.[0]?.count ?? 0),
         favorites: Number(listing.favoriteCount?.[0]?.count ?? 0),

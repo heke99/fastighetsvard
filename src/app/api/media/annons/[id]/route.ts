@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (error || !media?.storageKey) return missing();
 
   const { data: visible } = await admin.from("published_listing_catalog").select("id")
-    .eq("brandSlug", getBranding().brandSlug).eq("unitId", media.unitId).limit(1).maybeSingle();
+    .eq("brandSlug", getBranding().brandSlug).eq("unitId", media.unitId).contains("media", [{id}]).limit(1).maybeSingle();
   if (!visible) {
     const user = await getCurrentUser();
     const properties = user ? propertyScopeForPermission(user, "listings", "read") : [];
