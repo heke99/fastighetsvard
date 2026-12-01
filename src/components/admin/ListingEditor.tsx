@@ -10,12 +10,12 @@ import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import { hasPublishableAmount, listingPublicationBlockers } from "@/lib/listing-publication";
 
 export interface ListingEditorValues {
-  title: string; description: string; rent: string; price: string;
+  title: string; description: string; rent: string; price: string; category?: "RENTAL" | "COMMERCIAL"; featured?: "0" | "1";
   moveInDate: string; applicationDeadline: string; contactName: string; contactEmail: string; contactPhone: string;
 }
 
-export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStatus, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
-  id: string; slug: string; publicVisibility?: "visible" | "hidden" | "unknown"; unitStatus?: string; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
+export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStatus, unitType, canChangeCategory = false, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
+  id: string; slug: string; publicVisibility?: "visible" | "hidden" | "unknown"; unitStatus?: string; unitType?: string; canChangeCategory?: boolean; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
   transitions: { value: string; label: string }[];
 }) {
   const router = useRouter();
@@ -32,8 +32,11 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStat
   const [result, setResult] = useState<AdminFormState>({ status: "idle" });
   const [confirmed, setConfirmed] = useState(false);
   const dirty = JSON.stringify(values) !== saved;
-  const missing = [values.title.trim().length < 3 && "Rubrik (minst 3 tecken)", values.description.trim().length < 10 && "Beskrivning (minst 10 tecken)", !hasPublishableAmount(category === "SALE" ? values.price : values.rent, unitAmount, category) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
-  const blockers = listingPublicationBlockers({deadline: values.applicationDeadline, unitStatus, category});
+  const effectiveCategory = values.category ?? category;
+  const allowedCategory = unitType && ["COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"].includes(unitType) ? "COMMERCIAL" : "RENTAL";
+  function updateMetadata<K extends "category"|"featured">(name:K,value:ListingEditorValues[K]) { const next={...valuesRef.current,[name]:value};valuesRef.current=next;setValues(next);setConfirmed(false); }
+  const missing = [values.title.trim().length < 3 && "Rubrik (minst 3 tecken)", values.description.trim().length < 10 && "Beskrivning (minst 10 tecken)", !hasPublishableAmount(effectiveCategory === "SALE" ? values.price : values.rent, unitAmount, effectiveCategory) && (effectiveCategory === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
+  const blockers = listingPublicationBlockers({deadline: values.applicationDeadline, unitStatus, category:effectiveCategory});
   const fieldError = (name: keyof ListingEditorValues) => result.fieldErrors?.[name]?.join(" ");
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStat
     const data = new FormData();
     data.set("id", id);
     data.set("expectedUpdatedAt", version.current);
-    for (const [key, value] of Object.entries(valuesRef.current)) data.set(key, value);
+    for (const [key, value] of Object.entries(valuesRef.current)) if(value !== undefined) data.set(key, value);
     try {
       const response = await updateListingAction({ status: "idle" }, data);
       setResult(response);
@@ -116,10 +119,12 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStat
       <fieldset disabled={changingStatus} className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">Annonsuppgifter</h3><p role="status" aria-live="polite" className="text-sm text-stone-600">{saving ? "Sparar …" : dirty ? "Osparade ändringar" : "Alla ändringar är sparade"}</p></div>
       <p className="text-sm text-stone-600">{status === "DRAFT" ? "Utkast sparas automatiskt när obligatoriska fält är ifyllda. Publicering görs manuellt." : "Spara dina ändringar när du är klar."} Fält markerade med * är obligatoriska.</p>
+      {values.category !== undefined && <div><label className="label" htmlFor={`listing-${id}-category`}>Kategori</label>{canChangeCategory ? <select id={`listing-${id}-category`} className="input" value={effectiveCategory} onChange={event=>updateMetadata("category",event.target.value as "RENTAL"|"COMMERCIAL")}><option value="RENTAL" disabled={allowedCategory!=="RENTAL" && effectiveCategory!=="RENTAL"}>Uthyrning</option><option value="COMMERCIAL" disabled={allowedCategory!=="COMMERCIAL" && effectiveCategory!=="COMMERCIAL"}>Lokal</option></select>:<p className="text-sm">{effectiveCategory==="COMMERCIAL"?"Lokal":"Uthyrning"}</p>}<p className="mt-1 text-xs text-stone-600">Kategori kan rättas i ett opublicerat utkast utan pågående eller tidigare ärenden. Kategorin ska passa objektets typ.</p></div>}
+      {values.featured !== undefined && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={values.featured==="1"} onChange={event=>updateMetadata("featured",event.target.checked?"1":"0")} className="h-5 w-5"/>Visa som utvalt objekt på startsidan</label>}
       {field("title", "Rubrik", "text", true)}
       <label className="block"><span className="label">Beskrivning *</span><textarea name="description" aria-invalid={fieldError("description") ? true : undefined} aria-describedby={fieldError("description") ? `listing-${id}-description-error` : undefined} required rows={7} minLength={10} maxLength={10000} className="input" value={values.description} onChange={event => { const next = { ...valuesRef.current, description: event.target.value }; valuesRef.current = next; setValues(next); setConfirmed(false); }} />{fieldError("description") && <p id={`listing-${id}-description-error`} className="text-sm text-red-800">{fieldError("description")}</p>}</label>
       <div className="grid gap-4 sm:grid-cols-2">
-        {category === "SALE" ? field("price", "Pris, kr (tomt = objektets pris)", "number") : field("rent", "Hyra, kr/mån (tomt = objektets hyra)", "number")}
+        {effectiveCategory === "SALE" ? field("price", "Pris, kr (tomt = objektets pris)", "number") : field("rent", "Hyra, kr/mån (tomt = objektets hyra)", "number")}
         {field("moveInDate", "Tillträde", "date")}{field("applicationDeadline", "Sista ansökningsdag", "date")}
         {field("contactName", "Kontaktperson")}{field("contactEmail", "Kontaktmejl", "email")}{field("contactPhone", "Kontakttelefon", "tel")}
       </div>
