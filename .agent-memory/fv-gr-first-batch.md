@@ -205,3 +205,7 @@ Staff can select a building within a property. Preview and send share the same d
 ## FV-GR-026 invoice reconciliation
 
 A database trigger requires a supplier invoice reference on new invoiced work orders. The authenticated staff command saves the reference, status, and audit in one transaction, returning the saved result for a retry with the same reference. A worklist filter and the ordinary detail action allow reconciliation of legacy orders without a reference. Local SQL proved denial for a reader and for the old reference-free RPC, allowed transition as a staff writer, verified one audit event on replay, and completed the older record. The schema-first window intentionally prevents an older app from marking an order invoiced without evidence. Other older transitions remain available. A rollback to the former application leaves this one action paused until the compatible application returns.
+
+## FV-GR-060 explicit report clearing
+
+The first local Chromium pass retained a prefilled cost after an attempt to clear the text control. Each optional field now has an explicit clearing action that updates review state and invalidates earlier confirmation. The repeat administrator Chromium run showed both cleared preview fields and persisted nulls. The same run verified work order invoicing, building selection with invalidated preview, correctly scoped delivery, and the important-message follow-up status. The contractor browser suite includes the reopening and clearing sequence.
