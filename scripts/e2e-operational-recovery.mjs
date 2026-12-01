@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { verifyGuestMaintenanceAdmin } from "./e2e-guest-maintenance-admin.mjs";
 import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
   await verifyGuestMaintenanceReceipt({ app, admin });
+  await verifyGuestMaintenanceAdmin({ app, admin, createAccount, runFixtureSql });
   await verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql });
   const origin = new URL(app);
   assert.equal(origin.protocol, "http:");
