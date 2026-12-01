@@ -6,6 +6,7 @@ import { prepareListingMediaAction, type AdminFormState } from "@/app/admin/acti
 import { LISTING_STAGE_BUCKET, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "@/lib/listing-upload";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ActionForm } from "./ActionForm";
+import { settleWithConcurrency } from "@/lib/settle-with-concurrency";
 
 type UploadGrant = { path: string; token: string; ticket: string; expiresAt: number; upsert: boolean; scope: string };
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
@@ -113,7 +114,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
         }
         const staging = createBrowserSupabaseClient().storage.from(LISTING_STAGE_BUCKET);
         let completed = 0;
-        const outcomes = await Promise.allSettled(selected.map(async (item) => {
+        const outcomes = await settleWithConcurrency(selected, 3, async (item) => {
           const { file, upload } = item;
           try {
             if (!upload) throw new Error("upload_missing");
@@ -130,7 +131,7 @@ export function ListingUploadForm({ action, submitLabel, children }: {
             setUploadStates(previous => new Map(previous).set(file, "error"));
             throw cause;
           }
-        }));
+        });
         selected = selected.map((item, index) => ({ ...item, staged: outcomes[index].status === "fulfilled" }));
         setFiles(selected);
         if (outcomes.some(outcome => outcome.status === "rejected")) return { status: "error", message: "Alla bilder kunde inte laddas upp. Formuläret och filurvalet finns kvar. Kontrollera anslutningen och försök igen." };

@@ -7,15 +7,15 @@ import { useRouter } from "next/navigation";
 import { updateListingAction } from "@/app/admin/listing-edit-actions";
 import { changeListingStatusAction, type AdminFormState } from "@/app/admin/actions";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
-import { hasPublishableAmount } from "@/lib/listing-publication";
+import { hasPublishableAmount, listingPublicationBlockers } from "@/lib/listing-publication";
 
 export interface ListingEditorValues {
   title: string; description: string; rent: string; price: string;
   moveInDate: string; applicationDeadline: string; contactName: string; contactEmail: string; contactPhone: string;
 }
 
-export function ListingEditor({ id, slug, publicVisibility = "unknown", unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
-  id: string; slug: string; publicVisibility?: "visible" | "hidden" | "unknown"; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
+export function ListingEditor({ id, slug, publicVisibility = "unknown", unitStatus, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
+  id: string; slug: string; publicVisibility?: "visible" | "hidden" | "unknown"; unitStatus?: string; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
   transitions: { value: string; label: string }[];
 }) {
   const router = useRouter();
@@ -33,6 +33,7 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitAmou
   const [confirmed, setConfirmed] = useState(false);
   const dirty = JSON.stringify(values) !== saved;
   const missing = [values.title.trim().length < 3 && "Rubrik (minst 3 tecken)", values.description.trim().length < 10 && "Beskrivning (minst 10 tecken)", !hasPublishableAmount(category === "SALE" ? values.price : values.rent, unitAmount, category) && (category === "SALE" ? "Försäljningspris" : "Hyra")].filter(Boolean);
+  const blockers = listingPublicationBlockers({deadline: values.applicationDeadline, unitStatus, category});
   const fieldError = (name: keyof ListingEditorValues) => result.fieldErrors?.[name]?.join(" ");
 
   useEffect(() => {
@@ -130,10 +131,10 @@ export function ListingEditor({ id, slug, publicVisibility = "unknown", unitAmou
     {status === "PUBLISHED" && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsens status är publicerad. Tillgänglighet och ansökningstid avgör om den visas publikt. <Link href={`/admin/annonser/${encodeURIComponent(id)}/forhandsvisning`} className="inline-flex min-h-11 items-center font-semibold underline">Kontrollera förhandsvisning</Link>{publicVisibility === "visible" ? <> · <Link href={`/annons/${encodeURIComponent(slug)}`} className="inline-flex min-h-11 items-center font-semibold underline">Öppna publik annons</Link></> : publicVisibility === "hidden" ? <span className="block font-medium text-amber-900">Annonsen visas inte i den publika katalogen just nu. Kontrollera objektets tillgänglighet och ansökningstid.</span> : <span className="block">Publik synlighet har inte kunnat bekräftas.</span>}</p>}
     {status === "SCHEDULED" && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Automatisk schemaläggning stöds inte. Granska annonsen och publicera manuellt när den ska bli tillgänglig.</p>}
     {transitions.length > 0 && <div className="space-y-3 border-t pt-4"><h3 className="font-semibold">Publicering och status</h3>
-      {transitions.some(item => item.value === "PUBLISHED") && <div className="rounded-lg border border-stone-200 p-3 text-sm"><h4 className="font-semibold">Kontroll före publicering</h4>{missing.length ? <p className="mt-1 text-red-800">Fyll i: {missing.join(", ")}.</p> : <p className="mt-1 text-brand-800">Rubrik, beskrivning och belopp finns.</p>}{mediaCount === 0 && <p className="mt-1 text-stone-600">Inga annonsbilder finns ännu. Lägg gärna till bilder före publicering.</p>}{!values.contactEmail && !values.contactPhone && <p className="mt-1 text-stone-600">Kontaktuppgifter saknas. Lägg gärna till e-post eller telefon.</p>}</div>}
+      {transitions.some(item => item.value === "PUBLISHED") && <div className="rounded-lg border border-stone-200 p-3 text-sm"><h4 className="font-semibold">Kontroll före publicering</h4>{missing.length ? <p className="mt-1 text-red-800">Fyll i: {missing.join(", ")}.</p> : <p className="mt-1 text-brand-800">Rubrik, beskrivning och belopp finns.</p>}{blockers.length > 0 && <ul className="mt-2 list-disc pl-5 text-red-800">{blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>}<p className="mt-2 text-stone-600">Systemet kontrollerar även reservationer och avtal när publiceringen genomförs. En aktiv hyresgäst kan påverka synligheten.</p>{mediaCount === 0 && <p className="mt-1 text-stone-600">Inga annonsbilder finns ännu. Lägg gärna till bilder före publicering.</p>}{!values.contactEmail && !values.contactPhone && <p className="mt-1 text-stone-600">Kontaktuppgifter saknas. Lägg gärna till e-post eller telefon.</p>}</div>}
       <p className="text-sm text-stone-600">Dina ändringar sparas före statusbytet. Kontrollera rubrik, belopp, bilder och kontaktuppgifter i förhandsvisningen.</p>
       {transitions.some(item => item.value === "PUBLISHED") && <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" disabled={changingStatus} className="mt-1 h-4 w-4" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Jag har granskat annonsen och vill publicera den.</label>}
-      <div className="flex flex-wrap gap-2">{transitions.map(item => <button type="button" key={item.value} className={item.value === "PUBLISHED" ? "btn-primary" : "btn-secondary"} disabled={saving || changingStatus || (item.value === "PUBLISHED" && (!confirmed || missing.length > 0))} onClick={() => { void transition(item.value); }}>{changingStatus ? "Uppdaterar …" : item.label}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{transitions.map(item => <button type="button" key={item.value} className={item.value === "PUBLISHED" ? "btn-primary" : "btn-secondary"} disabled={saving || changingStatus || (item.value === "PUBLISHED" && (!confirmed || missing.length > 0 || blockers.length > 0))} onClick={() => { void transition(item.value); }}>{changingStatus ? "Uppdaterar …" : item.label}</button>)}</div>
     </div>}
   </section>;
 }

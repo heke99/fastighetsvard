@@ -337,7 +337,7 @@ export async function listAdminListings(
   const unitIds = [...new Set(listings.map((row) => row.unitId).filter(Boolean))];
   const [unitsResult, mediaResult] = await Promise.all([
     unitIds.length
-      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price").eq("organizationId", organizationId).in("id", unitIds)
+      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price,status").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? readAllRelationRows((afterId) => {
