@@ -6,7 +6,7 @@ import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import { applicationPrivacyLinkLabel, applicationPrivacyPrefix } from "@/lib/application-privacy";
 import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
-import { submitApplicationAction, type ApplicationFormState } from "./actions";
+import { submitApplicationAction, submitCommercialApplicationAction, type ApplicationFormState } from "./actions";
 
 const initialState: ApplicationFormState = { status: "idle" };
 
@@ -27,10 +27,11 @@ export function ApplicationForm({
   priorSubmittedAt?: string;
   listingCategory?: string;
 }) {
+  const commercial = listingCategory === "COMMERCIAL";
   const [dirty, setDirty] = useState(false);
   const feedback = useRef<HTMLDivElement>(null);
   const [state, formAction, pending] = useActionState(async (previous: ApplicationFormState, form: FormData): Promise<ApplicationFormState> => {
-    try { return await submitApplicationAction(previous, form); }
+    try { return await (commercial ? submitCommercialApplicationAction : submitApplicationAction)(previous, form); }
     catch (error) {
       if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) { setDirty(false); throw error; }
       return { status: "error", message: "Svaret kunde inte bekräftas. Dina svar finns kvar. Försök igen med samma ansökan; en redan sparad ansökan skapas inte igen." };
@@ -40,7 +41,7 @@ export function ApplicationForm({
 
   // React resets uncontrolled fields after a server action, including when
   // the action returns a validation error. Keep answers in this form instance.
-  const [answers, setAnswers] = useState<Record<string, string>>(initialAnswers);
+  const [answers, setAnswers] = useState<Record<string, string>>(commercial ? {} : initialAnswers);
   const [internalTransfer, setInternalTransfer] = useState(false);
   const [consent, setConsent] = useState(false);
 
@@ -63,7 +64,7 @@ export function ApplicationForm({
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
 
-      {priorSubmittedAt && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Vi har fyllt i uppgifter från din senaste egna ansökan ({formatStockholmDateTimeInput(priorSubmittedAt)?.slice(0, 10)}). Kontrollera uppgifterna och ändra det som behövs innan du skickar ansökan.</p>}
+      {!commercial && priorSubmittedAt && <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Vi har fyllt i uppgifter från din senaste egna ansökan ({formatStockholmDateTimeInput(priorSubmittedAt)?.slice(0, 10)}). Kontrollera uppgifterna och ändra det som behövs innan du skickar ansökan.</p>}
       {state.status === "error" && (
         <div ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-4 text-sm font-medium text-red-800">
           {state.message}
@@ -74,15 +75,15 @@ export function ApplicationForm({
       <SessionRecoveryNotice message={state.message}/>
       <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Önskemål</legend>
-        <p className="text-sm text-stone-700">När du har skickat ansökan kan du bjuda in en medsökande under Mina ansökningar.</p>
+        {!commercial && <p className="text-sm text-stone-700">När du har skickat ansökan kan du bjuda in en medsökande under Mina ansökningar.</p>}
         <div>
-          <label htmlFor="desiredMoveInDate" className="label">Önskat inflyttningsdatum</label>
+          <label htmlFor="desiredMoveInDate" className="label">{commercial ? "Önskat tillträdesdatum" : "Önskat inflyttningsdatum"}</label>
           <input id="desiredMoveInDate" {...answerField("desiredMoveInDate")} type="date" aria-describedby={state.fieldErrors?.desiredMoveInDate ? "desiredMoveInDate-error" : undefined} className="input max-w-xs" />
           {state.fieldErrors?.desiredMoveInDate && (
             <p id="desiredMoveInDate-error" className="form-error">{state.fieldErrors.desiredMoveInDate}</p>
           )}
         </div>
-        {hasActiveContract && (
+        {!commercial && hasActiveContract && (
           <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
             <input type="checkbox" name="isInternalTransfer" value="1" checked={internalTransfer} onChange={(event) => setInternalTransfer(event.currentTarget.checked)} className="mt-0.5 h-5 w-5 shrink-0 rounded border-stone-500 text-brand-700" />
             <span>
@@ -93,6 +94,14 @@ export function ApplicationForm({
         )}
       </fieldset>
 
+      {commercial ? <fieldset disabled={pending} className="space-y-4">
+        <legend className="text-lg font-semibold text-stone-900">Verksamhet och lokalbehov</legend>
+        <p className="text-sm text-stone-700">Du ansöker som kontaktperson för verksamheten. En ansökan är inte ett hyresavtal. Om ett företag ska stå på avtalet behöver avtalsparten bekräftas separat med uthyraren.</p>
+        <div><label htmlFor="businessName" className="label">Företagets eller verksamhetens namn *</label><input id="businessName" {...answerField("businessName")} className="input" maxLength={150} required autoComplete="organization"/></div>
+        <div><label htmlFor="businessNumber" className="label">Organisationsnummer (om sådant finns)</label><input id="businessNumber" {...answerField("businessNumber")} className="input" maxLength={40}/></div>
+        <div><label htmlFor="intendedUse" className="label">Hur ska lokalen användas? *</label><textarea id="intendedUse" {...answerField("intendedUse")} className="input" minLength={10} maxLength={2000} required rows={5}/></div>
+        <div><label htmlFor="message" className="label">Övriga uppgifter och önskemål</label><textarea id="message" {...answerField("message")} className="input" maxLength={1500} rows={4}/></div>
+      </fieldset> : <>
       <fieldset disabled={pending} className="space-y-4">
         <legend className="text-lg font-semibold text-stone-900">Nuvarande boende</legend>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -187,6 +196,7 @@ export function ApplicationForm({
         </div>
       </fieldset>
 
+      </>}
       <fieldset disabled={pending}>
         <legend className="sr-only">Integritetsinformation</legend>
         <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
