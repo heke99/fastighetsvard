@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  const {id}=await params; const property=await getPublicProperty(id);
  if(!property) return {robots:{index:false}};
- return {title:`${property.name} – ${property.city}`,description:`${property.address}, ${property.city}. Tillgängliga objekt i fastigheten.`,alternates:{canonical:`/vara-fastigheter/${encodeURIComponent(id)}`}};
+ return {title:`${property.name} – ${property.city}`,description:`${property.address}, ${property.city}. Se vad som finns ledigt i fastigheten.`,alternates:{canonical:`/vara-fastigheter/${encodeURIComponent(id)}`}};
 }
 
 export default async function PublicPropertyPage({ params, searchParams }: {
@@ -38,9 +38,9 @@ export default async function PublicPropertyPage({ params, searchParams }: {
           <ListingPhoto src={property.photoUrl} alt={`Foto av ${property.name}`} sizes="(min-width: 1024px) 768px, 100vw" className="object-cover" />
         </div>
       )}
-      <h2 className="mt-8 text-xl font-semibold text-stone-900">Tillgängliga objekt</h2>
+      <h2 className="mt-8 text-xl font-semibold text-stone-900">Ledigt i fastigheten</h2>
       {results.total === 0 ? (
-        <p className="mt-2 text-stone-600">Det finns inga publicerade annonser för fastigheten just nu.</p>
+        <p className="mt-2 text-stone-600">Just nu har vi inga annonser för den här fastigheten.</p>
       ) : results.items.length === 0 ? (
         <Link href={path} className="mt-2 inline-block text-brand-700 underline">Visa första resultatsidan</Link>
       ) : (

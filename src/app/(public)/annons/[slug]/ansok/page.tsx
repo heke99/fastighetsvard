@@ -48,7 +48,7 @@ export default async function ApplyPage({
 
       {existingApplication ? (
         <div className="card mt-6 p-6">
-          <p className="font-semibold text-stone-900">Du har redan en aktiv ansökan för detta objekt.</p>
+          <p className="font-semibold text-stone-900">Du har redan en pågående ansökan för den här annonsen.</p>
           <p className="mt-1 text-sm text-stone-600">
             Du kan följa din ansökan under{" "}
             <Link href="/mina-sidor/ansokningar" className="font-medium text-brand-700 underline">

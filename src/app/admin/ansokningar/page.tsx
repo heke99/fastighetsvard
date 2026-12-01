@@ -60,7 +60,7 @@ export default async function AdminApplicationsPage({
         <button type="submit" className="btn-secondary">Visa</button>
         {listingId && <a href="/admin/ansokningar" className="btn-secondary">Visa alla annonser</a>}
       </QueryForm>
-      {personId && <p className="text-sm text-stone-600">Visar vald persons ansökningar. <Link href={`/admin/hyresgaster/${encodeURIComponent(personId)}`} className="text-brand-700 underline">Till personkortet</Link> · <Link href="/admin/ansokningar" className="text-brand-700 underline">Visa alla personer</Link></p>}
+      {personId && <p className="text-sm text-stone-600">Här visas ansökningarna för den person du har valt. <Link href={`/admin/hyresgaster/${encodeURIComponent(personId)}`} className="text-brand-700 underline">Till personkortet</Link> · <Link href="/admin/ansokningar" className="text-brand-700 underline">Visa alla personer</Link></p>}
       {listingId && (
         <p className="text-sm text-stone-600">
           Visar ansökningar för {applications[0]?.listing?.title ?? "vald annons"}.
@@ -73,7 +73,7 @@ export default async function AdminApplicationsPage({
       })} />
 
       {applications.length === 0 ? (
-        <div className="card p-10 text-center text-stone-500">Inga ansökningar i det här urvalet.</div>
+        <div className="card p-10 text-center text-stone-500">Inga ansökningar matchar dina val.</div>
       ) : (
         <ul className="space-y-4">
           {applications.map((app) => {

@@ -42,7 +42,7 @@ export default async function InboxItemPage({ params, searchParams }: {
         </header>
         <p className="whitespace-pre-wrap break-words leading-relaxed text-stone-800">{item.body}</p>
         {context && <Link href={context.href} className="btn-primary">{context.label}</Link>}
-        {item.relatedEntityId && !context && <p className="text-sm text-stone-600">Den kopplade posten är inte längre tillgänglig för ditt konto. Kontakta oss om du behöver hjälp med meddelandet.</p>}
+        {item.relatedEntityId && !context && <p className="text-sm text-stone-600">Du kan inte längre öppna ärendet eller uppgifterna som meddelandet gäller. Kontakta oss om du behöver hjälp med meddelandet.</p>}
       </article>
       <InboxReadReceipt key={`${kind}-${item.id}`} itemId={item.id} kind={kind} unread={!item.readAt} />
       <p className="text-sm text-stone-600">Gäller frågan en felanmälan? <Link className="text-brand-700 underline" href="/mina-sidor/felanmalan">Öppna ärendet och skriv där</Link>. För andra frågor finns våra <Link className="text-brand-700 underline" href="/kontakt">kontaktuppgifter</Link>.</p>

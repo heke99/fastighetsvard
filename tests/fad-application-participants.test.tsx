@@ -13,7 +13,7 @@ vi.mock("@/app/(portal)/mina-sidor/ansokningar/CoApplicantForms",()=>({CreateCoA
 vi.mock("@/app/(portal)/mina-sidor/ansokningar/ApplicationOffer",()=>({ApplicationOffer:()=>null}));
 vi.mock("@/app/(portal)/mina-sidor/ansokningar/[id]/ApplicationSupplementForm",()=>({ApplicationSupplementForm:()=>null}));
 vi.mock("@/app/(portal)/mina-sidor/ansokningar/[id]/WithdrawApplicationForm",()=>({WithdrawApplicationForm:()=>null}));
-it.each([[true,0,"Huvudsökande","Inga accepterade"],[false,2,"Medsökande","2 accepterade"],[true,null,"Huvudsökande","kunde inte verifieras"]] as const)("FAD-214: displays role and reliable count %s/%s",async(isMainApplicant,coApplicantCount,role,label)=>{
+it.each([[true,0,"Huvudsökande","Inga accepterade"],[false,2,"Medsökande","2 accepterade"],[true,null,"Huvudsökande","Vi kunde inte kontrollera hur många medsökande som finns just nu."]] as const)("FAD-214: displays role and reliable count %s/%s",async(isMainApplicant,coApplicantCount,role,label)=>{
  rpc.mockResolvedValue({data:{id:"app",title:"Test",status:"SUBMITTED",address:"Gata",city:"Motala",isMainApplicant,coApplicantCount,canWithdraw:false,answers:null},error:null});
  const html=renderToStaticMarkup(await ApplicationDetailPage({params:Promise.resolve({id:"app"})}));
  expect(html).toContain(role);expect(html).toContain(label);

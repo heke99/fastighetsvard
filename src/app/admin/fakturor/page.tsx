@@ -54,7 +54,7 @@ export default async function AdminInvoicesPage({
       </header>
 
       {detailId && <p><Link href="/admin/fakturor" className="btn-secondary">Visa alla fakturor</Link></p>}
-      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Visar fakturor för vald person.</p><Link className="btn-secondary" href="/admin/fakturor">Visa alla</Link></div>}
+      {personId && <div className="card p-3 flex flex-wrap gap-3 items-center"><p className="text-sm">Här visas fakturorna för den person du har valt.</p><Link className="btn-secondary" href="/admin/fakturor">Visa alla</Link></div>}
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[900px] text-sm">
           <caption className="sr-only">Fakturor</caption>

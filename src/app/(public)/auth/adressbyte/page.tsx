@@ -10,9 +10,9 @@ export default function EmailChangePendingPage() {
   const { supportEmail } = getBranding();
   return (
     <div className="mx-auto max-w-lg px-4 py-12 sm:px-6">
-      <h1 className="text-2xl font-bold text-stone-900">Bekräfta även den andra mejladressen</h1>
+      <h1 className="text-2xl font-bold text-stone-900">Bekräfta din andra e-postadress</h1>
       <p role="status" className="mt-5 rounded-lg bg-brand-50 p-4 text-brand-800">
-        Länken är bekräftad. Öppna nu bekräftelsemejlet i din andra inkorg för att slutföra adressbytet.
+        Du har bekräftat den första länken. Öppna bekräftelsemejlet i din andra inkorg för att slutföra bytet av e-postadress.
       </p>
       <p className="mt-5 leading-relaxed text-stone-700">
         FaddeBo skickar en länk till den nuvarande och en till den nya mejladressen.

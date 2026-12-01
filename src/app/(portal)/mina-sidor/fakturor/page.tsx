@@ -58,7 +58,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
         <div className="w-full min-w-0 sm:w-auto"><label htmlFor="invoice-month" className="label">Fakturamånad</label><select id="invoice-month" name="manad" defaultValue={filters.month} className="input" aria-describedby="invoice-date-help"><option value="">Hela året</option>{Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Intl.DateTimeFormat("sv-SE", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, index, 1)))}</option>)}</select></div>
         <button type="submit" className="btn-secondary">Visa period</button>
         {filters.year && <Link href={`?status=${filters.status}`} className="btn-secondary">Alla år</Link>}
-        <p id="invoice-date-help" className="w-full text-sm text-stone-600">Urvalet utgår från fakturadatum. Ange år när du väljer en viss månad.</p>
+        <p id="invoice-date-help" className="w-full text-sm text-stone-600">Vi visar fakturor utifrån fakturadatumet. Välj även år om du vill se fakturor för en viss månad.</p>
       </QueryForm>
 
       {unpaid.length > 0 && (

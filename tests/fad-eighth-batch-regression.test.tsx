@@ -27,7 +27,7 @@ afterEach(()=>vi.unstubAllGlobals());
 it("FAD-011: the saved-search UI does not promise automatic email or SMS",async()=>{
   mocks.searches.mockResolvedValue({items:[{id:"search",name:"Bostad",criteria:{basePath:"/lediga-bostader"}}],total:1});
   const html=renderToStaticMarkup(await SavedSearchesPage({searchParams:Promise.resolve({})}));
-  expect(html).toContain("Inga automatiska e-post- eller SMS-aviseringar skickas");
+  expect(html).toContain("Vi skickar inte automatiska mejl eller SMS för den.");
   expect(html).toContain("Visa träffar");
 });
 it("FAD-079: own staff access cannot be inadvertently disabled or reassigned in this workspace",async()=>{

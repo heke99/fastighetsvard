@@ -127,7 +127,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="olasta" value="1" defaultChecked={unreadOnly} className="h-5 w-5" />Oläst för mig</label>
         <button type="submit" className="btn-primary">Filtrera</button><a href={`?status=${status}`} className="btn-secondary">Rensa</a>
       </QueryForm>
-      <p className="text-sm text-stone-600">{total} ärenden i urvalet. {sorting === "urgent" ? "Akuta ärenden visas först." : sorting === "oldest" ? "De äldsta ärendena visas först." : "De nyaste ärendena visas först."} Oläst gäller din egen läsning av anmälan och nya boendesvar.</p>
+      <p className="text-sm text-stone-600">{total} ärenden i urvalet. {sorting === "urgent" ? "Akuta ärenden visas först." : sorting === "oldest" ? "De äldsta ärendena visas först." : "De nyaste ärendena visas först."} Oläst visar anmälningar och nya svar från boende som du ännu inte har läst.</p>
       </>}
 
       {requests.length === 0 ? (
@@ -200,7 +200,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                   ))}
                 </ul>
                 <AdminPagination documentNavigation pageSize={pageSize} page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
-                {r.guest && <p className="text-sm text-stone-600">Anmälaren saknar konto. Kontakta via telefon eller e-post ovan; interna anteckningar kan sparas i ärendet.</p>}
+                {r.guest && <p className="text-sm text-stone-600">Felanmälan gjordes utan konto. Kontakta den som anmält felet via telefon eller e-post ovan. Du kan spara interna anteckningar i ärendet.</p>}
                 {canUpdate && !r.guest && !["CLOSED", "REJECTED"].includes(r.status) && (
                   <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />

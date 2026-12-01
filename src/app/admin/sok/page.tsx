@@ -20,7 +20,7 @@ export default async function AdminSearchPage({ searchParams }: {
   const page = parseAdminPage(params.sida, pageSize);
   const sections = await searchAdminRecords(q, kind, page, pageSize);
   return <div className="mx-auto max-w-5xl space-y-6">
-    <header><h1 className="text-2xl font-bold">Sök i administrationen</h1><p className="mt-1 text-stone-600">Hitta fastigheter, objekt, personer och ärenden som du har tillgång till.</p></header>
+    <header><h1 className="text-2xl font-bold">Sök i administrationen</h1><p className="mt-1 text-stone-600">Sök bland fastigheter, bostäder, lokaler, övriga objekt, personer och ärenden som du har behörighet att se.</p></header>
     <QueryForm role="search" className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize}/>
       <div className="min-w-0 flex-1"><label htmlFor="search-query" className="label">Namn, adress eller nummer</label><input id="search-query" name="q" type="search" minLength={2} maxLength={120} required defaultValue={q} className="input" /></div>
       {kind && <input type="hidden" name="typ" value={kind} />}

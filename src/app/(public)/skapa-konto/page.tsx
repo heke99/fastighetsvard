@@ -10,9 +10,9 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-bold text-stone-900">Skapa konto</h1>
       <p className="mt-1 text-stone-500">
-        Kontot är för bostadssökande och hyresgäster. Du kan söka bostäder,
+        Kontot är för dig som söker bostad eller redan hyr hos oss. Du kan söka bostäder,
         spara favoriter och följa dina ansökningar. Personal- och
-        fastighetsvärdskonton skapas endast av FaddeBos ägarkonto.
+        fastighetsvärdskonton kan endast skapas av FaddeBos ägarkonto.
       </p>
       <RegisterForm next={next} />
       <p className="mt-6 text-sm text-stone-600">

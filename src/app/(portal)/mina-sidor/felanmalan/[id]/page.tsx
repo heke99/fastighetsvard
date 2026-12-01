@@ -72,7 +72,7 @@ export default async function MaintenanceDetailPage({
 
         <section aria-labelledby="bilagor" className="card p-4 sm:p-5">
           <h2 id="bilagor" className="font-semibold text-stone-900">Bilagor</h2>
-          {request.attachments.length === 0 && <p className="mt-2 text-sm text-stone-600">Inga bilagor är sparade i ärendet.</p>}
+          {request.attachments.length === 0 && <p className="mt-2 text-sm text-stone-600">Det finns inga bilagor i det här ärendet.</p>}
           <ul className="mt-3 space-y-2 text-sm">
             {request.attachments.map((attachment) => (
               <li key={attachment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3">

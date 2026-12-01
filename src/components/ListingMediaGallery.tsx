@@ -67,7 +67,7 @@ export function ListingMediaGallery({ images, title, mode = "grid", startIndex =
             if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
           }} style={{ touchAction: "pan-y pinch-zoom" }} draggable={false} key={current.id} {...(privateListingImageSources(current.url) ?? { src: current.url })} sizes="(min-width: 1152px) 1104px, 100vw" alt={current.caption?.trim() || `${title}, bild ${(selected ?? 0) + 1}`} onError={() => setImageFailed(true)} className="mx-auto max-h-[70dvh] w-full object-contain" />
         )}
-        {images.length > 1 && <p className="mt-2 text-center text-sm text-stone-600">Svep i sidled eller använd bildknapparna.</p>}
+        {images.length > 1 && <p className="mt-2 text-center text-sm text-stone-600">Svep åt sidan eller använd knapparna för att bläddra mellan bilderna.</p>}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           {images.length > 1 && <div className="flex gap-2"><button type="button" onClick={() => move(-1)} className="btn-secondary" aria-label="Visa föregående bild">← Föregående</button><button type="button" onClick={() => move(1)} className="btn-secondary" aria-label="Visa nästa bild">Nästa →</button></div>}
           <a href={current.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Öppna originalbild (ny flik)</a>

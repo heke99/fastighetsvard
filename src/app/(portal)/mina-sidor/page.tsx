@@ -73,7 +73,7 @@ export default async function PortalOverviewPage() {
             : "Här följer du dina ansökningar, fakturor och ärenden – även efter utflyttning."}
         </p>
       </header>
-      {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information att läsa</h2><ul className="space-y-2">{[
+      {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information från oss</h2><ul className="space-y-2">{[
         ...importantMessages.items.map(item => ({ ...item, kind: "meddelanden" })), ...importantNotifications.items.map(item => ({ ...item, kind: "notiser" })),
       ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul><Link className="btn-secondary" href="/mina-sidor/meddelanden?viktigt=1">Visa viktiga meddelanden</Link></section>}
 
@@ -114,7 +114,7 @@ export default async function PortalOverviewPage() {
       {/* Kräver åtgärd */}
       {(pendingOffers.length > 0 || unsignedForPerson.length > 0) && (
         <section aria-labelledby="atgard" className="space-y-3">
-          <h2 id="atgard" className="text-lg font-semibold text-stone-900">Kräver din åtgärd</h2>
+          <h2 id="atgard" className="text-lg font-semibold text-stone-900">Det här behöver du göra</h2>
           {pendingOffers.map((offer) => (
             <div key={offer.id} className="card flex flex-col gap-3 border-l-4 border-l-accent-500 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -201,7 +201,7 @@ export default async function PortalOverviewPage() {
           </div>
           {unpaidInvoiceCount > unpaidInvoices.length && <p className="mt-2 text-sm text-stone-600">Visar {unpaidInvoices.length} av {unpaidInvoiceCount} obetalda fakturor.</p>}
           {unpaidInvoices.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">{unpaidInvoiceCount > 0 ? "Öppna fakturalistan för att se aktuella obetalda fakturor." : "Du har inga obetalda fakturor."}</p>
+            <p className="mt-3 text-sm text-stone-500">{unpaidInvoiceCount > 0 ? "Under Mina fakturor hittar du dina obetalda fakturor." : "Du har inga obetalda fakturor."}</p>
           ) : (
             <ul className="mt-3 divide-y divide-stone-100">
               {unpaidInvoices.map((inv) => (

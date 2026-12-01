@@ -45,7 +45,7 @@ export function RecoverySessionGate({ expectedAuthUserId, invalidLink, next }: {
   }, [expectedAuthUserId, invalidLink]);
 
   if (state === "checking") {
-    return <p className="mt-6 text-sm text-stone-600">Verifierar den säkra länken …</p>;
+    return <p className="mt-6 text-sm text-stone-600">Vi kontrollerar din återställningslänk …</p>;
   }
 
   if (state === "expired") {

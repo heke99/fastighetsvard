@@ -85,7 +85,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         <p className="text-sm text-stone-700">Din roll: {detail.isMainApplicant ? "Huvudsökande" : "Medsökande"}.</p>
         {typeof detail.coApplicantCount === "number" && Number.isSafeInteger(detail.coApplicantCount) && detail.coApplicantCount >= 0
           ? <p className="text-sm text-stone-700">{detail.coApplicantCount === 0 ? "Inga accepterade medsökande ännu." : `${detail.coApplicantCount} accepterade medsökande.`}</p>
-          : <p className="text-sm text-stone-600">Antalet medsökande kunde inte verifieras.</p>}
+          : <p className="text-sm text-stone-600">Vi kunde inte kontrollera hur många medsökande som finns just nu.</p>}
         {!detail.isMainApplicant && <p className="text-sm text-stone-600">Huvudsökanden hanterar erbjudanden och nya inbjudningar.</p>}
       </section>
       {answers.length > 0 && (

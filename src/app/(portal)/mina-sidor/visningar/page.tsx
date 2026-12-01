@@ -33,7 +33,7 @@ export default async function MyViewingsPage({ searchParams }: { searchParams: P
                 {item.location ? <p className="mt-1 whitespace-pre-wrap break-words text-sm">Mötesplats: {item.location}</p> : <p className="mt-1 text-sm text-stone-600">Mötesplats är inte angiven. <Link className="text-brand-700 underline" href="/kontakt">Kontakta oss inför visningen</Link>.</p>}
                 <p className="mt-1 text-sm text-stone-600">{item.status === "WAITLISTED" ? "På väntelista" : "Bokad"}</p>
                 <a className="btn-secondary mt-3" href={`/api/auth/viewings/${encodeURIComponent(item.id)}/calendar`}>Lägg till i kalendern (.ics)</a>
-                {item.status === "WAITLISTED" && <p className="mt-1 text-xs text-stone-600">Kalenderposten markeras som preliminär. En köplats är inte en bekräftad bokning. Om annonsen avslutas tilldelas inte nya platser från väntelistan.</p>}
+                {item.status === "WAITLISTED" && <p className="mt-1 text-xs text-stone-600">Visningen visas som preliminär i kalendern. En plats på väntelistan är inte en bekräftad bokning. Om annonsen avslutas erbjuds inga nya platser från väntelistan.</p>}
               </div>
               <ViewingBookingForm id={item.id} intent="cancel" />
             </li>

@@ -22,7 +22,7 @@ export default async function LoginPage({
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">
       <h1 className="text-2xl font-bold text-stone-900">Logga in</h1>
       <p className="mt-1 text-stone-500">
-        {next?.startsWith("/admin") ? "Till administrationen – för behörig personal och fastighetsägare." : next?.startsWith("/entreprenor") ? "Till entreprenörsportalen – för dina arbetsorder." : "Till Mina sidor – för hyresgäster och bostadssökande. Personal och entreprenörer kommer till sin egen arbetsyta efter inloggning."}
+        {next?.startsWith("/admin") ? "Logga in för att förvalta fastigheter. För fastighetsägare och behörig personal." : next?.startsWith("/entreprenor") ? "Logga in för att se och hantera dina arbetsorder." : "Logga in på Mina sidor för att hantera ditt boende eller följa dina bostadsansökningar. Personal och entreprenörer kommer till sina respektive arbetsytor."}
       </p>
       {verifiering === "skickad" && (
         <div className="mt-5 rounded-lg bg-brand-50 p-3 text-sm text-brand-800">

@@ -51,7 +51,7 @@ export default async function MyApplicationsPage({
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Mina ansökningar</h1>
         <p className="mt-1 text-stone-500">
-          Följ status för dina bostadsansökningar och svara på erbjudanden.
+          Se hur det går med dina bostadsansökningar och svara på erbjudanden.
         </p>
       </header>
 
@@ -70,7 +70,7 @@ export default async function MyApplicationsPage({
 
       {applications.length === 0 ? (
         <div className="card p-10 text-center">
-          <p className="font-semibold text-stone-700">{selected === "alla" && page === 1 ? "Du har inga ansökningar ännu." : "Inga ansökningar i det här urvalet på den här sidan."}</p>
+          <p className="font-semibold text-stone-700">{selected === "alla" && page === 1 ? "Du har inga ansökningar ännu." : "Det finns inga ansökningar som matchar ditt val på den här sidan."}</p>
           <Link href="/lediga-bostader" className="btn-primary mt-4">Sök bostad</Link>
           {(page > 1 || selected !== "alla") && <Link href="/mina-sidor/ansokningar" className="btn-secondary mt-4">Visa alla ansökningar</Link>}
         </div>

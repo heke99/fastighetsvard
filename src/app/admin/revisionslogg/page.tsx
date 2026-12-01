@@ -14,7 +14,7 @@ function ChangedValues({ before, after }: { before: unknown; after: unknown }) {
   const previous = before && typeof before === "object" && !Array.isArray(before) ? before as Record<string, unknown> : { uppgift: before };
   const current = after && typeof after === "object" && !Array.isArray(after) ? after as Record<string, unknown> : { uppgift: after };
   const keys = [...new Set([...Object.keys(previous), ...Object.keys(current)])].filter(key => JSON.stringify(previous[key]) !== JSON.stringify(current[key]));
-  if (!keys.length) return <p className="text-sm text-stone-600">Ingen ändring av sparade fält.</p>;
+  if (!keys.length) return <p className="text-sm text-stone-600">Inga sparade uppgifter ändrades.</p>;
   return <dl className="mt-3 space-y-3 text-sm">{keys.map(key => <div key={key} className="min-w-0 rounded-lg bg-stone-50 p-3"><dt className="break-words font-semibold">{auditFieldLabel(key)}</dt><dd className="mt-2 grid gap-2 sm:grid-cols-2"><div className="min-w-0"><span className="font-medium text-stone-600">Före</span><p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{readableAuditValue(previous[key])}</p></div><div className="min-w-0"><span className="font-medium text-stone-600">Efter</span><p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{readableAuditValue(current[key])}</p></div></dd></div>)}</dl>;
 }
 

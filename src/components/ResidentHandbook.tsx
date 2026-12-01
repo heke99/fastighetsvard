@@ -12,13 +12,13 @@ export function ResidentHandbook({groups,sections}:{groups:readonly string[];sec
   const visible=sections.filter(s=>!needle||[s.title,s.intro,...s.points].some(text=>text.toLocaleLowerCase("sv-SE").includes(needle)));
   const allOpen=visible.length>0&&visible.every(s=>opened.includes(s.id));
   return <section className="mt-9" aria-labelledby="handbook-heading">
-    <h2 id="handbook-heading" className="text-2xl font-bold text-stone-900">Hitta rätt bland boendereglerna</h2>
+    <h2 id="handbook-heading" className="text-2xl font-bold text-stone-900">Hitta svar om ditt boende</h2>
     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
       <div className="min-w-0 flex-1"><label className="label" htmlFor={searchId}>Sök i boendehandboken</label><input id={searchId} type="search" className="input" placeholder="Sök exempelvis nycklar, hyra eller tvättstuga" value={query} onChange={e=>setQuery(e.target.value)} maxLength={120}/></div>
       <button className="btn-secondary min-h-11" type="button" disabled={visible.length===0} onClick={()=>setOpened(prev=>allOpen?prev.filter(id=>!visible.some(s=>s.id===id)):[...new Set([...prev,...visible.map(s=>s.id)])])}>{allOpen?"Fäll ihop alla":"Fäll ut alla"}</button>
     </div>
     <p className="mt-2 text-sm text-stone-600" role="status" aria-live="polite">{visible.length} av {sections.length} avsnitt visas.</p>
-    {visible.length===0 && <div className="mt-4 rounded-xl border border-stone-200 bg-white p-5"><p>Inga avsnitt matchade din sökning.</p><button type="button" className="mt-2 min-h-11 font-semibold text-brand-800 underline" onClick={()=>setQuery("")}>Rensa sökning</button></div>}
+    {visible.length===0 && <div className="mt-4 rounded-xl border border-stone-200 bg-white p-5"><p>Vi hittar inga avsnitt som matchar din sökning. Prova ett annat ord.</p><button type="button" className="mt-2 min-h-11 font-semibold text-brand-800 underline" onClick={()=>setQuery("")}>Rensa sökning</button></div>}
     {!needle&&<nav className="mt-5 flex flex-wrap gap-2" aria-label="Boendehandbokens delar">{groups.map((group,index)=><a key={group} className="btn-secondary" href={`#handbook-group-${index}`}>{group}</a>)}</nav>}
     {groups.map((group,index)=>{
       const list=visible.filter(s=>s.group===group);

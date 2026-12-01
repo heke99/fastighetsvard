@@ -57,7 +57,7 @@ describe("portal historical and signing actions", () => {
     const html = renderToStaticMarkup(await MyContractsPage());
     expect(html).toMatch(/href="\/mina-sidor\/avtal\/ready#signera"[^>]*>Signera<\/a>/);
     expect(html).not.toMatch(/href="\/mina-sidor\/avtal\/(missing|unavailable)#signera"[^>]*>Signera<\/a>/);
-    expect(html).toContain("Inväntar avtalsfil från uthyraren.");
+    expect(html).toContain("Vi väntar på att uthyraren ska lägga till avtalsdokumentet.");
     expect(html).toContain("Signering är inte tillgänglig.");
   });
 });

@@ -26,7 +26,7 @@ export default async function InternalTransfersPage({ searchParams }: {
     <div className="space-y-6">
       <header className="space-y-3">
         <h1 className="text-2xl font-bold text-stone-900">Interna omflyttningar</h1>
-        <p className="max-w-3xl text-sm text-stone-600">Accepterade internflyttserbjudanden väntar här på samordning. Ta ansvar, välj det gamla avtalet och spara slutdatumet. Bekräfta samordningen när det nya avtalet är signerat och aktiverat.</p>
+        <p className="max-w-3xl text-sm text-stone-600">Här hanterar du accepterade erbjudanden om byte av bostad inom vårt bestånd. Ta ansvar för ärendet, välj det tidigare avtalet och spara slutdatumet. Bekräfta samordningen när det nya avtalet är signerat och aktiverat.</p>
         <nav className="flex flex-wrap gap-3" aria-label="Avtalsärenden">
           <Link className="btn-secondary" href="/admin/avtal">Avtal</Link>
           {hasPermission(user.permissions, "terminations", "read") && <Link className="btn-secondary" href="/admin/uppsagningar">Uppsägningar och avflyttning</Link>}

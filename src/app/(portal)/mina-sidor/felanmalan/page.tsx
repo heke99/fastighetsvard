@@ -21,7 +21,7 @@ export default async function MyMaintenancePage({ searchParams }: { searchParams
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-stone-900">Mina felanmälningar</h1>
-          <p className="mt-1 text-stone-500">Följ status, meddelanden och bilagor för dina ärenden.</p>
+          <p className="mt-1 text-stone-500">Se hur det går med dina felanmälningar och läs meddelanden och bilagor i varje ärende.</p>
         </div>
         {tenancy && <Link href="/mina-sidor/felanmalan/ny" className="btn-primary">Ny felanmälan</Link>}
       </header>

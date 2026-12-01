@@ -105,7 +105,7 @@ export default async function ContractDetailPage({
           <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
           {signingSource ? (
             <>
-              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}.{signingSource.canSign && " Läs avtalsfilen och bilagorna före signering."}</p>
+              <p className="mt-1 text-sm text-stone-600">Avtalsversion {signingSource.versionNumber}.{signingSource.canSign && " Läs igenom avtalet och bilagorna innan du skriver under."}</p>
               <ul className="mt-3 space-y-2 text-sm">
                 {signingSource.assets.map((asset, index) => (
                   <li key={asset.key}>
@@ -125,7 +125,7 @@ export default async function ContractDetailPage({
                 <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
               )}
             </>
-          ) : <p className="mt-1 text-sm text-stone-600">Uthyraren behöver lägga upp avtalsfilen innan du kan signera.</p>}
+          ) : <p className="mt-1 text-sm text-stone-600">Uthyraren behöver lägga till avtalsdokumentet innan du kan skriva under.</p>}
         </section>
       )}
 
