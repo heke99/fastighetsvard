@@ -31,9 +31,10 @@ it("FAD-055: listing-specific metadata normalizes blanks and hides missing listi
   expect(await generateMetadata({params:Promise.resolve({slug:"hidden"})})).toEqual({robots:{index:false}});
 });
 it("FAD-061: unpublished favorites remain removable without empty listing grid",async()=>{
-  mocks.favorites.mockResolvedValue({listings:[],unavailableIds:["hidden-id"]});
+  mocks.favorites.mockResolvedValue({listings:[],unavailable:[{ id:"hidden-id", label:"Tidigare publik rubrik" }],total:1});
   vi.stubGlobal("React",React);
-  const html=render(await FavoritesPage());
+  const html=render(await FavoritesPage({searchParams:Promise.resolve({})}));
+  expect(html).toContain("Tidigare publik rubrik");
   expect(html).toContain('data-listing="hidden-id"');
   expect(html).toContain("Otillgängliga favoriter");
   expect(html).not.toContain("grid gap-5 sm:grid-cols-2");

@@ -1,19 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn(), bookings: vi.fn(), from: vi.fn(), rpc: vi.fn(), archive: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), update: vi.fn(), bookings: vi.fn(), from: vi.fn(), adminFrom: vi.fn(),
+  rpc: vi.fn(), archive: vi.fn(), fetchPdf: vi.fn(), providers: vi.fn(), connection: vi.fn(), revalidate: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks.adminFrom }) }));
+vi.mock("@/lib/integrations/provider", () => ({ listProviders: mocks.providers }));
+vi.mock("@/lib/integrations/sync", () => ({ getProviderForConnection: mocks.connection }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/portal-records", () => ({ updateMySavedSearch: mocks.update, listMyViewingBookingDetails: mocks.bookings, createMySavedSearch: vi.fn(), deleteMySavedSearch: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ from: mocks.from, rpc: mocks.rpc }) }));
-vi.mock("@/lib/invoice-download", () => ({ createInvoiceArchive: mocks.archive, INVOICE_DOWNLOAD_LIMIT: 10 }));
+vi.mock("@/lib/invoice-download", () => ({ createInvoiceArchive: mocks.archive, downloadInvoicePdf: mocks.fetchPdf, INVOICE_DOWNLOAD_LIMIT: 10, INVOICE_ARCHIVE_MAX_BYTES: 4 * 1024 * 1024 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 import { PATCH } from "@/app/api/auth/saved-searches/route";
 import { GET as calendar } from "@/app/api/auth/viewings/[id]/calendar/route";
+import { GET as singlePdf } from "@/app/api/auth/invoices/[id]/pdf/route";
 import { POST as download } from "@/app/api/auth/invoices/download/route";
 import { updateNotificationPreference } from "@/app/(portal)/mina-sidor/profil/notifications-actions";
 
 const actor = { id: "user", personId: "person", organizationId: "org" };
 const request = (url: string, body: unknown, method = "POST") => new NextRequest(`https://example.invalid${url}`, { method, body: JSON.stringify(body) });
-beforeEach(() => { vi.resetAllMocks(); mocks.user.mockResolvedValue(actor); });
+beforeEach(() => { vi.resetAllMocks(); mocks.user.mockResolvedValue(actor); mocks.providers.mockReturnValue([]); });
 
 describe("saved search PATCH", () => {
   const body = { id: "search-id", expectedUpdatedAt: "2026-01-01T12:00:00Z", name: " Nytt namn ", criteria: { city: " Vadstena ", basePath: "/lokaler", student: "1", page: "3" } };
@@ -72,17 +78,42 @@ describe("owned invoice archive boundary", () => {
     expect(q.eq.mock.calls).toEqual([["organizationId", "org"], ["personId", "person"]]);
     expect(mocks.archive).not.toHaveBeenCalled();
     rows([{ id: "own", invoiceNumber: "1", pdfUrl: null }]);
-    expect((await download(request("/api/auth/invoices/download", { ids: ["own"] }))).status).toBe(404);
-    expect(mocks.archive).not.toHaveBeenCalled();
+    mocks.archive.mockImplementation(async (invoices, load) => load("", invoices[0]));
+    const missing = await download(request("/api/auth/invoices/download", { ids: ["own"] }));
+    expect(missing.status).toBe(404);
+    expect((await missing.json()).error.message).toBe("Faktura 1 saknar PDF.");
+    expect(mocks.fetchPdf).not.toHaveBeenCalled();
   });
   it("uses stored URLs only and returns a private attachment", async () => {
     rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
     mocks.archive.mockResolvedValue(Buffer.from("archive-bytes"));
     const response = await download(request("/api/auth/invoices/download", { ids: ["own"], pdfUrl: "http://127.0.0.1/private" }));
     expect(response.status).toBe(200);
-    expect(mocks.archive).toHaveBeenCalledWith([{ invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);
+    expect(mocks.archive).toHaveBeenCalledWith([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }], expect.any(Function));
     expect(response.headers.get("content-disposition")).toContain('filename="fakturor.zip"');
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+  it("uses the same scoped source lookup for a single download and fetches the current provider file", async () => {
+    const source = rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/old.pdf" }]);
+    const refs = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [{ externalSystem: "fixture-provider", externalId: "provider-id" }], error: null }),
+    };
+    const connections = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: [{ id: "connection" }], error: null }),
+    };
+    mocks.providers.mockReturnValue(["fixture-provider"]);
+    mocks.adminFrom.mockReturnValueOnce(refs).mockReturnValueOnce(connections);
+    const fetchInvoicePdf = vi.fn().mockResolvedValue(Buffer.from("%PDF-1.7 current"));
+    mocks.connection.mockResolvedValue({ provider: { fetchInvoicePdf } });
+    const response = await singlePdf(new Request("https://example.invalid/pdf"), { params: Promise.resolve({ id: "own" }) });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("current");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(source.eq.mock.calls).toEqual([["organizationId", "org"], ["personId", "person"]]);
+    expect(fetchInvoicePdf).toHaveBeenCalledExactlyOnceWith("provider-id");
+    expect(mocks.fetchPdf).not.toHaveBeenCalled();
   });
   it("returns an actionable all-or-nothing error when a PDF or size guard fails", async () => {
     rows([{ id: "own", invoiceNumber: "1", pdfUrl: "https://files.example.invalid/own.pdf" }]);

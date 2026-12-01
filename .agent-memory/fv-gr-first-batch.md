@@ -142,3 +142,22 @@ only when a corrected payment is actually applied. The resident invoice
 reads the timestamp via its existing owned allocations and shows it beside
 the original payment date, even if the invoice status did not change.
 Legacy allocations keep a null correction timestamp.
+
+## FV-GR-031–033 reports
+
+The property detail reuses the authorized contractual occupancy read and
+links to the report with that property's filter. The operational status
+figures remain separate. Unit export enrichment reads only the report's
+selected IDs and retains SQL's protected-identity mask. Filtered invoices
+include their own accounting period and the report's balance reference
+timestamp. The financial overview includes that timestamp for overdue
+balance and continues to report current, rather than historical, balance.
+
+## FV-GR-043–045 saved searches and favorites
+
+The saved-search page explains current results and lack of automatic mail
+or SMS for all states, including an empty list. A favorite retains up to 120
+characters of its public title. Existing favorites are backfilled only
+where the listing is still public. Earlier hidden favorites can remain
+unlabeled. The portal uses the shared 50-row pagination with deterministic
+creation-time and ID order. It reads catalog visibility only for that page.

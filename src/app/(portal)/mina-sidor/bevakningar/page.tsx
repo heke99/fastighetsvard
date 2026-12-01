@@ -28,7 +28,7 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Sparade sökningar</h1>
         <p className="mt-1 text-stone-500">
-          Öppna dina sparade sökningar för att se aktuella objekt som matchar filtren.
+          Öppna en sparad sökning för att se aktuella träffar. Sparade sökningar skickar inga automatiska mejl eller SMS.
         </p>
       </header>
       {params.sparad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-brand-800">Din sökning har sparats.</p>}
@@ -52,7 +52,6 @@ export default async function SavedSearchesPage({ searchParams }: { searchParams
                 <div className="min-w-0">
                   <p className="break-words font-semibold text-stone-900">{retired ? 'Äldre sökning' : s.name}</p>
                   <p className="break-words text-sm text-stone-500">{filterText}</p>
-                  <p className="mt-2 text-xs text-stone-600">Du kan öppna din sparade sökning här. Vi skickar inte automatiska mejl eller SMS för den.</p>
                 </div>
                 <div className="grid min-w-0 grid-cols-1 gap-2 sm:w-56 sm:shrink-0">
                   {!retired && <><Link href={savedSearchHref(criteria)} className="btn-secondary w-full">Visa träffar</Link>

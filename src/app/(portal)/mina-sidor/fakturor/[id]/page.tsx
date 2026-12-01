@@ -108,7 +108,7 @@ export default async function InvoiceDetailPage({
         {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senast registrerade betalning eller ändring av betalningsstatus: {formatViewingDateTime(paymentUpdatedAt)}.</p>
           : invoice.updatedAt && <p className="mt-3 text-sm text-stone-600">Fakturauppgifterna uppdaterades {formatViewingDateTime(invoice.updatedAt)}. Ingen separat uppgift om betalning har registrerats.</p>}
         {invoice.pdfUrl && (
-          <a href={invoice.pdfUrl} className="btn-secondary mt-4" download>
+          <a href={`/api/auth/invoices/${encodeURIComponent(id)}/pdf`} className="btn-secondary mt-4" download>
             Ladda ner PDF
           </a>
         )}

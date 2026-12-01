@@ -1,3 +1,5 @@
+import { RentalOccupancy } from "@/components/admin/RentalOccupancy";
+import { getRentalOccupancy } from "@/lib/repositories/rental-occupancy";
 import { QueryForm } from "@/components/QueryForm";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { AdminEditDetails, EditTextField } from "@/components/admin/AdminEditDetails";
@@ -40,6 +42,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   const creating = !detailId && params.vy === "ny" && canCreate;
   const selected = detailId ? properties[0] : undefined;
   if (detailId && !selected) notFound();
+  const rentalOccupancy = selected ? await getRentalOccupancy(selected.id) : null;
   const listHref = `/admin/fastigheter?${new URLSearchParams({ ...(q ? { q } : {}), sida: String(page), sidstorlek: String(pageSize) })}`;
   const listingScope = propertyScopeForPermission(user, "listings", "read");
   const canCreateUnit = hasPermission(user.permissions, "units", "read") && hasPermission(user.permissions, "units", "create");
@@ -145,6 +148,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
           {propertyScopeIncludes(listingScope, selected.id) && <Link href={`/admin/annonser?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
         </div>
+        {rentalOccupancy && <RentalOccupancy summary={rentalOccupancy} />}
         {renderPropertyActions(selected)}
       </article> : <div className="card p-6">Fastigheten kunde inte hittas.</div>)}
       {creating && (

@@ -65,11 +65,14 @@ export function invoiceZip(files: Array<{ invoiceNumber: string; data: Buffer }>
   return result;
 }
 
-export async function createInvoiceArchive(invoices: Array<{ invoiceNumber: string; pdfUrl: string }>, download = downloadInvoicePdf) {
+export async function createInvoiceArchive<T extends { invoiceNumber: string; pdfUrl: string | null }>(
+  invoices: T[],
+  download: (value: string, invoice: T) => Promise<Buffer> = downloadInvoicePdf,
+) {
   if (!invoices.length || invoices.length > INVOICE_DOWNLOAD_LIMIT) throw new Error("invoice_selection_invalid");
   const files: Array<{ invoiceNumber: string; data: Buffer }> = []; let size = 0;
   for (let index = 0; index < invoices.length; index += 2) {
-    const pair = await Promise.all(invoices.slice(index, index + 2).map(async invoice => ({ invoiceNumber: invoice.invoiceNumber, data: await download(invoice.pdfUrl) })));
+    const pair = await Promise.all(invoices.slice(index, index + 2).map(async invoice => ({ invoiceNumber: invoice.invoiceNumber, data: await download(invoice.pdfUrl ?? "", invoice) })));
     for (const file of pair) { size += file.data.length; if (size > INVOICE_ARCHIVE_MAX_BYTES) throw new Error("invoice_archive_too_large"); files.push(file); }
   }
   return invoiceZip(files);

@@ -45,19 +45,22 @@ it("FAD-163: retains the sixth and every later viewing on the listing detail", a
 
 it("FAD-166: cards and favorites retain only the cover and never request detail columns or exact home counts", async () => {
   const select = vi.fn();
+  const favoriteRange = vi.fn();
   const media = [{id:"plan",kind:"FLOORPLAN",url:"/api/media/annons/plan"},{id:"cover",kind:"IMAGE",url:"/api/media/annons/cover"},{id:"second",kind:"IMAGE",url:"/api/media/annons/second"},{id:"invalid",kind:"IMAGE",url:""}];
   from.mockImplementation((table:string) => {
     const data = table === "Favorite" ? [{listingId:"listing"}] : [{id:"listing",media,viewings:[{id:"private-preview"}]}];
     const query = {select:(columns:string,options?:unknown) => {select(table,columns,options);return query;},eq:()=>query,in:()=>query,order:()=>query,
-      range:async()=>({data,error:null}),then:(resolve:(result:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(resolve)};
+      range:async(...bounds: number[])=>{if(table === "Favorite") favoriteRange(...bounds);return {data,error:null,count:table === "Favorite" ? 100 : null};},then:(resolve:(result:unknown)=>unknown)=>Promise.resolve({data,error:null}).then(resolve)};
     return query;
   });
   const result = await searchPublicListings({includeTotal:false});
   expect(result.items[0].unit.media).toEqual([media[1]]);
   expect(result.items[0].viewings).toEqual([]);
-  const favorites = await listPortalFavorites("person");
+  const favorites = await listPortalFavorites("person", 2);
+  expect(favoriteRange).toHaveBeenCalledWith(50, 99);
+  expect(favorites.total).toBe(100);
   expect(favorites.listings[0].unit.media).toEqual([media[1]]);
-  expect(favorites.unavailableIds).toEqual([]);
+  expect(favorites.unavailable).toEqual([]);
   const calls = select.mock.calls.filter(([table])=>table==="published_listing_catalog");
   expect(calls).toHaveLength(2);
   for (const [,columns,options] of calls) {
