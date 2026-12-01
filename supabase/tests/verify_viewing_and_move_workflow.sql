@@ -23,6 +23,7 @@ DECLARE
   staff_auth uuid := gen_random_uuid();
   tenant_auth uuid := gen_random_uuid();
   booking_operation uuid := gen_random_uuid();
+  keys_operation uuid := gen_random_uuid();
   first_time timestamptz := date_trunc('milliseconds', clock_timestamp()) + interval '2 days';
   next_time timestamptz := first_time + interval '1 day';
   booking_receipt jsonb;
@@ -166,10 +167,10 @@ BEGIN
   END IF;
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',staff_auth)::text, true);
 
-  first_step := public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL);
-  IF first_step IS DISTINCT FROM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL)
+  first_step := public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL, keys_operation);
+  IF first_step IS DISTINCT FROM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL, keys_operation)
     OR first_step->>'recordedByUserId' IS DISTINCT FROM org_id||'-staff'
-    OR first_step->>'recordedAt' IS NULL OR first_step->>'evidenceRef' IS DISTINCT FROM 'KEY-1' THEN
+    OR first_step->>'recordedAt' IS NULL OR first_step ? 'evidenceRef' THEN
     RAISE EXCEPTION 'move_out_step_receipt_incorrect';
   END IF;
   BEGIN
@@ -179,6 +180,16 @@ BEGIN
   next_step := public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-2', (first_step->>'revision')::uuid);
   IF next_step->>'revision' = first_step->>'revision' OR next_step->>'evidenceRef' <> 'KEY-2' THEN
     RAISE EXCEPTION 'move_out_step_update_not_versioned';
+  END IF;
+  BEGIN
+    PERFORM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL);
+    RAISE EXCEPTION 'older_signature_unexpectedly_accepted_stale_step';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  IF first_step IS DISTINCT FROM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-1', NULL, keys_operation) THEN
+    RAISE EXCEPTION 'move_out_step_history_receipt_missing';
+  END IF;
+  IF next_step IS DISTINCT FROM public.record_current_move_out_step(move_out_id, 'keysReturned', 'KEY-2', (first_step->>'revision')::uuid) THEN
+    RAISE EXCEPTION 'replayed_old_receipt_changed_current_step';
   END IF;
   FOREACH step_name IN ARRAY ARRAY['inspectionCompleted','meterReadingRecorded','settlementReviewed'] LOOP
     PERFORM public.record_current_move_out_step(move_out_id, step_name, NULL, NULL);

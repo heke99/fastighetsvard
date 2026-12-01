@@ -37,3 +37,18 @@ The reschedule was tested with the committed response deliberately dropped.
 The same request recovered the stored result with one audit event, and a
 second tab with a previously reviewed version could not cancel the new time.
 The same scenario runs from the CI authentication E2E entry point.
+
+# FV-GR-068 historisk kvittens för avflyttningsmoment
+
+The original step command could recover a lost response only if that step
+still held the same value. A second accepted edit to the same step made
+the first retried request report a stale form, even though its earlier
+edit had committed. The normal form now submits a stable operation ID and
+the new overload records a durable result excluding the optional evidence
+reference. The old signature is retained for the earlier app revision.
+
+The local authenticated SQL test reproduced the older signature's stale
+response after a second edit, then read the same historical operation
+receipt through the overload and verified that the newer evidence was
+unchanged. The browser scenario verifies ordinary checklist completion
+and the lost-committed-response path for inspection rescheduling.

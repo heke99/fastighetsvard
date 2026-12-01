@@ -128,12 +128,14 @@ export async function recordMoveOutStepAction(_previous: AdminFormState, form: F
       step: z.enum(["inspectionCompleted", "keysReturned", "meterReadingRecorded", "settlementReviewed"]),
       evidenceRef: z.string().trim().max(200),
       revision: z.union([z.uuid(), z.literal("")]),
+      operationId: z.uuid(),
     }).safeParse(Object.fromEntries(form));
     if (!values.success) return { status: "error", message: "Kontrollera momentet och underlagsreferensen." };
-    const { id, step, evidenceRef, revision } = values.data;
+    const { id, step, evidenceRef, revision, operationId } = values.data;
     const client = await createServerSupabaseClient();
     const { data, error } = await client.rpc("record_current_move_out_step", {
       p_move_out_id: id, p_step: step, p_evidence_ref: evidenceRef || null, p_expected_revision: revision || null,
+      p_operation_id: operationId,
     });
     if (error?.code === "PT409") return { status: "error", message: "Momentet eller avflyttningen har ändrats. Ladda om och granska det sparade underlaget." };
     if (error || data?.moveOutId !== id || data.step !== step || typeof data.revision !== "string") {

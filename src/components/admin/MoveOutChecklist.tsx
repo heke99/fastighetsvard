@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { recordMoveOutStepAction, runMoveWorkflowAction } from "@/app/admin/move-workflow-actions";
 import { moveChecklists } from "@/lib/move-checklists";
@@ -26,7 +27,7 @@ export function MoveOutChecklist({ id, version, due, editable, evidence }: {
               {saved.recordedBy} · {formatViewingDateTime(saved.recordedAt)}
               {saved.evidenceRef && <span className="block break-all">Underlag {saved.evidenceRef}</span>}
             </p> : <p className="text-xs text-stone-600">Ej registrerat</p>}
-            {editable && <ActionForm key={saved?.revision ?? step} action={recordMoveOutStepAction}
+            {editable && <ActionForm key={saved?.revision ?? step} action={recordMoveOutStepAction} initialOperationId={randomUUID()}
               submitClassName="btn-secondary" submitLabel={saved ? "Uppdatera moment" : "Registrera utfört moment"} className="space-y-2">
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="step" value={step} />

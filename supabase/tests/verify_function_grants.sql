@@ -163,6 +163,7 @@ BEGIN
     'public.current_person_viewing_bookings(text,integer)',
     'public.run_admin_move_workflow(text,text,integer,jsonb)',
     'public.record_current_move_out_step(text,text,text,uuid)',
+    'public.record_current_move_out_step(text,text,text,uuid,uuid)',
     'public.schedule_current_move_out_inspection(text,public."InspectionType",text,timestamptz,integer,uuid)',
     'public.run_admin_internal_transfer(text,text,integer,text,timestamp without time zone,text,text)',
     'public.current_admin_internal_transfers(integer,integer)',
@@ -263,6 +264,7 @@ DECLARE
   -- session; service_role must not be a second caller path.
   v_session_only oid[] := ARRAY[
     'public.record_current_move_out_step(text,text,text,uuid)'::regprocedure::oid,
+    'public.record_current_move_out_step(text,text,text,uuid,uuid)'::regprocedure::oid,
     'public.schedule_current_move_out_inspection(text,public."InspectionType",text,timestamptz,integer,uuid)'::regprocedure::oid,
     'public.current_listing_publication_readiness(text)'::regprocedure::oid,
     'public.delete_listing_media_once(text)'::regprocedure::oid,
