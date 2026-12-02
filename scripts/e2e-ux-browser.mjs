@@ -1,5 +1,6 @@
 /** Browser → server actions → local database acceptance. Requires e2e-ux-fixtures. */
 import assert from 'node:assert/strict';
+import { insertMaintenanceFixture } from "./lib/maintenance-fixtures.mjs";
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -460,8 +461,7 @@ await scenario('maintenance-create-upload-and-private-notes',async()=>{
  const other=await session('otherTenant');const denied=await other.context.request.get(`/mina-sidor/felanmalan/${id}`);const deniedBody=await unavailable(denied,'Foreign maintenance');assert.ok(!deniedBody.includes(title));
  await tenant.page.screenshot({path:`${evidence}/maintenance-conversation.png`,fullPage:true});
  if(stageOReverify){
-  const number=Number((await db.query('SELECT MAX("requestNumber")+1 AS n FROM public."MaintenanceRequest" WHERE "organizationId"=$1',[fixtures.organizationId])).rows[0].n);
-  const common=await insertLocalFixture('MaintenanceRequest',{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,personId:fixtures.accounts.tenant.personId,requestNumber:number,title:`${fixtures.prefix} Gemensam plats ${Date.now()}`,description:'Isolerad kontroll av gemensam plats och orggräns.',category:'Övrigt',status:'RECEIVED',priority:'NORMAL',masterKeyAllowed:false});
+  const common=await insertMaintenanceFixture(db,{organizationId:fixtures.organizationId,propertyId:fixtures.propertyId,personId:fixtures.accounts.tenant.personId,title:`${fixtures.prefix} Gemensam plats ${Date.now()}`,description:'Isolerad kontroll av gemensam plats och orggräns.',category:'Övrigt',status:'RECEIVED',priority:'NORMAL',masterKeyAllowed:false});
   const property=await row('Property',fixtures.propertyId);await visit(tenant.page,`/mina-sidor/felanmalan/${common.id}`);assert.ok((await tenant.page.locator('main').innerText()).includes(`${property.address} · allmänt utrymme`));
   const foreign=await other.context.request.get(`/mina-sidor/felanmalan/${common.id}`);assert.ok(!(await unavailable(foreign,'Foreign common-area request')).includes(common.title));
  }
@@ -641,7 +641,7 @@ await scenario('contract-signing-full-file-cycle',async()=>{
   const file=await applicant.context.request.get(await files.first().getAttribute('href'));assert.equal(file.status(),200);assert.match((await file.body()).subarray(0,5).toString(),/^%PDF/);
   const logPath=process.env.FADDEBO_E2E_APP_LOG;assert.ok(logPath,'Set FADDEBO_E2E_APP_LOG for local disabled-email OTP capture');const offset=readFileSync(logPath).length;
   await applicant.page.getByRole('button',{name:'Skicka signeringskod',exact:true}).click();await applicant.page.getByLabel('Sexsiffrig signeringskod',{exact:true}).waitFor({timeout:30000});
-  const code=await poll(async()=>readFileSync(logPath).subarray(offset).toString().match(/Din signeringskod är (\d{6})\./)?.[1],value=>Boolean(value),'Local signing mail capture');
+  const code=await poll(async()=>readFileSync(logPath).subarray(offset).toString().match(/Din engångskod: (\d{6})\b/)?.[1],value=>Boolean(value),'Local signing mail capture');
   await applicant.page.getByLabel('Sexsiffrig signeringskod',{exact:true}).fill(code);await applicant.page.getByLabel('Jag har läst avtalsfilen och bilagorna och godkänner den här avtalsversionen.',{exact:true}).check();await applicant.page.getByRole('button',{name:'Verifiera och signera',exact:true}).click();
   await poll(()=>row('Contract',contractId),r=>r.status==='SIGNED','Verified OTP signature',30000);
   const signatures=await db.query('SELECT * FROM public."ContractSignature" WHERE "contractId"=$1',[contractId]);assert.equal(signatures.rowCount,1);assert.equal(signatures.rows[0].personId,fixtures.accounts.applicant.personId);
@@ -683,7 +683,7 @@ await scenario('application-supplement-and-offer-acceptance',async()=>{
  }
  application=await row('Application',id);
  if(application.status==='UNDER_REVIEW'){
-  await visit(owner.page,`/admin/ansokningar/${id}`);await owner.page.getByLabel('Jag bekräftar att ett erbjudande ska skickas till den här sökanden.',{exact:true}).check();await owner.page.getByRole('button',{name:'Skicka erbjudande',exact:true}).click();
+  await visit(owner.page,`/admin/ansokningar/${id}`);await owner.page.getByLabel('Jag har granskat hyran och tillträdet och vill skicka erbjudandet till sökanden.',{exact:true}).check();await owner.page.getByRole('button',{name:'Skicka erbjudande',exact:true}).click();
   await poll(()=>row('Application',id),r=>r.status==='OFFER_SENT','Confirmed staff offer');
  }
  application=await row('Application',id);

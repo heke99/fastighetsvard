@@ -1,5 +1,6 @@
 /** Disposable LOCAL fixtures for browser acceptance. Never targets a hosted DB. */
 import assert from 'node:assert/strict';
+import { insertMaintenanceFixture } from "./lib/maintenance-fixtures.mjs";
 import { randomUUID, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -137,8 +138,7 @@ await insert('InvoiceLine',{invoiceId:invoice.id,description:'Hyra för testbost
 data.invoiceId=invoice.id;
 const foreignInvoice=await insert('Invoice',{organizationId:otherOrg.id,personId:data.accounts.otherTenant.personId,contractId:foreignContract.id,unitId:foreignUnit.id,invoiceNumber:`${prefix}-9001`,status:'SENT',invoiceDate:new Date(),dueDate:new Date(Date.now()+86400000*10),totalAmount:7500});
 data.foreignInvoiceId=foreignInvoice.id;
-const nextRequestNumber=Number((await db.query('SELECT COALESCE(MAX("requestNumber"),800000)+1 AS n FROM public."MaintenanceRequest" WHERE "organizationId"=$1',[organizationId])).rows[0].n);
-const request=await insert('MaintenanceRequest',{organizationId,propertyId:property.id,unitId:rented.id,personId:data.accounts.tenant.personId,requestNumber:nextRequestNumber,title:`${prefix} Droppande kran`,description:'Kranen i köket droppar efter stängning.',category:'Vatten och avlopp',status:'RECEIVED',priority:'NORMAL',contactPhone:'0100000',masterKeyAllowed:false});
+const request=await insertMaintenanceFixture(db,{organizationId,propertyId:property.id,unitId:rented.id,personId:data.accounts.tenant.personId,title:`${prefix} Droppande kran`,description:'Kranen i köket droppar efter stängning.',category:'Vatten och avlopp',status:'RECEIVED',priority:'NORMAL',contactPhone:'0100000',masterKeyAllowed:false});
 data.requestId=request.id;
 await insert('MaintenanceComment',{requestId:request.id,authorUserId:data.accounts.owner.userId,authorName:'Förvaltningen',body:'Intern kontroll som boende inte får se.',isInternal:true});
 await insert('MaintenanceComment',{requestId:request.id,authorUserId:data.accounts.owner.userId,authorName:'Förvaltningen',body:'Vi återkommer med en tid.',isInternal:false});

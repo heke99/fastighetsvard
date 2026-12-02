@@ -316,7 +316,20 @@ export async function runUiuxAdminScenarios({scenario,session,visit,poll,db,fixt
   await submit.click();await poll(()=>row('WorkOrder',order.id),value=>value.status==='DONE','Completed report saved');await page.getByRole('status').filter({hasText:'Arbetsrapporten är mottagen'}).waitFor();
   const report=await row('WorkOrder',order.id);assert.equal(Number(report.timeReported),1.5);assert.equal(Number(report.cost),250.5);assert.equal(report.materialsUsed,'Två packningar');assert.match(await page.locator('main').innerText(),/Bytte packning och provade kranen/);
   await page.screenshot({path:`${evidence}/contractor-report-receipt.png`,fullPage:true});
-  return{reviewRequired:true,editResetsConfirmation:true,transportRetention:true,storedReport:true,receipt:true};
+  const staff=await session('owner');await visit(staff.page,`/admin/arbetsorder?order=${order.id}`);
+  await staff.page.getByRole('combobox',{name:'Nästa steg',exact:true}).selectOption('IN_PROGRESS');
+  await staff.page.getByRole('button',{name:'Begär fortsatt arbete',exact:true}).click();
+  await poll(()=>row('WorkOrder',order.id),value=>value.status==='IN_PROGRESS','Report returned for further work');
+  await visit(page,`/entreprenor?order=${order.id}`);
+  await page.getByRole('combobox',{name:'Nästa steg',exact:true}).selectOption('DONE');
+  assert.equal(Number(await page.getByLabel('Kostnad (kr, valfritt)',{exact:true}).inputValue()),250.5);
+  await page.getByRole('button',{name:'Rensa kostnaden',exact:true}).click();
+  await page.getByRole('button',{name:'Rensa materialet',exact:true}).click();
+  await page.getByText('Ingen kostnad angiven',{exact:true}).waitFor();
+  await reviewed.check();await submit.click();
+  const replaced=await poll(()=>row('WorkOrder',order.id),value=>value.status==='DONE','Reviewed replacement report saved');
+  assert.equal(replaced.cost,null);assert.equal(replaced.materialsUsed,null);
+  return{reviewRequired:true,editResetsConfirmation:true,transportRetention:true,storedReport:true,receipt:true,clearedPreviousReport:true};
  });
 
  await scenario('admin-sidebar-keyboard-and-audit-mobile',async()=>{

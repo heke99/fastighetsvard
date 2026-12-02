@@ -3,13 +3,27 @@ import sharp from "sharp";
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ loseResponse: false, rollback: false }));
+const state = vi.hoisted(() => ({ loseResponse: false, rollback: false, rejectStageCleanup: false }));
 vi.mock("@/lib/supabase/admin", async importOriginal => {
   const original = await importOriginal<typeof import("@/lib/supabase/admin")>();
   return { createAdminClient: () => {
     const client = original.createAdminClient();
     return {
-      from: client.from.bind(client), storage: client.storage,
+      from: client.from.bind(client),
+      storage: {
+        from(bucket: string) {
+          const files = client.storage.from(bucket);
+          const remove = files.remove.bind(files);
+          files.remove = async paths => {
+            if (bucket === "listing-media-staging" && state.rejectStageCleanup) {
+              state.rejectStageCleanup = false;
+              return { data: null, error: Object.assign(new Error("Fixture Storage unavailable"), { status: 503 }) } as Awaited<ReturnType<typeof remove>>;
+            }
+            return remove(paths);
+          };
+          return files;
+        },
+      },
       rpc: async (name: string, parameters: Record<string, unknown>) => {
         const response = await client.rpc(name as never, (state.rollback && name === "append_listing_media"
           ? { ...parameters, p_unit_id: "missing-fixture-unit" } : parameters) as never);
@@ -30,7 +44,7 @@ const { FAD_MEDIA_ORG, FAD_MEDIA_UNIT, SUPABASE_SECRET_KEY } = process.env;
 const acceptance = it.runIf(Boolean(local && FAD_MEDIA_ORG && FAD_MEDIA_UNIT && SUPABASE_SECRET_KEY));
 const staged: string[] = [];
 afterEach(async () => {
-  state.loseResponse = false; state.rollback = false;
+  state.loseResponse = false; state.rollback = false; state.rejectStageCleanup = false;
   if (staged.length && url && SUPABASE_SECRET_KEY) {
     const client = createClient(url, SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
     expect((await client.storage.from("listing-media-staging").remove(staged.splice(0))).error).toBeNull();
@@ -71,4 +85,18 @@ acceptance("preserves retry bytes and a permanent object after an actual rolled-
   state.rollback = false;
   expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 1, uploadedIds: [id] });
   expect((await admin.from("UnitMedia").select("id").eq("id", id)).data).toHaveLength(1);
+});
+
+
+acceptance("returns the committed receipt during a staging remove error and cleans the same file on retry", async () => {
+  const { admin, id, key, input } = await fixture();
+  state.rejectStageCleanup = true;
+  const receipt = await uploadListingMedia(input);
+  expect(receipt).toMatchObject({ uploaded: 1, uploadedIds: [id] });
+  expect((await admin.storage.from("listing-media-staging").download(id)).error).toBeNull();
+
+  expect(await uploadListingMedia(input)).toEqual(receipt);
+  expect((await admin.storage.from("listing-media-staging").download(id)).error).toBeTruthy();
+  expect((await admin.from("UnitMedia").select("id,storageKey").eq("id", id)).data).toEqual([{ id, storageKey: key }]);
+  expect((await admin.storage.from("listing-media").download(key)).error).toBeNull();
 });

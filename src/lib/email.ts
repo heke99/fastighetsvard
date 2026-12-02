@@ -12,6 +12,7 @@ export interface SendEmailInput {
   /** Frozen with new outbox payloads; never added retroactively to old retries. */
   replyTo?: string;
   idempotencyKey?: string;
+  requireProvider?: true;
 }
 
 export interface MaintenanceEmailInput {
@@ -43,6 +44,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
   const from = input.from ?? resolveEmailFrom();
 
   if (!apiKey) {
+    if (input.requireProvider) throw new Error("E-posttjänsten är inte konfigurerad.");
     if (
       process.env.VERCEL_ENV !== "production" &&
       (process.env.NODE_ENV !== "production" || process.env.EMAIL_LOG_LINKS === "true")
@@ -82,8 +84,8 @@ function addressedEmail(to: string, rendered: RenderedEmail, idempotencyKey?: st
   return { from: resolveEmailFrom(), to, replyTo: getBranding().supportEmail, ...rendered, ...(idempotencyKey ? { idempotencyKey } : {}) };
 }
 
-export async function sendInvitationEmail(to: string, url: string): Promise<void> {
-  await sendEmail(addressedEmail(to, renderFaddeboEmail("tenant-invitation", { actionUrl: url })));
+export async function sendInvitationEmail(to: string, url: string, idempotencyKey?: string): Promise<void> {
+  await sendEmail(addressedEmail(to, renderFaddeboEmail("tenant-invitation", { actionUrl: url }), idempotencyKey));
 }
 
 export async function sendStaffAccountEmail(to: string, url: string, roleName: string): Promise<void> {
@@ -92,6 +94,10 @@ export async function sendStaffAccountEmail(to: string, url: string, roleName: s
 
 export async function sendPasswordResetEmail(to: string, url: string): Promise<void> {
   await sendEmail(addressedEmail(to, renderFaddeboEmail("password-reset", { actionUrl: url })));
+}
+
+export function renderGuestMaintenanceReplyEmail(to: string, reference: string, body: string, idempotencyKey: string): SendEmailInput {
+  return { ...addressedEmail(to, renderFaddeboEmail("guest-maintenance-reply", { reference, body }), idempotencyKey), requireProvider: true };
 }
 
 export function renderMaintenanceReceiptEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
@@ -117,16 +123,20 @@ export async function sendMaintenanceInternalAlertEmail(to: string, input: Maint
   await sendEmail(renderMaintenanceInternalAlertEmail(to, input, idempotencyKey));
 }
 
-export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput): Promise<void> {
+export function renderMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput, idempotencyKey?: string): SendEmailInput {
   const statusLabel = isMaintenanceStatus(input.status)
     ? getMaintenanceStatusLabel(input.status, "tenant")
     : input.status ?? "Uppdaterad";
-  if(input.guest) { await sendEmail(addressedEmail(to,renderFaddeboEmail("guest-maintenance-status",{reference:input.requestNumber,statusLabel}))); return; }
-  await sendEmail(addressedEmail(to, renderFaddeboEmail("maintenance-status", {
+  if (input.guest) return addressedEmail(to, renderFaddeboEmail("guest-maintenance-status", { reference: input.requestNumber, statusLabel }), idempotencyKey);
+  return addressedEmail(to, renderFaddeboEmail("maintenance-status", {
     requestNumber: input.requestNumber,
     statusLabel,
     actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
-  })));
+  }), idempotencyKey);
+}
+
+export async function sendMaintenanceStatusEmail(to: string, input: MaintenanceEmailInput): Promise<void> {
+  await sendEmail(renderMaintenanceStatusEmail(to, input));
 }
 
 const portalNotificationTemplates = {

@@ -47,7 +47,8 @@ DECLARE
     'current_person_active_application_count',
     'current_person_contract_catalog','current_person_upcoming_viewings','current_person_has_active_application',
     'record_current_login','toggle_favorite','set_favorite','current_person_application_detail','submit_rental_application','withdraw_rental_application',
-    'current_person_document_catalog','current_person_document_catalog_page','current_person_viewing_bookings','run_admin_move_workflow','schedule_listing_viewing',
+    'current_person_document_catalog','current_person_document_catalog_page','current_person_viewing_bookings','run_admin_move_workflow',
+    'record_current_move_out_step','schedule_current_move_out_inspection','schedule_listing_viewing','change_listing_viewing_schedule',
     'current_admin_internal_transfers','run_admin_internal_transfer',
     'current_staff_maintenance_queue',
     'set_my_optional_notifications',
@@ -61,13 +62,15 @@ DECLARE
     'preview_current_staff_message',
     'send_current_staff_message',
     'current_staff_message_history',
+    'current_staff_invoice_work_order',
+    'create_current_maintenance_work_order',
 
-    'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location',
+    'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location','queue_guest_maintenance_reply',
     'app_can_read_application_member','app_can_read_contract_party',
     'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing','close_partial_contract_signing','purge_retired_webhook_payloads','create_application_coapplicant_invite','accept_application_coapplicant_invite',
     'create_viewing_booking','cancel_viewing_booking','accept_rental_offer','decline_rental_offer',
     'request_contract_termination','cancel_requested_contract_termination','verify_signing_challenge',
-    'send_rental_offer','change_application_status','change_listing_status','complete_unit_listings',
+    'send_rental_offer','change_application_status','change_listing_status','change_listing_status_versioned','current_listing_publication_readiness','delete_listing_media_once','confirm_move_in_plan','review_current_rental_offer','send_reviewed_rental_offer','complete_unit_listings',
     'change_contract_status','create_contract_version','activate_signed_contract','note_entity_permission'
   ];
 BEGIN

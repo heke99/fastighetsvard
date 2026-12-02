@@ -10,6 +10,7 @@ const operations = vi.hoisted(() => ({
   readMedia: vi.fn(),
   permanentDownload: vi.fn(),
   recovery: vi.fn(),
+  protect: vi.fn(),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
@@ -23,7 +24,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         download: operations.permanentDownload,
       },
     },
-    rpc: (name:string, parameters:unknown) => name==="register_listing_media_recovery" ? operations.recovery(name,parameters) : operations.insert(name,parameters),
+    rpc: (name:string, parameters:unknown) => name === "protect_listing_stage" ? operations.protect(name, parameters) : name==="register_listing_media_recovery" ? operations.recovery(name,parameters) : operations.insert(name,parameters),
     from: (table: string) => {
       const query = {
         select: () => query,
@@ -55,7 +56,15 @@ describe("finalizing listing uploads", () => {
     operations.deletePublic.mockResolvedValue({ error: null });
     operations.readMedia.mockResolvedValue({data:null,error:null});
     operations.recovery.mockResolvedValue({ error: null });
+    operations.protect.mockResolvedValue({ data: true, error: null });
     operations.permanentDownload.mockResolvedValue({ data: new Blob([png]), error: null });
+  });
+
+  it("does not read or finalize a stage a worker has already claimed", async () => {
+    operations.protect.mockResolvedValueOnce({ data: false, error: null });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: ["ticket-a"] });
+    expect(operations.download).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
   });
 
   it("checks staged bytes independently of the advertised type", async () => {
@@ -138,6 +147,24 @@ describe("finalizing listing uploads", () => {
     expect(result).toEqual({ uploaded: 1, failed: ["plan.png"], uploadedIds: ["ticket-b"], failedIds: ["ticket-a"] });
     expect(operations.insert).toHaveBeenCalledTimes(1);
   });
+  it("returns the saved receipt and retries staging cleanup after a returned Storage error", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.clearStage.mockResolvedValueOnce({ error: { status: 503 } });
+    const receipt = { uploaded: 1, failed: [], uploadedIds: ["ticket-a"], failedIds: [] };
+
+    expect(await uploadListingMedia(input)).toEqual(receipt);
+    operations.readMedia.mockResolvedValue({
+      data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" },
+      error: null,
+    });
+
+    expect(await uploadListingMedia(input)).toEqual(receipt);
+    expect(operations.clearStage).toHaveBeenCalledTimes(2);
+    expect(operations.clearStage).toHaveBeenLastCalledWith(["ticket-a"]);
+    expect(operations.upload).toHaveBeenCalledTimes(1);
+    expect(operations.insert).toHaveBeenCalledTimes(1);
+  });
+
   it("does not discard a committed acknowledgement when only staging cleanup loses its response", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
     operations.clearStage.mockRejectedValueOnce(new Error("cleanup response lost"));

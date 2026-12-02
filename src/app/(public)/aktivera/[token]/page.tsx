@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { sha256 } from "@/lib/crypto";
 import { getInvitationPreview } from "@/lib/repositories/account-lookups";
 import { ActivateForm } from "./ActivateForm";
@@ -14,10 +15,8 @@ export default async function ActivatePage({
   const { token } = await params;
   const brand = getBranding();
   const invitation = await getInvitationPreview(sha256(token));
-  const valid =
-    invitation &&
-    !invitation.acceptedAt &&
-    new Date(invitation.expiresAt) > new Date();
+  if (invitation?.acceptedAt) redirect("/logga-in?aktiverat=1");
+  const valid = invitation?.firstName && invitation.expiresAt;
 
   return (
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6">

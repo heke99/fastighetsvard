@@ -8,6 +8,10 @@ DECLARE
   v_auth_id uuid := gen_random_uuid();
   v_owner_role text;
   v_context jsonb;
+  v_offer_review jsonb;
+  v_reviewed_a timestamp;
+  v_current_a timestamp;
+  v_reviewed_b timestamp;
   v_message text;
 BEGIN
   SELECT id INTO STRICT v_owner_role FROM public."Role"
@@ -27,9 +31,12 @@ BEGIN
   INSERT INTO public."Unit" (id, "organizationId", "propertyId", "unitNumber", type, address, city, rent)
   VALUES (v_prefix || '-unit-a', v_org, v_prefix || '-a', '1', 'APARTMENT', 'Testgatan 1', 'Teststad', 5000),
          (v_prefix || '-unit-b', v_org, v_prefix || '-b', '2', 'APARTMENT', 'Testgatan 2', 'Teststad', 5000);
-  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category)
-  VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL'),
-         (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL');
+  INSERT INTO public."Listing" (id, "organizationId", "unitId", title, slug, description, category, "updatedAt")
+  VALUES (v_prefix || '-listing-a', v_org, v_prefix || '-unit-a', 'A', 'a', 'Beskrivning A', 'RENTAL', timestamp '2000-01-01'),
+         (v_prefix || '-listing-b', v_org, v_prefix || '-unit-b', 'B', 'b', 'Beskrivning B', 'RENTAL', timestamp '2000-01-01');
+  INSERT INTO public."UnitMedia" (id, "unitId", kind, url, "storageKey")
+  VALUES (v_prefix || '-media-a', v_prefix || '-unit-a', 'IMAGE', '/test-a', v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png'),
+         (v_prefix || '-media-b', v_prefix || '-unit-b', 'IMAGE', '/test-b', v_org || '/' || v_prefix || '-unit-b/image/' || v_prefix || '-media-b.png');
   INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
   VALUES (v_prefix || '-applicant', v_org, 'Test', 'Sökande');
   INSERT INTO public."Application" (id, "organizationId", "listingId", status)
@@ -38,9 +45,50 @@ BEGIN
   INSERT INTO public."ApplicationMember" ("applicationId", "personId", role)
   VALUES (v_prefix || '-application-a', v_prefix || '-applicant', 'MAIN_APPLICANT');
 
+  SELECT "updatedAt" INTO STRICT v_reviewed_a FROM public."Listing" WHERE id = v_prefix || '-listing-a';
+  SELECT "updatedAt" INTO STRICT v_reviewed_b FROM public."Listing" WHERE id = v_prefix || '-listing-b';
+  UPDATE public."Listing" SET description = 'Uppdaterad beskrivning A'
+  WHERE id = v_prefix || '-listing-a'
+  RETURNING "updatedAt" INTO STRICT v_current_a;
+
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claim.sub', v_auth_id::text, true);
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
+
+  SET LOCAL ROLE authenticated;
+  IF public.delete_listing_media_once(v_prefix || '-media-b') THEN
+    RAISE EXCEPTION 'media removal escaped the assigned property';
+  END IF;
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+    RAISE EXCEPTION 'media removal did not return a receipt';
+  END IF;
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+    RAISE EXCEPTION 'retry after a committed media removal did not return the same receipt';
+  END IF;
+  RESET ROLE;
+  IF EXISTS (SELECT 1 FROM public."UnitMedia" WHERE id = v_prefix || '-media-a')
+     OR NOT EXISTS (SELECT 1 FROM public."UnitMedia" WHERE id = v_prefix || '-media-b')
+     OR (SELECT COUNT(*) FROM public."AuditEvent" WHERE "organizationId" = v_org
+         AND "entityId" = v_prefix || '-media-a' AND action = 'delete') <> 1
+     OR NOT EXISTS (SELECT 1 FROM public."ListingMediaDeletion"
+       WHERE "storageKey" = v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png') THEN
+    RAISE EXCEPTION 'media removal, cleanup intent and single audit did not persist together';
+  END IF;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  SET LOCAL ROLE service_role;
+  BEGIN
+    PERFORM public.append_listing_media(v_org, v_prefix || '-unit-a', v_prefix || '-media-a', 'IMAGE',
+      v_org || '/' || v_prefix || '-unit-a/image/' || v_prefix || '-media-a.png');
+    RAISE EXCEPTION 'a removed upload could be restored by a delayed finalization';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'media_removed' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
+  SET LOCAL ROLE authenticated;
 
   v_context := public.current_user_context();
   IF v_context->'permissions' IS DISTINCT FROM '[]'::jsonb
@@ -54,9 +102,51 @@ BEGIN
     RAISE EXCEPTION 'property role granted organization-wide access';
   END IF;
 
-  IF public.change_listing_status(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
+  BEGIN
+    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED', v_reviewed_a);
+    RAISE EXCEPTION 'a stale listing version was published';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.change_listing_status_versioned(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED', v_reviewed_b);
+    RAISE EXCEPTION 'versioned publication succeeded outside the assigned property';
+  EXCEPTION WHEN SQLSTATE 'P0002' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'listing_not_found' THEN RAISE; END IF;
+  END;
+  IF public.current_listing_publication_readiness(v_prefix || '-listing-b') IS NOT NULL THEN
+    RAISE EXCEPTION 'publication preflight escaped the assigned property';
+  END IF;
+
+  RESET ROLE;
+  UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
+  IF NOT COALESCE(public.current_listing_publication_readiness(v_prefix || '-listing-a')->'blockers'
+      @> '["listing_unit_unavailable"]'::jsonb, false) THEN
+    RAISE EXCEPTION 'preflight did not report the blocked unit';
+  END IF;
+  BEGIN
+    PERFORM public.change_listing_status_versioned(
+      v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
+      v_current_a
+    );
+    RAISE EXCEPTION 'the blocked unit was published';
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'listing_unit_unavailable' THEN RAISE; END IF;
+  END;
+  RESET ROLE;
+  UPDATE public."Unit" SET status = 'DRAFT' WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
+  IF public.change_listing_status_versioned(
+    v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
+    v_current_a
+  )->>'status' IS DISTINCT FROM 'PUBLISHED' THEN
     RAISE EXCEPTION 'owner could not publish an assigned property';
   END IF;
+  RESET ROLE;
   IF NOT EXISTS (
     SELECT 1 FROM public."OutboxEvent" WHERE "organizationId" = v_org
       AND "eventType" = 'listing.published' AND "aggregateId" = v_prefix || '-listing-a'
@@ -64,13 +154,43 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'publication_did_not_enqueue_documented_event';
   END IF;
+  SET LOCAL ROLE authenticated;
   IF public.change_application_status(v_prefix || '-application-a', 'SUBMITTED', 'RECEIVED')->>'status' <> 'RECEIVED' THEN
     RAISE EXCEPTION 'owner could not review an assigned application';
   END IF;
   PERFORM public.change_application_status(v_prefix || '-application-a', 'RECEIVED', 'UNDER_REVIEW');
-  IF public.send_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'status' <> 'SENT' THEN
-    RAISE EXCEPTION 'owner could not send an offer on the assigned property';
+  v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  IF (v_offer_review->>'rent')::numeric IS DISTINCT FROM 5000::numeric
+    OR public.review_current_rental_offer(v_prefix || '-application-b') IS NOT NULL THEN
+    RAISE EXCEPTION 'offer review returned incorrect or unscoped terms';
   END IF;
+  RESET ROLE;
+  UPDATE public."Listing" SET rent = 5200, "moveInDate" = CURRENT_TIMESTAMP + interval '10 days'
+  WHERE id = v_prefix || '-listing-a';
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric, (v_offer_review->>'startsAt')::timestamp);
+    RAISE EXCEPTION 'stale rent and start date could be sent';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
+  END;
+  v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  IF public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
+      (v_offer_review->>'startsAt')::timestamp)->>'status' IS DISTINCT FROM 'SENT' THEN
+    RAISE EXCEPTION 'owner could not send the reviewed offer';
+  END IF;
+  RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."Offer" WHERE "applicationId" = v_prefix || '-application-a'
+      AND "offeredRent" = (v_offer_review->>'rent')::numeric
+      AND "offeredStartDate" = (v_offer_review->>'startsAt')::timestamp
+  ) THEN
+    RAISE EXCEPTION 'the sent terms differed from the reviewed snapshot';
+  END IF;
+  SET LOCAL ROLE authenticated;
 
   BEGIN
     PERFORM public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED');
@@ -94,13 +214,24 @@ BEGIN
     IF v_message <> 'permission_denied' THEN RAISE; END IF;
   END;
 
+  RESET ROLE;
   INSERT INTO public."UserRole" ("userId", "roleId") VALUES (v_prefix || '-owner', v_owner_role);
+  SET LOCAL ROLE authenticated;
   IF NOT public.app_has_permission('listings:create') OR NOT public.app_has_permission('applications:read') THEN
     RAISE EXCEPTION 'organization owner lacks operational permissions';
   END IF;
   IF public.change_listing_status(v_prefix || '-listing-b', 'DRAFT', 'PUBLISHED')->>'status' <> 'PUBLISHED' THEN
     RAISE EXCEPTION 'organization owner could not publish across properties';
   END IF;
+  RESET ROLE;
+  UPDATE public."Listing" SET "publishAt" = CURRENT_TIMESTAMP + interval '1 day'
+  WHERE id = v_prefix || '-listing-b';
+  SET LOCAL ROLE authenticated;
+  IF public.current_listing_publication_readiness(v_prefix || '-listing-b')->>'visibleFrom' IS NULL
+      OR EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = v_prefix || '-listing-b') THEN
+    RAISE EXCEPTION 'future publication was not reported and hidden consistently';
+  END IF;
+  RESET ROLE;
 END;
 $test$;
 

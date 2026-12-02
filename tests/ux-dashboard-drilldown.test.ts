@@ -8,7 +8,7 @@ import { listAdminContracts, listAdminTerminations, listAdminWebhooks, listAdmin
 
 function emptyQuery() {
   const query: Record<string, any> = {};
-  for (const method of ["select", "eq", "neq", "in", "gte", "lte", "order", "range", "limit"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "eq", "neq", "in", "gte", "lte", "lt", "order", "range", "limit"]) query[method] = vi.fn(() => query);
   query.then = (resolve: (value: object) => unknown) => Promise.resolve({ data: [], error: null, count: 0 }).then(resolve);
   return query;
 }
@@ -21,13 +21,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("dashboard drilldown uses the counted population before pagination", () => {
-  it("keeps signed/active contracts in the exact inclusive 30-day window", async () => {
+  it("counts open move-in cases before paginating the Stockholm 30-day window", async () => {
     await listAdminContracts("org-a", "move_in_30_days", 2);
     const query = queries.get("Contract")!;
     expect(query.eq).toHaveBeenCalledWith("organizationId", "org-a");
-    expect(query.in).toHaveBeenCalledWith("status", ["SIGNED", "ACTIVE"]);
-    expect(query.gte).toHaveBeenCalledWith("startDate", "2026-11-28");
-    expect(query.lte).toHaveBeenCalledWith("startDate", "2026-12-28");
+    expect(query.eq).toHaveBeenCalledWith("status", "ACTIVE");
+    expect(query.eq).toHaveBeenCalledWith("moveInWork.organizationId", "org-a");
+    expect(query.in).toHaveBeenCalledWith("moveInWork.status", ["PENDING", "IN_PROGRESS"]);
+    expect(query.gte).toHaveBeenCalledWith("startDate", "2026-11-29");
+    expect(query.lt).toHaveBeenCalledWith("startDate", "2026-12-30");
     expect(query.range).toHaveBeenCalledWith(50, 99);
   });
   it("excludes cancelled terminations and bounds both ends of the move-out window", async () => {

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
+import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
+import { confirmMoveInPlanAction } from "../move-workflow-actions";
 import { MoveChecklistForm } from "@/components/admin/MoveChecklistForm";
 import { ContractStatusBadge, contractStatusText } from "@/components/StatusBadges";
 import { changeContractStatusFormAction } from "./workflow-actions";
@@ -37,10 +39,11 @@ export default async function AdminContractsPage({
 
   const canApprove = hasPermission(user.permissions, "contracts", "approve");
   const canUpdate = hasPermission(user.permissions, "contracts", "update");
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", dateStyle: "short" }).format(new Date());
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />{personId && <input type="hidden" name="person" value={personId} />}<label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option><option value="move_in_30_days">Inflyttning inom 30 dagar</option>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{contractStatusText(s)}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></QueryForm></header>
+      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">Avtal</h1><QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />{personId && <input type="hidden" name="person" value={personId} />}<label htmlFor="status">Status</label><select className="input w-auto" id="status" name="status" defaultValue={status??""}><option value="">Alla</option><option value="awaiting_signature">Väntar på signering</option><optgroup label="Inflyttning"><option value="move_in_30_days">Kommande inom 30 dagar</option><option value="move_in_overdue">Försenade inflyttningar</option><option value="move_in_completed">Slutförda inflyttningar</option><option value="move_in_waiting_activation">Väntar på aktivering</option></optgroup>{["DRAFT","INTERNAL_REVIEW","APPROVED","SENT_FOR_SIGNING","PARTIALLY_SIGNED","SIGNED","ACTIVE","TERMINATED","ENDED","RESCINDED","ARCHIVED"].map(s=><option key={s} value={s}>{contractStatusText(s)}</option>)}</select><button className="btn-secondary" type="submit">Filtrera</button></QueryForm></header>
 
       {detailId && <p><Link href="/admin/avtal" className="btn-secondary">Visa alla avtal</Link></p>}
       <p><Link href="/admin/omflyttningar" className="btn-secondary">Interna omflyttningar</Link></p>
@@ -89,7 +92,20 @@ export default async function AdminContractsPage({
                       <p className="mb-1 text-xs text-stone-600">Inflyttning slutförd</p>
                     )}
                     {canUpdate && c.status === "ACTIVE" && ["PENDING", "IN_PROGRESS"].includes(c.moveIn?.status) && (
-                      <MoveChecklistForm id={c.moveIn.id} intent="move_in" version={c.version} />
+                      <>
+                        <details className="mt-2">
+                          <summary className="min-h-11 cursor-pointer py-3 font-medium text-brand-700">{c.moveIn.scheduledAt ? "Ändra bekräftad inflyttningstid" : "Bekräfta inflyttningstid"}</summary>
+                          <ActionForm action={confirmMoveInPlanAction} submitLabel="Bekräfta och visa på Mina sidor" className="space-y-2">
+                            <input type="hidden" name="id" value={c.moveIn.id} />
+                            <input type="hidden" name="expectedUpdatedAt" value={c.moveIn.updatedAt} />
+                            <label className="block"><span className="label">Tid i svensk tid</span><input className="input" type="datetime-local" name="scheduledAt" defaultValue={formatStockholmDateTimeInput(c.moveIn.scheduledAt)} required /></label>
+                            <label className="block"><span className="label">Mötesplats</span><input className="input" name="meetingPlace" defaultValue={c.moveIn.meetingPlace ?? ""} maxLength={200} required /></label>
+                            <label className="block"><span className="label">Nästa steg för hyresgästen</span><textarea className="input" name="nextStep" defaultValue={c.moveIn.nextStep ?? ""} rows={2} maxLength={500} required /></label>
+                          </ActionForm>
+                        </details>
+                        <MoveChecklistForm id={c.moveIn.id} intent="move_in" version={c.version}
+                          earlyMoveInDate={c.startDate.slice(0, 10) > today ? c.startDate.slice(0, 10) : undefined} />
+                      </>
                     )}
                     {canUpdate && (
                       <div className="flex flex-wrap gap-1.5">

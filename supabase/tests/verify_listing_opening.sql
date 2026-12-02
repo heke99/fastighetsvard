@@ -6,6 +6,7 @@ DO $test$
 DECLARE
   v_prefix text := gen_random_uuid()::text;
   v_scenario record;
+  v_auth uuid := gen_random_uuid();
   v_unit_id text;
   v_listing_id text;
   v_contract_id text;
@@ -27,6 +28,9 @@ BEGIN
   VALUES (v_prefix || '-property', v_prefix, 'Property', 'Testgatan 1', 'Teststad', true);
   INSERT INTO public."Person" (id, "organizationId", "firstName", "lastName")
   VALUES (v_prefix || '-person', v_prefix, 'Test', 'Person');
+  INSERT INTO auth.users (id,email) VALUES (v_auth, v_prefix || '@example.invalid');
+  INSERT INTO public."User" (id,"authUserId","organizationId","personId",email,"isActive")
+  VALUES (v_prefix || '-account',v_auth,v_prefix,v_prefix || '-person',v_prefix || '@example.invalid',true);
 
   FOR v_scenario IN
     SELECT * FROM (VALUES
@@ -87,6 +91,16 @@ BEGIN
 
     SELECT EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = v_listing_id)
       INTO v_catalog_open;
+    SET LOCAL ROLE service_role;
+    IF (public.reconcile_listing_catalog_visibility(v_prefix, ARRAY[v_listing_id])->'listings'->0->>'isPublic')::boolean
+      IS DISTINCT FROM v_scenario.expected_open THEN
+      RAISE EXCEPTION 'integration visibility differs for %', v_scenario.name;
+    END IF;
+    IF (public.reconcile_listing_catalog_visibility(v_prefix || '-other', ARRAY[v_listing_id])->'listings'->0->>'exists')::boolean
+      IS DISTINCT FROM false THEN
+      RAISE EXCEPTION 'integration visibility escaped organization scope';
+    END IF;
+    RESET ROLE;
     BEGIN
       v_result := public.submit_rental_application(v_listing_id, v_prefix || '-person', '{}',
         v_listing_id, v_listing_id);
@@ -111,7 +125,21 @@ BEGIN
       IF (v_catalog_rent, v_catalog_price) IS DISTINCT FROM (5000::numeric, 1750000::numeric) THEN
         RAISE EXCEPTION 'catalog did not fall back to the unit rent and price';
       END IF;
-      UPDATE public."Listing" SET status = 'PAUSED' WHERE id = v_listing_id;
+      PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+      PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
+      PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',v_auth)::text, true);
+      SET LOCAL ROLE authenticated;
+      PERFORM public.set_favorite(v_listing_id,true);
+      RESET ROLE;
+      UPDATE public."Listing" SET status = 'PAUSED', title = 'Privat rubrik efter paus' WHERE id = v_listing_id;
+      SET LOCAL ROLE authenticated;
+      IF (SELECT "publicLabel" FROM public."Favorite" WHERE "listingId" = v_listing_id) IS DISTINCT FROM 'Testannons' THEN
+        RAISE EXCEPTION 'a hidden favorite did not preserve the previous public label';
+      END IF;
+      RESET ROLE;
+      PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+      PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
       IF public.submit_rental_application(v_listing_id, v_prefix || '-person', '{}',
           v_listing_id, v_listing_id) IS DISTINCT FROM v_result THEN
         RAISE EXCEPTION 'a previously successful application no longer replays after closing';

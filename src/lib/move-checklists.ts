@@ -14,3 +14,5 @@ export const moveChecklists = {
 } as const;
 
 export type MoveChecklistKind = keyof typeof moveChecklists;
+
+export type MoveOutStep = keyof typeof moveChecklists.move_out;

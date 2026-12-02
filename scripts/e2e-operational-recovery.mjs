@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { verifyGuestMaintenanceAdmin } from "./e2e-guest-maintenance-admin.mjs";
+import { maintenanceFixtureNumber } from "./lib/maintenance-fixtures.mjs";
 import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
+  await verifyGuestMaintenanceReceipt({ app, admin });
+  await verifyGuestMaintenanceAdmin({ app, admin, createAccount, runFixtureSql });
   await verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql });
   const origin = new URL(app);
   assert.equal(origin.protocol, "http:");
@@ -151,7 +157,10 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     const dueKey=[org,person.id,closed,"due.png"].join("/"), keepKey=[org,person.id,closed,"keep.png"].join("/");
     for(const k of [dueKey,keepKey]) assert.equal((await admin.storage.from("maintenance-files").upload(k,bytes,{contentType:"image/png"})).error,null);
     runFixtureSql(
-      'INSERT INTO public."MaintenanceRequest" (id,"organizationId","requestNumber",category,title,description,status,"personId","unitId","propertyId") SELECT '+[q(closed),q(org),'COALESCE(MAX("requestNumber"),0)+1',q("VVS"),q("Synthetic retention fixture"),q("Synthetic closed case"),"'CLOSED'",q(person.id),q(unitId),q(p)].join(",")+' FROM public."MaintenanceRequest" WHERE "organizationId"='+q(org)+';'+
+      maintenanceFixtureNumber(q(org)) +
+      ' INSERT INTO public."MaintenanceRequest" (id,"organizationId","requestNumber",category,title,description,status,"personId","unitId","propertyId") SELECT ' +
+      [q(closed),q(org),'"value"',q("VVS"),q("Synthetic retention fixture"),q("Synthetic closed case"),"'CLOSED'",q(person.id),q(unitId),q(p)].join(",") +
+      ' FROM maintenance_fixture_number;' +
       'INSERT INTO public."Document" (id,"organizationId",type,title,"fileName","mimeType","sizeBytes","storageKey",sha256,"retentionUntil","storageBucket","personId","maintenanceRequestId") VALUES '+
       '(' + [q(due),q(org),"'OTHER'",q("Synthetic due"),q("due.png"),q("image/png"),bytes.length,q(dueKey),q(createHash("sha256").update(bytes).digest("hex")),"now()-interval '1 day'","'maintenance-files'",q(person.id),q(closed)].join(",")+'),'+
       '(' + [q(unassessed),q(org),"'OTHER'",q("Synthetic unassessed"),q("keep.png"),q("image/png"),bytes.length,q(keepKey),q(createHash("sha256").update(bytes).digest("hex")),"NULL","'maintenance-files'",q(person.id),q(closed)].join(",")+');'
@@ -276,6 +285,12 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(runFixtureSql('SELECT description FROM public."Listing" WHERE id='+q(listing)),"Updated synthetic description with ten images.");
     await visit(staff,editPath);
     await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    runFixtureSql('UPDATE public."Listing" SET "contactName"='+q('Samtidig ändring')+' WHERE id='+q(listing));
+    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await editor.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
+    assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
+    await visit(staff,editPath);
+    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
     await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
     for(const viewport of [390,1280]){
@@ -326,11 +341,40 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     }
     await visit(staff,detail);
     const send=staff.locator("form").filter({has:staff.getByRole("button",{name:"Skicka erbjudande",exact:true})});
+    assert.equal(await send.locator('input[name="reviewedRent"]').inputValue(),"6250");
+    runFixtureSql('UPDATE public."Listing" SET rent=6300 WHERE id='+q(listing));
+    await send.locator('input[name="confirm"]').check();
+    await send.getByRole("button",{name:"Skicka erbjudande",exact:true}).click();
+    await staff.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
+    assert.equal(appStatus(),"UNDER_REVIEW");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Offer" WHERE "applicationId"='+q(application)),"0");
+    runFixtureSql('UPDATE public."Listing" SET rent=6250 WHERE id='+q(listing));
+    await visit(staff,detail);
     await send.locator('input[name="confirm"]').check();
     await send.getByRole("button",{name:"Skicka erbjudande",exact:true}).click();
     await awaitValue(appStatus,exact("OFFER_SENT"),"Offer sent");
     const offer=runFixtureSql('SELECT id FROM public."Offer" WHERE "applicationId"='+q(application)+' AND status=\'SENT\'');
     assert.ok(offer);
+    const competingAccount = await createAccount("ListingJourneyCompetitor");
+    const competingPerson = await admin.from("Person").select("id").eq("email",competingAccount.email).single();
+    assert.equal(competingPerson.error,null);
+    const parallel = listing+"-parallel", later = listing+"-later";
+    const parallelApplication = application+"-parallel", laterApplication = application+"-later";
+    runFixtureSql(`
+      INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,"publishAt")
+      VALUES (${q(parallel)},${q(org)},${q(unit)},'Parallel fixture',${q(parallel)},'Parallel publication in the same round','RENTAL','PUBLISHED',NULL),
+             (${q(later)},${q(org)},${q(unit)},'Later fixture',${q(later)},'Scheduled publication in the next round','RENTAL','PUBLISHED',CURRENT_TIMESTAMP+interval '14 days');
+      INSERT INTO public."ListingPublication" ("listingId",channel,"publishedAt") VALUES (${q(parallel)},'web',CURRENT_TIMESTAMP);
+      INSERT INTO public."Application" (id,"organizationId","listingId",status)
+      VALUES (${q(parallelApplication)},${q(org)},${q(parallel)},'OFFER_SENT'),
+             (${q(laterApplication)},${q(org)},${q(later)},'UNDER_REVIEW');
+      INSERT INTO public."ApplicationMember" ("applicationId","personId",role)
+      VALUES (${q(parallelApplication)},${q(competingPerson.data.id)},'MAIN_APPLICANT'),
+             (${q(laterApplication)},${q(competingPerson.data.id)},'MAIN_APPLICANT');
+      INSERT INTO public."Offer" ("organizationId","listingId","applicationId","personId",status,"expiresAt")
+      VALUES (${q(org)},${q(parallel)},${q(parallelApplication)},${q(competingPerson.data.id)},'SENT',CURRENT_TIMESTAMP+interval '1 day');
+    `);
+    const statusOf = (table, id) => runFixtureSql('SELECT status FROM public."' + table + '" WHERE id='+q(id));
     await visit(other,"/mina-sidor/ansokningar/"+encodeURIComponent(application));
     await other.getByRole("button",{name:"Acceptera erbjudandet",exact:true}).click();
     await other.getByRole("button",{name:"Bekräfta och acceptera",exact:true}).click();
@@ -342,6 +386,11 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(contractStatus(),"SENT_FOR_SIGNING");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Reservation" WHERE "contractId"='+q(contract)+' AND status=\'ACTIVE\''),"1");
     console.log("FAD acceptance application/offer PASS: browser submission, staff review, offer, applicant acceptance, frozen rent and one contract/reservation");
+    assert.equal(statusOf("Application",parallelApplication),"UNDER_REVIEW","Reservation leaves competing applications open");
+    const competingBrowser = await session(competingAccount,390);
+    await visit(competingBrowser,"/mina-sidor/ansokningar/"+encodeURIComponent(parallelApplication));
+    await competingBrowser.getByRole("heading",{name:"Erbjudandet har återkallats",exact:true}).waitFor();
+    await competingBrowser.getByText(/Ett annat erbjudande för objektet accepterades/).waitFor();
     const signingPath="/admin/avtal/"+encodeURIComponent(contract)+"/signering";
     await visit(staff,signingPath);
     await staff.locator('input[name="source"]').setInputFiles({name:"acceptance-contract.pdf",mimeType:"application/pdf",buffer:createSigningPdfFixture()});
@@ -354,15 +403,44 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
     assert.equal((await other.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0")).status(),200);
     assert.equal((await guest.request.get(app+"/mina-sidor/avtal/"+contract+"/signeringsunderlag/"+source.versionId+"/0",{maxRedirects:0})).status()===200,false,"Anonymous signing file denied");
-    // Delivery is a synthetic local receipt, as no external OTP mail is sent in CI.
-    // The authenticated signature itself still goes through the real canonical RPC.
-    const hash=createHash("sha256").update(randomUUID()).digest("hex");
-    const challenge=await admin.rpc("create_signing_challenge",{p_contract_id:contract,p_person_id:person.id,p_code_hash:hash,p_destination_hash:createHash("sha256").update(applicant.email).digest("hex"),p_expires_at:new Date(Date.now()+300000).toISOString()});
-    assert.equal(challenge.error,null);assert.ok(challenge.data?.challengeId);
-    const delivery=await admin.rpc("confirm_signing_challenge_delivery",{p_challenge_id:challenge.data.challengeId});
-    assert.equal(delivery.error,null);assert.equal(delivery.data,true);
-    const signed=await applicant.client.rpc("verify_contract_source_signing_challenge",{p_challenge_id:challenge.data.challengeId,p_contract_id:contract,p_document_hash:source.documentHash,p_code_hash:hash});
-    assert.equal(signed.error,null);assert.equal(signed.data?.ok,true);
+    const appLog = process.env.FADDEBO_E2E_APP_LOG ?? (process.env.RUNNER_TEMP && join(process.env.RUNNER_TEMP,
+      `faddebo-next-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}.log`));
+    assert.ok(appLog && !process.env.RESEND_API_KEY, "Require a local disabled-email log for signing acceptance");
+    const mailOffset = readFileSync(appLog).length;
+    const signingRoute = url => url.pathname === "/mina-sidor/avtal/" + contract;
+    let lostDelivery = false;
+    const dropDelivery = async route => {
+      const request = route.request();
+      if (!lostDelivery && request.method() === "POST" && request.headers()["next-action"]
+          && request.postData()?.includes("request_code")) {
+        const response = await route.fetch();
+        assert.equal(response.status(),200);
+        lostDelivery = true;
+        await route.abort("connectionreset");
+      } else await route.continue();
+    };
+    await other.route(signingRoute,dropDelivery);
+    try {
+      await other.getByRole("button",{name:"Skicka signeringskod",exact:true}).click();
+      await other.getByRole("alert").filter({hasText:"Svaret för kodbegäran uteblev"}).waitFor();
+      assert.equal(lostDelivery,true);
+    } finally { await other.unroute(signingRoute,dropDelivery); }
+    const challengeFilter = '"contractId"='+q(contract)+' AND "personId"='+q(person.id);
+    const confirmedChallenge = runFixtureSql('SELECT id FROM public."SigningChallenge" WHERE '+challengeFilter+' AND NOT "pendingDelivery"');
+    assert.ok(confirmedChallenge,"Delivery confirmation committed before the response was dropped");
+    const otp = await awaitValue(() => readFileSync(appLog).subarray(mailOffset).toString().match(/Din engångskod: (\d{6})\b/)?.[1],
+      Boolean,"Capture disabled local OTP delivery");
+    await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
+    await other.getByRole("button",{name:"Skicka signeringskod",exact:true}).click();
+    const code = other.getByLabel("Sexsiffrig signeringskod",{exact:true});
+    await code.waitFor();
+    assert.equal(await other.locator('input[name="challengeId"]').inputValue(),confirmedChallenge);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."SigningChallenge" WHERE '+challengeFilter),"1");
+    assert.equal([...readFileSync(appLog).subarray(mailOffset).toString().matchAll(/Din engångskod: \d{6}\b/g)].length,1);
+    await code.fill(otp);
+    await other.getByLabel("Jag har läst avtalsfilen och bilagorna och godkänner den här avtalsversionen.",{exact:true}).check();
+    await other.getByRole("button",{name:"Verifiera och signera",exact:true}).click();
+    await awaitValue(contractStatus,exact("SIGNED"),"Authenticated browser verified the recovered signing code");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."ContractSignature" WHERE "contractId"='+q(contract)),"1");
     assert.equal(contractStatus(),"SIGNED");
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
@@ -383,10 +461,113 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(runFixtureSql('SELECT count(*) FROM public."PersonRole" WHERE "personId"='+q(person.id)+' AND role=\'TENANT\''),"1");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."MoveInCase" WHERE "contractId"='+q(contract)),"1");
     assert.equal(appStatus(),"CLOSED");
+    assert.equal(statusOf("Application",parallelApplication),"CLOSED");
+    assert.equal(statusOf("Application",laterApplication),"UNDER_REVIEW");
+    assert.equal(statusOf("Listing",parallel),"COMPLETED");
+    assert.equal(statusOf("Listing",later),"PUBLISHED");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ListingPublication" WHERE "listingId"='+q(parallel)+' AND "unpublishedAt" IS NOT NULL'),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."ApplicationStatusEvent" WHERE "applicationId"='+q(parallelApplication)+" AND \"toStatus\"='CLOSED'"),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Notification" WHERE "personId"='+q(competingPerson.data.id)+" AND \"eventType\"='application_closed'"),"1");
+
+    await visit(staff,"/admin/avtal?avtal="+encodeURIComponent(contract));
+    await staff.locator("summary").filter({hasText:"Bekräfta inflyttningstid"}).click();
+    const movePlan = staff.locator('form:has(input[name="scheduledAt"])');
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0,10);
+    await movePlan.locator('input[name="scheduledAt"]').fill(tomorrow + "T14:00");
+    await movePlan.getByLabel("Mötesplats").fill("Testkontoret");
+    await movePlan.getByLabel("Nästa steg för hyresgästen").fill("Ta med legitimation.");
+    await movePlan.getByRole("button",{name:"Bekräfta och visa på Mina sidor",exact:true}).click();
+    await awaitValue(() => runFixtureSql('SELECT "meetingPlace" FROM public."MoveInCase" WHERE "contractId"='+q(contract)),
+      exact("Testkontoret"),"Move-in place written to the canonical case");
+    const contractDetail="/mina-sidor/avtal/"+encodeURIComponent(contract);
+    await visit(other,contractDetail);
+    await other.getByText("Testkontoret",{exact:true}).waitFor();
+    await other.getByText("Ta med legitimation.",{exact:true}).waitFor();
+    assert.match(await other.getByRole("region",{name:"Inflyttning",exact:true}).innerText(),/14:00/);
+    await staff.locator("summary").filter({hasText:"Slutför inflyttning"}).click();
+    const moveInForm = staff.locator('form:has(input[name="intent"][value="move_in"])');
+    for (const choice of await moveInForm.getByRole("checkbox").all()) await choice.check();
+    await moveInForm.getByRole("button",{name:"Slutför inflyttning",exact:true}).click();
+    await awaitValue(() => runFixtureSql('SELECT status FROM public."MoveInCase" WHERE "contractId"='+q(contract)),
+      exact("COMPLETED"), "Move-in saved through the staff checklist");
     await visit(other,"/mina-sidor/avtal/"+encodeURIComponent(contract));
     await other.getByText("Du har signerat avtalet.",{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
     console.log("FAD acceptance leasing PASS: same listing/application/contract, actual PDF publication, verified signature with synthetic delivery, browser countersignature/activation, tenant role, rented unit and one move-in case");
 
   }finally{for(const context of contexts)await context.close();await browser.close();}
+}
+
+export async function verifyGuestMaintenanceReceipt({ app, admin }) {
+  const origin = new URL(app);
+  assert.equal(origin.protocol, "http:");
+  assert.equal(origin.hostname, "127.0.0.1");
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  try {
+    const page = await browser.newPage({ locale: "sv-SE" });
+    const path = origin.origin + "/felanmalan";
+    await page.goto(path, { waitUntil: "networkidle" });
+    const email = `guest-${randomUUID()}@example.test`;
+    const operationId = await page.locator('input[name="operationId"]').inputValue();
+    await page.getByLabel("Namn *", { exact: true }).fill("Syntetisk gäst");
+    await page.getByLabel("E-post *", { exact: true }).fill(email);
+    await page.getByLabel("Telefonnummer *", { exact: true }).fill("0701234567");
+    await page.getByLabel("Gatuadress *", { exact: true }).fill("Testgatan 99");
+    await page.getByLabel("Ort *", { exact: true }).fill("Teststad");
+    await page.getByRole("radio", { name: "Gemensamt utrymme" }).check();
+    await page.getByRole("radio", { name: "Nej", exact: true }).check();
+    await page.getByLabel("Beskriv vad som är fel *", { exact: true }).fill("Syntetiskt fel för återhämtningsverifiering.");
+    const receipt = async () => {
+      const result = await admin.from("PublicIntake").select("maintenanceRequestId").eq("operationId", operationId);
+      assert.equal(result.error, null);
+      return result.data;
+    };
+    let acknowledgeLost;
+    let rejectLost;
+    const lost = new Promise((resolve, reject) => { acknowledgeLost = resolve; rejectLost = reject; });
+    const loseResponse = async route => {
+      if (route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.continue();
+      try {
+        const original = await route.fetch();
+        assert.equal(original.status(), 200);
+        const entries = await receipt();
+        assert.equal(entries.length, 1);
+        assert.ok(entries[0].maintenanceRequestId);
+        await route.abort();
+        acknowledgeLost(entries[0]);
+      } catch (error) {
+        await route.abort().catch(() => undefined);
+        rejectLost(error);
+      }
+    };
+    await page.route(path, loseResponse);
+    await page.getByRole("button", { name: "Skicka felanmälan", exact: true }).click();
+    const recorded = await Promise.race([lost, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(new Error("Guest intake POST did not complete")), 20_000);
+      timer.unref();
+    })]);
+    await page.unroute(path, loseResponse);
+    const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("faddebo:guest-maintenance") ?? "null"));
+    assert.deepEqual(Object.keys(saved).sort(), ["id", "proof"]);
+    assert.equal(saved.id, operationId);
+    const request = await admin.from("MaintenanceRequest").select("requestNumber").eq("id", recorded.maintenanceRequestId).single();
+    assert.equal(request.error, null);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "Din felanmälan är registrerad.", exact: true }).waitFor();
+    await page.getByText(`Referens: ${request.data.requestNumber}`, { exact: true }).waitFor();
+    assert.equal((await receipt()).length, 1);
+
+    // A forged proof cannot recover even a known operation ID.
+    await page.evaluate(entry => {
+      sessionStorage.setItem("faddebo:guest-maintenance", JSON.stringify({
+        id: entry.id, proof: entry.proof.slice(0, -1) + (entry.proof.endsWith("0") ? "1" : "0"),
+      }));
+    }, saved);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Skicka felanmälan", exact: true }).waitFor();
+    await page.waitForFunction(() => sessionStorage.getItem("faddebo:guest-maintenance") === null);
+    assert.notEqual(await page.locator('input[name="operationId"]').inputValue(), operationId);
+  } finally {
+    await browser.close();
+  }
 }

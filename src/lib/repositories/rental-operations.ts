@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
-import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
+import { SigningCodeRateLimitError, SigningCodeRestartRequired } from "@/lib/signing-code-availability";
 
 const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   person_mismatch: "Åtgärden tillhör inte den inloggade personen.",
@@ -12,6 +12,10 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   permission_denied: "Du saknar behörighet för åtgärden.",
   listing_not_found: "Annonsen hittades inte.",
   listing_not_publishable: "Annonsen behöver ett giltigt objekt, en rubrik och en beskrivning före publicering.",
+  listing_brand_inactive: "Annonsens varumärke är inaktivt.",
+  listing_category_not_public: "Annonskategorin eller objekttypen ingår inte i den publika katalogen.",
+  listing_deadline_before_publication: "Sista ansökningsdagen måste vara efter den planerade publiceringstiden.",
+  listing_unit_unavailable: "Objektets status tillåter inte publik visning.",
   listing_price_required: "Ange ett positivt försäljningspris på annonsen eller objektet före publicering.",
   listing_rent_required: "Ange en positiv månadshyra på annonsen eller objektet före publicering.",
   listing_not_open: "Annonsen är inte öppen för ansökningar.",
@@ -129,19 +133,36 @@ export async function withdrawRentalApplication(applicationId: string, personId:
   });
 }
 
+export async function reconcileUnsignedRentalReservations() {
+  const admin = createAdminClient();
+  return rpc<{ checked: number; expired: number; requiresReview: number }>(
+    admin, "reconcile_unsigned_rental_reservations", { p_limit: 25 },
+  );
+}
+
+export async function reviewRentalOffer(applicationId: string) {
+  const client = await createServerSupabaseClient();
+  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string } | null>(
+    client, "review_current_rental_offer", { p_application_id: applicationId },
+  );
+}
+
 export async function sendRentalOffer(input: {
   applicationId: string;
   expiresAt: Date;
-  expectedApplicationVersion?: number;
+  expectedApplicationVersion: number;
+  reviewedTerms: { rent: string; startsAt: string };
 }) {
   const client = await createServerSupabaseClient();
   if (!Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
     throw new Error("Erbjudandets svarstid måste ligga i framtiden.");
   }
-  const receipt = await rpc<Record<string, unknown>>(client, "send_rental_offer", {
+  const receipt = await rpc<Record<string, unknown>>(client, "send_reviewed_rental_offer", {
     p_application_id: input.applicationId,
     p_expires_at: input.expiresAt.toISOString(),
-    p_expected_application_version: input.expectedApplicationVersion ?? null,
+    p_expected_application_version: input.expectedApplicationVersion,
+    p_expected_rent: input.reviewedTerms.rent,
+    p_expected_starts_at: input.reviewedTerms.startsAt,
   });
   const expiresAt = typeof receipt?.expiresAt === "string" ? utcTimestampForClient(receipt.expiresAt) : undefined;
   if (!receipt || receipt.applicationId !== input.applicationId || receipt.status !== "SENT" ||
@@ -236,6 +257,7 @@ export interface SigningChallengeResult {
   email: string;
   expiresAt: string;
   retryAt?: string;
+  deliveryConfirmed?: boolean;
 }
 
 export async function confirmSigningChallengeDelivery(challengeId: string) {
@@ -251,8 +273,29 @@ export async function createEmailSigningChallenge(input: {
   codeHash: string;
   destinationHash: string;
   expiresAt: Date;
+  operation?: { id: string; documentHash: string };
 }): Promise<SigningChallengeResult> {
   const admin = createAdminClient();
+  if (input.operation) {
+    const challenge = await rpc<SigningChallengeResult & { rateLimited?: boolean; restartRequired?: boolean }>(
+      admin, "begin_resumable_signing_delivery", {
+        p_contract_id: input.contractId,
+        p_person_id: input.personId,
+        p_document_hash: input.operation.documentHash,
+        p_operation_id: input.operation.id,
+        p_code_hash: input.codeHash,
+        p_destination_hash: input.destinationHash,
+        p_expires_at: input.expiresAt.toISOString(),
+      },
+    );
+    if (challenge.restartRequired) throw new SigningCodeRestartRequired();
+    const retryAt = utcTimestampForClient(challenge.retryAt);
+    if (challenge.rateLimited) {
+      if (retryAt) throw new SigningCodeRateLimitError(retryAt);
+      throw new Error("För många kodförfrågningar. Försök igen senare.");
+    }
+    return { ...challenge, retryAt };
+  }
   const { data: limit, error: limitError } = await admin.rpc("consume_rate_limit", {
     p_scope: "signing_otp_issue", p_subject: input.personId, p_limit: 5, p_window_seconds: 600,
   });
@@ -301,7 +344,7 @@ export async function verifyEmailSigningChallenge(input: {
 
 export class InvitationClaimRejected extends Error {}
 
-export async function claimInvitation(input: { tokenHash: string; authUserId: string }) {
+export async function claimInvitation(input: { tokenHash: string; authUserId: string; requireBoundAuth?: boolean }) {
   const result = await rpc<{
     ok: boolean;
     error?: string;
@@ -309,7 +352,7 @@ export async function claimInvitation(input: { tokenHash: string; authUserId: st
     personId?: string;
     organizationId?: string;
     invitationId?: string;
-  }>(createAdminClient(), "claim_invitation", {
+  }>(createAdminClient(), input.requireBoundAuth ? "claim_bound_invitation" : "claim_invitation", {
     p_token_hash: input.tokenHash,
     p_auth_user_id: input.authUserId,
   });
@@ -345,10 +388,25 @@ export async function changeRentalApplicationStatus(input: {
   });
 }
 
+export async function readListingPublicationReadiness(listingId: string) {
+  const client = await createServerSupabaseClient();
+  const readiness = await rpc<{
+    updatedAt: string;
+    blockers: string[];
+    visibleFrom: string | null;
+    visible: boolean;
+  } | null>(client, "current_listing_publication_readiness", { p_listing_id: listingId });
+  return readiness && {
+    ...readiness,
+    blockers: readiness.blockers.map(code => DOMAIN_ERROR_MESSAGES[code] ?? "Publiceringskraven är inte uppfyllda."),
+  };
+}
+
 export async function changeRentalListingStatus(input: {
   listingId: string;
   expectedStatus: string;
   toStatus: string;
+  expectedUpdatedAt: string;
 }) {
   const client = await createServerSupabaseClient();
   return rpc<{
@@ -357,7 +415,8 @@ export async function changeRentalListingStatus(input: {
     slug: string;
     title: string;
     status: string;
-  }>(client, "change_listing_status", {
+  }>(client, "change_listing_status_versioned", {
+    p_expected_updated_at: input.expectedUpdatedAt,
     p_listing_id: input.listingId,
     p_expected_status: input.expectedStatus,
     p_to_status: input.toStatus,

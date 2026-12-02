@@ -23,6 +23,10 @@ DECLARE
   v_first jsonb;
   v_job_id text;
   v_source_hash text;
+  v_recovery_hash text := repeat('a',64);
+  v_attempt uuid := gen_random_uuid();
+  v_skip_attempt uuid := gen_random_uuid();
+  v_preserved_receipt jsonb;
   v_second_id text;
   v_offset integer;
   v_started timestamptz;
@@ -130,17 +134,74 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
+  -- New source includes one already occupied, one free, and one invalid unit.
+  INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,address,city)
+    VALUES (v_org || '-unit-reconsider',v_org,v_org || '-property','FAD154-NEW','APARTMENT','Testgatan','Teststad');
+  SELECT jsonb_agg(jsonb_build_object('firstName','Synthetic','lastName','Reconsider',
+    'unitNumber',unit_no,'contractStartDate',CURRENT_DATE::text,'rent',8500) ORDER BY i)
+    INTO v_rows FROM unnest(ARRAY['FAD154-1','FAD154-NEW','MISSING']) WITH ORDINALITY AS src(unit_no,i);
+  SET LOCAL ROLE service_role;
+  v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0,v_recovery_hash);
+  v_job_id := v_job->>'id';
+  v_job := public.tenant_import_job_command(v_org,v_actor,'batch',v_job_id,NULL,0);
+  v_preserved_receipt := v_job->'rowResults'->1;
+  IF v_job->>'skippedRows' <> '1' OR v_job->>'successRows' <> '1' OR v_job->>'errorRows' <> '1' THEN
+    RAISE EXCEPTION 'reconsideration_fixture_incorrect';
+  END IF;
+  IF public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,NULL,NULL) IS DISTINCT FROM v_job THEN
+    RAISE EXCEPTION 'correction_source_did_not_return_the_saved_result';
+  END IF;
+  BEGIN
+    PERFORM public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,repeat('b',64),NULL,NULL);
+    RAISE EXCEPTION 'altered_mapping_was_accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.review_tenant_import_source(v_org,v_actor || '-other',v_job_id,v_rows,v_recovery_hash,NULL,NULL);
+    RAISE EXCEPTION 'unprivileged_source_recovery_was_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,2,v_attempt);
+    RAISE EXCEPTION 'created_row_was_reconsidered';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  v_job := public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,1,v_skip_attempt);
+  IF v_job->>'skippedRows' <> '1' THEN RAISE EXCEPTION 'occupied_unit_was_created'; END IF;
+  RESET ROLE;
+
+  UPDATE public."Contract" SET status='ENDED' WHERE "organizationId"=v_org AND "unitId"=v_org || '-unit-1';
+  SET LOCAL ROLE service_role;
+  IF public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,1,v_skip_attempt) IS DISTINCT FROM v_job THEN
+    RAISE EXCEPTION 'old_operation_replay_reran_the_row';
+  END IF;
+  v_job := public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,1,v_attempt);
+  IF v_job->>'skippedRows' <> '0' OR v_job->>'successRows' <> '2' OR v_job->'rowResults'->1 IS DISTINCT FROM v_preserved_receipt
+    OR v_job->'rowResults'->0->>'status' <> 'created' THEN
+    RAISE EXCEPTION 'reconsideration_changes_were_not_limited_to_selected_row';
+  END IF;
+  IF public.review_tenant_import_source(v_org,v_actor,v_job_id,v_rows,v_recovery_hash,1,v_attempt) IS DISTINCT FROM v_job THEN
+    RAISE EXCEPTION 'reconsideration_replay_changed_receipt';
+  END IF;
+  RESET ROLE;
+  IF EXISTS (SELECT 1 FROM public."ImportJob" WHERE id=v_job_id AND ("sourceRows" IS NOT NULL OR "sourceExpiresAt" IS NOT NULL))
+    OR (SELECT count(*) FROM public."AuditEvent" WHERE "organizationId"=v_org AND action='tenant_import_row_reconsidered') <> 2
+    OR (SELECT count(*) FROM public."Contract" WHERE "organizationId"=v_org) <> 499 THEN
+    RAISE EXCEPTION 'reconsideration_retained_private_source_or_replayed_writes';
+  END IF;
+
   -- Cancellation/expiry clears only queued source data, preserving receipts and
   -- created contracts. The same file can begin a fresh explicit job afterwards.
   v_rows := jsonb_build_array(jsonb_build_object('firstName','Synthetic','lastName','Again','unitNumber','missing','contractStartDate',CURRENT_DATE::text,'rent',8500));
   v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0);
   v_second_id := v_job->>'id';
   v_job := public.tenant_import_job_command(v_org,v_actor,'cancel',v_second_id);
-  IF v_job->>'status' <> 'FAILED' OR (SELECT "sourceRows" FROM public."ImportJob" WHERE id=v_second_id) IS NOT NULL THEN RAISE EXCEPTION 'cancel_retained_source'; END IF;
+  IF v_job->>'status' <> 'FAILED' OR v_job->>'finishReason' IS DISTINCT FROM 'operator' OR (SELECT "sourceRows" FROM public."ImportJob" WHERE id=v_second_id) IS NOT NULL THEN RAISE EXCEPTION 'cancel_retained_source'; END IF;
   v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0);
   IF v_job->>'id' = v_second_id THEN RAISE EXCEPTION 'cancelled_source_cannot_start_fresh_job'; END IF;
   UPDATE public."ImportJob" SET "sourceExpiresAt"=clock_timestamp()-interval '1 second' WHERE id=v_job->>'id';
   v_count := public.purge_expired_tenant_import_sources(100);
+  IF public.tenant_import_job_command(v_org,v_actor,'read',v_job->>'id')->>'finishReason' IS DISTINCT FROM 'source_expired' THEN RAISE EXCEPTION 'expired_source_reason_missing'; END IF;
   IF v_count < 1 OR EXISTS (SELECT 1 FROM public."ImportJob" WHERE id=v_job->>'id' AND "sourceRows" IS NOT NULL) THEN RAISE EXCEPTION 'expired_source_not_purged'; END IF;
 
   IF has_function_privilege('anon','public.preview_tenant_import_rows(text,text,jsonb)','EXECUTE')

@@ -1,5 +1,6 @@
 "use server";
 
+import { verifyMaintenanceRecoveryProof } from "@/lib/public-intake-recovery";
 import { createHash } from "node:crypto";
 import { getClientIp } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
@@ -56,3 +57,31 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
 }
 export async function submitGuestMaintenance(_previous:PublicIntakeState,form:FormData):Promise<PublicIntakeState>{return submit("maintenance",form);}
 export async function submitGuestInterest(_previous:PublicIntakeState,form:FormData):Promise<PublicIntakeState>{return submit("interest",form);}
+
+
+export async function recoverGuestMaintenance(operationId: string, proof: string): Promise<PublicIntakeState | null> {
+  const brandSlug = getBranding().brandSlug;
+  if (!verifyMaintenanceRecoveryProof(brandSlug, operationId, proof)) return null;
+
+  try {
+    const admin = createAdminClient();
+    const { data: brand, error: brandError } = await admin.from("Brand")
+      .select("id,organizationId").eq("slug", brandSlug).eq("status", "ACTIVE").maybeSingle();
+    if (brandError) throw brandError;
+    if (!brand) return { status: "idle" };
+
+    const { data: intake, error: intakeError } = await admin.from("PublicIntake")
+      .select("maintenanceRequestId").eq("brandId", brand.id).eq("organizationId", brand.organizationId)
+      .eq("kind", "maintenance").eq("operationId", operationId).maybeSingle();
+    if (intakeError) throw intakeError;
+    if (!intake?.maintenanceRequestId) return { status: "idle" };
+
+    const { data: request, error: requestError } = await admin.from("MaintenanceRequest").select("requestNumber")
+      .eq("id", intake.maintenanceRequestId).eq("organizationId", brand.organizationId).maybeSingle();
+    if (requestError) throw requestError;
+    if (request?.requestNumber == null) return { status: "idle" };
+    return { status: "saved", reference: String(request.requestNumber), message: "Din felanmälan är registrerad." };
+  } catch {
+    return { status: "error", message: "Kvittensen kunde inte hämtas just nu. Ladda om sidan för att kontrollera igen." };
+  }
+}

@@ -2,10 +2,11 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { runMoveWorkflowAction } from "@/app/admin/move-workflow-actions";
 import { moveChecklists, type MoveChecklistKind } from "@/lib/move-checklists";
 
-export function MoveChecklistForm({ id, intent, version }: {
+export function MoveChecklistForm({ id, intent, version, earlyMoveInDate }: {
   id: string;
   intent: MoveChecklistKind;
   version: number;
+  earlyMoveInDate?: string;
 }) {
   const label = intent === "move_in" ? "Slutför inflyttning" : "Slutför avflyttning";
 
@@ -25,6 +26,13 @@ export function MoveChecklistForm({ id, intent, version }: {
             </label>
           ))}
         </fieldset>
+        {intent === "move_in" && earlyMoveInDate && (
+          <label className="block">
+            <span className="label">Beslut om tidigare tillträde</span>
+            <span className="block text-sm text-stone-700">Tillträde enligt avtalet är {earlyMoveInDate}. Dokumentera beslutet om du slutför inflyttningen idag.</span>
+            <textarea name="earlyMoveInReason" className="input" rows={3} minLength={5} maxLength={500} required />
+          </label>
+        )}
       </ActionForm>
     </details>
   );

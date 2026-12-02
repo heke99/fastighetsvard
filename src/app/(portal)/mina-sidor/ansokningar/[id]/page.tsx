@@ -34,6 +34,7 @@ type ApplicationDetail = {
   canWithdraw: boolean;
   isMainApplicant: boolean;
   supplementRequest: string | null;
+  withdrawalReason?: string | null;
   coApplicantCount?:number;
   answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
 };
@@ -112,6 +113,12 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
       {detail.isMainApplicant && ["SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT"].includes(detail.status) && (
         <CreateCoApplicantInviteForm applicationId={detail.id} />
+      )}
+      {detail.withdrawalReason && (
+        <section className="card space-y-2 p-5">
+          <h2 className="font-semibold">Erbjudandet har återkallats</h2>
+          <p className="text-sm text-stone-700">{detail.withdrawalReason}</p>
+        </section>
       )}
       {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}
       {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}

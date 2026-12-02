@@ -1,6 +1,23 @@
 # Current state — 2026-12-01
 
-## Active continuation
+## FV-GR issue #89 continuation
+
+The active draft is [PR #90](https://github.com/heke99/fastighetsvard/pull/90).
+Read `fv-gr-first-batch.md` and the per-finding [journal in #89](https://github.com/heke99/fastighetsvard/issues/89).
+Candidate `646a847` passed verify, database, security and E2E on exact
+GitHub run 46752923827. Later changes require their own exact checks.
+No FV-GR production migration or promotion was performed.
+
+For FV-GR-052, run `scripts/verify-release-candidate.mjs` as described in
+`docs/TEST_AND_RELEASE_GATE.md`. The real read-only production ledger matched
+142 versions and names on `646a847`, with 40 pending candidate migrations.
+For FV-GR-004 and FV-GR-008, the current app uses reviewed writes. The legacy
+authentication grants remain for schema-first rollout and are ready for a
+separate cutover after the older application and rollback target have retired.
+For FV-GR-051 the current GitHub branch rules list is empty and integration
+readback for branch-protection is denied with HTTP 403.
+
+## Earlier FAD continuation
 
 The user asked to finish the remaining work. Merge and production delivery are
 already authorized after the exact-source release gates. FAD-001, DNS changes

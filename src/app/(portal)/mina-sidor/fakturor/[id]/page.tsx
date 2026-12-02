@@ -7,6 +7,8 @@ import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 
+import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-files";
+
 export const metadata = { title: "Faktura" };
 
 export default async function InvoiceDetailPage({
@@ -21,7 +23,12 @@ export default async function InvoiceDetailPage({
   const invoice = await getMyInvoice(user.personId, id);
   if (!invoice) notFound();
 
+  const hasPdf = (await listAvailableOwnedInvoicePdfIds(user.organizationId, [
+    { id, pdfUrl: invoice.pdfUrl, isCreditNote: invoice.isCreditNote },
+  ])).has(id);
   const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
+  const canPay = !invoice.isCreditNote && UNPAID_INVOICE_STATUSES.includes(invoice.status)
+    && Number.isFinite(remaining) && remaining > 0;
   const paymentUpdatedAt = [...invoice.paymentAllocations.map((allocation: { createdAt: string }) => allocation.createdAt),
     ...invoice.statusHistory.map((event: { createdAt: string }) => event.createdAt)].sort().at(-1);
 
@@ -81,19 +88,19 @@ export default async function InvoiceDetailPage({
             <dt className="text-stone-500">Återstående</dt>
             <dd className={`flex min-w-0 flex-wrap items-center justify-end gap-2 font-bold ${remaining > 0 ? "text-red-700" : "text-brand-700"}`}>
               <span>{formatInvoiceAmount(remaining, invoice.currency)}</span>
-              {UNPAID_INVOICE_STATUSES.includes(invoice.status) && Number.isFinite(remaining) && remaining > 0 && <CopyValue value={remaining.toLocaleString("sv-SE", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })} label={`Återstående belopp i ${invoice.currency}`} />}
+              {canPay && <CopyValue value={remaining.toLocaleString("sv-SE", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })} label={`Återstående belopp i ${invoice.currency}`} />}
             </dd>
           </div>
           {invoice.ocr && (
             <div className="flex justify-between border-b border-stone-100 py-1.5">
               <dt className="text-stone-500">OCR-nummer</dt>
-              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.ocr}</span><CopyValue value={invoice.ocr} label="OCR-nummer" /></dd>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.ocr}</span>{canPay && <CopyValue value={invoice.ocr} label="OCR-nummer" />}</dd>
             </div>
           )}
           {invoice.bankgiro && (
             <div className="flex justify-between border-b border-stone-100 py-1.5">
               <dt className="text-stone-500">Bankgiro</dt>
-              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.bankgiro}</span><CopyValue value={invoice.bankgiro} label="Bankgiro" /></dd>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 font-mono font-medium"><span className="break-all">{invoice.bankgiro}</span>{canPay && <CopyValue value={invoice.bankgiro} label="Bankgiro" />}</dd>
             </div>
           )}
           {invoice.reference && (
@@ -105,12 +112,12 @@ export default async function InvoiceDetailPage({
         </dl>
         {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senast registrerade betalning eller ändring av betalningsstatus: {formatViewingDateTime(paymentUpdatedAt)}.</p>
           : invoice.updatedAt && <p className="mt-3 text-sm text-stone-600">Fakturauppgifterna uppdaterades {formatViewingDateTime(invoice.updatedAt)}. Ingen separat uppgift om betalning har registrerats.</p>}
-        {invoice.pdfUrl && (
-          <a href={invoice.pdfUrl} className="btn-secondary mt-4" download>
+        {hasPdf && (
+          <a href={`/api/auth/invoices/${encodeURIComponent(id)}/pdf`} className="btn-secondary mt-4" download>
             Ladda ner PDF
           </a>
         )}
-        {!invoice.pdfUrl && <p className="mt-4 text-sm text-stone-600">Ingen PDF finns tillgänglig för denna faktura. Betalningsuppgifterna visas ovan.</p>}
+        {!hasPdf && <p className="mt-4 text-sm text-stone-600">Ingen PDF finns tillgänglig för denna faktura. Betalningsuppgifterna visas ovan.</p>}
       </section>
 
       {invoice.lines.length > 0 && (
@@ -148,10 +155,10 @@ export default async function InvoiceDetailPage({
           <ul className="mt-3 divide-y divide-stone-100 text-sm">
             {invoice.paymentAllocations.map((a) => (
               <li key={a.id} className="flex items-center justify-between py-2.5">
-                <span className="text-stone-600">
-                  {new Date(a.payment.paidAt).toLocaleDateString("sv-SE")}
-                  {a.payment.method ? ` · ${a.payment.method}` : ""}
-                </span>
+                <div className="text-stone-600">
+                  <p>{new Date(a.payment.paidAt).toLocaleDateString("sv-SE")}{a.payment.method ? ` · ${a.payment.method}` : ""}</p>
+                  {a.correctedAt && <p className="text-xs">Korrigeringen registrerades {formatViewingDateTime(a.correctedAt)}.</p>}
+                </div>
                 <span className="font-medium text-brand-700">{formatInvoiceAmount(a.amount, a.payment.currency)}</span>
               </li>
             ))}

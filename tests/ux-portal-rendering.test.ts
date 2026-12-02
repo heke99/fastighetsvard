@@ -2,18 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn(), profile: vi.fn(), contract: vi.fn(), signingSource: vi.fn(), signingEvidence: vi.fn() }));
+const mocks = vi.hoisted(() => ({ documents: vi.fn(), inbox: vi.fn(), invoice: vi.fn(), invoiceHistory: vi.fn(), invoicePdfs: vi.fn(), user: vi.fn(), applications: vi.fn(), canFilterPerson: vi.fn(), rentalUnits: vi.fn(), profile: vi.fn(), contract: vi.fn(), signingSource: vi.fn(), signingEvidence: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/permissions", () => ({ propertyScopeForPermission: () => null }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({ brandName: "FaddeBo" }) }));
 vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabels: { CONTRACT: "Hyresavtal", OTHER: "Övrigt" }, listMyDocumentPage: mocks.documents }));
 vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), listMyInboxPage: mocks.inbox }));
-vi.mock("@/lib/repositories/portal-records", () => ({ getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
+vi.mock("@/lib/repositories/invoice-files", () => ({ listAvailableOwnedInvoicePdfIds: mocks.invoicePdfs }));
+vi.mock("@/lib/repositories/portal-records", () => ({ listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
 vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));
 vi.mock("@/lib/repositories/admin-records", () => ({ listAdminApplications: mocks.applications, canFilterAdminPerson: mocks.canFilterPerson }));
 
 import DocumentsPage from "@/app/(portal)/mina-sidor/dokument/page";
 import MessagesPage from "@/app/(portal)/mina-sidor/meddelanden/page";
+import InvoiceHistoryPage from "@/app/(portal)/mina-sidor/fakturor/page";
 import InvoicePage from "@/app/(portal)/mina-sidor/fakturor/[id]/page";
 import AdminApplicationsPage from "@/app/admin/ansokningar/page";
 import NewMaintenancePage from "@/app/(portal)/mina-sidor/felanmalan/ny/page";
@@ -23,6 +25,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("React", React);
   mocks.user.mockResolvedValue({ personId: "person", organizationId: "org" });
+  mocks.invoicePdfs.mockResolvedValue(new Set());
   mocks.profile.mockResolvedValue({ phone: "0701234567" });
   mocks.signingSource.mockResolvedValue(null);
   mocks.signingEvidence.mockResolvedValue(null);
@@ -67,6 +70,22 @@ describe("portal navigation and payment rendering", () => {
     expect(html).toContain('href="/mina-sidor/felanmalan"');
     expect(html).toContain("Använd jouruppgifterna för din fastighet");
     expect(html).not.toContain('name="locationId"');
+  });
+  it("offers individual and selected downloads for provider PDFs with no stored URL", async () => {
+    const invoice = { id: "provider-invoice", invoiceNumber: "1000", isCreditNote: false, status: "SENT",
+      invoiceDate: "2026-11-01", dueDate: "2026-12-01", totalAmount: 500, paidAmount: 0, currency: "SEK", pdfUrl: null,
+      statusHistory: [], paymentAllocations: [], lines: [], creditNotes: [] };
+    mocks.invoice.mockResolvedValue(invoice);
+    mocks.invoiceHistory.mockResolvedValue({ items: [invoice], total: 1 });
+    mocks.invoicePdfs.mockResolvedValue(new Set([invoice.id]));
+    const detail = renderToStaticMarkup(await InvoicePage({ params: Promise.resolve({ id: invoice.id }) }));
+    expect(detail).toContain('/api/auth/invoices/provider-invoice/pdf');
+    expect(detail).not.toContain("Ingen PDF finns tillgänglig");
+    const list = renderToStaticMarkup(await InvoiceHistoryPage({ searchParams: Promise.resolve({}) }));
+    expect(list).toContain('aria-label="Välj faktura 1000"');
+    expect(list).not.toContain("PDF saknas");
+    const source = { id: invoice.id, pdfUrl: null, isCreditNote: false };
+    expect(mocks.invoicePdfs.mock.calls).toEqual([["org", [source]], ["org", [source]]]);
   });
   it("retains the dashboard's active application filter in detail and pagination links", async () => {
     const person = "12345678-1234-1234-1234-123456789abc-fixture";

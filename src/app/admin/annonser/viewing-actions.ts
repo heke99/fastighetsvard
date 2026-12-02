@@ -56,3 +56,48 @@ export async function scheduleViewingAction(
   revalidatePath("/admin/visningar");
   return { status: "success", message: "Visningstiden sparades." };
 }
+
+
+const changeSchema = z.object({
+  viewingId: z.string().min(1).max(128),
+  listingId: z.string().min(1).max(128),
+  expectedVersion: z.coerce.number().int().nonnegative(),
+  operationId: z.uuid(),
+  operation: z.enum(["reschedule", "cancel"]),
+  reason: z.string().trim().min(1).max(500),
+  startsAt: z.string().optional(),
+  endsAt: z.string().optional(),
+  location: z.string().trim().max(200).optional(),
+});
+
+export async function changeViewingScheduleAction(
+  _previous: AdminFormState, form: FormData,
+): Promise<AdminFormState> {
+  try {
+    await requireStaff();
+    await requireOperationalPermission("listings", "update");
+    const parsed = changeSchema.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { status: "error", message: "Kontrollera uppgifterna och ange en orsak." };
+    const input = parsed.data;
+    const start = input.operation === "reschedule" ? parseStockholmDateTime(input.startsAt ?? null) : undefined;
+    const end = input.operation === "reschedule" ? parseStockholmDateTime(input.endsAt ?? null) : undefined;
+    if (input.operation === "reschedule" && (!start || !end || end <= start || start.getTime() <= Date.now())) {
+      return { status: "error", message: "Välj en framtida starttid och en senare sluttid." };
+    }
+    const client = await createServerSupabaseClient();
+    const { data, error } = await client.rpc("change_listing_viewing_schedule", {
+      p_viewing_id: input.viewingId, p_listing_id: input.listingId, p_expected_version: input.expectedVersion,
+      p_operation_id: input.operationId, p_action: input.operation, p_reason: input.reason,
+      p_starts_at: start?.toISOString() ?? null, p_ends_at: end?.toISOString() ?? null, p_location: input.location || null,
+    });
+    if (error?.code === "PT409") return { status: "error", message: "Visningstiden har ändrats. Hämta aktuell tid innan du försöker igen." };
+    if (error || data?.viewingId !== input.viewingId) return { status: "error", message: "Visningsändringen kunde inte bekräftas. Kontrollera aktuell tid och försök igen med samma uppgifter." };
+    revalidatePath("/admin/visningar");
+    revalidatePath("/admin/annonser");
+    revalidatePath("/annons/[slug]", "page");
+    revalidatePath("/mina-sidor/visningar");
+    return { status: "success", message: input.operation === "cancel" ? "Visningen ställdes in." : "Visningen bokades om." };
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "Visningen kunde inte ändras." };
+  }
+}

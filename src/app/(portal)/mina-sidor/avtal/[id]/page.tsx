@@ -1,3 +1,5 @@
+import { MoveOutInspectionSummary } from "@/components/MoveOutInspectionSummary";
+import type { MoveOutInspection } from "@/lib/move-out-inspections";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -60,6 +62,19 @@ export default async function ContractDetailPage({
       </header>
 
       {periodNotice && <p role="status" className="rounded-lg bg-stone-50 p-4 text-sm text-stone-700">{periodNotice}</p>}
+      {contract.moveIn && (
+        <section className="card space-y-3 p-5" aria-labelledby="inflyttning">
+          <h2 id="inflyttning" className="font-semibold">Inflyttning</h2>
+          {contract.moveIn.status === "COMPLETED" ? <p>Inflyttningen är slutförd.</p>
+            : contract.moveIn.scheduledAt ? (
+              <dl className="space-y-2 text-sm">
+                <div><dt className="font-medium">Bekräftad tid</dt><dd>{formatViewingDateTime(contract.moveIn.scheduledAt)}</dd></div>
+                <div><dt className="font-medium">Mötesplats</dt><dd>{contract.moveIn.meetingPlace}</dd></div>
+                <div><dt className="font-medium">Nästa steg</dt><dd className="whitespace-pre-wrap">{contract.moveIn.nextStep}</dd></div>
+              </dl>
+            ) : <p>Uthyraren återkommer med en tid för inflyttningen.</p>}
+        </section>
+      )}
       <section aria-labelledby="villkor" className="card p-5">
         <h2 id="villkor" className="font-semibold text-stone-900">Avtalsvillkor</h2>
         <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -231,6 +246,14 @@ export default async function ContractDetailPage({
                   )}
                 </dd>
               </div>
+              {Array.isArray(t.inspections) && t.inspections.length > 0 && (
+                <div className="border-b border-stone-100 py-2 sm:col-span-2">
+                  <dt className="text-stone-500">Avflyttningsbesiktningar</dt>
+                  <dd className="mt-1 grid gap-3 sm:grid-cols-2">
+                    {(t.inspections as MoveOutInspection[]).map(inspection => <MoveOutInspectionSummary key={inspection.type} inspection={inspection} />)}
+                  </dd>
+                </div>
+              )}
               {t.isInternalTransfer && (
                 <div className="flex justify-between border-b border-stone-100 py-1.5 sm:col-span-2">
                   <dt className="text-stone-500">Typ</dt>

@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getClientIp, getCurrentUser } from "@/lib/auth";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
-import { SigningCodeRateLimitError } from "@/lib/signing-code-availability";
+import { SigningCodeRateLimitError, SigningCodeRestartRequired } from "@/lib/signing-code-availability";
 import {
   requestContractSigningCode,
   requestTermination,
@@ -20,6 +20,7 @@ export interface ContractFormState {
   expiresAt?: string;
   retryAt?: string;
   requiresReload?: boolean;
+  restartCodeRequest?: boolean;
 }
 
 export async function signContractAction(
@@ -41,11 +42,17 @@ export async function signContractAction(
       return { status: "error", message: "Avtalsunderlaget har ändrats. Ladda om sidan och läs den aktuella versionen.", requiresReload: true };
     }
     if (operation === "request_code") {
+      const operationId = formData.get("deliveryOperationId");
+      if (operationId !== null && (typeof operationId !== "string"
+        || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(operationId))) {
+        return { ...prev, status: "error", message: "Ogiltig kodbegäran. Begär en ny kod.", restartCodeRequest: true };
+      }
       const result = await requestContractSigningCode({
         contractId,
         personId: user.personId,
         verifiedEmail: user.email,
         documentHash,
+        operationId: operationId ?? undefined,
       });
       return {
         status: "code_sent",
@@ -78,6 +85,7 @@ export async function signContractAction(
       status: "error",
       message: e instanceof Error ? e.message : "Signeringen misslyckades.",
       ...(e instanceof SigningCodeRateLimitError ? { retryAt: e.retryAt } : {}),
+      restartCodeRequest: e instanceof SigningCodeRestartRequired,
     };
   }
 

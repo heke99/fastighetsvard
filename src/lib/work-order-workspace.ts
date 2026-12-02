@@ -21,7 +21,7 @@ export const NEW_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["CREATED", "OFFERED",
 export const COMPLETED_WORK_ORDER_STATUSES: WorkOrderStatus[] = ["DONE", "APPROVED", "INVOICED", "CANCELLED"];
 
 export type WorkOrderFilters = {
-  status: "active" | "all" | "new" | "completed" | WorkOrderStatus;
+  status: "active" | "all" | "new" | "completed" | "invoiced_missing_reference" | WorkOrderStatus;
   query: string;
   supplierId: string;
   schedule: "all" | "overdue" | "upcoming" | "unscheduled";
@@ -40,7 +40,7 @@ export function parseWorkOrderFilters(params: Params, contractor = false): WorkO
   const supplier = scalar(params.entreprenor);
   const sort = scalar(params.sort);
   return {
-    status: status === "all" || status === "new" || status === "completed" || Object.hasOwn(WORK_ORDER_LABELS, status) ? status as WorkOrderFilters["status"] : "active",
+    status: status === "all" || status === "new" || status === "completed" || (!contractor && status === "invoiced_missing_reference") || Object.hasOwn(WORK_ORDER_LABELS, status) ? status as WorkOrderFilters["status"] : "active",
     query: scalar(params.q).trim().slice(0, 120),
     supplierId: !contractor && (supplier === "internal" || workspaceRecordId(supplier)) ? supplier : "",
     schedule: schedule === "overdue" || schedule === "upcoming" || schedule === "unscheduled" ? schedule : "all",

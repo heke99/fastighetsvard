@@ -188,10 +188,103 @@ DECLARE item jsonb;
 BEGIN
   SELECT value INTO item FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items')
     WHERE value->>'id'=current_setting('ux.message_batch');
-  IF (item->>'storedCount')::integer <> 2 OR (item->>'readCount')::integer <> 1 THEN RAISE EXCEPTION 'delivery_read_status_incorrect'; END IF;
+  IF (item->>'storedCount')::integer <> 2 OR (item->>'readCount')::integer <> 1
+    OR item->>'reachableCount' IS DISTINCT FROM '1' OR item->>'manualFollowUpCount' IS DISTINCT FROM '0' THEN
+    RAISE EXCEPTION 'delivery_read_status_incorrect'; END IF;
+  SELECT value INTO item FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items')
+    WHERE value->>'isImportant' = 'true';
+  IF item->>'storedCount' IS DISTINCT FROM '3' OR item->>'readCount' IS DISTINCT FROM '0'
+    OR item->>'reachableCount' IS DISTINCT FROM '1' OR item->>'manualFollowUpCount' IS DISTINCT FROM '2' THEN
+    RAISE EXCEPTION 'important_follow_up_incorrect'; END IF;
 END;
 $history_receipt$;
 RESET ROLE;
+
+DO $audience_pages$
+DECLARE
+  prefix text := current_setting('ux.message_fixture');
+  first_page jsonb;
+  second_page jsonb;
+  receipt jsonb;
+BEGIN
+  INSERT INTO public."Person"(id,"organizationId","firstName","lastName","optionalNotificationsEnabled")
+    SELECT prefix||'-page-'||n, prefix, 'Z synthetic '||lpad(n::text,2,'0'), 'Tenant', true FROM generate_series(1,53) n;
+  INSERT INTO public."ContractParty"("contractId","personId",role)
+    SELECT prefix||'-contract-1', prefix||'-page-'||n, 'CO_TENANT' FROM generate_series(1,53) n;
+
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
+  second_page := public.preview_current_staff_message(prefix||'-property', false, 2);
+  IF first_page->>'recipientCount' IS DISTINCT FROM '54'
+    OR jsonb_array_length(first_page->'recipients') <> 50
+    OR jsonb_array_length(second_page->'recipients') <> 4
+    OR first_page->>'snapshot' IS DISTINCT FROM second_page->>'snapshot'
+    OR first_page->>'snapshot' IS DISTINCT FROM public.preview_current_staff_message(prefix||'-property', false)->>'snapshot'
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(first_page->'recipients') a
+      JOIN jsonb_array_elements(second_page->'recipients') b ON b.value->>'name' = a.value->>'name') THEN
+    RAISE EXCEPTION 'invalid_recipient_pages: %', second_page;
+  END IF;
+  EXECUTE 'RESET ROLE';
+
+  -- Change a recipient shown only on page two before attempting to send.
+  UPDATE public."Person" SET "optionalNotificationsEnabled" = false WHERE id = prefix||'-page-53';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Pagination','Synthetic',false,first_page->>'snapshot',gen_random_uuid()::text);
+    RAISE EXCEPTION 'page_two_change_did_not_invalidate_send';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
+  receipt := public.send_current_staff_message(prefix||'-property','Pagination','Synthetic',false,first_page->>'snapshot',gen_random_uuid()::text);
+  EXECUTE 'RESET ROLE';
+  IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 53 THEN
+    RAISE EXCEPTION 'send_did_not_include_full_audience';
+  END IF;
+END;
+$audience_pages$;
+
+DO $building_audience$
+DECLARE
+  prefix text := current_setting('ux.message_fixture');
+  preview jsonb;
+  receipt jsonb;
+  operation_id text := gen_random_uuid()::text;
+BEGIN
+  INSERT INTO public."Building"(id,"organizationId","propertyId",name) VALUES
+    (prefix||'-building-a',prefix,prefix||'-property','Hus A'),
+    (prefix||'-building-b',prefix,prefix||'-property','Hus B'),
+    (prefix||'-building-other',prefix,prefix||'-empty','Annat hus');
+  UPDATE public."Unit" SET "buildingId" = prefix||'-building-a' WHERE id = prefix||'-unit-2';
+  UPDATE public."Unit" SET "buildingId" = prefix||'-building-b' WHERE id = prefix||'-unit-1';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  preview := public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-a');
+  IF preview->>'recipientCount' IS DISTINCT FROM '1' OR preview->>'buildingName' IS DISTINCT FROM 'Hus A' THEN
+    RAISE EXCEPTION 'building_preview_scope_incorrect';
+  END IF;
+  BEGIN
+    PERFORM public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-other');
+    RAISE EXCEPTION 'outside_property_building_preview_accepted';
+  EXCEPTION WHEN no_data_found THEN NULL; END;
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-b');
+    RAISE EXCEPTION 'different_building_snapshot_accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  receipt := public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-a');
+  IF receipt IS DISTINCT FROM public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',operation_id,prefix||'-building-a') THEN
+    RAISE EXCEPTION 'building_receipt_not_replayed';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items') item
+    WHERE item->>'id'=receipt->>'batchId' AND item->>'buildingName' = 'Hus A') THEN
+    RAISE EXCEPTION 'building_history_missing';
+  END IF;
+  EXECUTE 'RESET ROLE';
+  IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 1
+    OR NOT EXISTS (SELECT 1 FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId'
+      AND "recipientPersonId" = prefix||'-a' AND "relatedEntityId" = prefix||'-property') THEN
+    RAISE EXCEPTION 'building_delivery_scope_incorrect';
+  END IF;
+END;
+$building_audience$;
 
 DO $grants$
 BEGIN

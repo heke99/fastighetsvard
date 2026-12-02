@@ -421,7 +421,7 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
         await page.getByRole('button', { name: 'Skicka signeringskod', exact: true }).click();
         const codeInput = page.getByLabel('Sexsiffrig signeringskod', { exact: true });
         await codeInput.waitFor({ timeout: 30000 });
-        const code = await poll(async () => readFileSync(logPath).subarray(offset).toString().match(/Din signeringskod är (\d{6})\./)?.[1], Boolean, 'Code captured only from disabled local email transport');
+        const code = await poll(async () => readFileSync(logPath).subarray(offset).toString().match(/Din engångskod: (\d{6})\b/)?.[1], Boolean, 'Code captured only from disabled local email transport');
         assert.equal(await codeInput.getAttribute('inputmode'), 'numeric');
         assert.equal(await codeInput.getAttribute('autocomplete'), 'one-time-code');
         await page.locator('#signing-expiry').filter({ hasText: 'Kodens återstående giltighetstid' }).waitFor();

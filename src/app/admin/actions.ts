@@ -8,6 +8,7 @@ import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
+import { invoiceWorkOrderCommand } from "@/lib/repositories/maintenance-operations";
 import { parseWorkReport } from "@/lib/work-report";
 import { canAssignStaffRole, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
@@ -408,7 +409,9 @@ export async function changeListingStatusAction(
     const listingId = String(formData.get("listingId"));
     const expectedStatus = String(formData.get("expectedStatus")) as ListingStatus;
     const toStatus = String(formData.get("toStatus")) as ListingStatus;
-    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus);
+    const expectedUpdatedAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/).safeParse(formData.get("expectedUpdatedAt"));
+    if (!expectedUpdatedAt.success) return { status: "error", message: "Ladda om sidan innan du ändrar annonsstatus." };
+    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus, expectedUpdatedAt.data);
     revalidatePath("/admin/annonser");
     revalidatePath(`/admin/annonser/${listingId}/forhandsvisning`);
     revalidatePath(`/annons/${listing.slug}`);
@@ -427,26 +430,14 @@ export async function deleteListingMediaAction(
   formData: FormData
 ): Promise<AdminFormState> {
   try {
-    const user = await requireOperationalPermission("listings", "update");
+    await requireOperationalPermission("listings", "update");
     const mediaId = String(formData.get("mediaId") ?? "");
     if (formData.get("confirmMediaRemoval") !== "1") return { status: "error", message: "Bekräfta att filen ska tas bort från alla objektets annonser." };
     if (!mediaId) return { status: "error", message: "Bilden saknas." };
 
-    const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(user.organizationId!, scope, { mediaId })) {
+    if (!await deleteUnitMedia(mediaId)) {
       return { status: "error", message: "Bilden hittades inte." };
     }
-    const result = await deleteUnitMedia({ organizationId: user.organizationId!, mediaId });
-    if (!result.deleted) return { status: "error", message: "Bilden hittades inte." };
-
-    await audit({
-      organizationId: user.organizationId,
-      userId: user.id,
-      action: "delete",
-      entityType: "unit_media",
-      entityId: mediaId,
-      before: { unitId: result.unitId, storageRemoved: result.storageRemoved },
-    });
     revalidatePath("/admin/annonser");
     revalidatePath("/admin/objekt");
     return { status: "success", message: "Bilden togs bort." };
@@ -728,10 +719,10 @@ export async function registerExistingTenantAction(
     let invitationInfo = "";
     if (data.sendInvitation === "1" && data.email) {
       try {
-        const { activationUrl } = await createInvitation(user.organizationId!, result.person.id, user.id);
-        invitationInfo = ` Inbjudan skickad – aktiveringslänk: ${activationUrl}`;
-      } catch (e) {
-        invitationInfo = ` (Inbjudan kunde inte skapas: ${e instanceof Error ? e.message : "fel"})`;
+        await createInvitation(user.organizationId!, result.person.id, user.id);
+        invitationInfo = " Inbjudan har lämnats till e-posttjänsten.";
+      } catch {
+        invitationInfo = " Utskicket av inbjudan kunde inte bekräftas.";
       }
     }
 
@@ -752,15 +743,13 @@ export async function sendInvitationFormAction(_previous: AdminFormState, formDa
     const detail = await getAdminPersonDetail(personId);
     if (!detail?.person?.email) return { status: "error", message: "Personen kan inte bjudas in eller saknar e-postadress." };
     try {
-      await createInvitation(user.organizationId!, personId, user.id);
+      const operationId = z.uuid().optional().parse(formData.get("operationId") ?? undefined);
+      await createInvitation(user.organizationId!, personId, user.id, operationId);
     } catch {
-      // A timeout may occur after token issuance or after email acceptance.
-      // Never claim delivery and always allow a deliberate retry.
-      revalidatePath("/admin/hyresgaster");
-      return { status: "error", message: "Utskicket kunde inte bekräftas. Kontrollera adressen och skicka vid behov en ny inbjudan." };
+      return { status: "error", message: "Utskicket kunde inte bekräftas. Försök igen med samma utskick eller kontakta support om det inte går att slutföra." };
     }
     revalidatePath("/admin/hyresgaster");
-    return { status: "success", message: "Inbjudan skickades till e-postleverantören." };
+    return { status: "success", message: "E-postleverantören har accepterat inbjudan och aktiveringslänken är giltig.", data: { nextOperationId: randomUUID() } };
   } catch(error) { return errState(error); }
 }
 export async function sendInvitationAction(formData: FormData): Promise<void> {
@@ -812,7 +801,7 @@ export async function runImportAction(
       }
       const { rows, errors } = parseTenantCsv(csv);
       if (errors.length) return { status: "error", message: errors.join(" "), data: { previewProof } };
-      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv");
+      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv", csv);
     }
     if (result.job.complete) revalidatePath("/admin/hyresgaster");
     return {
@@ -845,7 +834,17 @@ export async function sendOfferAction(_previous: AdminFormState, formData: FormD
   const user = await requireOperationalPermission("offers", "create");
   const applicationId = String(formData.get("applicationId") ?? "");
   try {
-    await sendOffer(user.organizationId!, applicationId, { actorUserId: user.id });
+    const applicationVersion = z.coerce.number().int().positive().max(2147483647).safeParse(formData.get("applicationVersion"));
+    const rent = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/).safeParse(formData.get("reviewedRent"));
+    const startsAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/).safeParse(formData.get("reviewedStartsAt"));
+    if (!applicationVersion.success || !rent.success || !startsAt.success) {
+      return { status: "error", message: "Ladda om ansökan och granska hyra och tillträde igen." };
+    }
+    await sendOffer(user.organizationId!, applicationId, {
+      actorUserId: user.id,
+      expectedApplicationVersion: applicationVersion.data,
+      reviewedTerms: { rent: rent.data, startsAt: startsAt.data },
+    });
     revalidatePath("/admin/ansokningar");
     revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
     revalidatePath("/mina-sidor/ansokningar");
@@ -922,6 +921,7 @@ const workOrderSchema = z.object({
   priority: z.string().optional(),
   accessInfo: z.string().optional(),
   scheduledAt: z.string().optional(),
+  operationId: z.string().uuid().optional(),
 });
 
 export async function createWorkOrderAction(
@@ -932,9 +932,11 @@ export async function createWorkOrderAction(
     await requireStaff();
     const user = await requirePermission("workorders", "create");
     const data = workOrderSchema.parse(Object.fromEntries(formData.entries()));
+    if (data.requestId && !data.operationId) return { status: "error", message: "Skapandeförsöket saknar en giltig nyckel. Ladda om sidan." };
     const workOrder = await createWorkOrder(
       user.organizationId!,
       {
+        operationId: data.operationId,
         requestId: data.requestId || undefined,
         supplierId: data.supplierId || undefined,
         title: data.title,
@@ -947,7 +949,7 @@ export async function createWorkOrderAction(
     );
     revalidatePath("/admin/arbetsorder");
     revalidatePath("/admin/felanmalan");
-    return { status: "success", message: `Arbetsorder #${workOrder.orderNumber} skapad.` };
+    return { status: "success", message: `Arbetsorder #${workOrder.orderNumber} skapad.`, data: { nextOperationId: randomUUID() } };
   } catch (e) {
     return errState(e);
   }
@@ -962,14 +964,19 @@ export async function changeWorkOrderStatusAction(
     const user = await requirePermission("workorders", "update");
     const workOrderId = String(formData.get("workOrderId"));
     const toStatus = String(formData.get("toStatus")) as WorkOrderStatus;
-    await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
-      actorUserId: user.id,
-      expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
-      expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
-      offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
-      ...(toStatus === "DONE" ? parseWorkReport(formData) : {}),
-      scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
-    });
+    if (toStatus === "INVOICED") {
+      const expected = z.enum(["APPROVED", "INVOICED"]).parse(formData.get("expectedStatus"));
+      await invoiceWorkOrderCommand(workOrderId, expected, String(formData.get("invoiceReference") ?? ""));
+    } else {
+      await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
+        actorUserId: user.id,
+        expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
+        expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
+        offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,
+        ...(toStatus === "DONE" ? { ...parseWorkReport(formData), replaceReport: formData.get("confirmReport") === "yes" } : {}),
+        scheduledAt: parseStockholmDateTime(formData.get("scheduledAt")),
+      });
+    }
     revalidatePath("/admin/arbetsorder");
     revalidatePath("/admin/felanmalan");
     revalidatePath("/mina-sidor/felanmalan", "layout");
@@ -1157,6 +1164,7 @@ export async function resolveReviewItemAction(
       personId: personId || undefined,
       actorUserId: user.id,
       reject,
+      expectedUpdatedAt: z.string().min(1).max(40).parse(formData.get("expectedUpdatedAt")),
       note: z.string().trim().max(500).parse(String(formData.get("note") ?? "")) || undefined,
     });
     revalidatePath("/admin/integrationer");

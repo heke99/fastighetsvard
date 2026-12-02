@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination";
 import { listingMediaOfKind } from "@/lib/listing-image";
 import "server-only";
 import { cache } from "react";
@@ -292,12 +293,25 @@ export async function listFavoriteListingIds(personId: string) {
   return new Set<string>((data ?? []).map((row) => String(row.listingId)));
 }
 
-export async function listPortalFavorites(personId: string) {
-  const favoriteIds = await listFavoriteListingIds(personId);
-  if (favoriteIds.size === 0) return { listings: [], unavailableIds: [] };
-
+export async function listPortalFavorites(personId: string, page = 1) {
   const supabase = await createServerSupabaseClient();
-  const ids = [...favoriteIds];
+  const safePage = Number.isSafeInteger(page) && page > 0 && page <= 100_000 ? page : 1;
+  const offset = (safePage - 1) * DEFAULT_PAGE_SIZE;
+  const favoritePage = await supabase.from("Favorite")
+    .select("listingId,publicLabel", { count: "exact" })
+    .eq("personId", personId)
+    .order("createdAt", { ascending: false }).order("id").range(offset, offset + DEFAULT_PAGE_SIZE - 1);
+  if (favoritePage.error && favoritePage.error.code !== "PGRST103") fail("Favoriter", favoritePage.error);
+  let total = favoritePage.count;
+  if (favoritePage.error?.code === "PGRST103" && total == null) {
+    const counted = await supabase.from("Favorite").select("id", { count: "exact", head: true }).eq("personId", personId);
+    if (counted.error) fail("Antal favoriter", counted.error);
+    total = counted.count;
+  }
+  const favorites = favoritePage.data ?? [];
+  if (favorites.length === 0) return { listings: [], unavailable: [], total: total ?? 0 };
+
+  const ids = favorites.map(favorite => favorite.listingId);
   const { data, error } = await supabase
     .from("published_listing_catalog")
     .select(CARD_COLUMNS)
@@ -317,7 +331,9 @@ export async function listPortalFavorites(personId: string) {
       const listing = byId.get(id);
       return listing ? [listing] : [];
     }),
-    unavailableIds: ids.filter((id) => !byId.has(id)),
+    unavailable: favorites.filter(favorite => !byId.has(favorite.listingId))
+      .map(favorite => ({ id: favorite.listingId, label: favorite.publicLabel })),
+    total: total ?? 0,
   };
 }
 
@@ -336,7 +352,13 @@ export async function isFavoriteListing(personId: string, listingId: string) {
 
 export const getCurrentActiveTenancy = cache(async () => {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("current_active_tenancy_summary");
+  let result = await supabase.rpc("current_active_tenancy_summary");
+  // The read is idempotent. A dropped connection must not be interpreted as
+  // an absent tenancy or change which actions are offered to the resident.
+  if (result.error && (result.status === 0 || result.status >= 500)) {
+    result = await supabase.rpc("current_active_tenancy_summary");
+  }
+  const { data, error } = result;
   if (error) fail("Aktivt hyresförhållande", error);
   return Array.isArray(data) && data.length > 0 ? data[0] as { address: string; city: string } : null;
 });

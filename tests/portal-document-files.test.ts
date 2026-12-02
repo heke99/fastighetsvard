@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ storage: { from: storageFrom } }),
+  createAdminClientWithTimeout: () => ({ storage: { from: storageFrom } }),
 }));
 
 const metadata = {
@@ -51,6 +51,24 @@ describe("portal document files", () => {
     readMetadata.mockResolvedValue({ data: { payload: { ...metadata, ...changes } }, error: null });
     await expect(createMyDocumentFileUrl("doc-1", false)).resolves.toBeNull();
     expect(storageFrom).not.toHaveBeenCalled();
+  });
+
+  it("returns no URL when Storage confirms the object is missing", async () => {
+    readMetadata.mockResolvedValue({ data: { payload: metadata }, error: null });
+    sign.mockResolvedValue({ data: null, error: { status: 400, statusCode: "404" } });
+    await expect(createMyDocumentFileUrl("doc-1", false)).resolves.toBeNull();
+  });
+
+  it("propagates temporary Storage errors for the route to return 503", async () => {
+    readMetadata.mockResolvedValue({ data: { payload: metadata }, error: null });
+    sign.mockResolvedValue({ data: null, error: { status: 503 } });
+    await expect(createMyDocumentFileUrl("doc-1", false)).rejects.toThrow("Dokumentfilen kan inte öppnas just nu.");
+  });
+
+  it("propagates a timed-out transport as temporary unavailability", async () => {
+    readMetadata.mockResolvedValue({ data: { payload: metadata }, error: null });
+    sign.mockRejectedValue(new DOMException("operation exceeded budget", "TimeoutError"));
+    await expect(createMyDocumentFileUrl("doc-1", false)).rejects.toThrow("Dokumentfilen kan inte öppnas just nu.");
   });
 
   it.each([

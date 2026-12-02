@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { maintenanceFixtureNumber } from "./lib/maintenance-fixtures.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
@@ -11,7 +12,9 @@ import { verifyImportBrowser } from "./e2e-import.mjs";
 import { verifyRentalOccupancyBrowser } from "./e2e-rental-occupancy.mjs";
 import { verifyInternalTransferBrowser } from "./e2e-internal-transfer.mjs";
 import { verifySavedStateBrowser } from "./e2e-saved-state.mjs";
+import { verifyInvitationRecovery } from "./e2e-invitation-recovery.mjs";
 import { verifyOperationalRecovery } from "./e2e-operational-recovery.mjs";
+import { verifyMoveOutBrowser } from "./e2e-move-out.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
@@ -361,10 +364,12 @@ const runFixtureSql = (sql) => execFileSync("docker", [
 ], { encoding: "utf8", timeout: 10000 }).trim();
 const quoteSql = (value) => "'" + String(value).replaceAll("'", "''") + "'";
 const maintenanceId = randomUUID();
-assert.equal(runFixtureSql(`INSERT INTO public."MaintenanceRequest"
+assert.equal(runFixtureSql(`${maintenanceFixtureNumber(quoteSql(attachmentOwner.organizationId))}
+  INSERT INTO public."MaintenanceRequest"
   (id, "organizationId", "personId", "requestNumber", category, title, description)
-  VALUES (${quoteSql(maintenanceId)}, ${quoteSql(attachmentOwner.organizationId)},
-    ${quoteSql(attachmentOwner.id)}, 2100000000, 'OTHER', 'CI attachment', 'CI attachment')
+  SELECT ${quoteSql(maintenanceId)}, ${quoteSql(attachmentOwner.organizationId)},
+    ${quoteSql(attachmentOwner.id)}, "value", 'OTHER', 'CI attachment', 'CI attachment'
+  FROM maintenance_fixture_number
   RETURNING id`), maintenanceId);
 
 const documentId = randomUUID();
@@ -942,4 +947,6 @@ await verifySavedStateBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyRentalOccupancyBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql });
 
+await verifyInvitationRecovery({ app, admin, createAccount, runFixtureSql, serviceKey });
 await verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql });
+await verifyMoveOutBrowser({ app, admin, createAccount, runFixtureSql });

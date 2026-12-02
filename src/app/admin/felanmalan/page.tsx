@@ -9,8 +9,8 @@ import { hasPermission } from "@/lib/permissions";
 import { MaintenanceStatusBadge, WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { GuestLocationFields } from "@/components/admin/GuestLocationFields";
-import { getGuestLocationChoices } from "@/lib/repositories/guest-maintenance-location";
 import { resolveGuestLocation } from "./guest-location-actions";
+import { replyToGuestMaintenance } from "./guest-reply-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { createWorkOrderAction, replyToMaintenanceAction } from "../actions";
@@ -89,9 +89,9 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
   const requestIds = detailId ? requests.map((request) => request.id) : [];
   const [thread, mailStates, propertyChoices] = await Promise.all([
-    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage, pageSize) : Promise.resolve(null),
+    detailId && requestIds.length ? getMaintenanceWorkspaceHistory(detailId, messagePage, historyPage, pageSize, Boolean(requests[0]?.guest)) : Promise.resolve(null),
     listMaintenanceMailStates(user.organizationId, requestIds),
-    listMaintenancePropertyChoices(),
+    detailId ? Promise.resolve([]) : listMaintenancePropertyChoices(),
   ]);
   const mailStatusLabels: Record<string, string> = {
     PENDING: "I kö", PROCESSING: "Skickas", COMPLETED: "Överlämnat till e-posttjänsten", FAILED: "Försöker igen", DEAD_LETTER: "Kunde inte skickas",
@@ -99,7 +99,6 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const canUpdate = hasPermission(user.permissions, "maintenance", "update");
   const canCreateWO = hasPermission(user.permissions, "workorders", "create");
   const canReadWO = hasPermission(user.permissions, "workorders", "read");
-  const guestLocationChoices = canUpdate && detailId && requests[0]?.guest && !requests[0].workOrders.length && !["CLOSED","REJECTED"].includes(requests[0].status) ? await getGuestLocationChoices(detailId) : null;
   const filters: Record<string,string> = { sidstorlek: String(pageSize), status, ...(exactStatus ? { lage: exactStatus } : {}), ...(q ? { q } : {}), ...(priority ? { prio: priority } : {}), ...(category ? { kategori: category } : {}), sort: sorting, ...(propertyId ? { fastighet: propertyId } : {}), ...(unitId ? { objekt: unitId } : {}), ...(personId ? { person: personId } : {}), ...(unreadOnly ? { olasta: "1" } : {}), ...(dueFilter !== "all" ? { frist: dueFilter } : {}) };
   const listHref = `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) })}`;
   const detailHref = (id: string) => `/admin/felanmalan?${new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: id })}`;
@@ -182,7 +181,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
               <div className="mt-4"><MaintenanceReadObserver key={`${r.id}:${r.initialSnapshot}:${thread?.messages.filter(reply => reply.isResidentReply).map(reply => reply.id).join(",") ?? ""}`} requestId={r.id} initialSnapshot={r.personId || r.guest ? r.initialSnapshot : null} commentIds={thread?.messages.filter(reply => reply.isResidentReply).map(reply => reply.id) ?? []} /></div>
 
-              {r.guest && guestLocationChoices && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4"><h3 className="font-semibold">Koppla eller verifiera gästärendet</h3><ActionForm action={resolveGuestLocation} submitLabel="Spara koppling"><input type="hidden" name="requestId" value={r.id}/><input type="hidden" name="expectedUpdatedAt" value={r.updatedAt}/><GuestLocationFields properties={guestLocationChoices.properties} units={guestLocationChoices.units} initialProperty={r.propertyId??""} initialUnit={r.unitId??""} commonArea={Boolean(r.guest.commonArea)} requestedKey={Boolean(r.guest.requestedMasterKey)} verifiedKey={Boolean(r.masterKeyAllowed)}/></ActionForm></section>}
+              {r.guest && canUpdate && !r.workOrders.length && !["CLOSED", "REJECTED"].includes(r.status) && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4"><h3 className="font-semibold">Koppla eller verifiera gästärendet</h3><ActionForm action={resolveGuestLocation} submitLabel="Spara koppling"><input type="hidden" name="requestId" value={r.id}/><input type="hidden" name="expectedUpdatedAt" value={r.updatedAt}/><GuestLocationFields requestId={r.id} guestAddress={r.guest.address} guestCity={r.guest.city} initialProperty={r.propertyId ? { id: r.propertyId, label: [r.property?.name, r.property?.address, r.property?.city].filter(Boolean).join(" · ") || "Tidigare vald fastighet" } : null} initialUnit={r.unitId ? { id: r.unitId, label: [r.unit?.address, r.unit?.city, r.unit?.apartmentNumber || r.unit?.unitNumber].filter(Boolean).join(" · ") || "Tidigare valt objekt" } : null} commonArea={Boolean(r.guest.commonArea)} requestedKey={Boolean(r.guest.requestedMasterKey)} verifiedKey={Boolean(r.masterKeyAllowed)}/></ActionForm></section>}
               <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`due-heading-${r.id}`}><h3 id={`due-heading-${r.id}`} className="font-semibold">Servicefrist</h3>{canUpdate ? <MaintenanceServiceDueForm requestId={r.id} dueDate={r.serviceDueDate ?? null} dueState={r.serviceDueState} version={r.serviceDueVersion ?? 0} closed={r.status === "CLOSED" || r.status === "REJECTED"} /> : <p className={`text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-700"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p>}</section>
 
               {canUpdate && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
@@ -196,15 +195,16 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     <li key={reply.id} data-maintenance-read={reply.isResidentReply ? reply.id : undefined} className="rounded bg-stone-50 p-3 text-sm">
                       <p className="font-semibold">{reply.authorName} · {formatViewingDateTime(reply.createdAt)}</p>
                       <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{reply.body}</p>
+                      {reply.emailStatus && <p className="mt-1 text-xs text-stone-600">E-post · {mailStatusLabels[reply.emailStatus] ?? "Okänd status"}</p>}
                     </li>
                   ))}
                 </ul>
                 <AdminPagination documentNavigation pageSize={pageSize} page={messagePage} total={thread?.messageTotal ?? 0} parameter="meddelandesida" query={{ ...filters, sida: String(page), sidstorlek: String(pageSize), arende: r.id, historiksida: String(historyPage), anteckningssida: String(notePage) }} />
-                {r.guest && <p className="text-sm text-stone-600">Felanmälan gjordes utan konto. Kontakta den som anmält felet via telefon eller e-post ovan. Du kan spara interna anteckningar i ärendet.</p>}
-                {canUpdate && !r.guest && !["CLOSED", "REJECTED"].includes(r.status) && (
-                  <ActionForm action={replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel="Skicka svar" className="mt-3 space-y-2">
+                {r.guest && <p className="text-sm text-stone-600">Svaret skickas till kontaktadressen i felanmälan. Spara interna uppgifter under Interna anteckningar.</p>}
+                {canUpdate && !["CLOSED", "REJECTED"].includes(r.status) && (
+                  <ActionForm action={r.guest ? replyToGuestMaintenance : replyToMaintenanceAction} initialOperationId={randomUUID()} submitLabel={r.guest ? "Köa svar via e-post" : "Skicka svar"} className="mt-3 space-y-2">
                     <input type="hidden" name="requestId" value={r.id} />
-                    <label htmlFor={`reply-${r.id}`} className="label">Skriv ett meddelande som hyresgästen ser</label>
+                    <label htmlFor={`reply-${r.id}`} className="label">{r.guest ? "Svar till anmälaren" : "Skriv ett meddelande som hyresgästen ser"}</label>
                     <textarea id={`reply-${r.id}`} name="body" maxLength={4000} required rows={3} className="input" />
                   </ActionForm>
                 )}
@@ -234,7 +234,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     Skapa arbetsorder
                   </summary>
                   <div className="mt-3">
-                    <ActionForm action={createWorkOrderAction} submitLabel="Skapa arbetsorder">
+                    <ActionForm action={createWorkOrderAction} submitLabel="Skapa arbetsorder" initialOperationId={randomUUID()}>
                       <input type="hidden" name="requestId" value={r.id} />
                       <input type="hidden" name="title" value={`Felanmälan #${r.requestNumber}: ${r.title}`} />
                       <div className="grid gap-3 sm:grid-cols-2">

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getBranding } from "@/lib/branding";
-import { renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, renderInterestMail, sendEmail, type SendEmailInput } from "@/lib/email";
+import { renderGuestMaintenanceReplyEmail, renderMaintenanceInternalAlertEmail, renderMaintenanceReceiptEmail, renderMaintenanceStatusEmail, renderInterestMail, sendEmail, type SendEmailInput } from "@/lib/email";
 import { encryptSecret,decryptSecret } from "@/lib/crypto";
 import {
   getMaintenanceNotificationContext,
@@ -13,11 +13,12 @@ type MaintenanceMailJob = {
   id: string;
   organizationId: string;
   aggregateId: string;
-  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt" | "interest.mail.internal" | "interest.mail.receipt";
+  eventType: "maintenance.mail.internal" | "maintenance.mail.receipt" | "maintenance.mail.status"
+    | "maintenance.mail.guest_reply" | "interest.mail.internal" | "interest.mail.receipt";
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
-  payload?: { firstAttemptAt?: string; frozenEmail?: string };
+  payload?: { firstAttemptAt?: string; frozenEmail?: string; status?: string };
 };
 
 export function maintenanceMailRetryFailure(job: Pick<MaintenanceMailJob, "attemptCount" | "payload">, now = Date.now()) {
@@ -57,15 +58,38 @@ async function verifyReceiptRecipient(job: MaintenanceMailJob) {
   }
 }
 
+async function readGuestReply(job: MaintenanceMailJob) {
+  const admin = createAdminClient();
+  // The outbox is scoped to the organization, and the comment's parent is
+  // rechecked before its body or a frozen provider input can be used.
+  const { data: comment, error } = await admin.from("MaintenanceComment")
+    .select("requestId,body").eq("id", job.aggregateId).eq("isInternal", false).maybeSingle();
+  if (error || !comment) throw new Error("guest_reply_not_available");
+  const { data: request, error: requestError } = await admin.from("MaintenanceRequest")
+    .select("requestNumber,personId").eq("organizationId", job.organizationId)
+    .eq("id", comment.requestId).maybeSingle();
+  if (requestError || !request || request.personId) throw new Error("guest_reply_not_available");
+  const { data: guest, error: guestError } = await admin.from("PublicIntake").select("email")
+    .eq("organizationId", job.organizationId).eq("kind", "maintenance").eq("maintenanceRequestId", comment.requestId).maybeSingle();
+  if (guestError || !job.recipient || !guest?.email || job.recipient.trim().toLowerCase() !== guest.email.trim().toLowerCase()) {
+    throw new Error("maintenance_recipient_changed");
+  }
+  return { to: job.recipient, reference: String(request.requestNumber), body: comment.body as string };
+}
+
 export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:string) {
   const blocked = maintenanceMailRetryFailure(job);
   if (blocked) throw new Error(blocked);
   if (job.payload?.frozenEmail) {
     const input=JSON.parse(decryptSecret(job.payload.frozenEmail)) as SendEmailInput;
     if(input.idempotencyKey!==`maintenance-mail/${job.id}`) throw new Error("mail_snapshot_mismatch");
-    if (job.eventType.endsWith(".receipt")) {
+    if (job.eventType.endsWith(".receipt") || job.eventType === "maintenance.mail.status") {
       if (input.to !== job.recipient) throw new Error("mail_snapshot_mismatch");
       await verifyReceiptRecipient(job);
+    }
+    if (job.eventType === "maintenance.mail.guest_reply") {
+      if (input.to !== job.recipient) throw new Error("mail_snapshot_mismatch");
+      await readGuestReply(job);
     }
     await renewMaintenanceMailLease(job, workerId);
     await sendEmail(input);
@@ -73,7 +97,10 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
   }
   const key = `maintenance-mail/${job.id}`;
   let rendered:SendEmailInput|null;
-  if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
+  if (job.eventType === "maintenance.mail.guest_reply") {
+    const reply = await readGuestReply(job);
+    rendered = renderGuestMaintenanceReplyEmail(reply.to, reply.reference, reply.body, key);
+  } else if(job.eventType==="interest.mail.internal"||job.eventType==="interest.mail.receipt"){
     const {data,error}=await createAdminClient().from("PublicIntake").select("id,email").eq("organizationId",job.organizationId).eq("kind","interest").eq("id",job.aggregateId).maybeSingle();
     if(error||!data)throw new Error("interest_context_missing");
     rendered=job.eventType==="interest.mail.internal"?renderInterestMail(getBranding().leasingEmail,data.id,true,key):job.recipient&&job.recipient===data.email?renderInterestMail(job.recipient,data.id,false,key):null;
@@ -82,7 +109,17 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
     if(!context)throw new Error("maintenance_context_missing");
     const input=toMaintenanceEmailInput(context);
     const currentEmail = context.person?.email ?? context.guest?.email;
-    rendered=job.eventType==="maintenance.mail.internal"?renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail,input,key):job.recipient && currentEmail && job.recipient.trim().toLowerCase() === currentEmail.trim().toLowerCase()?renderMaintenanceReceiptEmail(job.recipient,input,key):null;
+    const matchesRecipient = job.recipient && currentEmail && job.recipient.trim().toLowerCase() === currentEmail.trim().toLowerCase();
+    if (job.eventType === "maintenance.mail.internal") {
+      rendered = renderMaintenanceInternalAlertEmail(getBranding().faultReportEmail, input, key);
+    } else if (!matchesRecipient || !job.recipient) {
+      rendered = null;
+    } else if (job.eventType === "maintenance.mail.status") {
+      if (!job.payload?.status) throw new Error("maintenance_status_snapshot_missing");
+      rendered = renderMaintenanceStatusEmail(job.recipient, { ...input, status: job.payload.status }, key);
+    } else {
+      rendered = renderMaintenanceReceiptEmail(job.recipient, input, key);
+    }
   }
   if(!rendered) throw new Error("maintenance_recipient_missing");
   const payload={...job.payload,firstAttemptAt:job.payload?.firstAttemptAt??new Date().toISOString(),frozenEmail:encryptSecret(JSON.stringify(rendered))};
@@ -96,7 +133,7 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
 export async function processMaintenanceMailQueue() {
   const admin = createAdminClient();
   const workerId = `maintenance-mail-${randomUUID()}`;
-  const { data, error } = await admin.rpc("claim_maintenance_mail", { p_worker_id: workerId, p_limit: 10 });
+  const { data, error } = await admin.rpc("claim_maintenance_mail", { p_worker_id: workerId, p_limit: 10, p_extended_events: true });
   if (error) throw new Error("Aviseringskön för felanmälan kunde inte hämtas.");
 
   const results = await Promise.allSettled(((data ?? []) as MaintenanceMailJob[]).map(async (job) => {

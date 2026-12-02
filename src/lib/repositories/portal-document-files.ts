@@ -1,5 +1,5 @@
 import "server-only";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClientWithTimeout } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 type DocumentLocation = {
@@ -50,7 +50,22 @@ export async function createMyDocumentFileUrl(documentId: string, download: bool
   if (!document?.storageBucket || !isValidLocation(document)) return null;
 
   const forceDownload = download || !inlineMimeTypes.has(document.mimeType);
-  const result = await createAdminClient().storage.from(document.storageBucket)
-    .createSignedUrl(document.storageKey, 60, { download: forceDownload });
+  const result = await createAdminClientWithTimeout(5000).storage.from(document.storageBucket)
+    .createSignedUrl(document.storageKey, 60, { download: forceDownload }).catch((error: unknown) => {
+      const code = error instanceof Error ? error.name : "unknown";
+      console.error("FaddeBo document URL transport failed", { code });
+      throw new Error("Dokumentfilen kan inte öppnas just nu.");
+    });
+  if (result.error) {
+    const status = String(result.error.statusCode ?? result.error.status);
+    if (status === "404" || status === "NoSuchKey") return null;
+    const original = "originalError" in result.error ? result.error.originalError : null;
+    const transportCode = original instanceof Error ? original.name : undefined;
+    console.error("FaddeBo document URL issuance failed", {
+      category: transportCode === "TimeoutError" ? "storage_timeout" : "storage_unavailable",
+      status: status === "undefined" ? undefined : status,
+    });
+    throw new Error("Dokumentfilen kan inte öppnas just nu.");
+  }
   return result.data?.signedUrl ?? null;
 }

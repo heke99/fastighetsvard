@@ -1,4 +1,5 @@
 import "server-only";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   MaintenancePriority,
@@ -8,6 +9,8 @@ import type {
 
 const messages: Record<string, string> = {
   maintenance_work_order_exists: "En arbetsorder finns redan för felanmälan. Ladda om för att öppna den.",
+  maintenance_guest_location_required: "Bekräfta platsen för felanmälan innan du skapar en arbetsorder.",
+  idempotency_key_reused_with_different_request: "Det här försöket har redan skapat en arbetsorder med andra uppgifter. Ladda om ärendet.",
   maintenance_work_order_closed: "En arbetsorder kan inte skapas för ett avslutat eller avvisat ärende.",
   work_order_schedule_required: "Ange datum och tid för bokningen.",
   work_order_supplier_required: "Välj entreprenör innan arbetsordern erbjuds.",
@@ -63,6 +66,7 @@ export function createMaintenanceRequestCommand(input: {
       p_idempotency_key: apiOperation.key,
       p_request_hash: apiOperation.requestHash,
       p_payload: payload,
+      p_transactional_webhook: true,
     });
   }
   if (operationId) {
@@ -72,6 +76,7 @@ export function createMaintenanceRequestCommand(input: {
       p_person_id: personId,
       p_operation_id: operationId,
       p_payload: { ...payload, discoveredAt: payload.discoveredAt?.toISOString() },
+      p_transactional_webhook: true,
     });
   }
   return command<Record<string, any>>("create_maintenance_request", {
@@ -110,11 +115,13 @@ export function changeMaintenanceStatusCommand(input: {
     p_to_status: input.toStatus,
     p_comment: input.comment ?? null,
     p_actor_user_id: input.actorUserId ?? null,
+    p_transactional_notifications: true,
   });
 }
 
 export async function createWorkOrderCommand(input: {
   organizationId: string;
+  operationId?: string;
   requestId?: string;
   supplierId?: string;
   assigneeUserId?: string;
@@ -125,7 +132,9 @@ export async function createWorkOrderCommand(input: {
   scheduledAt?: Date;
   actorUserId?: string;
 }) {
-  const receipt = await command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
+  const receipt = input.requestId && input.operationId
+    ? await createCurrentMaintenanceWorkOrder(input.requestId, input.operationId, input)
+    : await command<Record<string, any>>(input.requestId ? "assign_maintenance_work_order" : "create_work_order", {
     p_organization_id: input.organizationId,
     p_request_id: input.requestId ?? null,
     p_supplier_id: input.supplierId ?? null,
@@ -143,6 +152,28 @@ export async function createWorkOrderCommand(input: {
   return receipt;
 }
 
+async function createCurrentMaintenanceWorkOrder(requestId: string, operationId: string, input: {
+  supplierId?: string; title: string; description: string; priority?: MaintenancePriority;
+  accessInfo?: string; scheduledAt?: Date;
+}) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("create_current_maintenance_work_order", {
+    p_request_id: requestId,
+    p_supplier_id: input.supplierId ?? null,
+    p_title: input.title,
+    p_description: input.description,
+    p_priority: input.priority ?? "NORMAL",
+    p_access_info: input.accessInfo ?? null,
+    p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
+    p_operation_id: operationId,
+  });
+  if (error) {
+    const key = Object.keys(messages).find(candidate => error.message.includes(candidate));
+    throw new Error(key ? messages[key] : "Arbetsorderns skapande kunde inte bekräftas. Försök igen med samma uppgifter.");
+  }
+  return data;
+}
+
 export async function changeWorkOrderStatusCommand(input: {
   organizationId: string;
   workOrderId: string;
@@ -151,6 +182,7 @@ export async function changeWorkOrderStatusCommand(input: {
   actorUserId?: string;
   supplierId?: string;
   offeredSupplierId?: string;
+  replaceReport?: boolean;
   timeReported?: number;
   materialsUsed?: string;
   cost?: number;
@@ -176,6 +208,8 @@ export async function changeWorkOrderStatusCommand(input: {
     });
   } else {
     receipt = await command<Record<string, any>>("change_work_order_status", {
+    p_replace_report: input.replaceReport === true,
+    p_transactional_notifications: true,
     p_organization_id: input.organizationId,
     p_work_order_id: input.workOrderId,
     p_expected_status: input.expectedStatus ?? null,
@@ -194,4 +228,17 @@ export async function changeWorkOrderStatusCommand(input: {
     throw new Error("Arbetsorderns status kunde inte bekräftas. Kontrollera aktuell status innan du försöker igen.");
   }
   return receipt;
+}
+
+
+export async function invoiceWorkOrderCommand(workOrderId: string, expectedStatus: WorkOrderStatus, reference: string) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("current_staff_invoice_work_order", {
+    p_work_order_id: workOrderId, p_expected_status: expectedStatus, p_reference: reference,
+  });
+  if (error?.code === "42501") throw new Error("Du saknar behörighet att registrera fakturaunderlaget.");
+  if (error?.code === "22023") throw new Error("Ange en fakturareferens på högst 120 tecken.");
+  if (error?.code === "PT409") throw new Error(messages.optimistic_lock_conflict);
+  if (error?.code === "P0002") throw new Error(messages.work_order_not_found);
+  if (error || data?.id !== workOrderId || data.status !== "INVOICED") throw new Error("Fakturaunderlaget kunde inte bekräftas. Försök igen med samma referens.");
 }

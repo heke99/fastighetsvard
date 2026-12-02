@@ -63,3 +63,31 @@ Custom roles require a human-readable responsibility description and canonical
 `resource:action` permissions. Only a superadmin may create a role containing
 the global `*` permission. This is enforced in both the server action and the
 service-role-only PostgreSQL function.
+
+FV-GR-038 (2026-12-01): invitation activation verifies a pending Auth account
+against the invitation ID, person and organization in Auth administrator-owned
+app metadata and the current confirmed mailbox. After an ambiguous creation, a
+separate cookie-free client verifies the original password before the existing
+atomic claim. Completed links redirect to login, including if the claim response
+was lost. Legacy pending identities without trusted binding require support
+review. SQL coverage exercises the service role, denial for untrusted and
+foreign metadata, and one saved account. Focused Vitest also covers lost Auth
+and claim responses.
+
+FV-GR-037 (2026-12-01): tenant invitations prepare a durable delivery record
+before contacting Resend. Retries use its original application origin, token
+and provider key. The previous link is revoked only when provider acceptance
+is followed by atomic database confirmation. An ambiguous delivery can be
+retried within 23 hours. A request with a bound Auth identity already pending
+must finish activation or be reviewed by support. The real service role SQL
+suite checks preservation of the previous link, replacement and replay, and
+denial after the address changes. Focused unit coverage injects provider and
+confirmation failures without sending an external email.
+
+Invitation replacement now serializes against a recent Auth creation reservation
+using the same person lock. A rolled-back SQL test verifies that an active
+reservation blocks replacement while preserving the previous link, and expired
+reservations permit the workflow to continue. A local GoTrue integration probe
+created a confirmed synthetic identity with trusted metadata, discarded the
+success response, observed the duplicate creation rejection, authenticated with
+the original credentials, and claimed exactly the bound resident account.

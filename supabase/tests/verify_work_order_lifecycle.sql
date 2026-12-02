@@ -81,7 +81,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_work_report_accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   PERFORM public.change_work_order_status(
-    org_id, order_id, 'IN_PROGRESS', 'DONE', NULL, supplier_id, 1, NULL, NULL, NULL, NULL, NULL
+    org_id, order_id, 'IN_PROGRESS', 'DONE', NULL, supplier_id, 1, 'packning', 10, 'Bytt koppling', NULL, NULL
   );
   IF (SELECT "status" FROM public."MaintenanceRequest" WHERE id = request_id) <> 'IN_PROGRESS' THEN
     RAISE EXCEPTION 'maintenance_should_wait_for_sibling';
@@ -105,6 +105,20 @@ BEGIN
   PERFORM public.change_work_order_status(org_id,order_id,'IN_PROGRESS','DONE',NULL,NULL,1,NULL,NULL,NULL,NULL,NULL);
   IF (SELECT "completedAt" FROM public."WorkOrder" WHERE id=order_id) IS NULL THEN
     RAISE EXCEPTION 'work_order_completion_not_restored';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public."WorkOrder" WHERE id = order_id
+    AND "materialsUsed" = 'packning' AND cost = 10 AND notes = 'Bytt koppling') THEN
+    RAISE EXCEPTION 'legacy_report_fields_not_preserved';
+  END IF;
+  PERFORM public.change_work_order_status(org_id,order_id,'DONE','IN_PROGRESS',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+  EXECUTE 'SET LOCAL ROLE service_role';
+  PERFORM public.change_work_order_status(
+    org_id, order_id, 'IN_PROGRESS', 'DONE', NULL, supplier_id, 2, NULL, NULL, 'Ny rapport', NULL, NULL, true
+  );
+  EXECUTE 'RESET ROLE';
+  IF NOT EXISTS (SELECT 1 FROM public."WorkOrder" WHERE id = order_id
+    AND "timeReported" = 2 AND "materialsUsed" IS NULL AND cost IS NULL AND notes = 'Ny rapport') THEN
+    RAISE EXCEPTION 'confirmed_report_did_not_replace_fields';
   END IF;
   PERFORM public.change_maintenance_status(org_id,request_id,'DONE','CLOSED','First close',NULL);
   IF (SELECT "closedAt" FROM public."MaintenanceRequest" WHERE id=request_id) IS NULL THEN

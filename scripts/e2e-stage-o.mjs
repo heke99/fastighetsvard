@@ -1,5 +1,6 @@
 /** Focused local browser acceptance: signing recovery, role status and saved preferences. */
 import assert from 'node:assert/strict';
+import { insertMaintenanceFixture } from "./lib/maintenance-fixtures.mjs";
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -185,7 +186,7 @@ try {
     await poll(() => form.getAttribute('aria-busy'), value => value === 'false', 'Initial challenge feedback settled');
     await page.evaluate(() => new Promise(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(resolveFrame))));
     const challengeId = await challengeField.inputValue();
-    const originalCode = await poll(async () => readFileSync(appLog).subarray(beforeMail).toString().match(/Din signeringskod är (\d{6})\./)?.[1], Boolean, 'Local disabled-provider OTP capture');
+    const originalCode = await poll(async () => readFileSync(appLog).subarray(beforeMail).toString().match(/Din engångskod: (\d{6})\b/)?.[1], Boolean, 'Local disabled-provider OTP capture');
     privateCodes.add(originalCode);
     await unsigned('Before verification');
     const originalChallenge = await row('SigningChallenge', challengeId);
@@ -238,7 +239,7 @@ try {
     await resend.click();
     const newChallengeId = await poll(() => challengeField.inputValue(), value => Boolean(value) && value !== challengeId, 'Empty-field resend created a new challenge');
     await poll(() => form.getAttribute('aria-busy'), value => value === 'false', 'Resend feedback settled');
-    const newCode = await poll(async () => readFileSync(appLog).subarray(resendOffset).toString().match(/Din signeringskod är (\d{6})\./)?.[1], Boolean, 'New locally captured OTP');
+    const newCode = await poll(async () => readFileSync(appLog).subarray(resendOffset).toString().match(/Din engångskod: (\d{6})\b/)?.[1], Boolean, 'New locally captured OTP');
     privateCodes.add(newCode);
     assert.equal(await codeInput.inputValue(), '');
     assert.equal(await consent.isChecked(), false, 'A new challenge requires fresh consent.');
@@ -295,9 +296,8 @@ try {
 
   await scenario('maintenance-status-role-perspectives', async () => {
     const prefix = `ux-status-${randomUUID().slice(0, 8)}`;
-    const requestNumber = Number((await db.query('SELECT COALESCE(MAX("requestNumber"),800000)+1 AS n FROM public."MaintenanceRequest" WHERE "organizationId"=$1', [fixtures.organizationId])).rows[0].n);
-    const request = await insert('MaintenanceRequest', { organizationId: fixtures.organizationId, propertyId: fixtures.propertyId,
-      unitId: fixtures.tenantUnitId, personId: fixtures.accounts.tenant.personId, requestNumber, title: `${prefix} Statusperspektiv`,
+    const request = await insertMaintenanceFixture(db, { organizationId: fixtures.organizationId, propertyId: fixtures.propertyId,
+      unitId: fixtures.tenantUnitId, personId: fixtures.accounts.tenant.personId, title: `${prefix} Statusperspektiv`,
       description: 'Ett lokalt syntetiskt ärende för rollriktiga statusetiketter.', category: 'Vatten och avlopp',
       status: 'WAITING_TENANT', priority: 'NORMAL', contactPhone: '0100000', masterKeyAllowed: false });
     await insert('MaintenanceStatusEvent', { requestId: request.id, fromStatus: 'RECEIVED', toStatus: 'WAITING_CONTRACTOR',

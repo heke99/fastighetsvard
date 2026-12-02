@@ -42,13 +42,14 @@ it("FAD-013: missing or malformed queue reservations fail instead of acknowledgi
 });
 it("FAD-016: sending the next offer requires an exact sent receipt and future deadline",async()=>{
  const expiresAt=new Date(Date.now()+3600000);
- const input={applicationId:"application",expiresAt,expectedApplicationVersion:4};
+ const input={applicationId:"application",expiresAt,expectedApplicationVersion:4,reviewedTerms:{rent:"7200",startsAt:"2026-12-01T00:00:00"}};
  await expect(sendRentalOffer({...input,expiresAt:new Date(0)})).rejects.toThrow("framtiden");
  expect(mocks.rpc).not.toHaveBeenCalled();
  mocks.rpc.mockResolvedValueOnce(ok({offerId:"offer",applicationId:"other",status:"SENT",expiresAt:expiresAt.toISOString()}))
  .mockResolvedValueOnce(ok({offerId:"offer",applicationId:"application",status:"SENT",expiresAt:expiresAt.toISOString().replace("Z","")}));
  await expect(sendRentalOffer(input)).rejects.toThrow("kunde inte bekräftas");
  await expect(sendRentalOffer(input)).resolves.toMatchObject({offerId:"offer",status:"SENT"});
+ expect(mocks.rpc).toHaveBeenLastCalledWith("send_reviewed_rental_offer",expect.objectContaining({p_expected_application_version:4,p_expected_rent:"7200",p_expected_starts_at:"2026-12-01T00:00:00"}));
 });
 it("FAD-043: only an explicit known rejection may trigger account cleanup",async()=>{
  const input={tokenHash:"hash",authUserId:"auth"};

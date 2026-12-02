@@ -9,7 +9,7 @@ import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-label
 import { ACTIVE_WORK_ORDER_STATUSES, SCHEDULED_WORK_ORDER_STATUSES, NEW_WORK_ORDER_STATUSES, COMPLETED_WORK_ORDER_STATUSES, workspaceRecordId, type WorkOrderFilters } from "@/lib/work-order-workspace";
 
 type Row = Record<string, any>;
-const COLUMNS = "id,organizationId,requestId,supplierId,assigneeUserId,orderNumber,status,priority,title,description,accessInfo,scheduledAt,completedAt,timeReported,materialsUsed,cost,notes,invoiceReference,approvedAt,createdAt,updatedAt";
+const COLUMNS = "id,organizationId,requestId,supplierId,assigneeUserId,orderNumber,status,priority,title,description,accessInfo,scheduledAt,completedAt,timeReported,materialsUsed,cost,notes,invoiceReference,invoiceReferenceMissing,approvedAt,createdAt,updatedAt";
 const escapeSearch = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 async function context(contractor: boolean) {
@@ -67,6 +67,7 @@ export async function listWorkOrderWorkspace(filters: WorkOrderFilters, page: nu
   if (filters.status === "active") query = query.in("status", ACTIVE_WORK_ORDER_STATUSES);
   else if (filters.status === "new") query = query.in("status", NEW_WORK_ORDER_STATUSES);
   else if (filters.status === "completed") query = query.in("status", COMPLETED_WORK_ORDER_STATUSES);
+  else if (filters.status === "invoiced_missing_reference") query = query.eq("invoiceReferenceMissing", true);
   else if (filters.status !== "all") query = query.eq("status", filters.status);
   if (filters.query) {
     const number = Number(filters.query.replace(/^#/, ""));

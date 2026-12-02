@@ -4,10 +4,10 @@ import {renderToStaticMarkup} from "react-dom/server";
 import AdminReportsPage from "@/app/admin/rapporter/page";
 vi.mock("@/app/admin/rapporter/ReportPropertyPicker",()=>({ReportPropertyPicker:()=>null}));
 afterEach(()=>vi.unstubAllGlobals());
-const mocks = vi.hoisted(() => ({ user: vi.fn(), snapshot: vi.fn(), units: vi.fn(), audit: vi.fn() }));
+const mocks = vi.hoisted(() => ({ user: vi.fn(), snapshot: vi.fn(), units: vi.fn(), periods: vi.fn(), audit: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/repositories/report-workspace", () => ({ getReportWorkspace: mocks.snapshot }));
-vi.mock("@/lib/repositories/admin-report-export", () => ({ listAdminUnitReportRows: mocks.units }));
+vi.mock("@/lib/repositories/admin-report-export", () => ({ listAdminUnitReportRows: mocks.units, listAdminInvoiceReportPeriods: mocks.periods }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 import { RENTAL_OCCUPANCY_DEFINITION } from "@/lib/rental-occupancy";
 import { RentalOccupancy } from "@/components/admin/RentalOccupancy";
@@ -78,6 +78,18 @@ it("preserves the masked unit export while selecting exactly the canonical filte
   expect(csv).toContain("Uthyrd;7500;Skyddad person;AVTAL-1;Testfastighet");
   expect(csv).not.toContain("OUTSIDE-FILTER");
 });
+it.each(["units", "invoices"] as const)("returns a retriable HTTP error if selected %s enrichment changed", async metric => {
+  mocks.snapshot.mockResolvedValue({ ...snapshot, total: 1, rows: [{ kind: metric, id: "deleted-during-export" }] });
+  const enrichment = metric === "units" ? mocks.units : mocks.periods;
+  enrichment.mockRejectedValueOnce(new Error("Urvalet har ändrats."));
+  const response = await GET(new Request(`https://app.example.invalid/admin/rapporter/export?matt=${metric}`));
+  expect(response.status).toBe(503);
+  expect(response.headers.get("content-disposition")).toBeNull();
+  expect(await response.json()).toEqual({ error: "Exporten kunde inte skapas. Försök igen." });
+  expect(enrichment).toHaveBeenCalledWith("org", ["deleted-during-export"]);
+  expect(mocks.audit).not.toHaveBeenCalled();
+});
+
 it("returns a Swedish recoverable error for invalid filters without reading a report", async () => {
   const response = await GET(new Request("https://app.example.invalid/admin/rapporter/export?fran=2026-03-30&till=2026-03-29"));
   expect(response.status).toBe(400); expect(await response.text()).toContain("Från-datum"); expect(mocks.snapshot).not.toHaveBeenCalled();
