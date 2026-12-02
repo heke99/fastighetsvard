@@ -1,4 +1,4 @@
-import { HomeHeroSlideshow } from "@/components/HomeHeroSlideshow";
+import { HomeHeroPhotos } from "@/components/HomeHeroPhotos";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
@@ -82,7 +82,7 @@ export default async function HomePage() {
     <>
       {/* Hero med sökfunktion */}
       <section className="relative isolate bg-brand-950 text-white">
-        <HomeHeroSlideshow />
+        <HomeHeroPhotos />
         <div className="relative mx-auto max-w-7xl px-4 pb-32 pt-16 sm:px-6 sm:pb-32 sm:pt-24">
           <div className="max-w-2xl">
             <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">
