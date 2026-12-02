@@ -3,7 +3,7 @@ import photos from "@/lib/home-photos.json";
 
 export const metadata = {
   title: "Bildkällor",
-  description: "Fotografer, originalkällor och licenser för fotografierna i FaddeBos bildspel.",
+  description: "Fotografer, originalkällor och licenser för fotografierna på FaddeBos startsida.",
 };
 
 export default function PhotoCreditsPage() {

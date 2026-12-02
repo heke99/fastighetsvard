@@ -49,3 +49,9 @@ pages and source identity before declaring production complete.
 The PR description is the release journal for executed CI, deployment and
 page checks; do not create a commit merely to record its own SHA.
 No production form submissions or fixture writes are part of copy review.
+
+## Hero photos — 2026-12-02
+
+The home hero displays all four existing photos in a static responsive grid.
+The photo credit link remains. The public smoke check expects four photos
+without playback or navigation controls.

@@ -21,6 +21,14 @@ for (const [path, heading] of pages) {
     const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
       .map((match) => match[1].replace(/<[^>]*>/g, "").trim());
     if (path === "/" && ((html.match(/href="\/bildkallor"/g)||[]).length < 2 || html.includes("Bearbetad bild") || html.includes("Foto: Dvortygirl"))) { console.error("Startsidan ska ha diskreta bildkällslänkar utan långa fotokrediter"); failed = true; }
+    if (path === "/") {
+      const hero = html.match(/<section\b[^>]*>[\s\S]*?<\/section>/g)
+        ?.find(section => section.includes("Din hyresvärd i Östergötland")) ?? "";
+      if ((hero.match(/<picture\b/g) ?? []).length !== 4 || /bildspel|föregående bild|nästa bild/i.test(hero)) {
+        console.error("Startsidan ska visa alla fyra herobilder utan bildspelskontroller");
+        failed = true;
+      }
+    }
     if (path === "/bildkallor" && (!["Jan Andersson (Janbanananas)","Dvortygirl","Thuresson","Fanny Schertzer","creativecommons.org/licenses/by/4.0/","creativecommons.org/licenses/by-sa/3.0/","creativecommons.org/licenses/by-sa/2.5/","commons.wikimedia.org/wiki/File:","Bearbetad bild"].every(value=>html.includes(value)) || (html.match(/<figure\b/g)||[]).length!==4)) { console.error("Fullständig bildattribution saknas"); failed = true; }
     if (path === "/kontakt") {
       const leasing = html.match(/<section id="uthyrning"[^>]*>[\s\S]*?<\/section>/)?.[0];
