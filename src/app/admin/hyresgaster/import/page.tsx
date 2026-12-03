@@ -18,10 +18,10 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const recentJobs = await listAdminImportJobs(user.organizationId, "tenants");
   const selectedId = (await searchParams).jobb;
   let selectedJob;
-  let jobError = "";
+  let jobReadFailed = false;
   if (selectedId) {
     try { selectedJob = await tenantImportJobCommand({ organizationId: user.organizationId, actorUserId: user.id, command: "read", jobId: selectedId }); }
-    catch { jobError = "Det sparade importjobbet kunde inte hämtas. Kontrollera din behörighet och försök igen."; }
+    catch { jobReadFailed = true; }
   }
 
   return (
@@ -52,8 +52,12 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
         </p>
       </header>
 
-      {jobError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{jobError}</p>}
-      <ImportInteractive selectedJob={selectedJob} />
+      {jobReadFailed && selectedId ? (
+        <div className="space-y-3">
+          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Det sparade importjobbet kunde inte hämtas. Kontrollera din behörighet och försök igen.</p>
+          <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(selectedId)}`}>Läs in importjobbet igen</a>
+        </div>
+      ) : <ImportInteractive selectedJob={selectedJob} />}
 
       {recentJobs.length > 0 && (
         <section aria-labelledby="importlogg" className="card p-5">

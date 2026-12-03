@@ -203,7 +203,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     const report = Buffer.concat(chunks).toString("utf8");
     assert.equal(report.split("Objektet finns inte.").length - 1, 50, "Every processed error is present in the downloaded report");
     stage = "correction report from saved import";
-    await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(cancelledId));
+    await waitForSavedProgress(await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(cancelledId)));
     await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
     const fileInput = page.getByLabel("CSV-fil (högst 750 kB)", { exact: true });
     const verifySource = page.getByRole("button", { name: "Kontrollera originalfil och mappning", exact: true });
@@ -235,7 +235,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     const retryBefore = await admin.from("ImportJob").select("rowResults").eq("id", retryJobId).single();
     assert.equal(retryBefore.error, null);
     runFixtureSql(`UPDATE public."Contract" SET status='ENDED' WHERE "organizationId"=${q(org)} AND "unitId"=${q(prefix+"-1")}`);
-    await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(retryJobId));
+    await waitForSavedProgress(await page.goto(app + "/admin/hyresgaster/import?jobb=" + encodeURIComponent(retryJobId)));
     await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
     await fileInput.setInputFiles({ name: "retry.csv", mimeType: "text/csv", buffer: Buffer.from(retryCsv) });
     await page.waitForFunction(() => document.querySelector("#csv")?.value.includes("Retry"));
