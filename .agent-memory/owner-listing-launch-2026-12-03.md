@@ -82,3 +82,13 @@ Syntetiska fakturor, betalningar, kopplingar och nycklar användes i den disponi
 ## Återuthyrning efter bekräftad uppsägning
 
 FV-GR-113 passerade från hyresgästens uppsägning och ägarens bekräftelse till publik annons, ansökan, erbjudande, reservation, signering och aktivering på samma lägenhet. Första tillträdesdagen följde efter den tidigare hyresgästens sista dag. Vid aktivering före tillträde var det tidigare avtalet fortfarande gällande för den tidigare hyresgästen. Två överlappande PostgreSQL-sessioner verifierade båda ordningsföljderna för återtagande och acceptans. Den skrivskyddade förkontrollen i produktion fann noll bindande avtal och noll ogiltiga överlapp. Exakt CI och utrullning återstår. Se [avtalsperioder vid återuthyrning](fv-gr-reletting-confirmed-end.md).
+
+## Uppföljning efter PR #95
+
+PR #95 på `759c49f06efd23938a9c7e664afd5bc0b4213c23` passerade alla fyra CI-jobb. Den skrivskyddade releasejämförelsen bekräftade 184 applicerade och 19 väntande migrationer. Både aktiv produktion och exakt Vercel-förhandsversion av #95 saknade signerad gästkvittens. Den exakta lokala byggnaden med giltig syntetisk konfiguration signerade kvittensen. En giltig nyckel behöver bekräftas i de faktiska Vercel-miljöerna.
+
+- **FV-GR-117.** En annons blev åter tillgänglig efter automatisk reservationsutgång och efter manuellt avslut av delvis undertecknat avtal. Båda vägarna passerade i Chromium. Den tidigare hyresrätten och sparade signaturer bevarades. Två överlappande PostgreSQL-sessioner verifierade en avslutspost och att en samtidig manuell spärr består. Produktionen hade inga bindande avtal, aktiva workflow-spärrar eller publika annonser vid den skrivskyddade förkontrollen. Se [återuthyrningsprovet](fv-gr-reletting-confirmed-end.md).
+- **FV-GR-118.** Val av omslag använder befintlig jämförelse av bildordningen. En äldre flik avvisades i Chromium och det nya omslaget låg kvar för besökare. Ägaren kunde granska ordningen igen och välja ett annat omslag. Ett tappat svar efter sparning gav samma resultat efter omladdning. Se [omslagsprovet](fv-gr-listing-cover-order.md).
+- **FV-GR-119.** Lokal konto­bekräftelse kunde växla värd under omdirigering och därmed tappa den nya sessionen i första hoppen. Relativ fortsättning använder samma värd och leder till den ursprungliga ansökan. En separat syntetisk besökare registrerade sig, loggade in via lösenord och fick exakt en ansökan sparad. Ingen extern mejlleverans ingick. Se [autentisering och approller](authentication-and-rbac.md).
+
+Verifiera det sammanlagda uppföljningsarbetet på exakt slutrevision före release. Den nya framåtmigrationen för återställning efter avslutad signering är `20261203123200`.

@@ -13,7 +13,7 @@ import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { invoiceWorkOrderCommand } from "@/lib/repositories/maintenance-operations";
 import { parseWorkReport } from "@/lib/work-report";
 import { canAssignStaffRole, isValidPermission, propertyScopeForPermission } from "@/lib/permissions";
-import { deleteUnitMedia, setUnitMediaCover } from "@/lib/repositories/media-operations";
+import { deleteUnitMedia } from "@/lib/repositories/media-operations";
 import {
   deleteDraftListing,
   deleteProperty,
@@ -453,30 +453,6 @@ export async function deleteListingMediaAction(
     revalidatePath("/admin/annonser");
     revalidatePath("/admin/objekt");
     return { status: "success", message: "Bilden togs bort." };
-  } catch (e) {
-    return errState(e);
-  }
-}
-
-export async function setListingMediaCoverAction(
-  _prev: AdminFormState,
-  formData: FormData
-): Promise<AdminFormState> {
-  try {
-    const user = await requireOperationalPermission("listings", "update");
-    const mediaId = String(formData.get("mediaId") ?? "");
-    if (!mediaId) return { status: "error", message: "Bilden saknas." };
-
-    const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(user.organizationId!, scope, { mediaId })) {
-      return { status: "error", message: "Bilden hittades inte." };
-    }
-    const result = await setUnitMediaCover({ organizationId: user.organizationId!, mediaId });
-    if (!result.updated) return { status: "error", message: "Bilden hittades inte." };
-
-    revalidatePath("/admin/annonser");
-    revalidatePath("/admin/objekt");
-    return { status: "success", message: "Bilden är nu omslagsbild." };
   } catch (e) {
     return errState(e);
   }

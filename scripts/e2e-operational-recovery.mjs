@@ -415,6 +415,32 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
       assert.match(response.headers()["content-type"],/^image\//);
     }
     console.log("FAD acceptance publication PASS: persisted edit, cover/order, public mobile/desktop and 10 readable images");
+
+    const coverTab = await staff.context().newPage();
+    try {
+      await visit(staff,editPath);
+      await visit(coverTab,editPath);
+      for (const page of [staff,coverTab]) await page.locator("summary").filter({hasText:"Hantera bilder"}).click();
+      const currentChoice = staff.getByRole("button",{name:"Gör till omslag",exact:true}).first();
+      const staleChoice = coverTab.getByRole("button",{name:"Gör till omslag",exact:true}).last();
+      const choiceId = async button => (await button.locator("xpath=ancestor::li").getByRole("img").getAttribute("src")).split("/").at(-1);
+      const currentId = await choiceId(currentChoice);
+      const staleId = await choiceId(staleChoice);
+      assert.notEqual(currentId,staleId);
+      assert.equal(order(),cover);
+      await currentChoice.click();
+      await awaitValue(order,exact(currentId),"Current cover selection persisted");
+      await staleChoice.click();
+      await coverTab.getByRole("alert").filter({hasText:"Bilderna har ändrats. Ladda om sidan innan du ordnar dem igen."}).waitFor();
+      assert.equal(order(),currentId,"Older cover selection cannot overwrite the current cover");
+      await visit(guest,publicPath);
+      const publicCover=guest.getByRole("button",{name:/^Förstora /}).first().getByRole("img");
+      await publicCover.waitFor();
+      const publicSource=await publicCover.evaluate(async image=>{await image.decode();return new URL(image.currentSrc).pathname;});
+      assert.equal(publicSource,`/api/media/annons/${currentId}`);
+      console.log("FAD cover conflict PASS: current choice stayed visible and stale owner tab received a reload prompt");
+    } finally { await coverTab.close(); }
+
     await other.goto(app+editPath);
     assert.ok(!new URL(other.url()).pathname.startsWith("/admin"),"Applicant cannot access staff editor");
     await visit(staff,editPath);

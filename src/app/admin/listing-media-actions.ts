@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { AdminFormState } from "@/app/admin/actions";
-import { requireOperationalPermission } from "@/lib/auth";
+import { AuthError, requireOperationalPermission } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
 import { updateUnitMediaCaption } from "@/lib/repositories/media-operations";
@@ -27,7 +27,8 @@ export async function reorderListingMediaAction(_previous: AdminFormState, formD
     if (error || data !== true) return { status: "error", message: error?.code === "PT409" || error?.code === "40001" ? "Bilderna har ändrats. Ladda om sidan innan du ordnar dem igen." : "Bildordningen kunde inte sparas. Försök igen." };
     revalidatePath("/admin/annonser");
     return { status: "success", message: "Bildordningen sparades." };
-  } catch {
+  } catch (error) {
+    if (error instanceof AuthError) return { status: "error", message: error.message };
     return { status: "error", message: "Bildordningen kunde inte sparas. Försök igen." };
   }
 }

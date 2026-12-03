@@ -49,6 +49,25 @@ Auth email template source and SMTP setup are documented in
 the application deployment. Secure email-change first confirmation without a
 session routes to `/auth/adressbyte`, not an expired-link error.
 
+### Signup continuation (FV-GR-119)
+
+On the local production build from `759c49f`, a request to `/auth/confirm`
+on `127.0.0.1` stored both SSR cookie parts for that host. Next's request URL
+used `localhost`, so the absolute signup redirect changed hosts. Chromium's
+network trace showed no session cookies on the first application request at
+`localhost`. A separate request back to `127.0.0.1` sent both parts and loaded
+the application. This reproduction depends on local host normalization.
+
+After successful signup verification that issues a session, `/auth/confirm`
+now returns a same-origin relative `Location` from the validated signup
+continuation. The destination keeps its query and fragment. The redirect
+rejects normalized paths beginning with `//`. In local build
+`6m8xk6rezobPp4jrFXDQM`, Chromium sent both cookie parts on the first application
+request from both `127.0.0.1` and `localhost`. The redirect also worked with
+JavaScript disabled and from a synthetic link on another local origin. The
+probe used synthetic Auth links. Delivery of a real production verification
+email remains unverified.
+
 MFA, support impersonation and privileged-access review remain unverified.
 Sensitive reads and exports require audit evidence.
 

@@ -50,6 +50,7 @@ BEGIN
     'public.mark_idempotent_operation_uncertain(text,integer,jsonb,text)',
     'public.contract_type_for_unit(public."UnitType")',
     'public.expire_unsigned_rental_reservation(text,text)',
+    'public.restore_rental_unit_after_signing_release(text,text)',
     'public.rental_period_is_current(timestamp,timestamp,timestamp)',
     'public.rental_period_is_current(timestamp,timestamp,timestamp,date)',
     'public.rental_occupancy_units(text,timestamptz,text,text)',

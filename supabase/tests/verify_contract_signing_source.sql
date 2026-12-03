@@ -11,6 +11,7 @@ DECLARE
   final_key text;
   session_id text;
   deadline timestamp;
+  successor_start date := (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date + 10;
   source jsonb;
   replacement jsonb;
   challenge jsonb;
@@ -47,7 +48,7 @@ BEGIN
   INSERT INTO public."RolePermission" ("roleId", permission) VALUES (org || '-approval-role', 'contracts:approve');
   INSERT INTO public."UserRole" ("roleId","userId") VALUES (org || '-approval-role', org || '-staff');
   INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", status, rent)
-  VALUES (contract_id, org, org || '-unit', 'TEST', CURRENT_DATE, 'APPROVED', 5000);
+  VALUES (contract_id, org, org || '-unit', 'TEST', successor_start, 'APPROVED', 5000);
   INSERT INTO public."ContractParty" ("contractId", "personId", role, "requiredSignature")
   VALUES (contract_id, person_id, 'TENANT', true), (contract_id, org || '-other-tenant', 'CO_TENANT', true);
   INSERT INTO public."ContractVersion" (id, "contractId", "versionNumber", content, "documentHash")
@@ -171,6 +172,26 @@ BEGIN
       RAISE EXCEPTION 'partial_signing_close_overrode_manual_hold';
     END IF;
     RAISE EXCEPTION 'close_fixture_restore' USING ERRCODE = 'P9999';
+  EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", "startDate", "endDate", status, rent)
+    VALUES (org || '-predecessor', org, org || '-unit', 'PREDECESSOR', successor_start - 90, successor_start - 1, 'ACTIVE', 5000);
+    INSERT INTO public."Termination" ("organizationId", "contractId", "requestedByPersonId", status,
+      "desiredMoveOutDate", "earliestEndDate", "effectiveEndDate")
+    VALUES (org, org || '-predecessor', person_id, 'CONFIRMED', successor_start - 1, successor_start - 1, successor_start - 1);
+    UPDATE public."Listing" SET "moveInDate"=successor_start WHERE id=org||'-listing';
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', approver)::text, true);
+    SET LOCAL ROLE authenticated;
+    PERFORM public.close_partial_contract_signing(contract_id, replacement->>'versionId', 'Test av framtida återuthyrning');
+    RESET ROLE;
+    IF NOT EXISTS (SELECT 1 FROM public."Unit" WHERE id=org||'-unit' AND status='RENTED')
+      OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id=org||'-predecessor' AND status='ACTIVE')
+      OR NOT EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id=org||'-listing' AND "moveInDate"::date=successor_start)
+      OR (SELECT count(*) FROM public."ContractSignature" WHERE "signingSessionId"=session_id) <> 1 THEN
+      RAISE EXCEPTION 'partial signing close did not restore the future listing and retain the current lease and signature';
+    END IF;
+    RAISE EXCEPTION 'restore reletting fixture' USING ERRCODE = 'P9999';
   EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
   END;
   deadline := public.extend_partial_contract_signing(contract_id, replacement->>'versionId');
