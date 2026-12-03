@@ -73,6 +73,7 @@ BEGIN
     'public.create_portal_maintenance_request(text,text,uuid,jsonb,boolean)',
     'public.create_api_maintenance_request(text,text,text,text,jsonb,boolean)',
     'public.create_admin_listing_once(text,text,text,text,text,jsonb)',
+    'public.create_admin_property_once(text,text,text,jsonb)',
     'public.assign_maintenance_work_order(text,text,text,text,text,text,public."MaintenancePriority",text,timestamp without time zone,text)'
   ]
   LOOP

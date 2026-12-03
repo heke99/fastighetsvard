@@ -5,12 +5,15 @@ import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import Link from "next/link";
 import type { IntakeKind, PublicIntakeState } from "@/lib/public-intake";
-import { recoverGuestMaintenance, submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/intake-actions";
+import { recoverGuestIntake, submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/intake-actions";
 
-const recoveryKey = "faddebo:guest-maintenance";
-type Recovery = { id: string; proof: string };
+type Recovery = { id: string; proof?: string };
 
-export function PublicIntakeForm({ kind, operationId, recoveryProof, listingSlug="", listingTitle="" }: { kind:IntakeKind; operationId:string; recoveryProof?:string; listingSlug?:string; listingTitle?:string }) {
+export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryContext = "", listingSlug = "", listingTitle = "" }: {
+  kind: IntakeKind; operationId: string; recoveryProof?: string; recoveryContext?: string; listingSlug?: string; listingTitle?: string;
+}) {
+  const recoveryKey = kind === "maintenance" ? "faddebo:guest-maintenance" : `faddebo:guest-interest:${recoveryContext}`;
+  const startNewLabel = kind === "maintenance" ? "Gör en ny felanmälan" : "Gör en ny intresseanmälan";
   const [dirty, setDirty] = useState(false);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [state, action, pending] = useActionState(kind==="maintenance"?submitGuestMaintenance:submitGuestInterest, {status:"idle"} as PublicIntakeState);
@@ -18,18 +21,21 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, listingSlug
   const [recovered, setRecovered] = useState<PublicIntakeState | null>(null);
   const [checking, setChecking] = useState(false);
   useEffect(() => {
-    if (kind !== "maintenance" || !recoveryProof) return;
     let previous: Recovery;
     try {
       const entry = sessionStorage.getItem(recoveryKey);
       if (!entry) return;
       previous = JSON.parse(entry);
-      if (typeof previous?.id !== "string" || typeof previous.proof !== "string") return;
+      if (typeof previous?.id !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(previous.id)) return;
     } catch { return; }
+    setRecovery(previous);
+    if (typeof previous.proof !== "string") {
+      setRecovered({status:"idle"});
+      return;
+    }
     let active = true;
     setChecking(true);
-    setRecovery(previous);
-    void recoverGuestMaintenance(previous.id, previous.proof).then(result => {
+    void recoverGuestIntake(kind, previous.id, previous.proof).then(result => {
       if (!active) return;
       if (result === null) {
         try { sessionStorage.removeItem(recoveryKey); } catch { /* Storage is optional. */ }
@@ -41,8 +47,8 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, listingSlug
       if (active) setRecovered({status:"error",message:"Kvittensen kunde inte hämtas just nu. Ladda om sidan för att kontrollera igen."});
     }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
-  }, [kind, recoveryProof]);
-  function startNewComplaint() {
+  }, [kind, recoveryKey]);
+  function startNewIntake() {
     try { sessionStorage.removeItem(recoveryKey); } catch { /* Storage is optional. */ }
     window.location.reload();
   }
@@ -55,9 +61,8 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, listingSlug
   const textarea = (name:string,label:string,required:boolean,maxLength:number) => <div><label className="label" htmlFor={name}>{label}</label><textarea id={name} name={name} className="input min-h-32" rows={5} required={required} maxLength={maxLength} value={values[name]??""} onChange={e=>set(name,e.target.value)} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined}/>{error(name)}</div>;
   const select = (name:string,label:string,options:string[]) => <div><label className="label" htmlFor={name}>{label}</label><select id={name} name={name} className="input" required={name==="city"} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined} value={values[name]??""} onChange={e=>set(name,e.target.value)}>{options.map(option=><option key={option} value={option}>{option||"Välj / inget önskemål"}</option>)}</select>{error(name)}</div>;
   const receipt = state.status === "saved" ? state : recovered;
-  if(receipt?.status==="saved") return <section role="status" className="card mt-6 space-y-3 p-6"><h2 className="text-xl font-bold text-brand-800">{receipt.message}</h2><p className="break-all">Referens: {receipt.reference}</p><p>Vi kontaktar dig via uppgifterna du har lämnat. En bekräftelse på din anmälan skickas separat med e-post och kan därför dröja.</p><Link className="btn-primary" href="/">Till startsidan</Link>{kind === "maintenance" && <button type="button" className="btn-secondary" onClick={startNewComplaint}>Gör en ny felanmälan</button>}</section>;
+  if(receipt?.status==="saved") return <section role="status" className="card mt-6 space-y-3 p-6"><h2 className="text-xl font-bold text-brand-800">{receipt.message}</h2><p className="break-all">Referens: {receipt.reference}</p><p>Vi kontaktar dig via uppgifterna du har lämnat. En bekräftelse på din anmälan skickas separat med e-post och kan därför dröja.</p><Link className="btn-primary" href="/">Till startsidan</Link><button type="button" className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button></section>;
   return <form ref={preserveControlledForm} action={action} aria-busy={pending || checking} onSubmitCapture={() => {
-    if (kind !== "maintenance" || !recoveryProof) return;
     try { sessionStorage.setItem(recoveryKey, JSON.stringify(recovery ?? { id: operationId, proof: recoveryProof })); } catch { /* Storage is optional. */ }
   }} onChange={() => setDirty(true)} className="card mt-6 space-y-5 p-5 sm:p-7">
     <UnsavedChangesGuard dirty={dirty} busy={pending} />
@@ -91,6 +96,6 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, listingSlug
     <p className="text-sm text-stone-600">Vi använder uppgifterna för att hantera din anmälan. Läs vår <Link href="/integritetspolicy" className="underline">integritetspolicy</Link>. Ta inte med personnummer eller känsliga uppgifter i din beskrivning.</p>
     </fieldset>
     <button type="submit" disabled={pending || checking || recovered?.status === "error"} className="btn-primary w-full sm:w-auto">{pending?"Skickar…":kind==="maintenance"?"Skicka felanmälan":"Skicka intresseanmälan"}</button>
-    {recovery && !checking && <button type="button" className="btn-secondary" onClick={startNewComplaint}>Gör en ny felanmälan</button>}
+    {recovery && !checking && <button type="button" className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button>}
   </form>;
 }

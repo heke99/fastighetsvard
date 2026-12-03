@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
+import { listingCategoryForUnitType } from "@/lib/listing-category";
 import { useListingUploadSelection } from "./ListingUploadForm";
 
 type Unit = { id: string; label: string; rent: string; price: string; title: string; description: string; type: string };
-const categoryFor = (unit?: Unit) => ["COMMERCIAL", "OFFICE", "RETAIL", "WAREHOUSE"].includes(unit?.type ?? "") ? "COMMERCIAL" : "RENTAL";
-export function NewListingChoices({ units, initialUnitId, initialCategory, initialRent, initialPrice, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; initialCategory?: string; initialRent?: string; initialPrice?: string; initialTitle?: string; initialDescription?: string }) {
+export function NewListingChoices({ units, initialUnitId, initialRent, initialTitle, initialDescription }: { units: Unit[]; initialUnitId?: string; initialRent?: string; initialTitle?: string; initialDescription?: string }) {
   const initialUnit = units.find(unit => unit.id === initialUnitId);
   const uploadSelection = useListingUploadSelection();
-  const touched = useRef(new Set<string>(Object.entries({ category: initialCategory, rent: initialRent, price: initialPrice, title: initialTitle, description: initialDescription }).filter(([, value]) => value !== undefined).map(([key]) => key)));
+  const touched = useRef(new Set<string>(Object.entries({ rent: initialRent, title: initialTitle, description: initialDescription }).filter(([, value]) => value !== undefined).map(([key]) => key)));
   const [query, setQuery] = useState("");
   const [unitId, setUnitId] = useState(units.some(unit => unit.id === initialUnitId) ? initialUnitId! : "");
   const [selected, setSelected] = useState(units.find(unit => unit.id === initialUnitId));
@@ -18,9 +18,8 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [category, setCategory] = useState(initialCategory === "RENTAL" || initialCategory === "COMMERCIAL" ? initialCategory : categoryFor(initialUnit));
+  const category = listingCategoryForUnitType(selected?.type);
   const [rent, setRent] = useState(initialRent ?? initialUnit?.rent ?? "");
-  const [price, setPrice] = useState(initialPrice ?? initialUnit?.price ?? "");
   const [title, setTitle] = useState(initialTitle ?? initialUnit?.title ?? "");
   const [description, setDescription] = useState(initialDescription ?? initialUnit?.description ?? "");
   function choose(unit?: Unit) {
@@ -30,9 +29,7 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
     uploadSelection?.clear();
     touched.current.clear();
     setUnitId(nextId); setSelected(unit);
-    setCategory(categoryFor(unit));
     setRent(unit?.rent ?? "");
-    setPrice(unit?.price ?? "");
     setTitle(unit?.title ?? "");
     setDescription(unit?.description ?? "");
   }
@@ -69,21 +66,16 @@ export function NewListingChoices({ units, initialUnitId, initialCategory, initi
       </div>
       <div>
         <label htmlFor="category" className="label">Kategori</label>
-        <select id="category" name="category" required value={category} onChange={event => { touched.current.add("category"); setCategory(event.target.value); }} className="input">
-          <option value="RENTAL">Uthyrning</option>
-          <option value="COMMERCIAL">Lokal</option>
-        </select>
+        <output id="category" className="input block bg-stone-50">{category === "RENTAL" ? "Uthyrning" : category === "COMMERCIAL" ? "Lokal" : "Styrs av valt objekt"}</output>
+        {category && <input type="hidden" name="category" value={category} />}
       </div>
       <div>
-        {category === "SALE" ? (
-          <><label htmlFor="price" className="label">Pris (kr)</label><input id="price" name="price" value={price} onChange={event => { touched.current.add("price"); setPrice(event.target.value); }} type="number" min="0.01" step="0.01" className="input" placeholder={selected?.price || "Objektets pris"} /></>
-        ) : (
-          <><label htmlFor="rent" className="label">Hyra (kr/mån)</label><input id="rent" name="rent" value={rent} onChange={event => { touched.current.add("rent"); setRent(event.target.value); }} type="number" min="0.01" step="0.01" className="input" placeholder={selected?.rent || "Objektets hyra"} /></>
-        )}
+        <label htmlFor="rent" className="label">Hyra (kr/mån)</label>
+        <input id="rent" name="rent" value={rent} onChange={event => { touched.current.add("rent"); setRent(event.target.value); }} type="number" min="0.01" step="0.01" className="input" placeholder={selected?.rent || "Objektets hyra"} />
         <p className="mt-1 text-xs text-stone-600">Lämna tomt om du vill använda objektets befintliga belopp.</p>
       </div>
       <div className="sm:col-span-2"><label htmlFor="title" className="label">Rubrik</label><input id="title" name="title" value={title} onChange={event => { touched.current.add("title"); setTitle(event.target.value); }} minLength={3} maxLength={300} required className="input" placeholder="T.ex. Ljus 3:a med balkong i Innerstaden" /></div>
-      <div className="sm:col-span-2"><label htmlFor="description" className="label">Beskrivning</label><textarea id="description" name="description" value={description} onChange={event => { touched.current.add("description"); setDescription(event.target.value); }} minLength={10} maxLength={10000} required rows={4} className="input" /><p className="mt-1 text-sm text-stone-600">Adress, beskrivning och belopp förifylls från objektet när de finns. Granska uppgifterna inför publicering. Vid byte av objekt får du bekräfta att objektuppgifterna och valda bilder återställs. Egna ändringar behålls vid byte av kategori.</p></div>
+      <div className="sm:col-span-2"><label htmlFor="description" className="label">Beskrivning</label><textarea id="description" name="description" value={description} onChange={event => { touched.current.add("description"); setDescription(event.target.value); }} minLength={10} maxLength={10000} required rows={4} className="input" /><p className="mt-1 text-sm text-stone-600">Adress, beskrivning och belopp förifylls från objektet när de finns. Granska uppgifterna inför publicering. Vid byte av objekt får du bekräfta att objektuppgifterna och valda bilder återställs.</p></div>
     </>
   );
 }

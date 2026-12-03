@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { propertyConstructionYear } from "@/lib/property-construction-year";
+import { propertyIdentityFields, propertyMetadataFields } from "@/lib/property-fields";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { invoiceWorkOrderCommand } from "@/lib/repositories/maintenance-operations";
@@ -114,15 +115,11 @@ function errState(e: unknown): AdminFormState {
 // ---------------------------------------------------------------------------
 
 const propertySchema = z.object({
-  name: z.string().min(1, "Namn krävs."),
+  operationId: z.uuid("Ladda om sidan innan du sparar fastigheten."),
+  ...propertyIdentityFields,
+  ...propertyMetadataFields,
   designation: z.string().optional(),
-  address: z.string().min(1, "Adress krävs."),
-  postalCode: z.string().optional(),
-  city: z.string().min(1, "Ort krävs."),
-  municipality: z.string().optional(),
   yearBuilt: propertyConstructionYear.optional(),
-  energyClass: z.string().optional(),
-  emergencyPhone: z.string().optional(),
   publiclyListed: z.literal("1").optional(),
 });
 
@@ -130,12 +127,15 @@ export async function createPropertyAction(
   _prev: AdminFormState,
   formData: FormData
 ): Promise<AdminFormState> {
+  let creationAttempted = false;
   try {
     const user = await requirePermission("properties", "create");
     const data = propertySchema.parse(Object.fromEntries(formData.entries()));
-    await createPropertyRecord({
+    creationAttempted = true;
+    const property = await createPropertyRecord({
       organizationId: user.organizationId!,
       actorUserId: user.id,
+      operationId: data.operationId,
       values: {
         name: data.name,
         designation: data.designation || null,
@@ -150,9 +150,9 @@ export async function createPropertyAction(
       },
     });
     revalidatePath("/admin/fastigheter");
-    return { status: "success", message: `Fastigheten ${data.name} skapades.` };
+    return { status: "success", message: `Fastigheten ${data.name} skapades.`, data: { propertyId: property.id } };
   } catch (e) {
-    return errState(e);
+    return { ...errState(e), ...(creationAttempted ? { data: { retrySameRequest: true } } : {}) };
   }
 }
 
@@ -311,6 +311,7 @@ export async function createListingAction(
       },
     });
     if (result.status === "unit_not_found") return { status: "error", message: "Objektet hittades inte." };
+    if (result.status === "unit_not_publishable") return { status: "error", message: "Objekttypen kan inte annonseras i den publika katalogen." };
     const listing = result.listing;
     let mediaResult: Awaited<ReturnType<typeof uploadListingMedia>> = { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
     try {

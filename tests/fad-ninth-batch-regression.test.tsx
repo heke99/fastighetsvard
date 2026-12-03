@@ -20,10 +20,10 @@ afterEach(()=>vi.unstubAllGlobals());
 
 it("FAD-062: a catalog create requires a durable identity from the atomic audited command",async()=>{
   mocks.rpc.mockResolvedValueOnce({data:null,error:null}).mockResolvedValueOnce({data:{id:"property"},error:null});
-  const input={organizationId:"org",actorUserId:"staff",values:{name:"Test"}};
+  const input={organizationId:"org",actorUserId:"staff",operationId:"12345678-1234-4234-8234-123456789abc",values:{name:"Test"}};
   await expect(createPropertyRecord(input)).rejects.toThrow("Skapandet kunde inte bekräftas");
   await expect(createPropertyRecord(input)).resolves.toEqual({id:"property"});
-  expect(mocks.rpc).toHaveBeenLastCalledWith("create_audited_admin_catalog_record",{p_organization_id:"org",p_actor_user_id:"staff",p_entity:"property",p_values:{name:"Test",publiclyListed:false}});
+  expect(mocks.rpc).toHaveBeenLastCalledWith("create_admin_property_once",{p_organization_id:"org",p_actor_user_id:"staff",p_operation_id:input.operationId,p_values:{name:"Test",publiclyListed:false}});
 });
 it("FAD-087: the ordinary person list fails closed if a protected identity is accidentally returned",async()=>{
   const base={roles:[],invitations:[],contractParties:[],externalReferences:[],user:null};

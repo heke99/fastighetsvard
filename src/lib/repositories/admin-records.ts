@@ -131,7 +131,7 @@ export async function listAdminAuditEvents(organizationId: string, entityType?: 
 export async function listAdminProperties(organizationId: string, search?: string, propertyId?: string, page = 1, requestedPageSize = 50) {
   const pageSize = parsePageSize(requestedPageSize);
   let query = createAdminClient().from("Property")
-    .select("id,name,designation,address,postalCode,city,municipality,yearBuilt,status,publiclyListed,photoUrl,createdAt,updatedAt,unitCount:Unit!Unit_propertyId_fkey(count),buildingCount:Building!Building_propertyId_fkey(count)", { count: "exact" })
+    .select("id,name,designation,address,postalCode,city,municipality,yearBuilt,energyClass,emergencyPhone,status,publiclyListed,photoUrl,createdAt,updatedAt,unitCount:Unit!Unit_propertyId_fkey(count),buildingCount:Building!Building_propertyId_fkey(count)", { count: "exact" })
     .eq("organizationId", organizationId)
     .eq("unitCount.organizationId", organizationId).eq("buildingCount.organizationId", organizationId);
   if (search) query = query.ilike("name", `%${escapeAdminSearch(search)}%`);
@@ -337,7 +337,7 @@ export async function listAdminListings(
   const unitIds = [...new Set(listings.map((row) => row.unitId).filter(Boolean))];
   const [unitsResult, mediaResult] = await Promise.all([
     unitIds.length
-      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price,status").eq("organizationId", organizationId).in("id", unitIds)
+      ? admin.from("Unit").select("id,propertyId,unitNumber,address,city,rent,price,status,type").eq("organizationId", organizationId).in("id", unitIds)
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? readAllRelationRows((afterId) => {

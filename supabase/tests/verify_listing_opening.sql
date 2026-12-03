@@ -140,6 +140,24 @@ BEGIN
         IS DISTINCT FROM (v_today + interval '20 days')::date THEN
         RAISE EXCEPTION 'catalog did not preserve the later listing date';
       END IF;
+      UPDATE public."Unit" SET type = 'STUDENT' WHERE id = v_unit_id;
+      SET LOCAL ROLE anon;
+      IF (SELECT "studentHousing" FROM public.published_listing_catalog WHERE id = v_listing_id) IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'the student housing filter excludes a student unit';
+      END IF;
+      RESET ROLE;
+      UPDATE public."Unit" SET type = 'SHORT_TERM' WHERE id = v_unit_id;
+      SET LOCAL ROLE anon;
+      IF (SELECT "shortTermAllowed" FROM public.published_listing_catalog WHERE id = v_listing_id) IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'the short-term filter excludes a short-term unit';
+      END IF;
+      RESET ROLE;
+      UPDATE public."Unit" SET type = 'APARTMENT', "studentHousing" = true, "shortTermAllowed" = true WHERE id = v_unit_id;
+      SET LOCAL ROLE anon;
+      IF (SELECT ("studentHousing" AND "shortTermAllowed") FROM public.published_listing_catalog WHERE id = v_listing_id) IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'the catalog lost explicitly enabled housing flags';
+      END IF;
+      RESET ROLE;
       PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
       PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
       PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',v_auth)::text, true);

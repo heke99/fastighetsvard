@@ -87,6 +87,17 @@ migration och före promotion. Då måste hela migrationsserien matcha. Läs
 schemat. Kontrollen avser migrationsregistret och CI, medan behörighets- och
 driftproven körs separat.
 
+### Kontrollera befintliga annonskategorier före utrullning
+
+Kör `supabase/release/check-listing-category-rollout.sql` på den aktuella
+katalogen före `20261203123080`. Rapporten räknar felkategoriserade annonser,
+utkast som kan rättas, publika annonser som kommer att döljas och berörda
+annonser med pågående ansökningar eller skickade erbjudanden. Om resultatet
+visar publika annonser som kommer att döljas, dokumentera hur de ska hanteras
+inför annonseringsstart. Befintliga ansökningar och erbjudanden ligger kvar på
+ursprungsannonsen. Ägaren kan använda **Duplicera som utkast** för en ny
+annons i rätt kategori.
+
 ### Avveckla äldre skrivkommandon för annonser och erbjudanden
 
 Vid utrullningen som inför granskade versioner behöver äldre appinstanser

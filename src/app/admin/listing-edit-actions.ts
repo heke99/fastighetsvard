@@ -12,6 +12,7 @@ import { detectImageMimeType } from "@/lib/repositories/listing-media";
 import { ListingImageBusyError, validateListingImage } from "@/lib/listing-image-variants";
 import { LISTING_MEDIA_MAX_PIXELS } from "@/lib/listing-upload";
 import { propertyConstructionYear } from "@/lib/property-construction-year";
+import { propertyIdentityFields, propertyMetadataFields } from "@/lib/property-fields";
 import { PROPERTY_PHOTO_BUCKET, PROPERTY_PHOTO_MAX_BYTES, propertyPhotoId, propertyPhotoPath, propertyPhotoStorageKey } from "@/lib/property-photo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -36,11 +37,13 @@ const photoUrl = z.string().trim().max(2000).refine((value) => {
 const expectedUpdatedAt=z.string().min(10).max(40).refine(v=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/.test(v)&&Number.isFinite(Date.parse(v.endsWith("Z")?v:v+"Z")),"Ladda om sidan innan du sparar.");
 const propertyInput = z.object({
   expectedUpdatedAt,
-  id: required, name: required, address: required, city: required, photoUrl,
+  id: required, name: z.string(), address: z.string(), city: z.string(), photoUrl,
+  ...propertyMetadataFields,
   designation: z.string().trim().max(300).transform((value) => value || null),
   yearBuilt: z.string().trim(),
   publiclyListed: z.literal("1").optional().transform((value) => value === "1"),
 });
+const propertyIdentity = z.object(propertyIdentityFields);
 const unitInput = z.object({
   expectedUpdatedAt,
   id: required, address: required, city: required,
@@ -99,18 +102,30 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
     const { id, yearBuilt, ...fields } = parsed.data;
     const organizationId = user.organizationId!;
     const year = propertyConstructionYear.safeParse(yearBuilt);
-    if (!year.success) {
-      const invalidYear = { status: "error" as const, message: "Kontrollera de markerade fälten.", fieldErrors: { yearBuilt: year.error.issues.map(issue => issue.message) } };
-      if (fields.publiclyListed) return invalidYear;
+    const identity = propertyIdentity.safeParse(fields);
+    const identityErrors = identity.success ? [] : identity.error.issues;
+    const invalidIdentityFields = new Set(identityErrors.map(issue => issue.path[0] as keyof typeof propertyIdentityFields));
+    const values = {
+      ...fields,
+      name: invalidIdentityFields.has("name") ? fields.name : fields.name.trim(),
+      address: invalidIdentityFields.has("address") ? fields.address : fields.address.trim(),
+      city: invalidIdentityFields.has("city") ? fields.city : fields.city.trim(),
+      ...(year.success ? { yearBuilt: year.data } : {}),
+    };
+    if (!year.success || !identity.success) {
+      const fieldErrors = Object.fromEntries(identityErrors.map(issue => [issue.path.join("."), [issue.message]]));
+      if (!year.success) fieldErrors.yearBuilt = year.error.issues.map(issue => issue.message);
+      const invalid = { status: "error" as const, message: "Kontrollera de markerade fälten.", fieldErrors };
+      if (fields.publiclyListed) return invalid;
 
-      // Older records can keep their existing year while hidden. The write
-      // still needs to match the editor's exact version.
-      const { data: current, error } = await createAdminClient().from("Property").select("yearBuilt")
+      // An older record can keep its existing invalid identity or year while
+      // hidden. The write must still match the editor's exact version.
+      const { data: current, error } = await createAdminClient().from("Property").select("name,address,city,yearBuilt")
         .eq("organizationId", organizationId).eq("id", id).maybeSingle();
       if (error || !current) return { status: "error", message: "Fastigheten hittades inte." };
-      if (current.yearBuilt === null || String(current.yearBuilt) !== yearBuilt) return invalidYear;
+      if ((!year.success && (current.yearBuilt === null || String(current.yearBuilt) !== yearBuilt))
+        || [...invalidIdentityFields].some(field => current[field] !== fields[field])) return invalid;
     }
-    const values = { ...fields, ...(year.success ? { yearBuilt: year.data } : {}) };
     const upload = formData.get("photoFile");
     if (upload instanceof File && upload.size > 0) {
       if (!propertyPhotoId.test(id) || upload.size > PROPERTY_PHOTO_MAX_BYTES) {

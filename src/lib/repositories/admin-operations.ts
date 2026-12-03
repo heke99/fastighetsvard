@@ -16,7 +16,7 @@ function verifiedCatalogReceipt(value: unknown): Row {
 }
 
 function createAuditedCatalogRecord(
-  entity: "property" | "unit" | "listing",
+  entity: "unit" | "listing",
   input: { organizationId: string; actorUserId: string; values: Row },
 ) {
   return createAdminClient().rpc("create_audited_admin_catalog_record", {
@@ -30,9 +30,18 @@ function createAuditedCatalogRecord(
 export async function createPropertyRecord(input: {
   organizationId: string;
   actorUserId: string;
+  operationId: string;
   values: Row;
 }) {
-  const { data, error } = await createAuditedCatalogRecord("property", { ...input, values: { ...input.values, publiclyListed: input.values.publiclyListed === true } });
+  const { data, error } = await createAdminClient().rpc("create_admin_property_once", {
+    p_organization_id: input.organizationId,
+    p_actor_user_id: input.actorUserId,
+    p_operation_id: input.operationId,
+    p_values: { ...input.values, publiclyListed: input.values.publiclyListed === true },
+  });
+  if (error?.message === "idempotency_key_reused_with_different_request") {
+    throw new Error("Försöket hör till andra uppgifter. Försök igen med uppgifterna från första försöket eller kontrollera fastighetslistan innan du börjar om.");
+  }
   if (error) fail("Skapa fastighet", error);
   return verifiedCatalogReceipt(data);
 }
@@ -115,6 +124,9 @@ export async function createListingRecord(input: {
     }
     if (error.message?.includes("idempotency_key_reused_with_different_request")) {
       throw new Error("Det tidigare skapandeförsöket hade andra uppgifter. Öppna annonslistan och kontrollera utkastet innan du gör ett nytt försök.");
+    }
+    if (error.code === "23514" && error.message === "listing_category_not_public") {
+      return { status: "unit_not_publishable" as const };
     }
     if (error.code !== "23505") fail("Skapa annons", error);
   }
