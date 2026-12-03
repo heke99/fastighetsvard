@@ -135,7 +135,7 @@ export default async function HomePage() {
             </span>
             <span>
               <span className="block font-semibold text-stone-900">Felanmälan</span>
-              <span className="block text-sm text-stone-500">Anmäl fel i ditt boende utan konto</span>
+              <span className="block text-sm text-stone-500">Anmäl fel i ditt boende</span>
             </span>
           </Link>
           <Link href="/intresseanmalan" className="card flex items-center gap-4 p-4 transition hover:shadow-md">
