@@ -30,6 +30,11 @@ export function enqueueSyncJob(organizationId: string, connectionId: string, job
 export function claimSyncJob(organizationId?: string, jobId?: string) {
   return rpc<DurableSyncJob | null>("claim_integration_sync_job", { p_organization_id: organizationId ?? null, p_job_id: jobId ?? null });
 }
+export function claimNextSyncJob(organizationId?: string, jobId?: string) {
+  return rpc<DurableSyncJob | { discarded: true } | null>("claim_integration_sync_job", {
+    p_organization_id: organizationId ?? null, p_job_id: jobId ?? null, p_report_discarded: true,
+  });
+}
 export function appendSyncPage(job: DurableSyncJob, domain: SyncDomain, cursor: string | null, nextCursor: string | null, items: unknown[]) {
   return rpc<DurableSyncJob>("append_integration_sync_page", { ...claim(job), p_domain: domain, p_cursor: cursor, p_next_cursor: nextCursor, p_items: items });
 }

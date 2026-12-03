@@ -100,6 +100,18 @@ describe("portal navigation and payment rendering", () => {
     const source = { id: invoice.id, pdfUrl: null, isCreditNote: false };
     expect(mocks.invoicePdfs.mock.calls).toEqual([["org", [source]], ["org", [source]]]);
   });
+  it("includes a payment correction in the summary and compares actual instants", async () => {
+    mocks.invoice.mockResolvedValue({
+      id: "invoice", invoiceNumber: "1000", isCreditNote: false, status: "PARTIALLY_PAID",
+      invoiceDate: "2026-11-01", dueDate: "2026-12-01", totalAmount: 1200, paidAmount: 1000, currency: "SEK",
+      statusHistory: [{ createdAt: "2026-12-01T00:45:00+02:00" }], lines: [], creditNotes: [],
+      paymentAllocations: [{ id: "allocation", createdAt: "2026-11-15T10:00:00", correctedAt: "2026-12-01T00:15:00",
+        amount: 1000, payment: { paidAt: "2026-11-15T09:00:00Z", currency: "SEK" } }],
+    });
+    const html = renderToStaticMarkup(await InvoicePage({ params: Promise.resolve({ id: "invoice" }) }));
+    expect(html).toMatch(/Senaste betalningsuppgift: [^<]*1 december 2026[^<]*01:15/);
+    expect(html).toMatch(/Korrigeringen registrerades [^<]*1 december 2026[^<]*01:15/);
+  });
   it("retains the dashboard's active application filter in detail and pagination links", async () => {
     const person = "12345678-1234-1234-1234-123456789abc-fixture";
     mocks.canFilterPerson.mockResolvedValue(true);

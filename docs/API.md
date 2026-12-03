@@ -21,7 +21,8 @@ Authorization: Bearer oet_xxxxxxxx...
 - Pagination: `?page=1&per_page=25` (max 100). Svar innehåller `meta.total`.
 - Sortering: `?sort=-created_at` m.fl. per resurs.
 - Datumfilter: t.ex. `?due_from=2026-01-01&due_to=2026-01-31`.
-- Alla svar har `X-Request-Id` och `X-Correlation-Id` (skicka egen via `X-Correlation-Id`).
+- Svar efter godkänd nyckel- och scopekontroll har `X-Request-Id` och
+  `X-Correlation-Id` (skicka egen via `X-Correlation-Id`).
 - Fel: `{"error": {"code": "...", "message": "...", "details": ...}}` med
   koder som `unauthenticated`, `invalid_api_key`, `insufficient_scope`,
   `not_found`, `validation_error` (422), `idempotency_conflict` (409),
@@ -123,6 +124,20 @@ fel ordning. Vid samma tidsstämpel kan en högre numerisk `source_version`
 godtas. Numeriska versioner jämförs även när inga tidsstämplar skickats.
 Utelämnade frivilliga fält behåller tidigare värden. Skicka `lines: []`
 för att ta bort samtliga fakturarader.
+
+### Lista betalningar
+
+`GET /api/v1/payments` filtrerar på betaltid med `from` och `to`. Ett kalenderdatum
+avser en UTC-dag. `from=2026-07-28` inkluderar betalningar från dagens början och
+`to=2026-07-28` inkluderar hela dagen fram till nästa midnatt. Ange en tidsstämpel
+med tidszon, till exempel `2026-07-28T13:15:00Z`, för en exakt inkluderande gräns.
+En sida efter sista posten svarar med HTTP 200, `data: []` och det filtrerade
+totalantalet i `meta.total`.
+
+```bash
+curl -H "Authorization: Bearer $API_KEY" \
+  "https://host/api/v1/payments?from=2026-07-28&to=2026-07-28"
+```
 
 ### Pusha betalningar
 

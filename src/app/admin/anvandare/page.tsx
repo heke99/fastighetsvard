@@ -20,7 +20,7 @@ import { formatViewingDateTime } from "@/lib/viewing-time";
 export const metadata = { title: "Admin – Användare & roller" };
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "users", "read")) redirect("/admin");
   const params = await searchParams;
   const pageSize = parseAdminPageSize(params.sidstorlek);

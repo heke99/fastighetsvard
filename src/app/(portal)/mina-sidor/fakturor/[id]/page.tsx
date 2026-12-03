@@ -6,6 +6,7 @@ import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-files";
 
@@ -16,7 +17,7 @@ export default async function InvoiceDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
   const { id } = await params;
 
@@ -29,8 +30,12 @@ export default async function InvoiceDetailPage({
   const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
   const canPay = !invoice.isCreditNote && UNPAID_INVOICE_STATUSES.includes(invoice.status)
     && Number.isFinite(remaining) && remaining > 0;
-  const paymentUpdatedAt = [...invoice.paymentAllocations.map((allocation: { createdAt: string }) => allocation.createdAt),
-    ...invoice.statusHistory.map((event: { createdAt: string }) => event.createdAt)].sort().at(-1);
+  const paymentUpdatedAt = [
+    ...invoice.paymentAllocations.flatMap((allocation: { createdAt: string; correctedAt?: string | null }) => [
+      allocation.createdAt, allocation.correctedAt,
+    ]),
+    ...invoice.statusHistory.map((event: { createdAt: string }) => event.createdAt),
+  ].map(utcTimestampForClient).filter(Boolean).sort().at(-1);
 
   return (
     <div className="space-y-6">
@@ -110,7 +115,7 @@ export default async function InvoiceDetailPage({
             </div>
           )}
         </dl>
-        {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senast registrerade betalning eller ändring av betalningsstatus: {formatViewingDateTime(paymentUpdatedAt)}.</p>
+        {paymentUpdatedAt ? <p className="mt-3 text-sm text-stone-600">Senaste betalningsuppgift: {formatViewingDateTime(paymentUpdatedAt)}.</p>
           : invoice.updatedAt && <p className="mt-3 text-sm text-stone-600">Fakturauppgifterna uppdaterades {formatViewingDateTime(invoice.updatedAt)}. Ingen separat uppgift om betalning har registrerats.</p>}
         {hasPdf && (
           <a href={`/api/auth/invoices/${encodeURIComponent(id)}/pdf`} className="btn-secondary mt-4" download>

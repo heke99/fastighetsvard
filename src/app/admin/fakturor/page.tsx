@@ -15,7 +15,7 @@ export default async function AdminInvoicesPage({
 }: {
   searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?: string|string[]; person?: string|string[]; faktura?: string|string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "invoices", "read")) {
     redirect("/admin");
   }

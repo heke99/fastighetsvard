@@ -28,7 +28,7 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
   const notePage = parseAdminPage(query.anteckningssida, pageSize);
   const detail = await getAdminPersonDetail(id, page, pageSize, messagePage);
   if (!detail) notFound();
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) notFound();
   const { person, history, contracts, invoices, maintenance, account, invitation, communication } = detail;
   const notes = await listNotesPage({ organizationId: user.organizationId, entityType: "PERSON", entityId: id, page: notePage, pageSize });

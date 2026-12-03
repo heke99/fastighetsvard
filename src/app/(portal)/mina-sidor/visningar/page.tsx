@@ -8,7 +8,7 @@ import { formatViewingDateTime } from "@/lib/viewing-time";
 export const metadata = { title: "Mina visningar" };
 
 export default async function MyViewingsPage({ searchParams }: { searchParams: Promise<{ sida?: string; bokning?: string }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor/visningar");
   const { sida, bokning } = await searchParams;
   const parsedPage = Number(sida);

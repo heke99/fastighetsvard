@@ -10,7 +10,7 @@ import { SavedSearchEditor } from "./SavedSearchEditor";
 export const metadata = { title: "Sparade sökningar" };
 
 export default async function SavedSearchesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; redigera?: string; sparad?: string }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   const params = await searchParams;

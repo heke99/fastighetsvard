@@ -17,7 +17,7 @@ export const metadata = { title: "Admin – Uppsägningar" };
 
 
 export default async function AdminTerminationsPage({searchParams}:{searchParams:Promise<{ sidstorlek?: string | string[];sida?:string|string[];period?:string|string[]}>}) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "terminations", "read")) {
     redirect("/admin");
   }

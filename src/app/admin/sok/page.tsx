@@ -11,7 +11,7 @@ export const metadata = { title: "Sök i administrationen" };
 export default async function AdminSearchPage({ searchParams }: {
   searchParams: Promise<{ q?: string; typ?: string; sida?: string; sidstorlek?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/logga-in");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";

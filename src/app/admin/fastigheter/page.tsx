@@ -27,7 +27,7 @@ function PropertyConstructionYearField({ id, value }: { id: string; value?: numb
 }
 
 export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[]; anteckningssida?: string | string[] }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
   }

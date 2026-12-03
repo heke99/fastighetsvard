@@ -34,7 +34,7 @@ export default async function RetentionReviewPage({
 }: {
   searchParams: Promise<{ sida?: string | string[]; sidstorlek?: string | string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !user.roleSlugs.includes("superadmin") ||
       !hasPermission(user.permissions, "persons", "read")) redirect("/admin");
 

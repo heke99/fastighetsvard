@@ -35,7 +35,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[]; anteckningssida?: string | string[] }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");

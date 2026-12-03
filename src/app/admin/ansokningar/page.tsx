@@ -17,7 +17,7 @@ export default async function AdminApplicationsPage({
 }: {
   searchParams: Promise<{ sidstorlek?: string | string[]; status?: string | string[]; sida?: string | string[]; annons?: string | string[]; person?: string | string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "applications", "read");
   if (readScope?.length === 0) redirect("/admin");

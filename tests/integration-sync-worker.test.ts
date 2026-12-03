@@ -11,7 +11,7 @@ vi.mock("@/lib/integrations/sync", () => ({ getProviderForConnection: mocks.getP
   syncCustomerRecord: mocks.customer, upsertExternalInvoice: mocks.invoice, upsertExternalPayment: mocks.payment }));
 vi.mock("@/lib/repositories/sync-jobs", async (original) => ({
   ...await original<typeof import("@/lib/repositories/sync-jobs")>(),
-  claimSyncJob: mocks.claim, appendSyncPage: mocks.append, failSyncPhase: mocks.failPhase,
+  claimNextSyncJob: mocks.claim, appendSyncPage: mocks.append, failSyncPhase: mocks.failPhase,
   finishSyncItem: mocks.finish, pendingSyncItems: mocks.pending, settleSyncJob: mocks.settle,
 }));
 
@@ -55,6 +55,23 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("durable integration worker orchestration", () => {
+  it("works on a ready job in the same round after a terminal claim failure", async () => {
+    mocks.claim.mockResolvedValueOnce({ discarded: true });
+    mocks.getProvider.mockResolvedValue({ provider: new MockProvider({ customers: [] }), connection: { provider: "mock" } });
+
+    await expect(processIntegrationSyncQueue({ maxJobs: 3 })).resolves.toMatchObject({ claimed: 1, completed: 1, failed: 1 });
+    expect(mocks.claim).toHaveBeenCalledTimes(3);
+    expect(mocks.getProvider.mock.calls).toEqual([["connection", "org"]]);
+  });
+
+  it("counts a discarded row against the existing job budget", async () => {
+    mocks.claim.mockResolvedValueOnce({ discarded: true });
+
+    await expect(processIntegrationSyncQueue({ maxJobs: 1 })).resolves.toMatchObject({ claimed: 0, completed: 0, failed: 1 });
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
+    expect(mocks.getProvider).not.toHaveBeenCalled();
+  });
+
   it("continues 500 cursor rows across bounded invocations without refetching completed pages", async () => {
     const source = Array.from({ length: 500 }, (_, index) => ({ externalId: `customer-${index}`, name: `Synthetic ${index}` }));
     const provider = new MockProvider({ customers: source });

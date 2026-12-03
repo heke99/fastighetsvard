@@ -11,7 +11,7 @@ import { utcTimestampForClient } from "@/lib/utc-timestamp";
 export const metadata = { title: "Admin – Signeringsunderlag" };
 
 export default async function AdminSigningSourcePage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requirePermission("contracts", "approve");
+  const user = await requirePermission("contracts", "approve", { onUnavailable: "throw" });
   const { id } = await params;
   if (!user.organizationId) notFound();
   const source = await getAdminSigningSource(user.organizationId, id);

@@ -10,7 +10,7 @@ import { maintenanceRequestLocationLabel } from "@/lib/maintenance-location-labe
 export const metadata = { title: "Mina felanmälningar" };
 
 export default async function MyMaintenancePage({ searchParams }: { searchParams: Promise<{ sida?: string | string[] }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   const page = parseAdminPage((await searchParams).sida);

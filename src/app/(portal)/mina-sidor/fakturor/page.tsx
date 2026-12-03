@@ -15,7 +15,7 @@ import { listAvailableOwnedInvoicePdfIds } from "@/lib/repositories/invoice-file
 export const metadata = { title: "Mina fakturor" };
 
 export default async function MyInvoicesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[]; status?: string; ar?: string; manad?: string }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   const params = await searchParams;

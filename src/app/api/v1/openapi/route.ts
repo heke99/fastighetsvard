@@ -41,6 +41,7 @@ const idempotencyErrorResponses = {
 };
 
 const textField = { type: "string" };
+const dateOrTimestamp = { anyOf: [{ type: "string", format: "date" }, { type: "string", format: "date-time" }] };
 const requiredText = { ...textField, minLength: 1 };
 const numberField = { type: "number" };
 const currencyField = { ...textField, default: "SEK" };
@@ -82,7 +83,7 @@ const spec = {
     version: "1.0.1",
     description:
       "REST API för externa system (bokföring m.m.). Autentisering via API-nyckel som Bearer-token. " +
-      "Muterande anrop stöder Idempotency-Key-header. Alla svar innehåller X-Request-Id och X-Correlation-Id.",
+      "Muterande anrop stöder Idempotency-Key-header. Svar efter godkänd nyckel- och scopekontroll innehåller X-Request-Id och X-Correlation-Id.",
   },
   servers: [{ url: "/api/v1" }],
   components: {
@@ -238,7 +239,19 @@ const spec = {
       },
     },
     "/payments": {
-      get: { summary: "Lista betalningar", parameters: paginationParams, responses: { "200": { description: "Lista" } } },
+      get: {
+        summary: "Lista betalningar",
+        parameters: [
+          ...paginationParams,
+          { name: "from", in: "query", schema: dateOrTimestamp, description: "Tidigaste betaltid, inklusive. Ett datum utan klockslag börjar vid 00.00 UTC. Tidsstämplar kräver en tidszon." },
+          { name: "to", in: "query", schema: dateOrTimestamp, description: "Ett datum utan klockslag inkluderar hela UTC-dagen fram till nästa midnatt. En explicit tidsstämpel med tidszon är en exakt inkluderande gräns." },
+        ],
+        responses: {
+          "200": { description: "Lista med filtrerat totalantal i meta.total. En sida efter sista posten returnerar data: []." },
+          "400": errorResponse,
+          "401": errorResponse,
+        },
+      },
     },
     "/payments/sync": {
       post: {
@@ -341,6 +354,12 @@ const spec = {
       },
     },
     "/webhook-subscriptions/{id}": {
+      get: {
+        summary: "Hämta webhook-prenumeration",
+        description: "Kräver webhook-subscriptions:read.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Prenumeration" }, "404": errorResponse },
+      },
       delete: {
         summary: "Ta bort webhook-prenumeration",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],

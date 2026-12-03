@@ -34,7 +34,7 @@ export default async function MyApplicationsPage({
 }: {
   searchParams: Promise<{ skickad?: string; sida?: string | string[]; status?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
   const { skickad, sida, status } = await searchParams;
   const page = parseAdminPage(sida);

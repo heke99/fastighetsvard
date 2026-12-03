@@ -10,7 +10,7 @@ export const metadata = { title: "Mitt boende" };
 
 export default async function MyHousingPage() {
   const brand = getBranding();
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   if (!await getCurrentActiveTenancy()) redirect("/mina-sidor/avtal");

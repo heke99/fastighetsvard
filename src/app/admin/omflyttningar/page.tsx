@@ -15,7 +15,7 @@ export const metadata = { title: "Admin – Interna omflyttningar" };
 export default async function InternalTransfersPage({ searchParams }: {
   searchParams: Promise<{ sida?: string | string[]; sidstorlek?: string | string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) redirect("/admin");
   const query = await searchParams;
   const pageSize = parseAdminPageSize(query.sidstorlek);

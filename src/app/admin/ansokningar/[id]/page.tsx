@@ -47,7 +47,7 @@ function formatDate(value: string | null) {
 
 export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string; sidstorlek?: string; person?: string }> }) {
   const { id } = await params;
-  const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser()]);
+  const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser({ onUnavailable: "throw" })]);
   if (!detail) notFound();
 
   const { application, title, person, members, supplements, offers } = detail;

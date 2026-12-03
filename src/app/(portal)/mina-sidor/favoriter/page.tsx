@@ -10,7 +10,7 @@ import { listPortalFavorites } from "@/lib/repositories/public-catalog";
 export const metadata = { title: "Mina favoriter" };
 
 export default async function FavoritesPage({ searchParams }: { searchParams: Promise<{ sida?: string | string[] }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   const page = parseAdminPage((await searchParams).sida);

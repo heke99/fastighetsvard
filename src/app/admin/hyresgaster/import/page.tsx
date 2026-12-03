@@ -10,7 +10,7 @@ import { listAdminImportJobs } from "@/lib/repositories/admin-records";
 export const metadata = { title: "Admin – Import av hyresgäster" };
 
 export default async function ImportPage({ searchParams }: { searchParams: Promise<{ jobb?: string }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "imports", "create")) {
     redirect("/admin");
   }

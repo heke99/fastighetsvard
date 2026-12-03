@@ -15,7 +15,7 @@ export const metadata = { title: "Admin – Visningar och deltagare" };
 const identifier = (value: string | string[] | undefined) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
 
 export default async function AdminViewingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "viewings", "read")) redirect("/admin");
   const query = await searchParams;
   const listingId = identifier(query.annons);

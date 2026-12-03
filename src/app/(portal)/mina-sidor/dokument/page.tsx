@@ -11,7 +11,7 @@ export const metadata = { title: "Dokument" };
 export default async function DocumentsPage({ searchParams }: {
   searchParams: Promise<{ sida?: string | string[]; typ?: string; q?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
   const params = await searchParams;
   const page = parseAdminPage(params.sida);

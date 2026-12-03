@@ -22,7 +22,7 @@ import {
 export const metadata = { title: "Mina sidor" };
 
 export default async function PortalOverviewPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
   const personId = user.personId;
   const brand = getBranding();

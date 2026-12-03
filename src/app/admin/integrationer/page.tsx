@@ -20,7 +20,7 @@ import { restrictCustomerReviewForDisplay } from "@/lib/integrations/sync";
 export const metadata = { title: "Admin – Integrationer" };
 
 export default async function AdminIntegrationsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "integrations", "read")) {
     redirect("/admin");
   }

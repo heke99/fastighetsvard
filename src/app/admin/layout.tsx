@@ -1,7 +1,7 @@
 import { QueryForm } from "@/components/QueryForm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserSession } from "@/lib/auth";
 import { getRoleDisplayNames, hasOperationalPermission } from "@/lib/permissions";
 import { defaultDashboardForRoles, isStaffAccount } from "@/lib/role-routing";
 import { Logo } from "@/components/Logo";
@@ -9,12 +9,14 @@ import { AdminBreadcrumbs } from "@/components/admin/AdminBreadcrumbs";
 import { AdminNav } from "./AdminNav";
 import { getAdminNavigationCounts } from "@/lib/repositories/admin-navigation";
 import { adminWorkspace, workspaceLabels } from "@/lib/admin-workspace";
+import { SessionUnavailable } from "@/components/ui/PageFeedback";
 
 export const metadata = { title: "Administration" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable") return <main className="p-5"><SessionUnavailable /></main>;
   if (!user) redirect("/logga-in?next=/admin");
   if (!isStaffAccount(user.roleSlugs)) redirect(defaultDashboardForRoles(user.roleSlugs));
 

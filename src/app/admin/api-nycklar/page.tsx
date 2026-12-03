@@ -15,7 +15,7 @@ import { ApiKeyRevokeForm } from "./ApiKeyRevokeForm";
 export const metadata = { title: "Admin – API-nycklar" };
 
 export default async function AdminApiKeysPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "apikeys", "read")) redirect("/admin");
   const params = await searchParams;
   const pageSize = parseAdminPageSize(params.sidstorlek);
