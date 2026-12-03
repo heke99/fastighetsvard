@@ -87,7 +87,7 @@ it("FAD-165: mobile application action precedes the gallery and full detail",()=
   const action=page.indexOf('className="btn-primary min-h-11 w-full"');
   expect(action).toBeGreaterThan(0);
   expect(action).toBeLessThan(page.indexOf('className="relative aspect-[16/8]'));
-  expect(page).toContain("(!applicationClosed || existingApplication)");
+  expect(page).toContain("(!applicationClosed || existingApplicationId)");
 });
 it("FAD-175: completed historical orders do not block a new open request but active work does",()=>{
   expect(canCreateWorkOrderForRequest("IN_PROGRESS",[{status:"CANCELLED"},{status:"INVOICED"}])).toBe(true);
