@@ -5,6 +5,7 @@ vi.mock("@/lib/branding",()=>({getBranding:()=>({brandSlug:"test-brand"})}));
 vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({rpc:m.rpc,from:m.from})}));
 import {recoverGuestIntake,submitGuestMaintenance,submitGuestInterest} from "@/app/(public)/intake-actions";
 import {issueIntakeRecoveryProof} from "@/lib/public-intake-recovery";
+import {decryptSecret, encryptSecret} from "@/lib/crypto";
 const op="7f96dc02-97a8-42ad-9bd2-1f65900eb399";
 function form(kind:"maintenance"|"interest"){const f=new FormData();for(const [k,v] of Object.entries({operationId:op,name:"Example Person",email:"test@example.invalid",phone:"0701234567",website:"",city:"Vadstena",...(kind==="maintenance"?{address:"Testvägen 1",apartmentNumber:"1",commonArea:"no",masterKey:"no",description:"Vatten rinner inte undan."}:{rooms:"2",maxRent:"9000",moveIn:"",householdSize:"",wishes:"",listingSlug:""})}))f.set(k,v);return f;}
 beforeEach(()=>{m.rpc.mockReset();m.from.mockReset();m.filters.length=0;m.rows={Brand:{id:"brand",organizationId:"org"},PublicIntake:{id:"intake",maintenanceRequestId:"request"},MaintenanceRequest:{requestNumber:123}};m.rpc.mockResolvedValue({data:{allowed:false},error:null});m.from.mockImplementation((table:string)=>{const q={select:()=>q,eq:(key:string,value:unknown)=>{m.filters.push([table,key,value]);return q;},maybeSingle:async()=>({data:m.rows[table]??null,error:null})};return q;});});
@@ -37,5 +38,22 @@ describe("public intake receipt after a reload", () => {
     expect(await recoverGuestIntake("interest", op, otherBrand)).toBeNull();
     expect(m.from).not.toHaveBeenCalled();
     expect(await recoverGuestIntake("maintenance", op, maintenanceProof)).toMatchObject({ status: "saved", reference: "123" });
+  });
+
+  it("uses the same key bytes with or without environment quotes and surrounding space", async () => {
+    const key = "a0".repeat(32);
+    vi.stubEnv("APP_ENCRYPTION_KEY", key);
+    const proof = issueIntakeRecoveryProof("maintenance", "test-brand", op)!;
+    const frozenMail = encryptSecret("synthetic receipt");
+
+    vi.stubEnv("APP_ENCRYPTION_KEY", ` " ${key.toUpperCase()} "\n`);
+    expect(await recoverGuestIntake("maintenance", op, proof)).toMatchObject({ status: "saved", reference: "123" });
+    expect(decryptSecret(frozenMail)).toBe("synthetic receipt");
+  });
+
+  it("preserves the unavailable receipt outcome for invalid key bytes", () => {
+    vi.stubEnv("APP_ENCRYPTION_KEY", "x".repeat(64));
+    expect(issueIntakeRecoveryProof("interest", "test-brand", op)).toBeUndefined();
+    expect(() => encryptSecret("synthetic receipt")).toThrow("APP_ENCRYPTION_KEY måste vara 64 hex-tecken");
   });
 });

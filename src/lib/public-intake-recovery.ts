@@ -1,13 +1,15 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { readAppEncryptionKey } from "@/lib/crypto";
 import type { IntakeKind } from "@/lib/public-intake";
 
 const validityMs = 24 * 60 * 60 * 1000;
+let invalidKeyReported = false;
 
 function signature(kind: IntakeKind, brand: string, operationId: string, expiresAt: number) {
-  const secret = process.env.APP_ENCRYPTION_KEY;
-  if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) return null;
-  return createHmac("sha256", Buffer.from(secret, "hex"))
+  const key = readAppEncryptionKey();
+  if (!key) return null;
+  return createHmac("sha256", key)
     .update(JSON.stringify([`guest-${kind}-receipt`, brand, operationId, expiresAt]))
     .digest();
 }
@@ -15,6 +17,10 @@ function signature(kind: IntakeKind, brand: string, operationId: string, expires
 export function issueIntakeRecoveryProof(kind: IntakeKind, brand: string, operationId: string) {
   const expiresAt = Date.now() + validityMs;
   const digest = signature(kind, brand, operationId, expiresAt);
+  if (!digest && process.env.NODE_ENV === "production" && !invalidKeyReported) {
+    invalidKeyReported = true;
+    console.warn("[public-intake] Signerad kvittens kan inte utfärdas. APP_ENCRYPTION_KEY saknas eller har ogiltigt format.");
+  }
   return digest ? `${expiresAt}.${digest.toString("hex")}` : undefined;
 }
 

@@ -6,6 +6,7 @@ import {
   createDecipheriv,
   timingSafeEqual,
 } from "crypto";
+import { cleanEnvValue } from "@/lib/env-value";
 
 export function sha256(input: string): string {
   return createHash("sha256").update(input).digest("hex");
@@ -31,12 +32,17 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb);
 }
 
+export function readAppEncryptionKey(): Buffer | null {
+  const hex = cleanEnvValue(process.env.APP_ENCRYPTION_KEY);
+  return hex && /^[0-9a-f]{64}$/i.test(hex) ? Buffer.from(hex, "hex") : null;
+}
+
 function encryptionKey(): Buffer {
-  const hex = process.env.APP_ENCRYPTION_KEY;
-  if (!hex || hex.length !== 64) {
+  const key = readAppEncryptionKey();
+  if (!key) {
     throw new Error("APP_ENCRYPTION_KEY måste vara 64 hex-tecken (32 byte)");
   }
-  return Buffer.from(hex, "hex");
+  return key;
 }
 
 /** AES-256-GCM-kryptering för integrations-credentials. */

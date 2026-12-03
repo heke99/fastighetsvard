@@ -11,3 +11,9 @@ The ordinary maintenance admin thread stores guest-visible comments and queue in
 ## FV-GR-067 rolling deployment of the mail worker
 
 A database-first rollout must leave the two-argument claim RPC on its historical event set. Earlier app workers cannot render newly introduced guest replies or maintenance status mail. The current worker explicitly uses a new three-argument overload that permits these event types. The original signature delegates with the extended set disabled, so that it remains safe if the application is rolled back. PostgreSQL verifies that only the extended worker can claim the synthetic guest reply.
+
+## FV-GR-088 preparation retries and FV-GR-089 guest-created webhooks
+
+The four-argument `claim_maintenance_mail` overload records `preparing` in the same row update as the first claim for a worker that opts into snapshot-based delivery. Legacy signatures keep their original event sets and leave delivery phase untouched. The current worker records the snapshot and `prepared` before the provider call. A lost claim or temporary snapshot write failure can retry while the job remains in `preparing`. Legacy retries without reliable preparation evidence or a complete provider snapshot remain subject to review. A prepared retry uses the original provider input and idempotency key within the existing time window.
+
+`submit_public_intake` activates the transactional creation trigger for a new guest maintenance request and restores the caller's setting afterward. PostgreSQL verified one creation webhook for the same operation, ordinary mail intents for guest and interest forms, the public receipt and no delivery to a different organization. Rerun `verify_maintenance_mail_preparation.sql`, `verify_public_guest_intake.sql`, `verify_guest_maintenance_reply.sql`, `verify_portal_maintenance.sql` and `verify_function_grants.sql` after related changes. Apply `20261203123140` before deploying the worker with the new claim arguments.

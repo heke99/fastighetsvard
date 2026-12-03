@@ -239,18 +239,34 @@ describe("media reorder action boundaries", () => {
 describe("media caption mutation scope", () => {
   it("does not update a caption outside the actor's scope", async () => {
     mocks.target.mockResolvedValue(false);
-    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "Ny text" }))).toMatchObject({ status: "error" });
+    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "Ny text", expectedCaptionVersion: "0" }))).toMatchObject({ status: "error" });
+    expect(mocks.target).toHaveBeenCalledWith("org", ["allowed-property"], { mediaId: "media" });
     expect(mocks.caption).not.toHaveBeenCalled();
   });
-  it("normalizes caption whitespace only after confirming media scope", async () => {
-    mocks.caption.mockResolvedValue(true);
-    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "  Ett\n ljust rum  " }))).toMatchObject({ status: "success" });
-    expect(mocks.caption).toHaveBeenCalledWith({ organizationId: "org", mediaId: "media", caption: "Ett ljust rum" });
+  it("passes the reviewed version and returns the canonical saved caption", async () => {
+    mocks.caption.mockResolvedValue({ status: "saved", caption: "Ett ljust rum", captionVersion: 4 });
+    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "  Ett\n ljust rum  ", expectedCaptionVersion: "3" }))).toMatchObject({
+      status: "success", data: { caption: "Ett ljust rum", captionVersion: 4 },
+    });
+    expect(mocks.caption).toHaveBeenCalledWith({ mediaId: "media", expectedVersion: 3, caption: "Ett ljust rum" });
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin/annonser");
+  });
+  it("returns the persisted caption and version when an older editor conflicts", async () => {
+    mocks.caption.mockResolvedValue({ status: "conflict", caption: "En ny text", captionVersion: 4 });
+    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "Äldre flik", expectedCaptionVersion: "3" }))).toMatchObject({
+      status: "error", data: { captionConflict: true, caption: "En ny text", captionVersion: 4 },
+    });
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+  it("does not try to write a caption without a valid reviewed version", async () => {
+    for (const values of [form({ mediaId: "media", caption: "Text" }), form({ mediaId: "media", caption: "Text", expectedCaptionVersion: "2147483648" })]) {
+      expect(await updateListingMediaCaptionAction(idle, values)).toMatchObject({ status: "error" });
+    }
+    expect(mocks.caption).not.toHaveBeenCalled();
   });
   it("does not acknowledge a save when the repository fails", async () => {
     mocks.caption.mockRejectedValue(new Error("Kunde inte spara."));
-    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "Text" }))).toEqual({ status: "error", message: "Kunde inte spara." });
+    expect(await updateListingMediaCaptionAction(idle, form({ mediaId: "media", caption: "Text", expectedCaptionVersion: "0" }))).toEqual({ status: "error", message: "Kunde inte spara." });
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });

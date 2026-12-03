@@ -28,7 +28,15 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
 
   const { fastighet } = await searchParams;
   const propertyId = typeof fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(fastighet) ? fastighet : undefined;
-  const [metrics, currencyTotals, propertyOverview, rentalOccupancy] = await Promise.all([getAdminDashboardMetrics(organizationId), hasPermission(user.permissions, "invoices", "read") ? getAdminInvoiceCurrencyMetrics(organizationId) : Promise.resolve([]), getAdminDashboardPropertyOverview(organizationId, propertyId), getRentalOccupancy(propertyId)]);
+  const [metrics, currencyTotals, propertyOverview, occupancy] = await Promise.all([
+    getAdminDashboardMetrics(organizationId),
+    hasPermission(user.permissions, "invoices", "read") ? getAdminInvoiceCurrencyMetrics(organizationId) : Promise.resolve([]),
+    getAdminDashboardPropertyOverview(organizationId, propertyId),
+    getRentalOccupancy(propertyId).then(
+      summary => ({ summary, unavailable: false }),
+      () => ({ summary: null, unavailable: true }),
+    ),
+  ]);
   const {
     totalUnits, rentedUnits, availableUnits, upcomingUnits,
     publishedListings, activeApplications, contractsAwaitingSignature,
@@ -103,7 +111,12 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         </div>
       </header>
 
-      {rentalOccupancy && <RentalOccupancy summary={rentalOccupancy} />}
+      {occupancy.summary && <RentalOccupancy summary={occupancy.summary} />}
+      {occupancy.unavailable && (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Avtalsbeläggningen är tillfälligt otillgänglig. Ladda om sidan för att hämta den igen.
+        </p>
+      )}
 
       {priorityCards.length > 0 && (
         <section aria-labelledby="admin-atgard" className="space-y-3">

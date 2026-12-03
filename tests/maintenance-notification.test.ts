@@ -81,6 +81,41 @@ it("retries a temporary failure with the same provider idempotency key", async (
   expect(sent[1]).toEqual(sent[0]);
 });
 
+it("retries a snapshot storage failure without mistaking it for a provider attempt", async () => {
+  const job = {
+    id: "snapshot-write-retry", organizationId: "organization", aggregateId: "request",
+    eventType: "maintenance.mail.internal", recipient: null, attemptCount: 1,
+    createdAt: new Date().toISOString(), payload: { deliveryPhase: "preparing" },
+  };
+  const sentBefore = sendAlert.mock.calls.length;
+  claim.mockResolvedValueOnce({ data: [job] }).mockResolvedValueOnce({ data: [{ ...job, attemptCount: 2 }] });
+  notificationContext.mockResolvedValueOnce({ title: "First render" }).mockResolvedValueOnce({ title: "Second render" });
+  finishResult.mockResolvedValueOnce({ data: null, error: null });
+
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
+  expect(sendAlert).toHaveBeenCalledTimes(sentBefore);
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "FAILED" }));
+  expect(finish.mock.lastCall?.[0]).not.toHaveProperty("payload");
+
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 1, failed: 0 });
+  expect(sendAlert).toHaveBeenCalledTimes(sentBefore + 1);
+  expect(sendAlert).toHaveBeenLastCalledWith(expect.objectContaining({ idempotencyKey: "maintenance-mail/snapshot-write-retry" }));
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "COMPLETED" }));
+});
+
+it("continues to require review of a retry without known preparation or a frozen provider input", async () => {
+  const job = {
+    id: "legacy-retry", organizationId: "organization", aggregateId: "request",
+    eventType: "maintenance.mail.internal", recipient: null, attemptCount: 2,
+    createdAt: new Date().toISOString(), payload: {},
+  };
+  const sentBefore = sendAlert.mock.calls.length;
+  claim.mockResolvedValueOnce({ data: [job] });
+  await expect(processMaintenanceMailQueue()).resolves.toEqual({ sent: 0, failed: 1 });
+  expect(sendAlert).toHaveBeenCalledTimes(sentBefore);
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "DEAD_LETTER", lastError: "legacy_delivery_requires_review" }));
+});
+
 
 it("does not report a sent job as completed if its worker lease was lost before acknowledgement", async () => {
   const job = { id: "lost-lease", organizationId: "organization", aggregateId: "request", eventType: "maintenance.mail.internal", recipient: null, attemptCount: 1, createdAt: new Date().toISOString() };

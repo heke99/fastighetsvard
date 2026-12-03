@@ -34,3 +34,23 @@ PR #92 passerade samtliga fyra CI-jobb på `3f4a3eaa4b71a30d78f58a97954f729c89a5
 | FV-GR-112 / SYS-34 | Publika filter härleder studentbostad och korttidsboende från objekttypen och behåller uttryckligt satta egenskaper. Chromium testade båda filtren efter ordinarie skapande och publicering. SQL verifierade även uttryckliga flaggor på en vanlig bostad. |
 
 De tre nya migrationerna passerade elva gemensamma SQL-sviter i återställd transaktion. Bygge, lint, typkontroll och 1 535 enhetstester passerade lokalt. Granskningen har nu 34 fynd. Rättningarna har ingen verifierad produktionsrevision. Gästkvittensens signerade återhämtning behöver fortfarande bekräftas i produktionskonfigurationen. Sökande i visningskö kan kontrollera en ledig plats efter återpublicering. Automatisk befordran utan ny aktivitet ingår inte.
+
+## Fortsättning efter PR #93
+
+PR #93 passerade samtliga fyra CI-jobb på `8908cb98c5c68334b1a6e8cb8a5be4e336558450`. Releasekontrollen för förhandskandidaten hittade 184 matchande produktionsmigrationer och tio väntande ändringar. På samma lokala applikationskod passerade slutförd avflyttning följd av en ny publik annons på samma objekt.
+
+| Fynd | Ändring och lokal verifiering |
+| --- | --- |
+| FV-GR-079 / SYS-01 | Kvittenssignering och kryptering läser samma hexnyckel med repots befintliga miljövariabelnormalisering. Enhetstest öppnar tidigare krypterat mejlunderlag och hämtar en tidigare signerad kvittens efter att samma nyckel fått citattecken och omgivande blanktecken. Ogiltig nyckel ger en avgränsad serverdiagnos utan värdet. Produktionsvärdet är okänt och fungerande signering på en aktiv produktionsrevision återstår att bekräfta. |
+| SYS-04 | Adminöversikten visar en avgränsad status vid fel i beläggningsfrågan. Chromium provade en normal start och en start där enbart beläggnings-RPC:n gav HTTP 503. Kort och länkar fungerade vid felet. Serverloggen behöll diagnosen `57014`. |
+| SYS-08 | Objektlistan och objektdetaljen använder gällande avtalsperiod. Chromium provade samma syntetiska objekt med ett nuvarande och ett senare aktivt avtal. SQL med tjänsterollen verifierade startdag, slutdag, bekräftad uppsägning, enbart begärd uppsägning och behörigheterna. |
+| FV-GR-090 / SYS-12 | Administratörens visningslista markerar varje inställd visning. Renderingsprovet inkluderade en planerad och en inställd visning i samma lista. |
+| FV-GR-110 / SYS-32 | Webbplatskartan, robots.txt och sidans kanoniska metadata använder den slutliga publika domänen `www.faddebo.se` även när appens konfigurerade URL är `faddebo.se`. Enhetstest verifierar samma fastighetslänk i metadata och webbplatskarta och bevarad värd för lokal förhandsvisning. |
+| FV-GR-094 / SYS-16 | Visning av ledigt datum och en efterföljande annons använder en gemensam tillgänglighetsregel. Den syntetiska hyresgästen sade upp avtalet, ägaren bekräftade och Mina sidor visade avtalets sista dag. Startsida, intern förhandsvisning och publik annons visade dagen efter. Obekräftad uppsägning publicerade ingenting. |
+| FV-GR-109 / SYS-31 | Bildtextuppdatering kräver en aktuell version. Två samtidiga PostgreSQL-sessioner och två Chromium-flikar verifierade att den andra skrivningen avvisades. Den gamla fliken kunde läsa sparad text och välja att granska och spara sitt utkast på nytt. |
+| FV-GR-088 / SYS-10 | Ett nytt mejljobb får en beständig förberedelsefas före leverantörsanrop. Vid tillfälligt lagringsfel sparades noll anrop. Nästa körning sparade underlaget och gjorde exakt ett simulerat utskick. Äldre osäkra jobb går fortsatt till granskning. |
+| FV-GR-089 / SYS-11 | Det publika gästformuläret skapade exakt en webhook och en mejlavsikt tillsammans med ärendet. SQL verifierade oförändrad kvittens och en skapandehändelse vid omförsök samt isolering mellan organisationer. |
+
+Chromium verifierade att en inställd visning markerades i **Alla tider** och försvann från **Kommande och pågående**. Ett publiceringslikt lokalt bygge renderade fastighetens kanoniska länk, robots.txt och alla 44 sajtkartelänkar direkt under `www.faddebo.se`. Med citerad syntetisk nyckel hämtade Chromium en redan sparad gästkvittens efter tappat svar och omladdning. Ingen riktig leverantör kontaktades.
+
+**FV-GR-113 / SYS-35 återstår.** Lokal SQL med avsedd staffroll verifierade att en framtida ordinarie annons kan vara publik efter bekräftad uppsägning av ett tillsvidareavtal. Det granskade erbjudandet för första lediga dagen avvisades med `unit_not_available` och inget erbjudande skapades. Erbjudandekommandot och kontraktets överlappsskydd använder lagrat `Contract.endDate`. En rättning behöver samordna det bekräftade slutdatumet med det bindande intervallet utan att godta överlappande kontrakt eller obekräftade uppsägningar.

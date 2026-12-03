@@ -18,6 +18,7 @@ function updateCaption(caption: string) {
   const formData = new FormData();
   formData.set("mediaId", "image-id");
   formData.set("caption", caption);
+  formData.set("expectedCaptionVersion", "2");
   return updateListingMediaCaptionAction({ status: "idle" }, formData);
 }
 
@@ -27,20 +28,24 @@ describe("listing image and floorplan alternative text", () => {
     mocks.requireOperationalPermission.mockResolvedValue({ organizationId: "owner-org" });
     mocks.propertyScopeForPermission.mockReturnValue(["property-1"]);
     mocks.listingTargetInScope.mockResolvedValue(true);
-    mocks.updateUnitMediaCaption.mockResolvedValue(true);
+    mocks.updateUnitMediaCaption.mockImplementation(async ({ caption, expectedVersion }) => ({
+      status: "saved", caption, captionVersion: expectedVersion + 1,
+    }));
   });
 
   it("checks the listing update scope and saves normalized text", async () => {
-    expect(await updateCaption("  Ljus  hall med träparkett  ")).toMatchObject({ status: "success" });
+    expect(await updateCaption("  Ljus  hall med träparkett  ")).toMatchObject({
+      status: "success", data: { caption: "Ljus hall med träparkett", captionVersion: 3 },
+    });
     expect(mocks.requireOperationalPermission).toHaveBeenCalledWith("listings", "update");
     expect(mocks.listingTargetInScope).toHaveBeenCalledWith("owner-org", ["property-1"], { mediaId: "image-id" });
     expect(mocks.updateUnitMediaCaption).toHaveBeenCalledWith({
-      organizationId: "owner-org", mediaId: "image-id", caption: "Ljus hall med träparkett",
+      mediaId: "image-id", expectedVersion: 2, caption: "Ljus hall med träparkett",
     });
   });
 
   it("stores null to restore the public fallback", async () => {
-    expect(await updateCaption("   ")).toMatchObject({ status: "success" });
+    expect(await updateCaption("   ")).toMatchObject({ status: "success", data: { caption: null, captionVersion: 3 } });
     expect(mocks.updateUnitMediaCaption).toHaveBeenCalledWith(expect.objectContaining({ caption: null }));
   });
 

@@ -81,6 +81,11 @@ används för verifiering. Trasiga mottagare kan stängas av per prenumeration i
 `listing.published`, `application.submitted`, `maintenance_request.created`,
 `maintenance_request.completed`, `customer.updated`, `invoice.updated`
 
+En felanmälan från det publika gästformuläret köar `maintenance_request.created`
+i samma transaktion som ärendet och kvittensen. Händelsen innehåller ärende-ID,
+ärendenummer och ärendets titel. Ett omförsök med samma operation återger den
+sparade kvittensen och behåller den ursprungliga webhookleveransen.
+
 ### Leveransformat
 
 ```

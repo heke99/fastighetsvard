@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import { getPublicCanonicalOrigin } from "@/lib/app-url";
 import { getBranding } from "@/lib/branding";
 import "./globals.css";
 
 const brand = getBranding();
 
 export const metadata: Metadata = {
-  metadataBase: new URL(brand.appUrl),
+  metadataBase: new URL(getPublicCanonicalOrigin()),
   title: {
     default: `${brand.brandName} – Bostäder & lokaler`,
     template: `%s | ${brand.brandName}`,

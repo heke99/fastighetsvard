@@ -341,7 +341,7 @@ export async function listAdminListings(
       : Promise.resolve({ data: [], error: null }),
     unitIds.length
       ? readAllRelationRows((afterId) => {
-          const page = admin.from("UnitMedia").select("id,unitId,kind,url,caption,sortOrder,createdAt")
+          const page = admin.from("UnitMedia").select("id,unitId,kind,url,caption,captionVersion,sortOrder,createdAt")
             .in("unitId", unitIds).order("id").limit(RELATION_PAGE_SIZE);
           return afterId === null ? page : page.gt("id", afterId);
         })
@@ -351,8 +351,8 @@ export async function listAdminListings(
   if (mediaResult.error) fail("Annonsmedia", mediaResult.error);
   const orderedMedia = (mediaResult.data ?? [])
     .sort((left, right) => left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt));
-  const mediaByUnit = groupBy(orderedMedia.map(({ id, unitId, kind, url, caption, sortOrder }) => ({
-    id, unitId, kind, url, caption, sortOrder,
+  const mediaByUnit = groupBy(orderedMedia.map(({ id, unitId, kind, url, caption, captionVersion, sortOrder }) => ({
+    id, unitId, kind, url, caption, captionVersion, sortOrder,
   })), "unitId");
   const unitMap = new Map<string, Row>(
     ((unitsResult.data ?? []) as unknown as Row[]).map((row) => [
@@ -773,13 +773,13 @@ export async function listAdminUnits(organizationId: string, status?: string, pa
   const unitIds = units.map((row) => String(row.id));
   const { data: contractData, error: contractError } = unitIds.length
     ? await readAllRelationRows((afterId) => {
-        const page = admin.from("Contract").select("id,unitId,contractNumber")
-          .eq("organizationId", organizationId).eq("status", "ACTIVE").in("unitId", unitIds)
+        const page = admin.from("admin_current_unit_contracts").select("id,unitId,contractNumber")
+          .eq("organizationId", organizationId).in("unitId", unitIds)
           .order("id").limit(RELATION_PAGE_SIZE);
         return afterId === null ? page : page.gt("id", afterId);
       })
     : { data: [], error: null };
-  if (contractError) fail("Objektens aktiva avtal", contractError);
+  if (contractError) fail("Objektens gällande avtal", contractError);
   const contracts = (contractData ?? []) as unknown as Row[];
   const contractIds = contracts.map((row) => String(row.id));
   const parties: Row[] = [];

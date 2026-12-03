@@ -26,14 +26,19 @@ export async function verifyRentalOccupancyBrowser({ app, admin, createAccount, 
         ('future','APARTMENT','RENTED'),('available','PARKING','PUBLISHED'),('archived','APARTMENT','ARCHIVED')) fixture(name,type,status);
     INSERT INTO public."Person"(id,"organizationId","firstName","lastName")
       VALUES(${q(prefix + '-person')},${q(org)},'PRIVATE-OCCUPANCY-TENANT','Synthetic'),
-        (${q(prefix + '-co-person')},${q(org)},'PRIVATE-OCCUPANCY-COTENANT','Synthetic');
+        (${q(prefix + '-co-person')},${q(org)},'PRIVATE-OCCUPANCY-COTENANT','Synthetic'),
+        (${q(prefix + '-next-person')},${q(org)},'PRIVATE-OCCUPANCY-FUTURE','Synthetic');
     INSERT INTO public."Contract"(id,"organizationId","unitId","contractNumber",status,"startDate",rent)
       SELECT ${q(prefix)}||'-contract-'||name,${q(org)},${q(prefix)}||'-'||name,${q(prefix)}||'-contract-'||name,'ACTIVE',
         CASE WHEN name='future' THEN ${q(day)}::date+1 ELSE ${q(day)}::date-30 END,7500
       FROM (VALUES('ongoing'),('renovating'),('future'),('archived')) fixture(name);
+    UPDATE public."Contract" SET "endDate"=${q(day)}::date+1 WHERE id=${q(prefix + '-contract-ongoing')};
+    INSERT INTO public."Contract"(id,"organizationId","unitId","contractNumber",status,"startDate",rent)
+      VALUES(${q(prefix + '-contract-next')},${q(org)},${q(prefix + '-ongoing')},${q(prefix + '-contract-next')},'ACTIVE',${q(day)}::date+2,7500);
     INSERT INTO public."ContractParty"("contractId","personId",role)
       VALUES(${q(prefix + '-contract-ongoing')},${q(prefix + '-person')},'TENANT'),
-        (${q(prefix + '-contract-ongoing')},${q(prefix + '-co-person')},'CO_TENANT');
+        (${q(prefix + '-contract-ongoing')},${q(prefix + '-co-person')},'CO_TENANT'),
+        (${q(prefix + '-contract-next')},${q(prefix + '-next-person')},'TENANT');
     COMMIT;
   `);
   const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
@@ -96,6 +101,16 @@ export async function verifyRentalOccupancyBrowser({ app, admin, createAccount, 
   }
   try {
     await assertProjection(2, 50);
+    await visit(`/admin/objekt?fastighet=${encodeURIComponent(prefix)}`);
+    const ongoingRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "ongoing", exact: true }) });
+    const ongoingText = await ongoingRow.innerText();
+    assert.match(ongoingText, /PRIVATE-OCCUPANCY-TENANT/);
+    assert.match(ongoingText, /PRIVATE-OCCUPANCY-COTENANT/);
+    assert.doesNotMatch(ongoingText, /PRIVATE-OCCUPANCY-FUTURE/);
+    await ongoingRow.getByRole("link", { name: "Öppna objekt", exact: true }).click();
+    await page.getByRole("heading", { name: "Gällande avtal", exact: true }).waitFor();
+    await page.getByText(prefix + "-contract-ongoing", { exact: true }).waitFor();
+    assert.equal(await page.getByText(prefix + "-contract-next", { exact: true }).count(), 0);
     runFixtureSql(`INSERT INTO public."Termination"(id,"organizationId","contractId","requestedByPersonId","desiredMoveOutDate","earliestEndDate","effectiveEndDate",status)
       VALUES(${q(prefix + '-notice')},${q(org)},${q(prefix + '-contract-ongoing')},${q(prefix + '-person')},${q(day)}::date-1,${q(day)}::date-1,${q(day)}::date-1,'REQUESTED');`);
     await assertProjection(2, 50);

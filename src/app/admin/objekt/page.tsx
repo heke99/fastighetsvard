@@ -189,14 +189,14 @@ export default async function AdminUnitsPage({
           {["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"].includes(selected.type) && propertyScopeIncludes(listingRead, selected.propertyId) && propertyScopeIncludes(listingCreate, selected.propertyId) && ["NOT_PUBLISHED","UPCOMING","DRAFT","PUBLISHED"].includes(selected.status) && <Link href={`/admin/annonser?vy=ny&objekt=${encodeURIComponent(selected.id)}`} className="btn-primary">Skapa annons</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?objekt=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
         </div>
-        {hasPermission(user.permissions, "contracts", "read") && <section className="border-t pt-4"><h3 className="font-semibold">Aktiva avtal</h3>{selected.contracts.length ? <ul className="mt-2 space-y-2">{selected.contracts.map(contract => <li key={contract.id} className="text-sm"><p>{contract.contractNumber}</p>{hasPermission(user.permissions, "persons", "read") && contract.parties.filter(p => p.person && ["TENANT","CO_TENANT"].includes(p.role)).map(p => <p key={p.id}>{p.person.protectedIdentity ? "Skyddad person" : <Link className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline" href={`/admin/hyresgaster/${p.person.id}`}>{p.person.firstName} {p.person.lastName}</Link>}</p>)}</li>)}</ul> : <p className="mt-2 text-sm text-stone-600">Inga aktiva avtal.</p>}</section>}
+        {hasPermission(user.permissions, "contracts", "read") && <section className="border-t pt-4"><h3 className="font-semibold">Gällande avtal</h3>{selected.contracts.length ? <ul className="mt-2 space-y-2">{selected.contracts.map(contract => <li key={contract.id} className="text-sm"><p>{contract.contractNumber}</p>{hasPermission(user.permissions, "persons", "read") && contract.parties.filter(p => p.person && ["TENANT","CO_TENANT"].includes(p.role)).map(p => <p key={p.id}>{p.person.protectedIdentity ? "Skyddad person" : <Link className="inline-flex min-h-11 min-w-11 items-center text-brand-700 underline" href={`/admin/hyresgaster/${p.person.id}`}>{p.person.firstName} {p.person.lastName}</Link>}</p>)}</li>)}</ul> : <p className="mt-2 text-sm text-stone-600">Inga gällande avtal.</p>}</section>}
         {renderUnitActions(selected)}
       </article> : <div className="card p-6">Objektet kunde inte hittas.</div>)}
       {creating && (
         <section aria-labelledby="nytt-objekt" className="card p-5">
           <h2 id="nytt-objekt" className="font-semibold text-stone-900">Nytt objekt eller lägenhet</h2>
           <p className="mb-4 mt-1 text-sm text-stone-600">
-            Objektet kopplas alltid till vald fastighet. Hyresgäster visas först när ett aktivt avtal har kopplats till objektet.
+            Objektet kopplas alltid till vald fastighet. Hyresgäster visas när ett avtal för objektet gäller.
           </p>
           {properties.length === 0 ? (
             <p className="text-sm text-stone-500">Skapa först en fastighet.</p>

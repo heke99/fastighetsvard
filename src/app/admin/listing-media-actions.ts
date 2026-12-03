@@ -43,6 +43,10 @@ export async function updateListingMediaCaptionAction(
     if (typeof mediaId !== "string" || !mediaId || typeof input !== "string") {
       return { status: "error", message: "Mediefilen eller bildtextfältet saknas." };
     }
+    const rawVersion = formData.get("expectedCaptionVersion");
+    if (typeof rawVersion !== "string" || !/^\d{1,10}$/.test(rawVersion) || Number(rawVersion) > 2_147_483_647) {
+      return { status: "error", message: "Ladda om sidan innan du sparar alternativtexten." };
+    }
 
     const caption = input.trim().replace(/\s+/g, " ");
     if (caption.length > LISTING_MEDIA_CAPTION_MAX) {
@@ -51,13 +55,18 @@ export async function updateListingMediaCaptionAction(
 
     const organizationId = user.organizationId!;
     const scope = propertyScopeForPermission(user, "listings", "update");
-    if (!await listingTargetInScope(organizationId, scope, { mediaId }) ||
-        !await updateUnitMediaCaption({ organizationId, mediaId, caption: caption || null })) {
+    if (!await listingTargetInScope(organizationId, scope, { mediaId })) {
       return { status: "error", message: "Mediefilen hittades inte." };
+    }
+    const result = await updateUnitMediaCaption({ mediaId, expectedVersion: Number(rawVersion), caption: caption || null });
+    if (!result) return { status: "error", message: "Mediefilen hittades inte." };
+    const data = { caption: result.caption, captionVersion: result.captionVersion };
+    if (result.status === "conflict") {
+      return { status: "error", message: "Alternativtexten har ändrats av någon annan. Din text finns kvar.", data: { ...data, captionConflict: true } };
     }
 
     revalidatePath("/admin/annonser");
-    return { status: "success", message: "Alternativtexten sparades." };
+    return { status: "success", message: "Alternativtexten sparades.", data };
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "Alternativtexten kunde inte sparas." };
   }

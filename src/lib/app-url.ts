@@ -26,3 +26,13 @@ export function getAppUrl(): string {
   // aktiverings-, återställnings- och verifieringslänkar aldrig pekar mot localhost.
   return process.env.NODE_ENV === "development" ? LOCAL_APP_URL : CANONICAL_APP_URL;
 }
+
+export function getPublicCanonicalOrigin(): string {
+  const appUrl = new URL(getAppUrl());
+  // The production apex redirects to the www origin. Keep other deployments
+  // and custom environments on their configured origin.
+  if (!appUrl.port && ["faddebo.se", "www.faddebo.se"].includes(appUrl.hostname)) {
+    return "https://www.faddebo.se";
+  }
+  return appUrl.origin;
+}

@@ -119,10 +119,10 @@ it("keeps all application members and contract parties at the server row cap", a
   ]);
 });
 
-it("keeps later contracts and tenant records in the unit list at the server row cap", async () => {
+it("keeps later current contracts and tenant records in the unit list at the server row cap", async () => {
   const from=mockRows({
     Unit: [{ id: "unit" }],
-    Contract: [
+    admin_current_unit_contracts: [
       { id: "01", unitId: "unit" },
       { id: "02", unitId: "unit" },
     ],
@@ -137,6 +137,7 @@ it("keeps later contracts and tenant records in the unit list at the server row 
   const unitQuery=from.mock.results.find((_,i)=>from.mock.calls[i][0]==="Unit")?.value;
   expect(unitQuery?.in).toHaveBeenCalledWith("type",["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]);
   expect(unitQuery?.not).toHaveBeenCalledWith("status","in","(FOR_SALE,BIDDING,SOLD)");
+  expect(from.mock.calls).not.toContainEqual(["Contract"]);
   expect(units[0].contracts).toMatchObject([
     { id: "01", parties: [{ person: { id: "a" } }] },
     { id: "02", parties: [{ person: { id: "b", firstName: "Skyddad" } }] },
