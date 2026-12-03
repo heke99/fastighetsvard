@@ -186,6 +186,7 @@ const serviceOnlyRpcNames = new Set([
   "create_custom_role",
   "create_audited_admin_catalog_record",
   "create_admin_listing_once",
+  "create_admin_property_once",
   "create_maintenance_request",
   "submit_public_intake",
   "create_api_maintenance_request",

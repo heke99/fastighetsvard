@@ -141,8 +141,8 @@ it("FAD-129: completed move-in requires the exact durable completion receipt",as
 it("FAD-132: new properties are internal unless an explicit boolean publication decision is supplied",async()=>{
  mocks.rpc.mockResolvedValue(ok({id:"property"}));
  for(const publiclyListed of [undefined,"true",1,false,true]){
-  await createPropertyRecord({organizationId:"org",actorUserId:"staff",values:{name:"Test",publiclyListed}});
-  expect(mocks.rpc).toHaveBeenLastCalledWith("create_audited_admin_catalog_record",expect.objectContaining({p_values:{name:"Test",publiclyListed:publiclyListed===true}}));
+  await createPropertyRecord({organizationId:"org",actorUserId:"staff",operationId:"12345678-1234-4234-8234-123456789abc",values:{name:"Test",publiclyListed}});
+  expect(mocks.rpc).toHaveBeenLastCalledWith("create_admin_property_once",expect.objectContaining({p_values:{name:"Test",publiclyListed:publiclyListed===true}}));
  }
 });
 

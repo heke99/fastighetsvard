@@ -1,6 +1,6 @@
 "use server";
 
-import { verifyMaintenanceRecoveryProof } from "@/lib/public-intake-recovery";
+import { verifyIntakeRecoveryProof } from "@/lib/public-intake-recovery";
 import { createHash } from "node:crypto";
 import { getClientIp } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
@@ -59,9 +59,10 @@ export async function submitGuestMaintenance(_previous:PublicIntakeState,form:Fo
 export async function submitGuestInterest(_previous:PublicIntakeState,form:FormData):Promise<PublicIntakeState>{return submit("interest",form);}
 
 
-export async function recoverGuestMaintenance(operationId: string, proof: string): Promise<PublicIntakeState | null> {
+export async function recoverGuestIntake(kind: IntakeKind, operationId: string, proof: string): Promise<PublicIntakeState | null> {
+  if (kind !== "maintenance" && kind !== "interest") return null;
   const brandSlug = getBranding().brandSlug;
-  if (!verifyMaintenanceRecoveryProof(brandSlug, operationId, proof)) return null;
+  if (!verifyIntakeRecoveryProof(kind, brandSlug, operationId, proof)) return null;
 
   try {
     const admin = createAdminClient();
@@ -71,9 +72,12 @@ export async function recoverGuestMaintenance(operationId: string, proof: string
     if (!brand) return { status: "idle" };
 
     const { data: intake, error: intakeError } = await admin.from("PublicIntake")
-      .select("maintenanceRequestId").eq("brandId", brand.id).eq("organizationId", brand.organizationId)
-      .eq("kind", "maintenance").eq("operationId", operationId).maybeSingle();
+      .select("id,maintenanceRequestId").eq("brandId", brand.id).eq("organizationId", brand.organizationId)
+      .eq("kind", kind).eq("operationId", operationId).maybeSingle();
     if (intakeError) throw intakeError;
+    if (kind === "interest" && intake) {
+      return { status: "saved", reference: String(intake.id), message: "Din intresseanmälan är registrerad." };
+    }
     if (!intake?.maintenanceRequestId) return { status: "idle" };
 
     const { data: request, error: requestError } = await admin.from("MaintenanceRequest").select("requestNumber")

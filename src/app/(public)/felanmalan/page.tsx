@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PublicIntakeForm } from "@/components/PublicIntakeForm";
 import Link from "next/link";
 import { getBranding } from "@/lib/branding";
-import { issueMaintenanceRecoveryProof } from "@/lib/public-intake-recovery";
+import { issueIntakeRecoveryProof } from "@/lib/public-intake-recovery";
 import { getCurrentUser } from "@/lib/auth";
 
 export const metadata = { title: "Felanmälan" };
@@ -20,7 +20,7 @@ export default async function PublicMaintenancePage() {
         så hjälper vi dig att få det åtgärdat så snart som möjligt.
       </p>
 
-      <PublicIntakeForm kind="maintenance" operationId={operationId} recoveryProof={issueMaintenanceRecoveryProof(getBranding().brandSlug, operationId)} />
+      <PublicIntakeForm kind="maintenance" operationId={operationId} recoveryProof={issueIntakeRecoveryProof("maintenance", getBranding().brandSlug, operationId)} />
       <p className="mt-4 text-sm text-stone-600">Behöver du hjälp med formuläret? <Link href="/kontakt#felanmalan" className="font-medium text-brand-700 underline">Se kontaktvägar för felanmälan</Link>.</p>
       <div className="card mt-4 p-5">
         <h2 className="font-semibold text-stone-900">Gör och följ din felanmälan på Mina sidor</h2>

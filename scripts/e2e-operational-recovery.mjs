@@ -214,24 +214,52 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
   const staff=await session(owner,1280), guest=await session(null,390), other=await session(applicant,390);
   const mediaDirectory=mkdtempSync(join(tmpdir(),"faddebo-listing-photos-"));
   try{
-    await visit(staff,"/admin/fastigheter?vy=ny");
-    await staff.locator('input[name="name"]').fill(token);
-    await staff.locator('input[name="address"]').fill("Testgatan 1");
-    await staff.locator('input[name="city"]').fill("Teststad");
-    await staff.locator('input[name="publiclyListed"]').check();
+    const createPropertyPath="/admin/fastigheter?vy=ny";
+    async function fillProperty(year){
+      await staff.getByLabel("Namn",{exact:true}).fill(token);
+      await staff.getByLabel("Adress",{exact:true}).fill("Testgatan 1");
+      await staff.getByLabel("Ort",{exact:true}).fill("Teststad");
+      await staff.getByLabel("Postnummer",{exact:true}).fill("592 30");
+      await staff.getByLabel("Energiklass",{exact:true}).fill("F");
+      await staff.getByLabel("Byggnadsår",{exact:true}).fill(year);
+      await staff.getByLabel("Visa i den publika fastighetskatalogen",{exact:true}).check();
+    }
+    await visit(staff,createPropertyPath);
     const propFilter='"organizationId"='+q(org)+' AND name='+q(token);
     const invalidYear=new Date().getFullYear()+70;
     const yearError=staff.getByText("Ange ett giltigt fyrsiffrigt byggnadsår.",{exact:true});
-    await staff.getByLabel("Byggnadsår",{exact:true}).fill(String(invalidYear));
+    await fillProperty(String(invalidYear));
     await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
     await yearError.waitFor();
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE '+propFilter),"0");
     await staff.getByLabel("Byggnadsår",{exact:true}).fill("1960");
-    await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
+    let propertyAfterCommit;
+    const dropPropertyResponse=async route=>{
+      const request=route.request();
+      if(request.method()!=="POST"||!request.headers()["next-action"]) return route.continue();
+      try {
+        const response=await route.fetch();
+        assert.equal(response.status(),200);
+        propertyAfterCommit=runFixtureSql('SELECT id FROM public."Property" WHERE '+propFilter);
+        assert.ok(propertyAfterCommit);
+      } finally { await route.abort("connectionreset"); }
+    };
+    await staff.route(origin.origin+createPropertyPath,dropPropertyResponse);
+    try {
+      await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
+      await staff.getByRole("alert").filter({hasText:"Svaret uteblev"}).waitFor();
+    } finally { await staff.unroute(origin.origin+createPropertyPath,dropPropertyResponse); }
+    await visit(staff,createPropertyPath);
+    await fillProperty("1960");
+    await staff.getByRole("button",{name:"Kontrollera samma försök",exact:true}).click();
     const property=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Property" WHERE '+propFilter),v=>Boolean(v),"Property was persisted by UI");
+    const propertyPath="/admin/fastigheter/"+encodeURIComponent(property);
+    const propertyLink=staff.getByRole("link",{name:"Öppna fastigheten",exact:true});
+    await propertyLink.waitFor();
+    assert.equal(property,propertyAfterCommit);
+    assert.equal(await propertyLink.getAttribute("href"),propertyPath);
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE '+propFilter),"1");
     runFixtureSql('UPDATE public."Property" SET "yearBuilt"='+invalidYear+' WHERE '+propFilter);
-    const propertyPath="/admin/fastigheter/"+encodeURIComponent(property);
     const propertyEditor=staff.locator("details").filter({has:staff.getByText("Redigera",{exact:true})});
     const catalogVisibility=propertyEditor.getByLabel("Visa i den publika fastighetskatalogen",{exact:true});
     await visit(staff,propertyPath);
@@ -248,9 +276,16 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await propertyEditor.getByRole("button",{name:"Spara ändringar",exact:true}).click();
     await yearError.waitFor();
     await propertyEditor.getByLabel("Byggnadsår",{exact:true}).fill("1960");
+    await propertyEditor.getByLabel("Postnummer",{exact:true}).fill("592 31");
+    await propertyEditor.getByLabel("Kommun",{exact:true}).fill("Testkommun");
+    await propertyEditor.getByLabel("Energiklass",{exact:true}).fill("B");
+    await propertyEditor.getByLabel("Akutnummer",{exact:true}).fill("0701234567");
     await propertyEditor.getByRole("button",{name:"Spara ändringar",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT "publiclyListed" FROM public."Property" WHERE '+propFilter),exact("t"),"Corrected property was made visible");
-    console.log("FAD acceptance property PASS: scoped creation, legacy-year hide and corrected republication");
+    assert.equal(runFixtureSql('SELECT concat_ws(\'|\',"postalCode",municipality,"energyClass","emergencyPhone") FROM public."Property" WHERE '+propFilter),"592 31|Testkommun|B|0701234567");
+    await visit(guest,"/vara-fastigheter/"+encodeURIComponent(property));
+    await guest.getByText("Testgatan 1, 592 31 Teststad",{exact:true}).waitFor();
+    console.log("FAD acceptance property PASS: creation replay, legacy-year hide and corrected metadata after republication");
     await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
     await staff.locator('select[name="propertyId"]').selectOption(property);
     await staff.locator('input[name="unitNumber"]').fill(token);
@@ -264,7 +299,8 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     console.log("FAD acceptance unit PASS: UI created one unit linked to the property");
     await visit(staff,"/admin/annonser?vy=ny&objekt="+encodeURIComponent(unit));
     await staff.locator('select[name="unitId"]').selectOption(unit);
-    await staff.locator('select[name="category"]').selectOption("RENTAL");
+    assert.equal(await staff.locator('input[name="category"]').inputValue(), "RENTAL");
+    assert.equal(await staff.locator('output#category').innerText(), "Uthyrning");
     await staff.locator('input[name="title"]').fill(token);
     await staff.locator('textarea[name="description"]').fill("Synthetic listing acceptance description, never published on a hosted site.");
     await staff.locator('input[name="rent"]').fill("5500");

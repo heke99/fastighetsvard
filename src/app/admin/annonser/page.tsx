@@ -11,6 +11,7 @@ import { scheduleViewingAction } from "./viewing-actions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NewListingChoices } from "@/components/admin/NewListingChoices";
+import { listingCategoryForUnitType } from "@/lib/listing-category";
 import { ListingFileInput, ListingUploadForm } from "@/components/admin/ListingUploadForm";
 import { ListingMediaManager } from "@/components/admin/ListingMediaManager";
 import { NotesPanel } from "@/components/admin/NotesPanel";
@@ -84,6 +85,9 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
   const detailHref = (id: string) => `/admin/annonser?${new URLSearchParams({ ...listParams, hantera: id })}`;
   const selected = detailId ? listings[0] : undefined;
   if (detailId && !selected?.unit) notFound();
+  const expectedCategory = listingCategoryForUnitType(selected?.unit?.type);
+  const categoryMismatch = expectedCategory && selected?.category !== expectedCategory && selected?.status !== "COMPLETED"
+    && (selected?.category === "RENTAL" || selected?.category === "COMMERCIAL");
   const publicationReadiness = selected
     ? await readListingPublicationReadiness(selected.id).catch(() => null)
     : null;
@@ -257,6 +261,10 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
               {propertyScopeIncludes(applicationsScope, selected.unit.propertyId) && <Link href={`/admin/ansokningar?annons=${encodeURIComponent(selected.id)}`} className="btn-secondary">Ansökningar ({selected._count.applications})</Link>}
             </div>
           </div>
+          {categoryMismatch && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            Objektet hör till kategorin {categories[expectedCategory]}. Annonsen kan inte visas publikt eller ta emot nya ansökningar. Befintliga ansökningar och erbjudanden ligger kvar.
+            {propertyScopeIncludes(createScope, selected.unit.propertyId) && " Använd Duplicera som utkast för att skapa en ny annons i rätt kategori när ärendena är klara."}
+          </p>}
           {renderListingActions(selected)}
         </article>
       ) : <div className="card p-6">Annonsen eller dess objekt kunde inte hittas.</div>)}
@@ -267,7 +275,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           {(
             <ListingUploadForm action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialCategory={copySource?.category} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} initialPrice={copySource?.price == null ? undefined : String(copySource.price)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
+                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
                   <input id="moveInDate" name="moveInDate" type="date" className="input" />

@@ -8,10 +8,10 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
-import { ActionForm } from "@/components/admin/ActionForm";
+import { PropertyCreationForm } from "@/components/admin/PropertyCreationForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
-import { createPropertyAction, deletePropertyAction } from "../actions";
+import { deletePropertyAction } from "../actions";
 import { listAdminProperties } from "@/lib/repositories/admin-records";
 import { listNotesPage } from "@/lib/repositories/notes";
 
@@ -63,11 +63,15 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
     return (                  <div className="space-y-3">{canCreateUnit && <Link href={`/admin/objekt?vy=ny&fastighet=${encodeURIComponent(p.id)}`} className="btn-secondary">Nytt objekt</Link>}
                     {canUpdate && (
                       <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction}>
-                        <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required />
-                        <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required />
-                        <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required />
+                        <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required={Boolean(p.name.trim())} />
+                        <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required={Boolean(p.address.trim())} />
+                        <EditTextField id={`postal-code-${p.id}`} name="postalCode" label="Postnummer" value={p.postalCode} />
+                        <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required={Boolean(p.city.trim())} />
+                        <EditTextField id={`municipality-${p.id}`} name="municipality" label="Kommun" value={p.municipality} />
                         <EditTextField id={`designation-${p.id}`} name="designation" label="Fastighetsbeteckning" value={p.designation} />
                         <PropertyConstructionYearField id={`year-${p.id}`} value={p.yearBuilt} />
+                        <EditTextField id={`energy-class-${p.id}`} name="energyClass" label="Energiklass" value={p.energyClass} />
+                        <EditTextField id={`emergency-phone-${p.id}`} name="emergencyPhone" label="Akutnummer" value={p.emergencyPhone} />
                         <label className="block">
                           <span className="label">Ladda upp fastighetsfoto (högst 4 MB)</span>
                           <input className="input" type="file" name="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" />
@@ -171,7 +175,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
       {creating && (
         <section aria-labelledby="ny-fastighet" className="card p-5">
           <h2 id="ny-fastighet" className="mb-4 font-semibold text-stone-900">Ny fastighet</h2>
-          <ActionForm action={createPropertyAction} submitLabel="Skapa fastighet">
+          <PropertyCreationForm scope={`${user.organizationId}:${user.id}`}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="name" className="label">Namn</label>
@@ -211,7 +215,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
               <input type="checkbox" name="publiclyListed" value="1" />
               Visa i den publika fastighetskatalogen
             </label>
-          </ActionForm>
+          </PropertyCreationForm>
         </section>
       )}
     </div>

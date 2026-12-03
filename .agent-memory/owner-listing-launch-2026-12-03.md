@@ -19,3 +19,18 @@ Granskningen utgick från `main` på `cd9bc2e02a9b9d3db2fd50a6323b1d883c2595a0`.
 Äldre sparade bilder behöver inventeras före återpublicering. När en visningsannons återpubliceras sker första befordran vid nästa giltiga boknings- eller avbokningsförsök. Regelbunden avstämning skulle även kunna hantera återöppning utan aktivitet.
 
 Öppna fynd inför annonseringsstart omfattar dubbla intresseanmälningar efter svarstapp, felaktig annonskategori, dubbla fastigheter efter svarstapp och ändringar av bildtext från gamla flikar. Den bredare granskningen har 32 registrerade fynd och den aktuella etappen behandlar tolv.
+
+## Fortsättning efter PR #92
+
+PR #92 passerade samtliga fyra CI-jobb på `3f4a3eaa4b71a30d78f58a97954f729c89a57b96`. Det lokala bostadsprovet på exakt revision passerade från fastighet och tio bilder till signering, aktivering och skapat inflyttningsärende. CI och en ny skrivskyddad produktionsläsning gav 184 applicerade och sju väntande migrationer i läget `preview`. Den skrivskyddade kategorikontrollen fann noll avvikelser i de fem grupperna, inklusive annonser som skulle döljas och pågående ansökningar eller erbjudanden.
+
+| Fynd | Ändring och lokal verifiering |
+| --- | --- |
+| FV-GR-080 / SYS-02 | Intresseformuläret behåller samma inskick efter tappat svar och omladdning. Chromium hämtade den sparade kvittensen med signerad återhämtning. Utan signeringskonfiguration återanvände samma uppgifter det sparade operations-ID:t. En anmälan och två mejlunderlag sparades i båda fallen. Det uttryckliga valet att göra en ny anmälan gav ett nytt ID. |
+| FV-GR-096 / SYS-18 | Fastighetsskapandet sparar en kvittens med fastigheten i samma transaktion. Chromium visade samma fastighet efter tappat svar och omladdning. Två överlappande SQL-anrop gav samma ID och en revisionspost. Samma adress fungerar för två medvetet separata fastigheter. |
+| FV-GR-097 / SYS-19 | Ägaren kan korrigera postnummer, kommun, energiklass och jourtelefon. Chromium verifierade de nya värdena i admin och publikt postnummer och energiklass. SQL verifierade att äldre formulär bevarar de utelämnade fälten. |
+| FV-GR-103 / SYS-25 | Objekttypen bestämmer annonsens kategori. Chromium visade kontoret under Lokaler och lokalansökan hade verksamhetsfält. SQL verifierade att ett tidigare skickat erbjudande fortfarande gick att acceptera efter att en felkategoriserad annons dolts för nya sökande. Se [granskningen av annonskategori](fv-gr-listing-category.md). |
+| FV-GR-111 / SYS-33 | Nya fastighetsnamn valideras efter trimning. En äldre fastighet med tomt namn kunde döljas i Chromium och måste få ett giltigt namn för återpublicering. |
+| FV-GR-112 / SYS-34 | Publika filter härleder studentbostad och korttidsboende från objekttypen och behåller uttryckligt satta egenskaper. Chromium testade båda filtren efter ordinarie skapande och publicering. SQL verifierade även uttryckliga flaggor på en vanlig bostad. |
+
+De tre nya migrationerna passerade elva gemensamma SQL-sviter i återställd transaktion. Bygge, lint, typkontroll och 1 535 enhetstester passerade lokalt. Granskningen har nu 34 fynd. Rättningarna har ingen verifierad produktionsrevision. Gästkvittensens signerade återhämtning behöver fortfarande bekräftas i produktionskonfigurationen. Sökande i visningskö kan kontrollera en ledig plats efter återpublicering. Automatisk befordran utan ny aktivitet ingår inte.

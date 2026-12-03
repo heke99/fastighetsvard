@@ -14,6 +14,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   listing_not_publishable: "Annonsen behöver ett giltigt objekt, en rubrik och en beskrivning före publicering.",
   listing_brand_inactive: "Annonsens varumärke är inaktivt.",
   listing_category_not_public: "Annonskategorin eller objekttypen ingår inte i den publika katalogen.",
+  listing_category_mismatch: "Annonsens kategori stämmer inte med objekttypen.",
   listing_deadline_before_publication: "Sista ansökningsdagen måste vara efter den planerade publiceringstiden.",
   listing_unit_unavailable: "Objektets status tillåter inte publik visning.",
   listing_price_required: "Ange ett positivt försäljningspris på annonsen eller objektet före publicering.",

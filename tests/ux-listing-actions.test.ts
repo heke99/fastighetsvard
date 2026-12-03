@@ -118,6 +118,15 @@ describe("versioned listing editor actions", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("edit_listing_record_versioned", expect.objectContaining({ p_record_type: "property", p_values: { expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: null, designation: null, yearBuilt: 1980, publiclyListed: true } }));
     expect(mocks.from).not.toHaveBeenCalled();
   });
+  it("edits address metadata in the same versioned operation while allowing explicit clearing", async () => {
+    expect(await updatePropertyAction(idle, form({
+      id: "property", expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: "", designation: "", yearBuilt: "1980",
+      postalCode: " 592 30 ", municipality: " Vadstena ", energyClass: " C ", emergencyPhone: " ", publiclyListed: "1",
+    }))).toMatchObject({ status: "success" });
+    expect(mocks.rpc).toHaveBeenCalledWith("edit_listing_record_versioned", expect.objectContaining({
+      p_record_type: "property", p_values: expect.objectContaining({ expectedUpdatedAt: version, postalCode: "592 30", municipality: "Vadstena", energyClass: "C", emergencyPhone: null, publiclyListed: true }),
+    }));
+  });
   it("can hide a property with an unchanged legacy construction year without rewriting the year", async () => {
     const lookup = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
     lookup.maybeSingle.mockResolvedValue({ data: { yearBuilt: 2096 }, error: null });
@@ -135,6 +144,22 @@ describe("versioned listing editor actions", () => {
       expect(await updatePropertyAction(idle, rejected)).toMatchObject({
         status: "error", fieldErrors: { yearBuilt: ["Ange ett giltigt fyrsiffrigt byggnadsår."] },
       });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("lets the owner hide an unchanged blank legacy name while rejecting a new or republished blank name", async () => {
+    const lookup = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
+    lookup.maybeSingle.mockResolvedValue({ data: { name: "   ", address: "Gatan 1", city: "Staden", yearBuilt: 1980 }, error: null });
+    mocks.from.mockReturnValue(lookup);
+    const values = { id: "property", expectedUpdatedAt: version, name: "   ", address: "Gatan 1", city: "Staden", photoUrl: "", designation: "", yearBuilt: "1980" };
+    expect(await updatePropertyAction(idle, form(values))).toMatchObject({ status: "success" });
+    expect(mocks.rpc).toHaveBeenCalledWith("edit_listing_record_versioned", expect.objectContaining({
+      p_values: expect.objectContaining({ expectedUpdatedAt: version, name: "   ", publiclyListed: false }),
+    }));
+
+    mocks.rpc.mockClear();
+    for (const rejected of [form({ ...values, publiclyListed: "1" }), form({ ...values, name: " " })]) {
+      expect(await updatePropertyAction(idle, rejected)).toMatchObject({ status: "error", fieldErrors: { name: ["Namn krävs."] } });
     }
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

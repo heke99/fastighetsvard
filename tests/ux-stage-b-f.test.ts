@@ -23,6 +23,18 @@ describe("UX stages A–F", () => {
     expect(html).toContain('name="rent"');
     expect(html).not.toContain('name="price"');
   });
+  it("displays the commercial category from a selected office and preserves copied text", () => {
+    vi.stubGlobal("React", React);
+    const html = renderToStaticMarkup(React.createElement(NewListingChoices, {
+      initialUnitId: "office",
+      initialTitle: "Kopierad rubrik",
+      units: [{ id: "office", label: "Kontoret", rent: "8000", price: "", title: "Kontor", description: "Beskrivning", type: "OFFICE" }],
+    }));
+    expect(html).toMatch(/<output id="category"[^>]*>Lokal<\/output>/);
+    expect(html).toContain('name="category" value="COMMERCIAL"');
+    expect(html).toContain('value="Kopierad rubrik"');
+    expect(html).not.toContain('<select id="category"');
+  });
   it.each(["annonser","fastigheter","objekt"])("keeps the create permission in %s", route => {
     const page = source("src/app/admin/" + route + "/page.tsx");
     expect(page).toContain('vy === "ny" && canCreate');
