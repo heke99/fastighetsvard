@@ -188,3 +188,35 @@ it("FAD154: import resumption accepts only a consistent durable receipt for the 
  await expect(tenantImportJobCommand(input)).resolves.toEqual(receipt);
  await expect(tenantImportJobCommand(input)).resolves.toMatchObject({status:"FAILED",processedRows:1,complete:true});
 });
+
+it("FV-GR-121 retries a transient read of the same saved import once", async () => {
+  const input = { organizationId: "org", actorUserId: "staff", command: "read" as const, jobId: "job" };
+  const receipt = { id: "job", status: "RUNNING", totalRows: 2, processedRows: 0, successRows: 0, errorRows: 0, skippedRows: 0, complete: false, rowResults: [] };
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST002", message: "Gateway unavailable" }, status: 502 });
+  mocks.rpc.mockResolvedValueOnce({ ...ok(receipt), status: 200 });
+
+  await expect(tenantImportJobCommand(input)).resolves.toEqual(receipt);
+  const expectedParams = expect.objectContaining({ p_organization_id: "org", p_actor_user_id: "staff", p_command: "read", p_job_id: "job" });
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc).toHaveBeenNthCalledWith(1, "tenant_import_job_command", expectedParams);
+  expect(mocks.rpc).toHaveBeenNthCalledWith(2, "tenant_import_job_command", expectedParams);
+});
+
+it("FV-GR-121 returns a saved-import failure after two unavailable responses", async () => {
+  const unavailable = { data: null, error: { code: "PGRST002", message: "Gateway unavailable" }, status: 503 };
+  mocks.rpc.mockResolvedValueOnce(unavailable).mockResolvedValueOnce(unavailable);
+  await expect(tenantImportJobCommand({ organizationId: "org", actorUserId: "staff", command: "read", jobId: "job" }))
+    .rejects.toThrow();
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
+
+it("FV-GR-121 does not retry import writes or denied reads", async () => {
+  const input = { organizationId: "org", actorUserId: "staff", jobId: "job" };
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST002", message: "Gateway unavailable" }, status: 502 });
+  await expect(tenantImportJobCommand({ ...input, command: "cancel" })).rejects.toThrow("Behandla importjobb misslyckades");
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "import_permission_denied" }, status: 403 });
+  await expect(tenantImportJobCommand({ ...input, command: "read" })).rejects.toThrow("Du saknar behörighet till importen");
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});

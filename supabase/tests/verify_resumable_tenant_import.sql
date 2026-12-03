@@ -204,6 +204,18 @@ BEGIN
   IF public.tenant_import_job_command(v_org,v_actor,'read',v_job->>'id')->>'finishReason' IS DISTINCT FROM 'source_expired' THEN RAISE EXCEPTION 'expired_source_reason_missing'; END IF;
   IF v_count < 1 OR EXISTS (SELECT 1 FROM public."ImportJob" WHERE id=v_job->>'id' AND "sourceRows" IS NOT NULL) THEN RAISE EXCEPTION 'expired_source_not_purged'; END IF;
 
+  v_job := public.tenant_import_job_command(v_org,v_actor,'prepare',NULL,v_rows,0);
+  v_second_id := v_job->>'id';
+  UPDATE public."ImportJob" SET "sourceExpiresAt"=clock_timestamp()-interval '1 second' WHERE id=v_second_id;
+  SET LOCAL ROLE service_role;
+  v_first := public.tenant_import_job_command(v_org,v_actor,'read',v_second_id);
+  v_job := public.tenant_import_job_command(v_org,v_actor,'read',v_second_id);
+  RESET ROLE;
+  IF v_first IS DISTINCT FROM v_job OR v_job->>'finishReason' IS DISTINCT FROM 'source_expired'
+    OR (SELECT count(*) FROM public."AuditEvent" WHERE "organizationId"=v_org AND "entityId"=v_second_id AND action='tenant_import_cancelled') <> 1 THEN
+    RAISE EXCEPTION 'repeated_expired_import_read_duplicated_effects';
+  END IF;
+
   IF has_function_privilege('anon','public.preview_tenant_import_rows(text,text,jsonb)','EXECUTE')
     OR has_function_privilege('authenticated','public.tenant_import_job_command(text,text,text,text,jsonb,integer)','EXECUTE')
     OR has_function_privilege('authenticated','public.purge_expired_tenant_import_sources(integer)','EXECUTE') THEN

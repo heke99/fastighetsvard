@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   operational: vi.fn(), permission: vi.fn(), scope: vi.fn(), target: vi.fn(),
   rpc: vi.fn(), from: vi.fn(), revalidate: vi.fn(), caption: vi.fn(),
+  AuthError: class AuthError extends Error {},
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth", () => ({ requireOperationalPermission: mocks.operational, requirePermission: mocks.permission }));
+vi.mock("@/lib/auth", () => ({ AuthError: mocks.AuthError, requireOperationalPermission: mocks.operational, requirePermission: mocks.permission }));
 vi.mock("@/lib/permissions", () => ({ propertyScopeForPermission: mocks.scope }));
 vi.mock("@/lib/repositories/operational-property", () => ({ listingTargetInScope: mocks.target }));
 vi.mock("@/lib/repositories/media-operations", () => ({ updateUnitMediaCaption: mocks.caption }));
@@ -205,6 +206,12 @@ describe("media reorder action boundaries", () => {
   it("does not mutate when permission checking fails", async () => {
     mocks.operational.mockRejectedValue(new Error("forbidden"));
     expect(await reorderListingMediaAction(idle, order())).toMatchObject({ status: "error" });
+    expect(mocks.target).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("preserves login recovery feedback when the owner's session expires", async () => {
+    mocks.operational.mockRejectedValue(new mocks.AuthError("Inloggning krävs."));
+    expect(await reorderListingMediaAction(idle, order())).toEqual({ status: "error", message: "Inloggning krävs." });
     expect(mocks.target).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

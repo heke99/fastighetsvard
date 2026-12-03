@@ -676,16 +676,26 @@ export async function listAdminMaintenance(
   if (!user?.organizationId || user.organizationId !== organizationId) throw new Error("Behörighet saknas.");
   const admin = createAdminClient();
   const client = await createServerSupabaseClient();
-  const [{ data, error }, suppliers] = await Promise.all([
-    client.rpc("current_staff_maintenance_queue", {
-      p_filters: { ...filters, status, ...(requestId ? { requestId } : {}) },
-      p_offset: offset,
-      p_limit: limit,
-    }),
+  const queueParams = {
+    p_filters: { ...filters, status, ...(requestId ? { requestId } : {}) },
+    p_offset: offset,
+    p_limit: limit,
+  };
+  const [firstResult, suppliers] = await Promise.all([
+    client.rpc("current_staff_maintenance_queue", queueParams),
     listAdminSuppliers(organizationId, true),
   ]);
-  if (error) fail("Felanmälansadministration", error);
-  const result = data as { items: Row[]; total: number };
+  let queueResult = firstResult;
+  // A focused case read without a person filter has no audit writes to replay.
+  if (requestId && !filters.personId && queueResult.error &&
+      ([0, 502, 503, 504].includes(queueResult.status) || queueResult.error.code === "57014")) {
+    queueResult = await client.rpc("current_staff_maintenance_queue", queueParams);
+  }
+  if (queueResult.error) {
+    console.error("FaddeBo maintenance queue read failed", { status: queueResult.status, code: queueResult.error.code || undefined });
+    fail("Felanmälansadministration", queueResult.error);
+  }
+  const result = queueResult.data as { items: Row[]; total: number };
   const requests = result.items;
   const ids = requests.map((row) => String(row.id));
   const unitIds = [...new Set(requests.map((row) => row.unitId).filter(Boolean))];

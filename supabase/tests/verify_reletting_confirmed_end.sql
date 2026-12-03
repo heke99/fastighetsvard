@@ -24,6 +24,8 @@ DECLARE
   exclusion_name text;
   session_role text := 'authenticated';
   expiry timestamp := CURRENT_TIMESTAMP + interval '1 day';
+  successor_id text;
+  expiry_result jsonb;
 BEGIN
   INSERT INTO public."Organization" (id, name, "legalName") VALUES (org_id, 'Test', 'Test AB');
   INSERT INTO public."Brand" ("organizationId", name, slug, "legalDisplayName", "isPrimary")
@@ -165,6 +167,56 @@ BEGIN
     OR (SELECT COUNT(*) FROM public."Reservation" WHERE "unitId" = unit_id AND status = 'ACTIVE') <> 1
     OR (SELECT COUNT(*) FROM public."Offer" WHERE "applicationId" = application_id AND status = 'ACCEPTED') <> 1 THEN
     RAISE EXCEPTION 'old tenant, notice, accepted offer, reservation and pending successor do not agree';
+  END IF;
+
+  successor_id := accepted->>'contractId';
+  IF EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = listing_id) THEN
+    RAISE EXCEPTION 'reserved successor remained open for applications';
+  END IF;
+  UPDATE public."Reservation" SET "expiresAt" = CURRENT_TIMESTAMP - interval '1 minute' WHERE "contractId" = successor_id;
+  UPDATE public."SigningSession" SET "expiresAt" = CURRENT_TIMESTAMP - interval '1 minute' WHERE "contractId" = successor_id;
+  BEGIN
+    UPDATE public."Unit" SET status = 'BLOCKED' WHERE id = unit_id;
+    SET LOCAL ROLE service_role;
+    PERFORM public.expire_unsigned_rental_reservation(org_id, unit_id);
+    RESET ROLE;
+    IF NOT EXISTS (SELECT 1 FROM public."Unit" WHERE id = unit_id AND status = 'BLOCKED')
+      OR EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = listing_id) THEN
+      RAISE EXCEPTION 'expired future reservation overrode the operational hold';
+    END IF;
+    RAISE EXCEPTION 'restore hold fixture' USING ERRCODE = 'P9999';
+  EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
+  END;
+  BEGIN
+    UPDATE public."Contract" SET "endDate" = first_day + 7 WHERE id = successor_id;
+    INSERT INTO public."Contract" (id, "organizationId", "unitId", "contractNumber", status, "startDate", rent)
+    VALUES (org_id || '-later-binding', org_id, unit_id, 'LATER-BINDING', 'SIGNED', first_day + 8, 5000);
+    SET LOCAL ROLE service_role;
+    PERFORM public.expire_unsigned_rental_reservation(org_id, unit_id);
+    RESET ROLE;
+    IF NOT EXISTS (SELECT 1 FROM public."Unit" WHERE id = unit_id AND status = 'CONTRACT_SENT')
+      OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = org_id || '-later-binding' AND status = 'SIGNED')
+      OR EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = listing_id) THEN
+      RAISE EXCEPTION 'expired future reservation reopened a unit with a later signed contract';
+    END IF;
+    RAISE EXCEPTION 'restore binding fixture' USING ERRCODE = 'P9999';
+  EXCEPTION WHEN SQLSTATE 'P9999' THEN NULL;
+  END;
+
+  SET LOCAL ROLE service_role;
+  expiry_result := public.reconcile_unsigned_rental_reservations(50);
+  PERFORM public.expire_unsigned_rental_reservation(org_id, unit_id);
+  RESET ROLE;
+  IF (expiry_result->>'expired')::integer < 1
+    OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = successor_id AND status = 'RESCINDED')
+    OR NOT EXISTS (SELECT 1 FROM public."Contract" WHERE id = contract_id AND status = 'ACTIVE')
+    OR NOT EXISTS (SELECT 1 FROM public."Reservation" WHERE "contractId" = successor_id AND status = 'EXPIRED')
+    OR NOT EXISTS (SELECT 1 FROM public."Application" WHERE id = application_id AND status = 'UNDER_REVIEW')
+    OR NOT EXISTS (SELECT 1 FROM public."Unit" WHERE id = unit_id AND status = 'RENTED')
+    OR NOT EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = listing_id AND "moveInDate"::date = first_day)
+    OR (SELECT count(*) FROM public."AuditEvent" WHERE "entityId" = successor_id
+      AND action = 'unsigned_rental_reservation_expired') <> 1 THEN
+    RAISE EXCEPTION 'expired future reservation did not restore the next available published date exactly once';
   END IF;
 
   -- The confirmed notice can shorten the binding period. It cannot extend a

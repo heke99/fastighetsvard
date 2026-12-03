@@ -53,6 +53,7 @@ const dueForm = (values: Record<string, string> = {}) => form({ requestId: "requ
 
 beforeEach(() => {
   vi.clearAllMocks();
+  rpc.mockReset();
   vi.stubGlobal("React", React);
   vi.mocked(getCurrentUser).mockResolvedValue(staff);
   vi.mocked(requireStaff).mockResolvedValue(staff);
@@ -198,6 +199,26 @@ describe("canonical maintenance queue paging and sender privacy", () => {
     rpc.mockClear();
     await expect(listAdminMaintenance("other-org", "all", 0, 50)).rejects.toThrow("Behörighet");
     expect(rpc).not.toHaveBeenCalled();
+  });
+  it("FV-GR-122 retries the same scoped case after a temporary gateway error", async () => {
+    const request = { id: "request-a", guest: { needsLinking: true } };
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "Gateway unavailable" }, status: 502 });
+    rpc.mockResolvedValueOnce({ data: { items: [request], total: 1 }, error: null, status: 200 });
+
+    await expect(listAdminMaintenance("org-a", "all", 0, 1, "request-a")).resolves.toMatchObject({ requests: [request], total: 1 });
+    const params = { p_filters: { status: "all", requestId: "request-a" }, p_offset: 0, p_limit: 1 };
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenNthCalledWith(1, "current_staff_maintenance_queue", params);
+    expect(rpc).toHaveBeenNthCalledWith(2, "current_staff_maintenance_queue", params);
+  });
+  it("FV-GR-122 leaves person-audited and denied requests without automatic retries", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "Gateway unavailable" }, status: 502 });
+    await expect(listAdminMaintenance("org-a", "all", 0, 1, "request-a", { personId: "person-a" })).rejects.toThrow("Felanmälansadministration");
+    expect(rpc).toHaveBeenCalledTimes(1);
+
+    rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "Permission denied" }, status: 403 });
+    await expect(listAdminMaintenance("org-a", "all", 0, 1, "request-a")).rejects.toThrow("42501");
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
   it("masks protected, missing and foreign sender identities, and never selects the stored historical authorName", async () => {
     const calls = database({

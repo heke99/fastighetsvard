@@ -131,7 +131,8 @@ export async function tenantImportJobCommand(input: {
   expectedOffset?: number;
   mappedSourceHash?: string;
 }): Promise<TenantImportProgress> {
-  const { data, error } = await createAdminClient().rpc("tenant_import_job_command", {
+  const admin = createAdminClient();
+  const params = {
     p_organization_id: input.organizationId,
     p_actor_user_id: input.actorUserId,
     p_command: input.command,
@@ -139,11 +140,22 @@ export async function tenantImportJobCommand(input: {
     p_rows: input.rows ?? null,
     p_expected_offset: input.expectedOffset ?? 0,
     ...(input.mappedSourceHash ? { p_mapped_source_hash: input.mappedSourceHash } : {}),
-  });
+  };
+  let result = await admin.rpc("tenant_import_job_command", params);
+  // The read command only persists expiry under the job lock. Once expired,
+  // replay reads the same cleared source and does not create another audit.
+  if (input.command === "read" && result.error &&
+      ([0, 502, 503, 504].includes(result.status) || result.error.code === "57014")) {
+    result = await admin.rpc("tenant_import_job_command", params);
+  }
+  const { data, error } = result;
   if (error) {
     if (error.message?.includes("import_job_not_found")) throw new Error("Importjobbet hittades inte.");
     if (error.message?.includes("import_permission_denied")) throw new Error("Du saknar behörighet till importen.");
     if (error.message?.includes("import_offset_changed")) throw new Error("Importen har ändrats. Hämta det sparade resultatet och fortsätt därifrån.");
+    if (input.command === "read") {
+      console.error("FaddeBo saved tenant import read failed", { status: result.status, code: error.code });
+    }
     fail("Behandla importjobb", error);
   }
   return validateTenantImportReceipt(data, input.jobId);

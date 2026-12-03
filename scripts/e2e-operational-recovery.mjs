@@ -384,9 +384,13 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const before=order();
     await staff.getByRole("button",{name:"Flytta bild 2 bakåt i ordningen",exact:true}).click();
     const after=await awaitValue(order,v=>v!==before&&Boolean(v),"Image order changed in database");
-    await staff.getByRole("button",{name:"Gör till omslag",exact:true}).last().click();
-    const cover=await awaitValue(order,v=>v!==after&&Boolean(v),"Cover selection persisted");
+    const updatedCover=staff.locator(`img[src="/api/media/annons/${after}"]`).locator("..").getByText("Omslag",{exact:true});
+    await updatedCover.waitFor();
+    const selectCover=staff.getByRole("button",{name:"Gör till omslag",exact:true}).last();
+    const cover=(await selectCover.locator("xpath=ancestor::li[1]").getByRole("img").getAttribute("src")).split("/").at(-1);
     assert.notEqual(cover,after);
+    await selectCover.click();
+    await awaitValue(order,exact(cover),"Cover selection persisted");
     const editor=staff.getByRole("region",{name:"Redigera annons"});
     await editor.locator('textarea[name="description"]').fill("Updated synthetic description with ten images.");
     await editor.locator('input[name="rent"]').fill("6250");
@@ -415,6 +419,32 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
       assert.match(response.headers()["content-type"],/^image\//);
     }
     console.log("FAD acceptance publication PASS: persisted edit, cover/order, public mobile/desktop and 10 readable images");
+
+    const coverTab = await staff.context().newPage();
+    try {
+      await visit(staff,editPath);
+      await visit(coverTab,editPath);
+      for (const page of [staff,coverTab]) await page.locator("summary").filter({hasText:"Hantera bilder"}).click();
+      const currentChoice = staff.getByRole("button",{name:"Gör till omslag",exact:true}).first();
+      const staleChoice = coverTab.getByRole("button",{name:"Gör till omslag",exact:true}).last();
+      const choiceId = async button => (await button.locator("xpath=ancestor::li").getByRole("img").getAttribute("src")).split("/").at(-1);
+      const currentId = await choiceId(currentChoice);
+      const staleId = await choiceId(staleChoice);
+      assert.notEqual(currentId,staleId);
+      assert.equal(order(),cover);
+      await currentChoice.click();
+      await awaitValue(order,exact(currentId),"Current cover selection persisted");
+      await staleChoice.click();
+      await coverTab.getByRole("alert").filter({hasText:"Bilderna har ändrats. Ladda om sidan innan du ordnar dem igen."}).waitFor();
+      assert.equal(order(),currentId,"Older cover selection cannot overwrite the current cover");
+      await visit(guest,publicPath);
+      const publicCover=guest.getByRole("button",{name:/^Förstora /}).first().getByRole("img");
+      await publicCover.waitFor();
+      const publicSource=await publicCover.evaluate(async image=>{await image.decode();return new URL(image.currentSrc).pathname;});
+      assert.equal(publicSource,`/api/media/annons/${currentId}`);
+      console.log("FAD cover conflict PASS: current choice stayed visible and stale owner tab received a reload prompt");
+    } finally { await coverTab.close(); }
+
     await other.goto(app+editPath);
     assert.ok(!new URL(other.url()).pathname.startsWith("/admin"),"Applicant cannot access staff editor");
     await visit(staff,editPath);

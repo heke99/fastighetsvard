@@ -13,36 +13,6 @@ export interface UnitMediaRecord {
   storageKey: string | null;
 }
 
-/**
- * Hämtar en mediapost och verifierar samtidigt att objektet tillhör
- * organisationen. Utan organisationskopplingen skulle ett gissat media-id
- * kunna raderas från en annan organisation.
- */
-async function getOwnedMedia(input: {
-  organizationId: string;
-  mediaId: string;
-}): Promise<UnitMediaRecord | null> {
-  const admin = createAdminClient();
-  const { data: media, error } = await admin
-    .from("UnitMedia")
-    .select("id,unitId,kind,url,caption,sortOrder,storageKey")
-    .eq("id", input.mediaId)
-    .maybeSingle();
-  if (error) throw new Error(`Mediaposten kunde inte läsas (${error.code}).`);
-  if (!media) return null;
-
-  const { data: unit, error: unitError } = await admin
-    .from("Unit")
-    .select("id")
-    .eq("id", media.unitId)
-    .eq("organizationId", input.organizationId)
-    .maybeSingle();
-  if (unitError) throw new Error(`Objektet kunde inte verifieras (${unitError.code}).`);
-  if (!unit) return null;
-
-  return media as UnitMediaRecord;
-}
-
 export async function listUnitMedia(input: {
   organizationId: string;
   unitId: string;
@@ -92,24 +62,4 @@ export async function updateUnitMediaCaption(input: {
     || (data.caption !== null && typeof data.caption !== "string")
     || !Number.isInteger(data.captionVersion)) throw new Error("Alternativtexten kunde inte bekräftas.");
   return data;
-}
-
-/**
- * Gör en bild till omslagsbild genom att flytta den först i sorteringen.
- * Övriga bilder skjuts ned ett steg så att ordningen förblir stabil.
- */
-export async function setUnitMediaCover(input: {
-  organizationId: string;
-  mediaId: string;
-}): Promise<{ updated: boolean; unitId?: string }> {
-  const media = await getOwnedMedia(input);
-  if (!media || media.kind !== "IMAGE") return { updated: false };
-
-  const { data, error } = await createAdminClient().rpc("set_listing_media_cover", {
-    p_organization_id: input.organizationId,
-    p_unit_id: media.unitId,
-    p_media_id: media.id,
-  });
-  if (error) throw new Error(`Mediaordningen kunde inte uppdateras (${error.code}).`);
-  return { updated: data === true, unitId: media.unitId };
 }

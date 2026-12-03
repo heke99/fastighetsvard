@@ -51,7 +51,15 @@ export async function GET(request: NextRequest) {
   const destination = rawType === "signup"
     ? signupReturnPath(next, data.user?.user_metadata.signup_next)
     : next ?? fallback;
-  const response = NextResponse.redirect(new URL(destination, url.origin));
+  const target = new URL(destination, url.origin);
+  if (rawType === "signup" && data.session) {
+    // Keep the browser's host because the new session cookies are scoped to it.
+    // URL normalization may turn a leading dot segment into a `//` path.
+    const location = target.pathname.startsWith("//") ? "/mina-sidor" : target.href.slice(target.origin.length);
+    return new NextResponse(null, { status: 307, headers: { Location: location } });
+  }
+
+  const response = NextResponse.redirect(target);
   if ((rawType === "recovery" || rawType === "invite") &&
       new URL(destination, url.origin).pathname === "/aterstall-losenord") {
     // An account hint only: password mutation still requires a verified Auth session.

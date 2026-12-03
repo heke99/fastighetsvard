@@ -111,10 +111,33 @@ describe("Supabase secure email-change callback", () => {
   });
 
   it("preserves the saved application destination when the signup template uses Mina sidor", async () => {
-    const next = "/lediga-bostader/test?ansok=1#ansokan";
+    const next = "/annons/test/ansok?ansok=1&fran=bekraftelse#ansokan";
     auth.verifyOtp.mockResolvedValue({ data: { user: { id: "account", user_metadata: { signup_next: next } }, session: { access_token: "session" } }, error: null });
-    const response = await confirm(new NextRequest("https://www.faddebo.se/auth/confirm?token_hash=test-token&type=signup&next=/mina-sidor"));
-    expect(response.headers.get("location")).toBe(`https://www.faddebo.se${next}`);
+    const response = await confirm(new NextRequest("http://localhost:3000/auth/confirm?token_hash=test-token&type=signup&next=/mina-sidor"));
+    expect(response.status).toBe(307);
+    const location = response.headers.get("location");
+    expect(location).toBe(next);
+    expect(new URL(location!, "http://127.0.0.1:3000").origin).toBe("http://127.0.0.1:3000");
+  });
+
+  it.each(["//other.example/path", "/annons/..//other.example/path"])("keeps signup continuation on the application origin for %s", async (next) => {
+    auth.verifyOtp.mockResolvedValue({ data: { user: { id: "account", user_metadata: { signup_next: next } }, session: { access_token: "session" } }, error: null });
+    const response = await confirm(new NextRequest("https://www.faddebo.se/auth/confirm?token_hash=test-token&type=signup"));
+    expect(response.headers.get("location")).toBe("/mina-sidor");
+  });
+
+  it("keeps the existing signup redirect when Auth confirms email without issuing a session", async () => {
+    auth.verifyOtp.mockResolvedValue({ data: { user: { id: "account", user_metadata: {} }, session: null }, error: null });
+    const response = await confirm(new NextRequest("https://www.faddebo.se/auth/confirm?token_hash=test-token&type=signup"));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://www.faddebo.se/mina-sidor");
+  });
+
+  it("keeps the invitation redirect and recovery account cookie", async () => {
+    auth.verifyOtp.mockResolvedValue({ data: { user: { id: "verified-invite", user_metadata: {} }, session: { access_token: "session" } }, error: null });
+    const response = await confirm(new NextRequest("https://www.faddebo.se/auth/confirm?token_hash=test-token&type=invite"));
+    expect(response.headers.get("location")).toBe("https://www.faddebo.se/aterstall-losenord");
+    expect(response.cookies.get("faddebo-recovery-account")).toMatchObject({ value: "verified-invite", httpOnly: true });
   });
 
   it("keeps the recovery account hint tied to the verified user", async () => {
