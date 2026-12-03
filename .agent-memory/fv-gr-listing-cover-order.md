@@ -31,5 +31,17 @@ flik. Ändringen kan levereras med nuvarande databasschema.
   behörighet och publicering passerade lokalt. Det bestående tvåfliksprovet
   finns i `verifyListingCreationJourney` i `scripts/e2e-operational-recovery.mjs`.
 
+## Uppföljning av två ändringar i samma flik
+
+Ett riktat prov på PR #96:s lokala produktionsbuild visade att
+**Flytta** kunde följas av ett klick på **Gör till omslag** innan den nya
+ordningen renderats. Med nästa RSC-svar fördröjt var det nya omslaget sparat i
+PostgreSQL medan den gamla bilden fortfarande var markerad och knappen var
+aktiv. Bildordningsknapparna väntar nu också medan React uppdaterar sidan.
+Samma fördröjning höll knapparna inaktiva. Efter uppdatering gick nästa
+omslagsval att spara och det syntes på de publika korten och detaljsidan.
+Det bestående webbläsarprovet väntar på att admin visar det nya omslaget före
+nästa klick och jämför därefter bilden som valdes med den sparade bilden.
+
 Fortsätt med integrerad releasekontroll på exakt revisionshuvud. Dessa prov
 kördes med syntetiska roller och objekt i lokal miljö.

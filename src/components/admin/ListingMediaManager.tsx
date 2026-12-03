@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { deleteListingMediaAction } from "@/app/admin/actions";
@@ -131,6 +131,8 @@ function MediaActions({ media, isCover, ordering, setCover }: {
 export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem[]; unitId: string }) {
   const router = useRouter();
   const [ordering, setOrdering] = useState(false);
+  const [refreshing, refreshOrder] = useTransition();
+  const orderBusy = ordering || refreshing;
   const [orderResult, setOrderResult] = useState<AdminFormState>(initialState);
   const orderFeedback = useRef<HTMLParagraphElement>(null);
   const [preview, setPreview] = useState<ListingMediaItem | null>(null);
@@ -139,7 +141,7 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
   useEffect(() => { if (orderResult.status === "error") orderFeedback.current?.focus(); }, [orderResult]);
 
   async function saveOrder(next: string[]) {
-    if (ordering) return;
+    if (orderBusy) return;
     const data = new FormData();
     data.set("unitId", unitId);
     data.set("expectedIds", JSON.stringify(media.map(item => item.id)));
@@ -148,7 +150,7 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
     try {
       const result = await reorderListingMediaAction(initialState, data);
       setOrderResult(result);
-      if (result.status === "success") router.refresh();
+      if (result.status === "success") refreshOrder(() => router.refresh());
     } catch {
       setOrderResult({ status: "error", message: "Bildordningen kunde inte bekräftas. Ladda om sidan och kontrollera den sparade ordningen innan du försöker igen." });
     }
@@ -173,12 +175,12 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
   const coverId = media.find((item) => item.kind === "IMAGE")?.id;
   return (
     <div className="space-y-3">
-    <UnsavedChangesGuard dirty={false} busy={ordering} />
+    <UnsavedChangesGuard dirty={false} busy={orderBusy} />
     <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Bilder och planritningar tillhör objektet. Ändringar av omslag, ordning, alternativtext och bilder påverkar även objektets andra annonser, inklusive publicerade annonser.</p>
     <p className="text-sm text-stone-600">Öppna en bild för att förstora den. Flytta bilder med knapparna för att ändra ordningen. Den första bilden används som omslag.</p>
     {orderResult.message && <p ref={orderFeedback} tabIndex={-1} role={orderResult.status === "error" ? "alert" : "status"} className={orderResult.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{orderResult.message}</p>}
     {orderResult.status === "error" && <SessionRecoveryNotice message={orderResult.message} />}
-    <ul className="grid gap-4 sm:grid-cols-2" aria-busy={ordering}>
+    <ul className="grid gap-4 sm:grid-cols-2" aria-busy={orderBusy}>
       {media.map((item, index) => (
         <li key={item.id} className="space-y-1">
           <button type="button" aria-label={`Förstora ${item.caption || (item.kind === "FLOORPLAN" ? "planritning" : `bild ${index + 1}`)}`} className="relative block aspect-[4/3] w-full overflow-hidden rounded-lg border border-stone-200 bg-stone-50"
@@ -195,10 +197,10 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
             {item.caption ? ` · ${item.caption}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={ordering || index === 0} onClick={() => move(index, -1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} bakåt i ordningen`}>← Flytta bakåt</button>
-            <button type="button" disabled={ordering || index === media.length - 1} onClick={() => move(index, 1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} framåt i ordningen`}>Flytta framåt →</button>
+            <button type="button" disabled={orderBusy || index === 0} onClick={() => move(index, -1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} bakåt i ordningen`}>← Flytta bakåt</button>
+            <button type="button" disabled={orderBusy || index === media.length - 1} onClick={() => move(index, 1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} framåt i ordningen`}>Flytta framåt →</button>
           </div>
-          <MediaActions media={item} isCover={item.id === coverId} ordering={ordering} setCover={() => setCover(item.id)} />
+          <MediaActions media={item} isCover={item.id === coverId} ordering={orderBusy} setCover={() => setCover(item.id)} />
         </li>
       ))}
     </ul>

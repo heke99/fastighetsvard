@@ -384,9 +384,13 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const before=order();
     await staff.getByRole("button",{name:"Flytta bild 2 bakåt i ordningen",exact:true}).click();
     const after=await awaitValue(order,v=>v!==before&&Boolean(v),"Image order changed in database");
-    await staff.getByRole("button",{name:"Gör till omslag",exact:true}).last().click();
-    const cover=await awaitValue(order,v=>v!==after&&Boolean(v),"Cover selection persisted");
+    const updatedCover=staff.locator(`img[src="/api/media/annons/${after}"]`).locator("..").getByText("Omslag",{exact:true});
+    await updatedCover.waitFor();
+    const selectCover=staff.getByRole("button",{name:"Gör till omslag",exact:true}).last();
+    const cover=(await selectCover.locator("xpath=ancestor::li[1]").getByRole("img").getAttribute("src")).split("/").at(-1);
     assert.notEqual(cover,after);
+    await selectCover.click();
+    await awaitValue(order,exact(cover),"Cover selection persisted");
     const editor=staff.getByRole("region",{name:"Redigera annons"});
     await editor.locator('textarea[name="description"]').fill("Updated synthetic description with ten images.");
     await editor.locator('input[name="rent"]').fill("6250");
