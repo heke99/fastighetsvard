@@ -18,12 +18,15 @@ type MaintenanceMailJob = {
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
-  payload?: { firstAttemptAt?: string; frozenEmail?: string; status?: string };
+  payload?: { deliveryPhase?: "preparing" | "prepared"; firstAttemptAt?: string; frozenEmail?: string; status?: string };
 };
 
 export function maintenanceMailRetryFailure(job: Pick<MaintenanceMailJob, "attemptCount" | "payload">, now = Date.now()) {
-  const first = job.payload?.firstAttemptAt;
-  if (job.attemptCount > 1 && (!first || !job.payload?.frozenEmail)) return "legacy_delivery_requires_review";
+  const { deliveryPhase, firstAttemptAt: first, frozenEmail } = job.payload ?? {};
+  if (deliveryPhase === "preparing" && !first && !frozenEmail) return null;
+  if ((!first || !frozenEmail) && (job.attemptCount > 1 || first || frozenEmail || deliveryPhase === "prepared")) {
+    return "legacy_delivery_requires_review";
+  }
   if (first) {
     const instant = Date.parse(first);
     if (!Number.isFinite(instant) || instant > now + 300_000 || now - instant >= 23 * 3_600_000) return "retry_window_expired";
@@ -122,8 +125,13 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
     }
   }
   if(!rendered) throw new Error("maintenance_recipient_missing");
-  const payload={...job.payload,firstAttemptAt:job.payload?.firstAttemptAt??new Date().toISOString(),frozenEmail:encryptSecret(JSON.stringify(rendered))};
-  const saved=await createAdminClient().from("OutboxEvent").update({payload}).eq("id",job.id).eq("organizationId",job.organizationId).eq("status","PROCESSING").eq("claimedBy",workerId).select("id").maybeSingle();
+  const firstAttemptAt = new Date().toISOString();
+  const payload: NonNullable<MaintenanceMailJob["payload"]> = {
+    ...job.payload, deliveryPhase: "prepared", firstAttemptAt, frozenEmail: encryptSecret(JSON.stringify(rendered)),
+  };
+  const saved = await createAdminClient().from("OutboxEvent").update({ payload })
+    .eq("id", job.id).eq("organizationId", job.organizationId).eq("status", "PROCESSING")
+    .eq("claimedBy", workerId).gt("leaseExpiresAt", firstAttemptAt).select("id").maybeSingle();
   if(saved.error||!saved.data)throw new Error("mail_snapshot_not_saved");
   job.payload=payload;
   await renewMaintenanceMailLease(job, workerId);
@@ -133,7 +141,9 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
 export async function processMaintenanceMailQueue() {
   const admin = createAdminClient();
   const workerId = `maintenance-mail-${randomUUID()}`;
-  const { data, error } = await admin.rpc("claim_maintenance_mail", { p_worker_id: workerId, p_limit: 10, p_extended_events: true });
+  const { data, error } = await admin.rpc("claim_maintenance_mail", {
+    p_worker_id: workerId, p_limit: 10, p_extended_events: true, p_track_preparation: true,
+  });
   if (error) throw new Error("Aviseringskön för felanmälan kunde inte hämtas.");
 
   const results = await Promise.allSettled(((data ?? []) as MaintenanceMailJob[]).map(async (job) => {

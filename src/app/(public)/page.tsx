@@ -193,8 +193,9 @@ export default async function HomePage() {
               Snart ledigt
             </h2>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {data.upcoming.map((u) => (
-                <li key={u.id} className="card p-4">
+              {data.upcoming.map((u) => {
+                const day = u.availableFrom?.slice(0, 10);
+                return <li key={u.id} className="card p-4">
                   <p className="font-semibold text-stone-900">{u.address}</p>
                   <p className="text-sm text-stone-500">{u.city}</p>
                   <p className="mt-2 text-sm text-stone-600">
@@ -202,13 +203,10 @@ export default async function HomePage() {
                     {u.livingArea != null ? `${Number(u.livingArea)} m²` : ""}
                   </p>
                   <p className="mt-1 text-sm font-medium text-brand-700">
-                    Ledigt från{" "}
-                    {u.availableFrom
-                      ? new Date(u.availableFrom).toLocaleDateString("sv-SE")
-                      : "datum ännu inte bestämt"}
+                    {day ? <>Ledigt från <time dateTime={day}>{day}</time></> : "Datum för tillträde är ännu inte bestämt"}
                   </p>
-                </li>
-              ))}
+                </li>;
+              })}
             </ul>
             <p className="mt-4 text-sm text-stone-500">
               Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}

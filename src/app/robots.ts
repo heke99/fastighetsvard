@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getBranding } from "@/lib/branding";
+import { getPublicCanonicalOrigin } from "@/lib/app-url";
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -8,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/admin/", "/mina-sidor/", "/api/", "/auth/"],
     },
-    sitemap: new URL("/sitemap.xml", getBranding().appUrl).href,
+    sitemap: new URL("/sitemap.xml", getPublicCanonicalOrigin()).href,
   };
 }

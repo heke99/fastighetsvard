@@ -11,6 +11,10 @@ vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await
 vi.mock("@/lib/repositories/invoice-files", () => ({ listAvailableOwnedInvoicePdfIds: mocks.invoicePdfs }));
 vi.mock("@/lib/repositories/portal-records", () => ({ listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
 vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));
+vi.mock("@/app/(portal)/mina-sidor/avtal/[id]/forms", async importOriginal => ({
+  ...await importOriginal<typeof import("@/app/(portal)/mina-sidor/avtal/[id]/forms")>(),
+  SignContractForm: () => React.createElement("button", null, "Skicka signeringskod"),
+}));
 vi.mock("@/lib/repositories/admin-records", () => ({ listAdminApplications: mocks.applications, canFilterAdminPerson: mocks.canFilterPerson }));
 
 import DocumentsPage from "@/app/(portal)/mina-sidor/dokument/page";
@@ -61,6 +65,15 @@ describe("portal navigation and payment rendering", () => {
     const html = renderToStaticMarkup(await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) }));
     expect(html).not.toContain("Du har signerat avtalet.");
     expect(html).toContain("Ej signerad");
+  });
+  it("renders the signing form without requesting finalized evidence for a pending signature", async () => {
+    mocks.contract.mockResolvedValue(contractWithParties("SENT_FOR_SIGNING", null));
+    mocks.signingSource.mockResolvedValue({ versionId: "v1", versionNumber: 1, documentHash: "hash", assets: [], canSign: true });
+    mocks.signingEvidence.mockRejectedValue(new Error("Optional evidence unavailable"));
+    const html = renderToStaticMarkup(await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) }));
+    expect(html).toContain("Skicka signeringskod");
+    expect(mocks.signingSource).toHaveBeenCalledOnce();
+    expect(mocks.signingEvidence).not.toHaveBeenCalled();
   });
   it("gives a resident without a current rental usable contact and history paths", async () => {
     mocks.rentalUnits.mockResolvedValue([]);

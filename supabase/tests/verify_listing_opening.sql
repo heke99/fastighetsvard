@@ -45,7 +45,8 @@ BEGIN
       ('inconsistent-unit', 'PUBLISHED', 'RENTED', NULL, NULL, 20, NULL, NULL, NULL, false),
       ('pending-termination', 'PUBLISHED', 'UPCOMING', NULL, NULL, 20, 'ACTIVE', NULL, 'REQUESTED', false),
       ('early-move-in', 'PUBLISHED', 'UPCOMING', NULL, NULL, 5, 'ACTIVE', NULL, 'CONFIRMED', false),
-      ('confirmed-termination', 'PUBLISHED', 'UPCOMING', NULL, NULL, 10, 'ACTIVE', NULL, 'CONFIRMED', true),
+      ('last-contract-day', 'PUBLISHED', 'UPCOMING', NULL, NULL, 10, 'ACTIVE', NULL, 'CONFIRMED', false),
+      ('confirmed-termination', 'PUBLISHED', 'UPCOMING', NULL, NULL, 11, 'ACTIVE', NULL, 'CONFIRMED', true),
       ('fixed-end', 'PUBLISHED', 'RENTED', NULL, NULL, 20, 'ACTIVE', 10, NULL, true),
       ('expired-contract', 'PUBLISHED', 'RENTED', NULL, NULL, 20, 'ACTIVE', -1, NULL, false),
       ('pending-signing', 'PUBLISHED', 'PUBLISHED', NULL, NULL, 20, 'SIGNED', 10, NULL, false)

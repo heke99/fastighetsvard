@@ -18,6 +18,7 @@ export interface ListingMediaItem {
   kind: string;
   url: string;
   caption: string | null;
+  captionVersion: number;
   sortOrder: number;
 }
 
@@ -34,12 +35,26 @@ function MediaPreview({ item }: { item: ListingMediaItem }) {
 function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: boolean }) {
   const captionId = useId();
   const [caption, setCaption] = useState(media.caption ?? "");
-  const [savedCaption, setSavedCaption] = useState(media.caption ?? "");
-  const observedCaption = useRef(media.caption ?? "");
+  const [saved, setSaved] = useState({ caption: media.caption ?? "", version: media.captionVersion });
+  const [conflict, setConflict] = useState<typeof saved | null>(null);
   const captionFeedback = useRef<HTMLParagraphElement>(null);
   const coverFeedback = useRef<HTMLParagraphElement>(null);
   const [captionState, captionAction, captionPending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
-    try { const result = await updateListingMediaCaptionAction(previous, data); if (result.status === "success") setSavedCaption(caption); return result; }
+    try {
+      const result = await updateListingMediaCaptionAction(previous, data);
+      const { caption: savedText, captionVersion, captionConflict } = result.data ?? {};
+      if ((savedText === null || typeof savedText === "string") && typeof captionVersion === "number") {
+        const latest = { caption: savedText ?? "", version: captionVersion };
+        if (result.status === "success") {
+          setCaption(latest.caption);
+          setSaved(latest);
+          setConflict(null);
+        } else if (captionConflict) {
+          setConflict(latest);
+        }
+      }
+      return result;
+    }
     catch { return { status: "error", message: "Alternativtexten kunde inte bekräftas. Texten finns kvar. Kontrollera bildens sparade uppgifter innan du försöker igen." }; }
   }, initialState);
   const [coverState, coverAction, coverPending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
@@ -47,34 +62,53 @@ function MediaActions({ media, isCover }: { media: ListingMediaItem; isCover: bo
     catch { return { status: "error", message: "Omslagsbilden kunde inte bekräftas. Kontrollera bildordningen innan du försöker igen." }; }
   }, initialState);
   const message = coverState.status === "error" ? coverState.message : null;
+  const captionMessage = captionState.data?.captionConflict && !conflict ? null : captionState.message;
   useEffect(() => {
-    const next = media.caption ?? "";
-    if (next !== observedCaption.current) {
-      observedCaption.current = next;
-      if (caption === savedCaption) { setCaption(next); setSavedCaption(next); }
+    if (!conflict && caption === saved.caption && media.captionVersion > saved.version) {
+      const latest = media.caption ?? "";
+      setCaption(latest);
+      setSaved({ caption: latest, version: media.captionVersion });
     }
-  }, [media.caption, caption, savedCaption]);
+  }, [media.caption, media.captionVersion, conflict, caption, saved]);
   useEffect(() => { if (captionState.status === "error") captionFeedback.current?.focus(); }, [captionState]);
   useEffect(() => { if (coverState.status === "error") coverFeedback.current?.focus(); }, [coverState]);
 
+  function resolveConflict(useSavedCaption: boolean) {
+    if (!conflict) return;
+    if (useSavedCaption) setCaption(conflict.caption);
+    setSaved(conflict);
+    setConflict(null);
+  }
+
   return (
     <div className="space-y-1">
-      <UnsavedChangesGuard dirty={caption !== savedCaption} busy={captionPending || coverPending} />
+      <UnsavedChangesGuard dirty={caption !== saved.caption} busy={captionPending || coverPending} />
       <form ref={preserveControlledForm} action={captionAction} aria-busy={captionPending} className="space-y-1">
         <input type="hidden" name="mediaId" value={media.id} />
+        <input type="hidden" name="expectedCaptionVersion" value={saved.version} />
         <label htmlFor={captionId} className="text-xs font-medium text-stone-700">Alternativtext</label>
         <input id={captionId} name="caption" value={caption} onChange={event => setCaption(event.target.value)} disabled={captionPending}
           placeholder="Beskriv vad bilden visar" maxLength={LISTING_MEDIA_CAPTION_MAX} className="input text-xs" />
-        <button type="submit" disabled={captionPending} className="btn-secondary min-h-11 text-brand-700 disabled:opacity-60">
+        <button type="submit" disabled={captionPending || conflict !== null} className="btn-secondary min-h-11 text-brand-700 disabled:opacity-60">
           {captionPending ? "Sparar …" : "Spara alternativtext"}
         </button>
-        {captionState.message && (
+        {captionMessage && (
           <p ref={captionFeedback} tabIndex={-1} role={captionState.status === "error" ? "alert" : "status"}
             className={`text-xs ${captionState.status === "error" ? "text-red-700" : "text-brand-700"}`}>
-            {captionState.message}
+            {captionMessage}
           </p>
         )}
-        {captionState.status === "error" && <SessionRecoveryNotice message={captionState.message} />}
+        {conflict && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-stone-700">
+            <p className="font-medium">Sparad alternativtext</p>
+            <p className="break-words">{conflict.caption || "Ingen alternativtext"}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" onClick={() => resolveConflict(true)}>Använd sparad text</button>
+              <button type="button" className="btn-secondary" onClick={() => resolveConflict(false)}>Behåll mitt utkast</button>
+            </div>
+          </div>
+        )}
+        {captionState.status === "error" && <SessionRecoveryNotice message={captionMessage ?? undefined} />}
       </form>
       <div className="flex flex-wrap gap-2">
         {media.kind === "IMAGE" && !isCover && (

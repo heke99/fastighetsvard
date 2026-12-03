@@ -355,6 +355,24 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const editPath="/admin/annonser?hantera="+encodeURIComponent(listing);
     await visit(staff,editPath);
     await staff.locator("summary").filter({hasText:"Hantera bilder"}).click();
+    const olderTab=await staff.context().newPage();
+    try {
+      await visit(olderTab,editPath);
+      await olderTab.locator("summary").filter({hasText:"Hantera bilder"}).click();
+      const currentCaption=staff.locator("form").filter({has:staff.getByLabel("Alternativtext",{exact:true})}).first();
+      const olderCaption=olderTab.locator("form").filter({has:olderTab.getByLabel("Alternativtext",{exact:true})}).first();
+      await currentCaption.getByLabel("Alternativtext",{exact:true}).fill("Fönster mot den syntetiska gården");
+      await currentCaption.getByRole("button",{name:"Spara alternativtext",exact:true}).click();
+      await currentCaption.getByRole("status").filter({hasText:"Alternativtexten sparades."}).waitFor();
+      await olderCaption.getByLabel("Alternativtext",{exact:true}).fill("Utkast från den äldre fliken");
+      await olderCaption.getByRole("button",{name:"Spara alternativtext",exact:true}).click();
+      await olderCaption.getByRole("alert").filter({hasText:"Alternativtexten har ändrats av någon annan."}).waitFor();
+      assert.equal(await olderCaption.getByLabel("Alternativtext",{exact:true}).inputValue(),"Utkast från den äldre fliken");
+      assert.equal(runFixtureSql('SELECT caption FROM public."UnitMedia" WHERE id='+q(media.data[0].id)),"Fönster mot den syntetiska gården");
+      await olderCaption.getByRole("button",{name:"Använd sparad text",exact:true}).click();
+      assert.equal(await olderCaption.getByLabel("Alternativtext",{exact:true}).inputValue(),"Fönster mot den syntetiska gården");
+      console.log("FAD acceptance caption PASS: stale owner tab kept its draft and could read the saved version without overwriting it");
+    } finally { await olderTab.close(); }
     const order=()=>runFixtureSql('SELECT id FROM public."UnitMedia" WHERE '+mediaFilter+' ORDER BY "sortOrder","createdAt",id LIMIT 1');
     const before=order();
     await staff.getByRole("button",{name:"Flytta bild 2 bakåt i ordningen",exact:true}).click();

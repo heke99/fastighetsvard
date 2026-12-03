@@ -76,21 +76,22 @@ export async function deleteUnitMedia(mediaId: string): Promise<boolean> {
 }
 
 export async function updateUnitMediaCaption(input: {
-  organizationId: string;
   mediaId: string;
+  expectedVersion: number;
   caption: string | null;
-}): Promise<boolean> {
-  const media = await getOwnedMedia(input);
-  if (!media) return false;
-
-  const { data, error } = await createAdminClient().from("UnitMedia")
-    .update({ caption: input.caption })
-    .eq("id", media.id)
-    .eq("unitId", media.unitId)
-    .select("id")
-    .maybeSingle();
-  if (error) throw new Error(`Bildtexten kunde inte uppdateras (${error.code}).`);
-  return Boolean(data);
+}): Promise<{ status: "saved" | "conflict"; caption: string | null; captionVersion: number } | null> {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("update_listing_media_caption_versioned", {
+    p_media_id: input.mediaId,
+    p_expected_version: input.expectedVersion,
+    p_caption: input.caption,
+  });
+  if (error) throw new Error(`Alternativtexten kunde inte uppdateras (${error.code}).`);
+  if (data === null) return null;
+  if ((data.status !== "saved" && data.status !== "conflict")
+    || (data.caption !== null && typeof data.caption !== "string")
+    || !Number.isInteger(data.captionVersion)) throw new Error("Alternativtexten kunde inte bekräftas.");
+  return data;
 }
 
 /**

@@ -5,11 +5,12 @@ import AdminContractsPage from "@/app/admin/avtal/page";
 import AdminListingPreviewPage from "@/app/admin/annonser/[id]/forhandsvisning/page";
 import { ListingEditor } from "@/components/admin/ListingEditor";
 import { listingTransitions } from "@/lib/state-machines";
-const mocks=vi.hoisted(()=>({user:vi.fn(),contracts:vi.fn(),preview:vi.fn(),media:vi.fn(),publicListing:vi.fn()}));
+const mocks=vi.hoisted(()=>({user:vi.fn(),contracts:vi.fn(),preview:vi.fn(),media:vi.fn(),publicListing:vi.fn(),readiness:vi.fn()}));
 vi.mock("@/lib/auth",()=>({getCurrentUser:mocks.user}));
 vi.mock("@/lib/repositories/admin-records",()=>({listAdminContracts:mocks.contracts,canFilterAdminPerson:vi.fn(),getAdminListingPreview:mocks.preview}));
 vi.mock("@/lib/repositories/media-operations",()=>({listUnitMedia:mocks.media}));
 vi.mock("@/lib/repositories/public-catalog",()=>({getPublicListingBySlug:mocks.publicListing}));
+vi.mock("@/lib/repositories/rental-operations",()=>({readListingPublicationReadiness:mocks.readiness}));
 vi.mock("@/app/admin/avtal/workflow-actions",()=>({changeContractStatusFormAction:vi.fn()}));
 vi.mock("@/app/admin/actions",()=>({changeListingStatusAction:vi.fn()}));
 vi.mock("@/app/admin/listing-edit-actions",()=>({updateListingAction:vi.fn()}));
@@ -35,6 +36,14 @@ it("FAD-040: an authorized draft can be privately previewed without querying the
  expect(mocks.preview).toHaveBeenCalledWith("org","draft",null);expect(mocks.publicListing).not.toHaveBeenCalled();
  mocks.user.mockResolvedValue({id:"other",organizationId:"org",permissions:[]});mocks.preview.mockClear();
  await expect(AdminListingPreviewPage({params:Promise.resolve({id:"draft"})})).rejects.toThrow("redirect");expect(mocks.preview).not.toHaveBeenCalled();
+});
+it("shows the reviewed first available day after a previous tenant's last day", async () => {
+  mocks.preview.mockResolvedValue({ listing: { id: "draft", slug: "hidden", title: "Ledig efter uppsägning", status: "DRAFT",
+    category: "RENTAL", moveInDate: "2026-12-31T00:00:00" }, unit: { id: "unit", availableFrom: "2026-12-31T00:00:00" } });
+  mocks.readiness.mockResolvedValue({ moveInDate: "2027-01-01T00:00:00" });
+  const html = renderToStaticMarkup(await AdminListingPreviewPage({ params: Promise.resolve({ id: "draft" }) }));
+  expect(html).toContain("2027-01-01");
+  expect(html).not.toContain("2026-12-31");
 });
 const editorValues={title:"Rubrik",description:"Beskrivning",rent:"5000",price:"",moveInDate:"",applicationDeadline:"",contactName:"",contactEmail:"",contactPhone:""};
 function renderEditor(status: string, visibility?: "visible" | "hidden" | "planned") {

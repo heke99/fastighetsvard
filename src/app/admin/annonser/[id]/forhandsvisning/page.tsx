@@ -8,6 +8,7 @@ import { propertyScopeForPermission } from "@/lib/permissions";
 import { getAdminListingPreview } from "@/lib/repositories/admin-records";
 import { listUnitMedia } from "@/lib/repositories/media-operations";
 import { getPublicListingBySlug } from "@/lib/repositories/public-catalog";
+import { readListingPublicationReadiness } from "@/lib/repositories/rental-operations";
 
 export const metadata = {
   title: "Admin – Förhandsgranska annons",
@@ -25,16 +26,18 @@ export default async function AdminListingPreviewPage({ params }: { params: Prom
   if (!preview) notFound();
 
   const { listing, unit } = preview;
-  const [media, publicListing] = await Promise.all([
+  const [media, publicListing, readiness] = await Promise.all([
     listUnitMedia({ organizationId: user.organizationId, unitId: unit.id }),
     listing.status === "PUBLISHED" ? getPublicListingBySlug(listing.slug) : null,
+    readListingPublicationReadiness(id),
   ]);
   const images = media.filter((item) => item.kind === "IMAGE");
   const floorplans = media.filter((item) => item.kind === "FLOORPLAN");
   const isSale = listing.category === "SALE";
   const amount = isSale ? listing.price ?? unit.price : listing.rent ?? unit.rent;
-  const moveInDate = !listing.moveInDate || (unit.availableFrom && unit.availableFrom > listing.moveInDate)
+  const savedMoveInDate = !listing.moveInDate || (unit.availableFrom && unit.availableFrom > listing.moveInDate)
     ? unit.availableFrom : listing.moveInDate;
+  const moveInDate = readiness?.moveInDate ?? savedMoveInDate;
   const facts = [
     ["Objektsnummer", unit.unitNumber],
     [isSale ? "Pris" : "Hyra", amount == null ? "Saknas" : `${formatSek(amount)} ${isSale ? "kr" : "kr/mån"}`],

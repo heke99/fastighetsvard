@@ -396,7 +396,8 @@ export async function readListingPublicationReadiness(listingId: string) {
   const readiness = await rpc<{
     updatedAt: string;
     mediaRevision: string;
-    media: { id: string; kind: string; url: string; caption: string | null; sortOrder: number }[];
+    media: { id: string; kind: string; url: string; caption: string | null; captionVersion: number; sortOrder: number }[];
+    moveInDate?: string | null;
     blockers: string[];
     visibleFrom: string | null;
     visible: boolean;
