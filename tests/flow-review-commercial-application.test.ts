@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {beforeEach,describe,it,expect,vi} from "vitest";
 const m=vi.hoisted(()=>({submit:vi.fn(),lookup:vi.fn(),filters:[] as Array<[string,unknown]>}));
-vi.mock("@/lib/auth",()=>({getCurrentUser:async()=>({organizationId:"org",personId:"person"})}));
+vi.mock("@/lib/auth", () => ({
+  getCurrentUserSession: async () => ({ status: "authenticated", user: { organizationId: "org", personId: "person" } }),
+}));
 vi.mock("@/lib/services/applications",()=>({submitApplication:m.submit}));
 vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({from:()=>{const q={select:()=>q,eq:(key:string,value:unknown)=>{m.filters.push([key,value]);return q;},maybeSingle:m.lookup};return q;}})}));
 vi.mock("next/navigation",()=>({redirect:(url:string)=>{throw Error(url);}}));

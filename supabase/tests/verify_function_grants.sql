@@ -164,6 +164,7 @@ BEGIN
     'public.record_current_login(text)',
     'public.current_active_tenancy_summary()',
     'public.current_person_has_active_application(text)',
+    'public.current_person_active_application_id(text)',
     'public.current_person_contract_catalog(text,public."ContractStatus"[],public."ContractPartyRole"[])',
     'public.current_person_active_application_count()',
     'public.current_person_application_catalog(public."ApplicationStatus"[],integer)',
@@ -281,6 +282,7 @@ DECLARE
     'public.delete_listing_media_once(text)'::regprocedure::oid,
     'public.update_listing_media_caption_versioned(text,integer,text)'::regprocedure::oid,
     'public.change_listing_status_once(text,public."ListingStatus",public."ListingStatus",timestamp,text,uuid)'::regprocedure::oid,
+    'public.current_person_active_application_id(text)'::regprocedure::oid,
     'public.confirm_move_in_plan(text,timestamp,timestamptz,text,text)'::regprocedure::oid,
     'public.review_current_rental_offer(text)'::regprocedure::oid,
     'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)'::regprocedure::oid,
@@ -298,7 +300,10 @@ DECLARE
     'public.current_staff_invoice_work_order(text,public."WorkOrderStatus",text)'::regprocedure::oid,
     'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)'::regprocedure::oid,
     'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)'::regprocedure::oid,
-    -- Internal helper has no external caller, including service_role.
+    -- Internal helpers have no external caller, including service_role.
+    'public.guard_rental_application_reentry()'::regprocedure::oid,
+    'public.rental_application_blocking_id(text,text,text,text,text)'::regprocedure::oid,
+    'public.rental_application_is_pending(public."ApplicationStatus")'::regprocedure::oid,
     'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
     'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid,
     'public.fill_viewing_waitlist(text)'::regprocedure::oid,

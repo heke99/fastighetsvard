@@ -75,9 +75,9 @@ try {
   const authUserId = randomUUID();
   await observer.query('INSERT INTO auth.users (id,email) VALUES ($1,$2)', [authUserId,`${prefix}@example.invalid`]);
   await observer.query('INSERT INTO public."User" (id,"authUserId","organizationId",email,"isActive") VALUES ($1,$2,$3,$4,true)', [`${prefix}-actor`,authUserId,org,`${prefix}@example.invalid`]);
-  for (const name of ['application','viewing','offer','activation','version','create']) {
+  for (const name of ['application','application-reentry','viewing','offer','activation','version','create']) {
     await observer.query('INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,status,address,city,rent,"availableFrom") VALUES ($1,$2,$3,$4,\'APARTMENT\',\'PUBLISHED\',\'Synthetic\',\'Synthetic\',5000,CURRENT_DATE)', [`${prefix}-${name}-unit`,org,property,name]);
-    if (['application','viewing','offer'].includes(name)) {
+    if (['application','application-reentry','viewing','offer'].includes(name)) {
       await observer.query('INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,rent) VALUES ($1,$2,$3,\'Synthetic listing\',$1,\'Synthetic verification listing\',\'RENTAL\',\'PUBLISHED\',5000)', [`${prefix}-${name}-listing`,org,`${prefix}-${name}-unit`]);
     }
   }
@@ -92,6 +92,38 @@ try {
     assert.ok(value(first).applicationId); assert.equal(second.ok,false); assert.equal(second.code,'23505'); assert.match(second.message,/active_application_exists/);
     const rows = await observer.query('SELECT id FROM public."Application" WHERE "listingId"=$1 AND "mainApplicantPersonId"=$2',[listing,person]);
     assert.equal(rows.rowCount,1);
+  });
+
+  await scenario('application-reentry-parallel', async () => {
+    const listing = `${prefix}-application-reentry-listing`;
+    const relisting = `${prefix}-application-reentry-relisting`;
+    const unit = `${prefix}-application-reentry-unit`;
+    await observer.query(`
+      INSERT INTO public."Listing" (id,"organizationId","unitId",title,slug,description,category,status,rent)
+      VALUES ($1,$2,$3,'Synthetic relisting',$1,'Synthetic verification listing','RENTAL','PUBLISHED',5000)
+    `, [relisting, org, unit]);
+    const submit = (target, applicant) => command(
+      'SELECT public.submit_rental_application($1,$2,\'{}\',$3,$3) AS result',
+      [target, applicant, target],
+    );
+    for (const [applicant, submitFirst] of [[person, true], [secondPerson, false]]) {
+      const { applicationId } = value(await observer.query(submit(listing, applicant)));
+      await observer.query('UPDATE public."Application" SET status=\'NOT_QUALIFIED\' WHERE id=$1', [applicationId]);
+      const reopen = command(
+        "SELECT public.change_application_status($1,'NOT_QUALIFIED','UNDER_REVIEW',NULL) AS result",
+        [applicationId],
+      );
+      const reapply = submit(relisting, applicant);
+      const { first, second } = await contend(submitFirst ? reapply : reopen, submitFirst ? reopen : reapply);
+      assert.equal(second.ok, false);
+      assert.equal(second.code, submitFirst ? 'PT409' : '23505');
+      assert.equal(second.message, submitFirst ? 'application_reopen_conflict' : 'active_application_exists');
+      if (submitFirst) {
+        assert.deepEqual(value(await observer.query(reapply)), value(first));
+      } else {
+        assert.equal(value(first).status, 'UNDER_REVIEW');
+      }
+    }
   });
 
   await scenario('viewing-capacity-parallel', async () => {

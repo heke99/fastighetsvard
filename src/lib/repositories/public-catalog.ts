@@ -363,13 +363,14 @@ export const getCurrentActiveTenancy = cache(async () => {
   return Array.isArray(data) && data.length > 0 ? data[0] as { address: string; city: string } : null;
 });
 
-export async function hasCurrentActiveApplication(listingId: string) {
+export async function getCurrentActiveApplicationId(listingId: string): Promise<string | null> {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("current_person_has_active_application", {
+  const { data, error } = await supabase.rpc("current_person_active_application_id", {
     p_listing_id: listingId,
   });
   if (error) fail("Aktiv ansökan", error);
-  return data === true;
+  if (data === null || (typeof data === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(data))) return data;
+  throw new Error("Ansökans sparade referens kunde inte verifieras.");
 }
 
 export async function listPublicSitemapPaths(): Promise<string[]> {

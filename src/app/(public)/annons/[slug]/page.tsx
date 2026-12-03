@@ -14,7 +14,7 @@ import { ShareListing } from "@/components/ShareListing";
 import { ListingMediaGallery } from "@/components/ListingMediaGallery";
 import { listingMediaOfKind } from "@/lib/listing-image";
 import {
-  hasCurrentActiveApplication,
+  getCurrentActiveApplicationId,
   getCurrentActiveTenancy,
   getPublicListingBySlug,
   isFavoriteListing,
@@ -49,22 +49,24 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
   if (!listing) notFound();
 
   const user = await getCurrentUser();
-  const [isFavorite, activeTenancy, viewingBookings, existingApplication] = user?.personId
+  const [isFavorite, activeTenancy, viewingBookings, existingApplicationId] = user?.personId
     ? await Promise.all([
         isFavoriteListing(user.personId, String(listing.id)),
         getCurrentActiveTenancy(),
         listing.viewings.length ? listMyViewingBookings({ listingId: listing.id }) : [],
-        hasCurrentActiveApplication(String(listing.id)),
+        getCurrentActiveApplicationId(String(listing.id)),
       ] as const)
-    : [false, null, [], false] as const;
+    : [false, null, [], null] as const;
   const bookingByViewing = new Map(viewingBookings.map((booking) => [booking.viewingId, booking] as const));
   const hasActiveContract = Boolean(activeTenancy);
 
   const { unit } = listing;
-  const applicationHref = existingApplication ? "/mina-sidor/ansokningar" : `/annons/${listing.slug}/ansok`;
+  const applicationHref = existingApplicationId
+    ? `/mina-sidor/ansokningar/${encodeURIComponent(existingApplicationId)}`
+    : `/annons/${encodeURIComponent(listing.slug)}/ansok`;
   const deadline = listing.applicationDeadline ? new Date(/(?:Z|[+-]\d\d:\d\d)$/i.test(String(listing.applicationDeadline)) ? listing.applicationDeadline : `${listing.applicationDeadline}Z`).getTime() : null;
   const applicationClosed = deadline !== null && deadline < Date.now();
-  const applicationLabel = existingApplication ? "Visa din ansökan" : applicationActionLabel(listing.category);
+  const applicationLabel = existingApplicationId ? "Visa din ansökan" : applicationActionLabel(listing.category);
   const categoryNavigation = {
     RENTAL: { href: "/lediga-bostader", label: "Lediga bostäder" },
     COMMERCIAL: { href: "/lokaler", label: "Lokaler" },
@@ -133,7 +135,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
       <div className="mb-4 rounded-xl border border-stone-200 bg-white p-4 lg:hidden">
         <p className="mb-2 text-lg font-semibold text-brand-800">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p>
         {listing.applicationDeadline && <p className="mb-3 text-sm text-stone-600">Sista ansökningsdag {formatListingDeadline(listing.applicationDeadline)}</p>}
-        {(!applicationClosed || existingApplication) && <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? applicationLabel : "Logga in för att ansöka"}</Link>}
+        {(!applicationClosed || existingApplicationId) && <Link href={user ? applicationHref : authReturnHref("/logga-in", applicationHref)} className="btn-primary min-h-11 w-full">{user ? applicationLabel : "Logga in för att ansöka"}</Link>}
       </div>
       <div className="relative aspect-[16/8] overflow-hidden rounded-2xl bg-gradient-to-br from-brand-100 to-brand-200">
         {cover ? (
@@ -150,7 +152,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
 
       <section aria-label="Viktig information om objektet" className="mt-4 flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-stone-200 bg-white p-4"><div><p className="text-sm text-stone-600">Pris / hyra</p><p className="font-semibold">{isSale ? `${formatSek(listing.price ?? unit.price)} kr` : `${formatSek(listing.rent ?? unit.rent)} kr/mån`}</p></div>{unit.rooms != null && <div><p className="text-sm text-stone-600">Rum</p><p className="font-semibold">{Number(unit.rooms)}</p></div>}{unit.livingArea != null && <div><p className="text-sm text-stone-600">Yta</p><p className="font-semibold">{Number(unit.livingArea)} m²</p></div>}<div><p className="text-sm text-stone-600">Tillträde</p><p className="font-semibold">{formatDate(listing.moveInDate)}</p></div>{listing.applicationDeadline && <div><p className="text-sm text-stone-600">Sista ansökningsdag</p><p className="font-semibold">{formatListingDeadline(listing.applicationDeadline)}</p></div>}</section>
       {listing.category === "RENTAL" && !applicationClosed && <Link href={"/intresseanmalan?objekt="+encodeURIComponent(listing.slug)} className="btn-secondary mt-4">Anmäl intresse utan konto</Link>}
-      {existingApplication && <p className="mt-4 rounded-lg bg-brand-50 p-3 text-brand-900">Du har redan en pågående ansökan för den här annonsen. <Link href="/mina-sidor/ansokningar" className="inline-flex min-h-11 items-center font-semibold underline">Följ din ansökan</Link></p>}
+      {existingApplicationId && <p className="mt-4 rounded-lg bg-brand-50 p-3 text-brand-900">Du har redan en ansökan för det här objektet. <Link href={applicationHref} className="inline-flex min-h-11 items-center font-semibold underline">Följ din ansökan</Link></p>}
       {applicationClosed && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-amber-900">Sista ansökningsdagen har passerat. Har du redan ansökt kan du följa din ansökan på Mina sidor.</p>}
       <div className="mt-4"><ShareListing title={String(listing.title)} path={`/annons/${encodeURIComponent(listing.slug)}`} /></div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_360px]">
@@ -250,7 +252,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
               </p>
             )}
             <div className="mt-5 flex flex-col gap-2">
-              {(!applicationClosed || existingApplication) && <>
+              {(!applicationClosed || existingApplicationId) && <>
               {user ? (
                 <Link href={applicationHref} className="btn-primary hidden w-full lg:inline-flex">
                   {applicationLabel}

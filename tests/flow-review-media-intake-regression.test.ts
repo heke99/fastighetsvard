@@ -13,8 +13,8 @@ describe("flow review: media and public intake", () => {
     const ui = source("src/components/PublicIntakeForm.tsx");
     expect(ui).toContain("ref={preserveControlledForm}");
     expect(ui).toContain('useActionState(kind==="maintenance"?submitGuestMaintenance:submitGuestInterest');
-    expect(ui).toContain('fieldset disabled={pending || checking || recovered?.status === "error"}');
-    expect(ui).toContain("UnsavedChangesGuard dirty={dirty} busy={pending}");
+    expect(ui).toContain('fieldset disabled={submitting || checking || recovered?.status === "error"}');
+    expect(ui).toContain("UnsavedChangesGuard dirty={dirty} busy={submitting}");
   });
   it("lets administrators filter the maximum accepted interest budget", () => {
     expect(source("src/app/admin/intresseanmalningar/page.tsx")).toContain('max="1000000" defaultValue={budget}');

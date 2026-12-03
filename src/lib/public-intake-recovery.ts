@@ -24,13 +24,22 @@ export function issueIntakeRecoveryProof(kind: IntakeKind, brand: string, operat
   return digest ? `${expiresAt}.${digest.toString("hex")}` : undefined;
 }
 
-export function verifyIntakeRecoveryProof(kind: IntakeKind, brand: string, operationId: unknown, proof: unknown): operationId is string {
+function authenticatedExpiry(kind: IntakeKind, brand: string, operationId: unknown, proof: unknown): number | null {
   if (typeof operationId !== "string" || !/^[\da-f-]{36}$/i.test(operationId) ||
-      typeof proof !== "string" || !/^\d{13}\.[\da-f]{64}$/.test(proof)) return false;
+      typeof proof !== "string" || !/^\d{13}\.[\da-f]{64}$/.test(proof)) return null;
   const [expires, supplied] = proof.split(".");
   const expiresAt = Number(expires);
-  const now = Date.now();
-  if (expiresAt <= now || expiresAt > now + validityMs) return false;
+  if (expiresAt > Date.now() + validityMs) return null;
   const digest = signature(kind, brand, operationId, expiresAt);
-  return digest !== null && timingSafeEqual(digest, Buffer.from(supplied, "hex"));
+  return digest && timingSafeEqual(digest, Buffer.from(supplied, "hex")) ? expiresAt : null;
+}
+
+export function verifyIntakeRecoveryProof(kind: IntakeKind, brand: string, operationId: unknown, proof: unknown): operationId is string {
+  const expiresAt = authenticatedExpiry(kind, brand, operationId, proof);
+  return expiresAt !== null && expiresAt > Date.now();
+}
+
+/** Prove ownership of the original form. The action must still reject saved intakes. */
+export function verifyIntakeRenewalProof(kind: IntakeKind, brand: string, operationId: unknown, proof: unknown): operationId is string {
+  return authenticatedExpiry(kind, brand, operationId, proof) !== null;
 }

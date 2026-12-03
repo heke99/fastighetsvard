@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EmergencyContact } from "@/components/EmergencyContact";
 import { PublicIntakeForm } from "@/components/PublicIntakeForm";
 import Link from "next/link";
 import { getBranding } from "@/lib/branding";
@@ -18,6 +19,10 @@ export default async function PublicMaintenancePage() {
       <p className="mt-2 text-stone-600">
         Är något fel i din bostad, lokal eller fastighet? Beskriv felet i formuläret
         så hjälper vi dig att få det åtgärdat så snart som möjligt.
+      </p>
+      <p className="mt-3 text-sm text-stone-700">
+        <strong>Vid akuta fastighetsfel, vänta inte på svar från formuläret.</strong>{" "}
+        <EmergencyContact />
       </p>
 
       <PublicIntakeForm kind="maintenance" operationId={operationId} recoveryProof={issueIntakeRecoveryProof("maintenance", getBranding().brandSlug, operationId)} />

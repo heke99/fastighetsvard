@@ -28,6 +28,18 @@ for (const [path, heading] of pages) {
         console.error("Startsidan ska visa alla fyra herobilder utan bildspelskontroller");
         failed = true;
       }
+      const quickLinks = html.match(/<section\b[^>]*aria-label="Snabblänkar"[^>]*>[\s\S]*?<\/section>/)?.[0];
+      const maintenanceLink = quickLinks?.match(/<a\b[^>]*href="\/felanmalan"[^>]*>[\s\S]*?<\/a>/)?.[0];
+      if (!maintenanceLink?.includes("Anmäl fel i ditt boende</span>")) { console.error("Startsidans felanmälningslänk ska visa den korta beskrivningen"); failed = true; }
+    }
+    if (path === "/felanmalan") {
+      const guidance = html.indexOf("Vid akuta fastighetsfel");
+      const emergencyPhone = html.indexOf('href="tel:112"', guidance);
+      const guestForm = html.indexOf('name="operationId"');
+      if (guidance < 0 || emergencyPhone < guidance || guestForm < emergencyPhone) {
+        console.error("Publik felanmälan ska visa akutvägledning före formuläret");
+        failed = true;
+      }
     }
     if (path === "/bildkallor" && (!["Jan Andersson (Janbanananas)","Dvortygirl","Thuresson","Fanny Schertzer","creativecommons.org/licenses/by/4.0/","creativecommons.org/licenses/by-sa/3.0/","creativecommons.org/licenses/by-sa/2.5/","commons.wikimedia.org/wiki/File:","Bearbetad bild"].every(value=>html.includes(value)) || (html.match(/<figure\b/g)||[]).length!==4)) { console.error("Fullständig bildattribution saknas"); failed = true; }
     if (path === "/kontakt") {

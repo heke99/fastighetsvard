@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserSession } from "@/lib/auth";
+import { MAX_APPLICATION_MONTHLY_INCOME } from "@/lib/application-income";
 import { submitApplication } from "@/lib/services/applications";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -11,6 +12,15 @@ export interface ApplicationFormState {
   message?: string;
   fieldErrors?: Record<string, string>;
 }
+
+const unavailableSession: ApplicationFormState = {
+  status: "error",
+  message: "Behörigheten kunde inte verifieras just nu. Uppgifterna finns kvar här. Försök igen om en stund.",
+};
+const missingSession: ApplicationFormState = {
+  status: "error",
+  message: "Din session har gått ut. Logga in igen för att skicka ansökan. Uppgifterna finns kvar här.",
+};
 
 const shortAnswer = z.string().trim().max(500, "Högst 500 tecken.").optional();
 const longAnswer = z.string().trim().max(4000, "Högst 4 000 tecken.").optional();
@@ -43,8 +53,9 @@ const commercialSchema = schema.pick({listingId:true,slug:true,idempotencyKey:tr
 });
 
 export async function submitCommercialApplicationAction(_prev: ApplicationFormState, formData: FormData): Promise<ApplicationFormState> {
-  const user = await getCurrentUser();
-  if (!user?.personId || !user.organizationId) return {status:"error",message:"Din session har gått ut. Logga in igen för att skicka ansökan. Uppgifterna finns kvar här."};
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable") return unavailableSession;
+  if (!user?.personId || !user.organizationId) return missingSession;
   const parsed = commercialSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return {status:"error",message:"Kontrollera fälten nedan.",fieldErrors:Object.fromEntries(parsed.error.issues.map(issue=>[issue.path.join("."),issue.message]))};
   const data = parsed.data;
@@ -66,10 +77,9 @@ export async function submitApplicationAction(
   _prev: ApplicationFormState,
   formData: FormData
 ): Promise<ApplicationFormState> {
-  const user = await getCurrentUser();
-  if (!user?.personId || !user.organizationId) {
-    return { status: "error", message: "Din session har gått ut. Logga in igen för att skicka ansökan. Uppgifterna finns kvar här." };
-  }
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable") return unavailableSession;
+  if (!user?.personId || !user.organizationId) return missingSession;
 
   const raw = Object.fromEntries(formData.entries());
   const parsed = schema.safeParse(raw);
@@ -83,7 +93,7 @@ export async function submitApplicationAction(
   const data = parsed.data;
   const incomeText = data.monthlyIncome.trim().replace(",", ".");
   const income = /^\d+(?:\.\d{1,2})?$/.test(incomeText) ? Number(incomeText) : NaN;
-  if (!Number.isFinite(income) || income < 0 || income > 999_999_999.99) {
+  if (!Number.isFinite(income) || income < 0 || income > MAX_APPLICATION_MONTHLY_INCOME) {
     return {
       status: "error",
       message: "Kontrollera fälten nedan.",

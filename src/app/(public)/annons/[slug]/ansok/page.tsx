@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { authReturnHref } from "@/lib/auth-return";
 import {
+  getCurrentActiveApplicationId,
   getCurrentActiveTenancy,
   getPublicListingBySlug,
-  hasCurrentActiveApplication,
 } from "@/lib/repositories/public-catalog";
 import { getMyApplicationPrefill } from "@/lib/repositories/application-prefill";
 import { ApplicationForm } from "./ApplicationForm";
@@ -19,16 +20,16 @@ export default async function ApplyPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const user = await getCurrentUser();
-  if (!user) redirect(`/logga-in?next=/annons/${slug}/ansok`);
+  const user = await getCurrentUser({ onUnavailable: "throw" });
+  if (!user) redirect(authReturnHref("/logga-in", `/annons/${encodeURIComponent(slug)}/ansok`));
   if (!user.personId) redirect("/mina-sidor/profil?komplettera=1");
 
   const listing = await getPublicListingBySlug(slug);
   if (!listing) notFound();
 
-  const [activeContract, existingApplication, prefill] = await Promise.all([
+  const [activeContract, existingApplicationId, prefill] = await Promise.all([
     listing.category === "RENTAL" ? getCurrentActiveTenancy() : null,
-    hasCurrentActiveApplication(String(listing.id)),
+    getCurrentActiveApplicationId(String(listing.id)),
     listing.category === "RENTAL" ? getMyApplicationPrefill() : null,
   ]);
 
@@ -46,13 +47,12 @@ export default async function ApplyPage({
         {listing.unit.address}, {listing.unit.city}
       </p>
 
-      {existingApplication ? (
+      {existingApplicationId ? (
         <div className="card mt-6 p-6">
-          <p className="font-semibold text-stone-900">Du har redan en pågående ansökan för den här annonsen.</p>
+          <p className="font-semibold text-stone-900">Du har redan en ansökan för det här objektet.</p>
           <p className="mt-1 text-sm text-stone-600">
-            Du kan följa din ansökan under{" "}
-            <Link href="/mina-sidor/ansokningar" className="font-medium text-brand-700 underline">
-              Mina ansökningar
+            <Link href={`/mina-sidor/ansokningar/${encodeURIComponent(existingApplicationId)}`} className="font-medium text-brand-700 underline">
+              Visa din ansökan
             </Link>.
           </p>
         </div>

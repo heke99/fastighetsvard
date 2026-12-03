@@ -62,6 +62,7 @@ const postLockAuthenticatedRpcNames = new Set([
   // 20260814094000_notes_and_media_lifecycle.sql.
   "note_entity_permission",
   "current_person_active_application_count",
+  "current_person_active_application_id",
   "current_person_application_detail",
   "current_person_viewing_bookings",
   "run_admin_move_workflow",

@@ -1,11 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
 import Link from "next/link";
 import type { IntakeKind, PublicIntakeState } from "@/lib/public-intake";
-import { recoverGuestIntake, submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/intake-actions";
+import { recoverGuestIntake, renewGuestIntakeRecoveryProof, submitGuestMaintenance, submitGuestInterest } from "@/app/(public)/intake-actions";
 
 type Recovery = { id: string; proof?: string };
 
@@ -20,6 +20,11 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [recovered, setRecovered] = useState<PublicIntakeState | null>(null);
   const [checking, setChecking] = useState(false);
+  const [renewing, setRenewing] = useState(false);
+  const [renewalError, setRenewalError] = useState("");
+  const renewalPending = useRef(false);
+  const renewedProof = useRef<Recovery | null>(null);
+  const submitting = pending || renewing;
   useEffect(() => {
     let previous: Recovery;
     try {
@@ -52,7 +57,46 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
     try { sessionStorage.removeItem(recoveryKey); } catch { /* Storage is optional. */ }
     window.location.reload();
   }
-  useEffect(() => { if (state.status === "error") feedback.current?.focus(); }, [state]);
+
+  function rememberIntake(value: Recovery) {
+    try { sessionStorage.setItem(recoveryKey, JSON.stringify(value)); } catch { /* Storage is optional. */ }
+  }
+
+  function prepareIntake(event: FormEvent<HTMLFormElement>) {
+    if (renewalPending.current) {
+      event.preventDefault();
+      return;
+    }
+    const original = recovery ?? { id: operationId, proof: recoveryProof };
+    const current = renewedProof.current?.id === original.id ? renewedProof.current : original;
+    setRenewalError("");
+    if (!current.proof || Number(current.proof.split(".", 1)[0]) > Date.now() + 60_000) {
+      rememberIntake(current);
+      return;
+    }
+
+    event.preventDefault();
+    const form = event.currentTarget;
+    // Capture the enabled fields before showing the pending state.
+    const data = new FormData(form);
+    renewalPending.current = true;
+    setRenewing(true);
+    void renewGuestIntakeRecoveryProof(kind, current.id, current.proof).then(proof => {
+      if (!form.isConnected) return;
+      if (!proof) throw new Error("intake_recovery_renewal_failed");
+      const updated = { id: current.id, proof };
+      renewedProof.current = updated;
+      rememberIntake(updated);
+      startTransition(() => action(data));
+    }).catch(() => {
+      if (form.isConnected) setRenewalError("Kvittensen kunde inte förberedas. Dina uppgifter finns kvar. Försök igen eller kontakta oss om du redan skickat anmälan.");
+    }).finally(() => {
+      renewalPending.current = false;
+      if (form.isConnected) setRenewing(false);
+    });
+  }
+
+  useEffect(() => { if (state.status === "error" || renewalError) feedback.current?.focus(); }, [state, renewalError]);
   const [commonArea, setCommonArea] = useState("no");
   const [values, setValues] = useState<Record<string,string>>({});
   const set = (name:string,value:string) => setValues(previous=>({...previous,[name]:value}));
@@ -62,25 +106,23 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
   const select = (name:string,label:string,options:string[]) => <div><label className="label" htmlFor={name}>{label}</label><select id={name} name={name} className="input" required={name==="city"} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined} value={values[name]??""} onChange={e=>set(name,e.target.value)}>{options.map(option=><option key={option} value={option}>{option||"Välj / inget önskemål"}</option>)}</select>{error(name)}</div>;
   const receipt = state.status === "saved" ? state : recovered;
   if(receipt?.status==="saved") return <section role="status" className="card mt-6 space-y-3 p-6"><h2 className="text-xl font-bold text-brand-800">{receipt.message}</h2><p className="break-all">Referens: {receipt.reference}</p><p>Vi kontaktar dig via uppgifterna du har lämnat. En bekräftelse på din anmälan skickas separat med e-post och kan därför dröja.</p><Link className="btn-primary" href="/">Till startsidan</Link><button type="button" className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button></section>;
-  return <form ref={preserveControlledForm} action={action} aria-busy={pending || checking} onSubmitCapture={() => {
-    try { sessionStorage.setItem(recoveryKey, JSON.stringify(recovery ?? { id: operationId, proof: recoveryProof })); } catch { /* Storage is optional. */ }
-  }} onChange={() => setDirty(true)} className="card mt-6 space-y-5 p-5 sm:p-7">
-    <UnsavedChangesGuard dirty={dirty} busy={pending} />
+  return <form ref={preserveControlledForm} action={action} aria-busy={submitting || checking} onSubmitCapture={prepareIntake} onChange={() => setDirty(true)} className="card mt-6 space-y-5 p-5 sm:p-7">
+    <UnsavedChangesGuard dirty={dirty} busy={submitting} />
     <input type="hidden" name="operationId" value={recovery?.id ?? operationId}/><div className="hidden" aria-hidden="true"><label htmlFor="website">Webbplats (lämnas tom)</label><input id="website" name="website" tabIndex={-1} autoComplete="off" defaultValue=""/></div>
-    {state.status==="error"&&<p ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{state.message}</p>}
+    {(renewalError || state.status === "error") && <p ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{renewalError || state.message}</p>}
     {checking && <p role="status">Kontrollerar tidigare inskick …</p>}
     {recovered?.status === "error" && <p role="alert">{recovered.message}</p>}
     {recovery && recovered?.status === "idle" && <p role="status">Vi hittade ingen kvittens. Fyll i samma uppgifter om du vill försöka igen.</p>}
-    <fieldset disabled={pending || checking || recovered?.status === "error"} className="contents">
+    <fieldset disabled={submitting || checking || recovered?.status === "error"} className="contents">
     <p className="text-sm text-stone-600">{kind==="interest" && "Du behöver inget konto. "}Fyll i alla fält som är markerade med *.</p>
     {input("name","Namn *",{required:true,maxLength:150,autoComplete:"name"})}
     <div className="grid gap-4 sm:grid-cols-2">{input("email","E-post *",{required:true,type:"email",maxLength:254,autoComplete:"email"})}{input("phone","Telefonnummer *",{required:true,type:"tel",maxLength:40,autoComplete:"tel"})}</div>
     {kind==="maintenance" ? <>
       {input("address","Gatuadress *",{required:true,maxLength:200,autoComplete:"street-address"})}
       {input("city","Ort *",{required:true,maxLength:100,autoComplete:"address-level2"})}
-      <fieldset><legend className="label">Var finns felet?</legend><div className="flex flex-wrap gap-4">{[["no","Lägenhet eller lokal"],["yes","Gemensamt utrymme"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input type="radio" name="commonArea" value={value} checked={commonArea===value} onChange={()=>setCommonArea(value)}/>{label}</label>)}</div></fieldset>
+      <fieldset aria-describedby={state.fields?.commonArea ? "err-commonArea" : undefined}><legend className="label">Var finns felet?</legend><div className="flex flex-wrap gap-4">{[["no","Lägenhet eller lokal"],["yes","Gemensamt utrymme"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input type="radio" name="commonArea" value={value} checked={commonArea===value} onChange={()=>setCommonArea(value)}/>{label}</label>)}</div>{error("commonArea")}</fieldset>
       {commonArea==="no"?input("apartmentNumber","Lägenhets- eller objektnummer *",{required:true,maxLength:40}):<input type="hidden" name="apartmentNumber" value=""/>}
-      <fieldset><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
+      <fieldset aria-describedby={state.fields?.masterKey ? "err-masterKey" : undefined}><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
       {textarea("description","Beskriv vad som är fel *",true,4000)}
     </>:<>
       <input type="hidden" name="listingSlug" value={listingSlug}/>
@@ -95,7 +137,7 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
     </>}
     <p className="text-sm text-stone-600">Vi använder uppgifterna för att hantera din anmälan. Läs vår <Link href="/integritetspolicy" className="underline">integritetspolicy</Link>. Ta inte med personnummer eller känsliga uppgifter i din beskrivning.</p>
     </fieldset>
-    <button type="submit" disabled={pending || checking || recovered?.status === "error"} className="btn-primary w-full sm:w-auto">{pending?"Skickar…":kind==="maintenance"?"Skicka felanmälan":"Skicka intresseanmälan"}</button>
-    {recovery && !checking && <button type="button" className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button>}
+    <button type="submit" disabled={submitting || checking || recovered?.status === "error"} className="btn-primary w-full sm:w-auto">{submitting?"Skickar…":kind==="maintenance"?"Skicka felanmälan":"Skicka intresseanmälan"}</button>
+    {recovery && !checking && <button type="button" disabled={submitting} className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button>}
   </form>;
 }

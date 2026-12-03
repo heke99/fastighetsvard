@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import { createSigningPdfFixture } from "./fixtures/signing-pdf.mjs";
 /** Synthetic, disposable loopback browser fixtures; never a hosted database. */
 export async function verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql }) {
   await verifyGuestMaintenanceReceipt({ app, admin });
+  await verifyGuestMaintenanceReceipt({ app, admin, expireBeforeSubmit: true });
   await verifyGuestMaintenanceAdmin({ app, admin, createAccount, runFixtureSql });
   await verifyListingCreationJourney({ app, admin, createAccount, runFixtureSql });
   const origin = new URL(app);
@@ -462,13 +463,22 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(personError,null);assert.equal(person.organizationId,org);
     await visit(other,publicPath+"/ansok");
     await other.locator('select[name="employment"]').selectOption("student");
-    await other.locator('input[name="monthlyIncome"]').fill("30000");
+    const monthlyIncome=other.locator('input[name="monthlyIncome"]');
+    await monthlyIncome.fill("100000001");
+    assert.equal(await monthlyIncome.evaluate(input=>input.validity.rangeOverflow),true,"Income above the SQL limit must be rejected in the form");
+    await monthlyIncome.fill("30000");
     await other.locator('input[name="consent"]').check();
     await other.getByRole("button",{name:"Skicka ansökan",exact:true}).click();
     const appFilter='"listingId"='+q(listing)+' AND "mainApplicantPersonId"='+q(person.id);
     const application=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Application" WHERE '+appFilter),v=>Boolean(v),"Application persisted");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Application" WHERE '+appFilter),"1");
     await other.waitForURL(/\/mina-sidor\/ansokningar\?skickad=/);
+    await visit(other,publicPath);
+    const applicationLink=other.getByRole("link",{name:"Visa din ansökan",exact:true}).first();
+    const portalDetail="/mina-sidor/ansokningar/"+encodeURIComponent(application);
+    assert.equal(await applicationLink.getAttribute("href"),portalDetail);
+    await applicationLink.click();
+    await other.waitForURL(app+portalDetail);
     const detail="/admin/ansokningar/"+encodeURIComponent(application);
     const appStatus=()=>runFixtureSql('SELECT status FROM public."Application" WHERE id='+q(application));
     assert.equal(appStatus(),"SUBMITTED");
@@ -637,7 +647,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
   }finally{for(const context of contexts)await context.close();await browser.close();rmSync(mediaDirectory,{recursive:true,force:true});}
 }
 
-export async function verifyGuestMaintenanceReceipt({ app, admin }) {
+export async function verifyGuestMaintenanceReceipt({ app, admin, expireBeforeSubmit = false }) {
   const origin = new URL(app);
   assert.equal(origin.protocol, "http:");
   assert.equal(origin.hostname, "127.0.0.1");
@@ -645,7 +655,26 @@ export async function verifyGuestMaintenanceReceipt({ app, admin }) {
   try {
     const page = await browser.newPage({ locale: "sv-SE" });
     const path = origin.origin + "/felanmalan";
+    let expiredProof;
+    if (expireBeforeSubmit) {
+      const key = process.env.APP_ENCRYPTION_KEY;
+      assert.match(key ?? "", /^[a-f0-9]{64}$/i, "Use a valid synthetic encryption key for the loopback fixture");
+      const brand = process.env.BRAND_SLUG?.trim() || "faddebo";
+      await page.route(path, async route => {
+        const document = await route.fetch();
+        const html = await document.text();
+        const operationId = html.match(/name="operationId" value="([a-f0-9-]{36})"/i)?.[1];
+        const originalProof = html.match(/recoveryProof\\":\\"(\d{13}\.[a-f0-9]{64})/i)?.[1];
+        if (!operationId || !originalProof) return route.fulfill({ response: document });
+        const expiry = Date.now() - 60 * 60 * 1000;
+        const signature = createHmac("sha256", Buffer.from(key, "hex"))
+          .update(JSON.stringify(["guest-maintenance-receipt", brand, operationId, expiry])).digest("hex");
+        expiredProof = `${expiry}.${signature}`;
+        await route.fulfill({ response: document, body: html.replace(originalProof, expiredProof) });
+      }, { times: 1 });
+    }
     await page.goto(path, { waitUntil: "networkidle" });
+    if (expireBeforeSubmit) assert.ok(expiredProof, "The browser loaded a genuine but expired recovery proof");
     const email = `guest-${randomUUID()}@example.test`;
     const operationId = await page.locator('input[name="operationId"]').inputValue();
     await page.getByLabel("Namn *", { exact: true }).fill("Syntetisk gäst");
@@ -665,7 +694,9 @@ export async function verifyGuestMaintenanceReceipt({ app, admin }) {
     let rejectLost;
     const lost = new Promise((resolve, reject) => { acknowledgeLost = resolve; rejectLost = reject; });
     const loseResponse = async route => {
-      if (route.request().method() !== "POST" || !route.request().headers()["next-action"]) return route.continue();
+      const request = route.request();
+      if (request.method() !== "POST" || !request.headers()["next-action"] ||
+        !request.headers()["content-type"]?.startsWith("multipart/form-data")) return route.continue();
       try {
         const original = await route.fetch();
         assert.equal(original.status(), 200);
@@ -689,6 +720,10 @@ export async function verifyGuestMaintenanceReceipt({ app, admin }) {
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("faddebo:guest-maintenance") ?? "null"));
     assert.deepEqual(Object.keys(saved).sort(), ["id", "proof"]);
     assert.equal(saved.id, operationId);
+    if (expireBeforeSubmit) {
+      assert.notEqual(saved.proof, expiredProof, "The refreshed proof was saved before the lost response");
+      assert.ok(Number(saved.proof.split(".")[0]) > Date.now());
+    }
     const request = await admin.from("MaintenanceRequest").select("requestNumber").eq("id", recorded.maintenanceRequestId).single();
     assert.equal(request.error, null);
     await page.reload({ waitUntil: "networkidle" });
@@ -706,6 +741,7 @@ export async function verifyGuestMaintenanceReceipt({ app, admin }) {
     await page.getByRole("button", { name: "Skicka felanmälan", exact: true }).waitFor();
     await page.waitForFunction(() => sessionStorage.getItem("faddebo:guest-maintenance") === null);
     assert.notEqual(await page.locator('input[name="operationId"]').inputValue(), operationId);
+    if (expireBeforeSubmit) console.log("FV-GR-125 browser: an expired tab saved one case and recovered its receipt after losing the response");
   } finally {
     await browser.close();
   }

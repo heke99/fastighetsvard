@@ -25,3 +25,18 @@ I [CI-körningen för PR #96](https://github.com/heke99/fastighetsvard/actions/r
 `listAdminMaintenance` försöker läsa det enskilda ärendet en gång till efter ett nätverksfel, HTTP 502–504 eller PostgreSQL 57014. Samma roll, ärende och filter används i nästa anrop. En personfiltrerad läsning körs en gång eftersom den kan skriva åtkomstlogg. Ett kvarstående fel loggas med status och kod. Ingen databasmigration behövs.
 
 Med ett injicerat HTTP 502 följt av riktig lokal PostgREST visade Chromium det sparade gästärendet för en inloggad ägare. Flödet sökte över två sidor, kopplade vald fastighet och lägenhet och köade gästsvar. Ett kvarstående 502 visade felsidan efter exakt två försök. `verify_maintenance_staff_state.sql`, `verify_public_guest_intake.sql` och `verify_guest_maintenance_reply.sql` passerade lokalt, liksom 39 fokuserade enhetstester, typkontroll och lint. Det ordinarie webbläsarprovet skiljer nu på omdirigering, felsida och saknat ärende innan det använder fastighetssökningen.
+
+## FV-GR-123 jourväg och FV-GR-124 fältfel i publika formulär
+
+Den publika felanmälan visar jourvägledningen före formuläret med samma
+`EmergencyContact` som Mina sidor och kontaktsidan. Texten är en del av
+sidans introduktion. Formulären för felanmälan och intresseanmälan ger
+fältanpassade svenska meddelanden från en bestämd lista för respektive schema.
+Interna fältnamn och råa valideringsmeddelanden skickas inte som fältfeedback.
+Radioalternativens meddelanden kopplas till respektive fältgrupp.
+
+29 riktade tester passerade lokalt. De visar rätt jourlänk och nödnummer före
+formuläret samt svenska fel för ogiltigt telefonnummer, för kort beskrivning,
+saknat nyckelval och fel i intresseformuläret. Valideringsfelen uppstår före
+databasanrop. Ingen migration krävs. Kör samlat produktionsbygge och granska
+den publika sidan efter integration med kvittensändringen.

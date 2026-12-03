@@ -1,15 +1,15 @@
 "use server";
 
-import { verifyIntakeRecoveryProof } from "@/lib/public-intake-recovery";
+import { issueIntakeRecoveryProof, verifyIntakeRecoveryProof, verifyIntakeRenewalProof } from "@/lib/public-intake-recovery";
 import { createHash } from "node:crypto";
 import { getClientIp } from "@/lib/auth";
 import { getBranding } from "@/lib/branding";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { maintenanceIntakeSchema, interestIntakeSchema, type IntakeKind, type PublicIntakeState } from "@/lib/public-intake";
+import { maintenanceIntakeSchema, interestIntakeSchema, publicIntakeFieldErrors, type IntakeKind, type PublicIntakeState } from "@/lib/public-intake";
 
 async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeState> {
   const parsed = (kind === "maintenance" ? maintenanceIntakeSchema : interestIntakeSchema).safeParse(Object.fromEntries(form.entries()));
-  if (!parsed.success) return { status: "error", message: "Kontrollera uppgifterna och försök igen.", fields: Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0]), "Kontrollera fältet."])) };
+  if (!parsed.success) return { status: "error", message: "Kontrollera uppgifterna och försök igen.", fields: publicIntakeFieldErrors(kind, parsed.error.issues) };
   const { operationId, website: _honeypot, ...raw } = parsed.data;
   const payload = { ...raw, ...("commonArea" in raw ? { commonArea: raw.commonArea === "yes" } : {}) };
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -58,6 +58,33 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
 export async function submitGuestMaintenance(_previous:PublicIntakeState,form:FormData):Promise<PublicIntakeState>{return submit("maintenance",form);}
 export async function submitGuestInterest(_previous:PublicIntakeState,form:FormData):Promise<PublicIntakeState>{return submit("interest",form);}
 
+async function loadActiveBrand(admin: ReturnType<typeof createAdminClient>, brandSlug: string) {
+  const { data, error } = await admin.from("Brand")
+    .select("id,organizationId").eq("slug", brandSlug).eq("status", "ACTIVE").maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function renewGuestIntakeRecoveryProof(kind: IntakeKind, operationId: string, proof: string): Promise<string | null> {
+  if (kind !== "maintenance" && kind !== "interest") return null;
+  const brandSlug = getBranding().brandSlug;
+  if (!verifyIntakeRenewalProof(kind, brandSlug, operationId, proof)) return null;
+
+  try {
+    const admin = createAdminClient();
+    const brand = await loadActiveBrand(admin, brandSlug);
+    if (!brand) return null;
+    const { data: saved, error } = await admin.from("PublicIntake").select("id")
+      .eq("brandId", brand.id).eq("organizationId", brand.organizationId)
+      .eq("kind", kind).eq("operationId", operationId).maybeSingle();
+    // Renewal applies to an open, unsent form. A saved receipt keeps its original expiry.
+    if (error) return null;
+    if (saved !== null) return verifyIntakeRecoveryProof(kind, brandSlug, operationId, proof) ? proof : null;
+    return issueIntakeRecoveryProof(kind, brandSlug, operationId) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export async function recoverGuestIntake(kind: IntakeKind, operationId: string, proof: string): Promise<PublicIntakeState | null> {
   if (kind !== "maintenance" && kind !== "interest") return null;
@@ -66,9 +93,7 @@ export async function recoverGuestIntake(kind: IntakeKind, operationId: string, 
 
   try {
     const admin = createAdminClient();
-    const { data: brand, error: brandError } = await admin.from("Brand")
-      .select("id,organizationId").eq("slug", brandSlug).eq("status", "ACTIVE").maybeSingle();
-    if (brandError) throw brandError;
+    const brand = await loadActiveBrand(admin, brandSlug);
     if (!brand) return { status: "idle" };
 
     const { data: intake, error: intakeError } = await admin.from("PublicIntake")

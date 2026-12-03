@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { submitApplicationAction } from "@/app/(public)/annons/[slug]/ansok/actions";
+import {
+  submitApplicationAction,
+  submitCommercialApplicationAction,
+} from "@/app/(public)/annons/[slug]/ansok/actions";
 
-const { submit } = vi.hoisted(() => ({ submit: vi.fn() }));
+const { session, submit } = vi.hoisted(() => ({ session: vi.fn(), submit: vi.fn() }));
 
 vi.mock("@/lib/auth", () => ({
-  getCurrentUser: async () => ({ organizationId: "test-org", personId: "test-person" }),
+  getCurrentUserSession: session,
 }));
 
 vi.mock("@/lib/services/applications", () => ({ submitApplication: submit }));
@@ -26,9 +29,33 @@ function validForm() {
   return form;
 }
 
-describe("rental application form submission", () => {
-  beforeEach(() => { submit.mockReset(); submit.mockResolvedValue({applicationId:"saved-app"}); });
+beforeEach(() => {
+  session.mockReset().mockResolvedValue({
+    status: "authenticated",
+    user: { organizationId: "test-org", personId: "test-person" },
+  });
+  submit.mockReset().mockResolvedValue({ applicationId: "saved-app" });
+});
 
+it.each([
+  ["rental", submitApplicationAction],
+  ["commercial", submitCommercialApplicationAction],
+] as const)("%s application distinguishes an unavailable session from an expired one", async (_category, action) => {
+  session.mockResolvedValueOnce({ status: "unavailable" }).mockResolvedValueOnce({ status: "unauthenticated" });
+  const form = validForm();
+
+  expect(await action({ status: "idle" }, form)).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("Uppgifterna finns kvar här"),
+  });
+  expect(await action({ status: "idle" }, form)).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("Logga in"),
+  });
+  expect(submit).not.toHaveBeenCalled();
+});
+
+describe("rental application form submission", () => {
   it.each([
     [undefined, false],
     ["1", true],
@@ -39,6 +66,23 @@ describe("rental application form submission", () => {
       "/mina-sidor/ansokningar?skickad=saved-app"
     );
     expect(submit).toHaveBeenCalledWith("test-org", expect.objectContaining({ isInternalTransfer: expected }));
+  });
+
+  it("accepts the database maximum monthly income", async () => {
+    const form = validForm();
+    form.set("monthlyIncome", "100000000");
+    await expect(submitApplicationAction({ status: "idle" }, form)).rejects.toThrow("skickad=saved-app");
+    expect(submit).toHaveBeenCalledWith("test-org", expect.objectContaining({ monthlyIncome: 100_000_000 }));
+  });
+
+  it("rejects income one öre over the database maximum before submission", async () => {
+    const form = validForm();
+    form.set("monthlyIncome", "100000000,01");
+    expect(await submitApplicationAction({ status: "idle" }, form)).toMatchObject({
+      status: "error",
+      fieldErrors: { monthlyIncome: expect.any(String) },
+    });
+    expect(submit).not.toHaveBeenCalled();
   });
 });
 

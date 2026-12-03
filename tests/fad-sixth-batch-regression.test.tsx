@@ -15,7 +15,7 @@ import { invoiceBalance } from "@/lib/invoice-money";
 import { parseWorkReport } from "@/lib/work-report";
 const mocks=vi.hoisted(()=>({listing:vi.fn(),favorites:vi.fn()}));
 vi.mock("@/lib/auth",()=>({getCurrentUser:async()=>({personId:"person"})}));
-vi.mock("@/lib/repositories/public-catalog",()=>({getPublicListingBySlug:mocks.listing,listPortalFavorites:mocks.favorites,hasCurrentActiveApplication:vi.fn(),getCurrentActiveTenancy:vi.fn(),isFavoriteListing:vi.fn()}));
+vi.mock("@/lib/repositories/public-catalog",()=>({getPublicListingBySlug:mocks.listing,listPortalFavorites:mocks.favorites,getCurrentActiveApplicationId:vi.fn(),getCurrentActiveTenancy:vi.fn(),isFavoriteListing:vi.fn()}));
 vi.mock("@/lib/repositories/portal-records",()=>({listMyViewingBookings:vi.fn()}));
 vi.mock("@/components/FavoriteButton",()=>({FavoriteButton:({listingId,removeOnly}:{listingId:string;removeOnly?:boolean})=>React.createElement("button",{"data-listing":listingId},removeOnly?"Ta bort":"Spara")}));
 vi.mock("@/app/(portal)/mina-sidor/ansokningar/OfferResponseForm",()=>({OfferResponseForm:({offerId}:{offerId:string})=>React.createElement("button",null,offerId)}));

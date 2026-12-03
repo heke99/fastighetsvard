@@ -2,6 +2,41 @@ import { z } from "zod";
 
 export const intakeKinds = ["maintenance", "interest"] as const;
 export type IntakeKind = (typeof intakeKinds)[number];
+const maintenanceDescriptionLength = { min: 10, max: 4000 };
+
+const contactFieldErrors = {
+  name: "Ange ditt namn med minst två tecken.",
+  email: "Ange en giltig e-postadress.",
+  phone: "Ange ett telefonnummer med 5–15 siffror.",
+};
+const intakeFieldErrors: Record<IntakeKind, Record<string, string>> = {
+  maintenance: {
+    ...contactFieldErrors,
+    city: "Ange orten där felet finns.",
+    address: "Ange gatuadressen där felet finns.",
+    apartmentNumber: "Ange lägenhets- eller objektnumret med högst 40 tecken.",
+    commonArea: "Välj var felet finns.",
+    masterKey: "Välj Ja eller Nej.",
+    description: `Beskriv felet med ${maintenanceDescriptionLength.min}–4 000 tecken.`,
+  },
+  interest: {
+    ...contactFieldErrors,
+    city: "Välj en ort eller Valfri ort.",
+    rooms: "Välj antal rum eller lämna fältet tomt.",
+    maxRent: "Ange ett helt belopp mellan 0 och 1 000 000 kronor.",
+    moveIn: "Ange när du vill flytta med högst 40 tecken.",
+    householdSize: "Ange ett helt antal mellan 1 och 30 personer.",
+    wishes: "Beskriv dina önskemål med högst 2 000 tecken.",
+  },
+};
+
+export function publicIntakeFieldErrors(kind: IntakeKind, issues: ReadonlyArray<{ path: readonly PropertyKey[] }>) {
+  const messages = intakeFieldErrors[kind];
+  return Object.fromEntries(issues.flatMap(({ path: [field] }) =>
+    typeof field === "string" && Object.hasOwn(messages, field) ? [[field, messages[field]]] : [],
+  ));
+}
+
 const common = z.object({
   operationId: z.string().uuid(),
   name: z.string().trim().min(2).max(150),
@@ -15,7 +50,7 @@ export const maintenanceIntakeSchema = common.extend({
   apartmentNumber: z.string().trim().max(40),
   commonArea: z.enum(["yes","no"]),
   masterKey: z.enum(["yes","no"]),
-  description: z.string().trim().min(10).max(4000),
+  description: z.string().trim().min(maintenanceDescriptionLength.min).max(maintenanceDescriptionLength.max),
 }).refine(data => data.commonArea === "yes" || data.apartmentNumber.length > 0, { path: ["apartmentNumber"], message: "Ange lägenhetsnummer." });
 const optionalInteger = (max: number, min = 0) => z.union([z.literal(""),z.string().regex(/^\d+$/).refine(s => Number(s)>=min && Number(s)<=max)]);
 export const interestIntakeSchema = common.extend({

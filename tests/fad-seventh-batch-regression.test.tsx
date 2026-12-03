@@ -13,7 +13,13 @@ import { ListingCard, type ListingWithUnit } from "@/components/ListingCard";
 import { ListingMediaGallery } from "@/components/ListingMediaGallery";
 import PropertiesPage from "@/app/(public)/vara-fastigheter/page";
 const mocks=vi.hoisted(()=>({resend:vi.fn(),createSearch:vi.fn(),submit:vi.fn(),properties:vi.fn()}));
-vi.mock("@/lib/auth",()=>({getCurrentUser:async()=>({personId:"person",organizationId:"org"}),login:vi.fn(),getClientIp:vi.fn(),AuthError:class extends Error{}}));
+vi.mock("@/lib/auth", () => ({
+  getCurrentUser: async () => ({ personId: "person", organizationId: "org" }),
+  getCurrentUserSession: async () => ({ status: "authenticated", user: { personId: "person", organizationId: "org" } }),
+  login: vi.fn(),
+  getClientIp: vi.fn(),
+  AuthError: class extends Error {},
+}));
 vi.mock("@/lib/services/accounts",()=>({registerAccount:vi.fn(),activateInvitation:vi.fn()}));
 vi.mock("@/lib/audit",()=>({audit:vi.fn()}));
 vi.mock("@/lib/app-url",()=>({getAppUrl:()=>"https://app.invalid"}));

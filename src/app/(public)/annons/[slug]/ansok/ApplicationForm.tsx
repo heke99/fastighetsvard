@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "r
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
+import { MAX_APPLICATION_MONTHLY_INCOME } from "@/lib/application-income";
 import { applicationPrivacyLinkLabel, applicationPrivacyPrefix } from "@/lib/application-privacy";
 import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
 import { submitApplicationAction, submitCommercialApplicationAction, type ApplicationFormState } from "./actions";
@@ -158,7 +159,7 @@ export function ApplicationForm({
           </div></>}
           <div>
             <label htmlFor="monthlyIncome" className="label">Månadsinkomst före skatt (kr) <span aria-hidden="true" className="text-red-600">*</span></label>
-            <input id="monthlyIncome" {...answerField("monthlyIncome")} type="number" min="0" max="999999999.99" step="0.01" required className="input" aria-describedby={state.fieldErrors?.monthlyIncome ? "income-error" : undefined} />
+            <input id="monthlyIncome" {...answerField("monthlyIncome")} type="number" min="0" max={MAX_APPLICATION_MONTHLY_INCOME} step="0.01" required className="input" aria-describedby={state.fieldErrors?.monthlyIncome ? "income-error" : undefined} />
             {state.fieldErrors?.monthlyIncome && (
               <p id="income-error" className="form-error">{state.fieldErrors.monthlyIncome}</p>
             )}
