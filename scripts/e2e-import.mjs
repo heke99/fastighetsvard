@@ -24,19 +24,31 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addCookies([...account.cookies].map(([name, value]) => ({ name, value: encodeURIComponent(value), url: origin.origin })));
   const page = await context.newPage();
+  const importPage = /\/admin\/hyresgaster\/import(?:\?.*)?$/;
   let failureMode = "none";
   let stage = "initial navigation";
   let actionPosts = 0;
   let faultInjected = false;
   let documentNumber = 0;
   const unexpectedErrors = [];
+  const scriptFailures = [];
   page.on("framenavigated", frame => { if (frame === page.mainFrame()) documentNumber += 1; });
   page.on("pageerror", error => {
     if (failureMode === "none" || /hydration|Minified React error #418/i.test(error.message)) {
       unexpectedErrors.push(`${new Date().toISOString()} ${stage} document ${documentNumber} (${new URL(page.url()).pathname}): ${error.stack ?? error.message}`);
     }
   });
-  await page.route(/\/admin\/hyresgaster\/import(?:\?.*)?$/, async route => {
+  page.on("response", response => {
+    if (response.request().resourceType() === "script" && response.status() >= 400) {
+      scriptFailures.push({ path: new URL(response.url()).pathname, status: response.status() });
+    }
+  });
+  page.on("requestfailed", request => {
+    if (request.resourceType() === "script") {
+      scriptFailures.push({ path: new URL(request.url()).pathname, error: request.failure()?.errorText });
+    }
+  });
+  async function interruptImport(route) {
     if (route.request().method() !== "POST" || failureMode === "none") return route.continue();
     actionPosts += 1;
     // Target the second durable batch, not a transport request's ordinal.
@@ -56,7 +68,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     }
     faultInjected = true;
     await route.abort("connectionreset");
-  });
+  }
 
   const progress = () => page.getByRole("progressbar", { name: "Behandlade importrader" });
   async function assertProgress(value) {
@@ -69,6 +81,26 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
       throw error;
     }
     assert.equal(await progress().getAttribute("value"), String(value));
+  }
+  async function waitForSavedProgress(response) {
+    try {
+      await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
+    } catch (error) {
+      const state = await page.evaluate(() => ({
+        path: location.pathname,
+        importHydration: document.querySelector("[data-import-hydrated]")?.getAttribute("data-import-hydrated"),
+        progressHydration: document.querySelector("[data-import-progress-hydrated]")?.getAttribute("data-import-progress-hydrated"),
+        savedJobReadFailed: [...document.querySelectorAll('[role="alert"]')]
+          .some(alert => alert.textContent.includes("Det sparade importjobbet kunde inte hämtas")),
+      })).catch(() => null);
+      console.error("FAD154 saved progress did not hydrate", {
+        stage, documentNumber, responseStatus: response?.status(), state,
+        scriptFailures: scriptFailures.slice(-10),
+        browserErrorCount: unexpectedErrors.length,
+        reactHydrationError: unexpectedErrors.some(message => /hydration|Minified React error #418/i.test(message)),
+      });
+      throw error;
+    }
   }
   async function enterPreview(source, count) {
     await page.locator('[data-import-hydrated="true"]').waitFor({ timeout: 30000 });
@@ -90,6 +122,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     stage = "first import";
     failureMode = "lose-committed-response";
     actionPosts = 0;
+    await page.route(importPage, interruptImport);
     await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "Svaret kunde inte bekräftas" }).waitFor({ timeout: 120000 });
     assert.equal(faultInjected, true);
@@ -102,20 +135,20 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     assert.equal(checkpoint.data.sourceRows.length, 500, "The remaining source is durable");
     assert.equal(checkpoint.data.status, "RUNNING");
 
-    // A new document load has neither the original textarea nor the stale
-    // client receipt. The saved job must supply the confirmed database offset.
+    // Playwright routing disables the browser HTTP cache. Remove it before the
+    // fresh document load and the subsequent warm reload. The saved job must
+    // supply the confirmed offset without the original textarea or client receipt.
     stage = "resume document load";
     failureMode = "none";
-    await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`);
-    await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
+    await page.unroute(importPage, interruptImport);
+    await waitForSavedProgress(await page.goto(`${app}/admin/hyresgaster/import?jobb=${encodeURIComponent(jobId)}`));
     await assertProgress(100);
     console.log("FAD154: fresh page restored database offset");
     assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
     // Repeat the saved-job load with the JavaScript cache warm. Both documents
     // must hydrate cleanly before any resumed batch can change the receipt.
     stage = "resume cached document reload";
-    await page.reload();
-    await page.locator('[data-import-progress-hydrated="true"]').waitFor({ timeout: 30000 });
+    await waitForSavedProgress(await page.reload());
     await assertProgress(100);
     assert.equal(unexpectedErrors.length, 0, unexpectedErrors.join("\n"));
     assert.equal(await page.getByLabel("CSV-innehåll", { exact: true }).inputValue(), "");
@@ -145,11 +178,13 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     failureMode = "reject-before-next-batch";
     actionPosts = 0;
     faultInjected = false;
+    await page.route(importPage, interruptImport);
     await page.getByRole("button", { name: "3. Kör import", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "Svaret kunde inte bekräftas" }).waitFor({ timeout: 120000 });
     await assertProgress(50);
     const cancelledId = await jobFromPage();
     failureMode = "none";
+    await page.unroute(importPage, interruptImport);
     await page.getByRole("button", { name: "Avsluta och radera underlaget", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "Avbruten av förvaltaren. 0 skapade, 20 obehandlade." }).waitFor();
     const cancelled = await admin.from("ImportJob").select("status,sourceRows,rowResults,finishReason").eq("organizationId", org).eq("id", cancelledId).single();
