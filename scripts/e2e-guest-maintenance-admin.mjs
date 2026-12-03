@@ -44,8 +44,16 @@ export async function verifyGuestMaintenanceAdmin({ app, admin, createAccount, r
       [unit, intake.organizationId, targetProperty, "1001-" + tag, "APARTMENT", street, "Teststad"].map(quote).join(",") + ");"
     );
 
-    const path = app + "/admin/felanmalan?arende=" + intake.maintenanceRequestId;
-    await staffPage.goto(path, { waitUntil: "networkidle" });
+    const detailRoute = "/admin/felanmalan";
+    const path = app + detailRoute + "?arende=" + intake.maintenanceRequestId;
+    const detailResponse = await staffPage.goto(path, { waitUntil: "networkidle" });
+    assert.equal(new URL(staffPage.url()).pathname, detailRoute, "Owner navigation reached a different route");
+    assert.equal(detailResponse?.status(), 200, "Guest maintenance detail HTTP status");
+    const detailHeading = staffPage.getByRole("heading", { name: "Ärendedetaljer", exact: true });
+    const failureHeading = staffPage.getByRole("heading", { name: /^(Sidan kunde inte hämtas|Behörigheten kunde inte verifieras)$/ });
+    await detailHeading.or(failureHeading).first().waitFor();
+    assert.equal(await failureHeading.count(), 0, "Owner detail returned an application error");
+    assert.equal(await staffPage.locator(`[id="maintenance-case-${intake.maintenanceRequestId}"]`).count(), 1, "The saved guest case was missing from owner detail");
     const unitSelect = staffPage.getByLabel("Rätt lägenhet eller lokal", { exact: true });
     assert.equal(await unitSelect.count(), 0, "No catalogue or unit selector before choosing a property");
     await staffPage.getByRole("button", { name: "Sök fastighet", exact: true }).click();
