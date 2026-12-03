@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadListingMedia } from "@/lib/repositories/listing-media";
 
 const operations = vi.hoisted(() => ({
@@ -40,14 +41,19 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+let png: Uint8Array<ArrayBuffer>;
 const input = {
   organizationId: "org-a",
   unitId: "unit-a",
-  media: [{ id: "ticket-a", name: "plan.png", kind: "FLOORPLAN" as const, type: "image/png", size: png.length }],
+  media: [{ id: "ticket-a", name: "plan.png", kind: "FLOORPLAN" as const, type: "image/png", size: 0 }],
 };
 
 describe("finalizing listing uploads", () => {
+  beforeAll(async () => {
+    png = new Uint8Array(await sharp({ create: { width: 3, height: 2, channels: 3, background: "blue" } }).png().toBuffer());
+    input.media[0].size = png.length;
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     operations.clearStage.mockResolvedValue({ error: null });
@@ -68,10 +74,31 @@ describe("finalizing listing uploads", () => {
   });
 
   it("checks staged bytes independently of the advertised type", async () => {
-    operations.download.mockResolvedValue({ data: new Blob(["notimage"], { type: "image/png" }), error: null });
-    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"], uploadedIds: [], failedIds: ["ticket-a"] });
+    operations.download.mockResolvedValue({ data: new Blob([new Uint8Array(png.length)], { type: "image/png" }), error: null });
+    expect(await uploadListingMedia(input)).toEqual({ uploaded: 0, failed: ["plan.png"], uploadedIds: [], failedIds: ["ticket-a"], invalidImageIds: ["ticket-a"] });
     expect(operations.upload).not.toHaveBeenCalled();
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+  });
+
+  it("rejects a matching PNG signature with an invalid image body before making it permanent", async () => {
+    const invalid = png.slice(0, -20);
+    operations.download.mockResolvedValue({ data: new Blob([invalid]), error: null });
+    const corruptUpload = { ...input, media: [{ ...input.media[0], size: invalid.length }] };
+    expect(await uploadListingMedia(corruptUpload)).toMatchObject({ uploaded: 0, invalidImageIds: ["ticket-a"] });
+    expect(operations.recovery).not.toHaveBeenCalled();
+    expect(operations.upload).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
+    expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+  });
+
+  it("rejects a valid photo that exceeds the public image pixel limit", async () => {
+    const large = new Uint8Array(await sharp({ create: { width: 8000, height: 6000, channels: 3, background: "blue" } }).jpeg().toBuffer());
+    operations.download.mockResolvedValue({ data: new Blob([large]), error: null });
+    const largeUpload = { ...input, media: [{ ...input.media[0], name: "photo.jpg", type: "image/jpeg", size: large.length }] };
+    expect(await uploadListingMedia(largeUpload)).toMatchObject({ uploaded: 0, invalidImageIds: ["ticket-a"] });
+    expect(operations.recovery).not.toHaveBeenCalled();
+    expect(operations.upload).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
   });
 
   it("publishes checked media and persists its stable identifier", async () => {
@@ -111,6 +138,16 @@ describe("finalizing listing uploads", () => {
     expect(operations.insert).not.toHaveBeenCalled();
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
     expect(operations.permanentDownload).toHaveBeenCalledWith("org-a/unit-a/floorplan/ticket-a.png");
+  });
+  it("keeps the existing replay receipt for an upload finalized before full image validation", async () => {
+    const oldImage = png.subarray(0, 8);
+    operations.readMedia.mockResolvedValue({ data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" }, error: null });
+    operations.download.mockResolvedValue({ data: null, error: { status: 404 } });
+    operations.permanentDownload.mockResolvedValue({ data: new Blob([oldImage]), error: null });
+    const oldUpload = { ...input, media: [{ ...input.media[0], size: oldImage.length }] };
+    expect(await uploadListingMedia(oldUpload)).toMatchObject({ uploaded: 1, uploadedIds: ["ticket-a"] });
+    expect(operations.upload).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
   });
   it.each([null, new Blob(["badbytes"])])("never acknowledges a row whose permanent file is missing or changed", async data => {
     operations.readMedia.mockResolvedValue({ data: { id: "ticket-a", kind: "FLOORPLAN", storageKey: "org-a/unit-a/floorplan/ticket-a.png" }, error: null });

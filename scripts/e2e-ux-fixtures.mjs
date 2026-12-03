@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
+import sharp from 'sharp';
 import { requireLocalDatabaseUrl } from './lib/local-db-url.mjs';
 
 const requireExtra=createRequire(`${process.env.FADDEBO_TEST_NODE_MODULES ?? resolve('node_modules')}/fixture-loader.cjs`);
@@ -13,6 +14,7 @@ const { Client }=requireExtra('pg');
 const api=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL);
 const database=requireLocalDatabaseUrl(process.env.SUPABASE_DB_URL);
 assert.equal(api.protocol,'http:');assert.equal(api.hostname,'127.0.0.1');
+const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#abcdee" } }).png().toBuffer();
 const directory=process.env.FADDEBO_E2E_DIR ?? resolve('test-results/ux-e2e');
 mkdirSync(directory,{recursive:true});
 const fixturePath=`${directory}/fixtures.json`;
@@ -39,11 +41,10 @@ async function catalogFixture(values){
  const existing=(await db.query('SELECT id,"unitId",slug FROM public."Listing" WHERE slug=$1',[`${values.prefix}-catalog`])).rows[0];
  const unit=existing?{id:existing.unitId}:await insert('Unit',{organizationId:values.organizationId,propertyId:values.propertyId,unitNumber:`${values.prefix}-catalog`,type:'APARTMENT',status:'PUBLISHED',address:'Testgatan 105',city:'Teststad',rent:7600,rooms:2,livingArea:56,hasBalcony:true,availableFrom:new Date(Date.now()+86400000*30)});
  const listing=existing??await insert('Listing',{organizationId:values.organizationId,unitId:unit.id,title:`${values.prefix} Publik katalogbostad`,slug:`${values.prefix}-catalog`,description:'En publicerad bostad för katalogfilter och tillgänglig bildvisning.',category:'RENTAL',status:'PUBLISHED',rent:7600});
- const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXpQAAAAASUVORK5CYII=','base64');
  for(const [i,kind]of ['IMAGE','IMAGE','FLOORPLAN'].entries()){
   if((await db.query('SELECT id FROM public."UnitMedia" WHERE "unitId"=$1 AND "sortOrder"=$2',[unit.id,i])).rowCount)continue;
   const id=randomUUID(),storageKey=`${values.organizationId}/${unit.id}/${id}.png`;
-  const uploaded=await service.storage.from('listing-media').upload(storageKey,bytes,{contentType:'image/png'});assert.ok(!uploaded.error,'Create public catalog image');
+  const uploaded=await service.storage.from('listing-media').upload(storageKey,png,{contentType:'image/png'});assert.ok(!uploaded.error,'Create public catalog image');
   await insert('UnitMedia',{id,unitId:unit.id,kind,url:`/api/media/annons/${id}`,storageKey,caption:kind==='IMAGE'?(i===0?'Balkong mot gården':'Kök med matplats'):'Planritning två rum',sortOrder:i});
  }
  values.catalogUnitId=unit.id;values.catalogListingId=listing.id;values.catalogSlug=listing.slug;writeFileSync(fixturePath,JSON.stringify(values,null,2),{mode:0o600});
@@ -156,7 +157,6 @@ data.messageId=message.id;data.secondMessageId=secondMessage.id;
 const notification=await insert('Notification',{organizationId,personId:data.accounts.tenant.personId,eventType:'maintenance.received',title:`${prefix} Information`,body:'Din felanmälan är mottagen.'});data.notificationId=notification.id;
 const protectedPerson=await insert('Person',{organizationId,firstName:'Skyddat fixture',lastName:'Får ej läcka',protectedIdentity:true});data.protectedPersonId=protectedPerson.id;
 const pdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 60>>stream\nBT /F1 16 Tf 20 100 Td (FaddeBo local UX fixture) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXpQAAAAASUVORK5CYII=','base64');
 writeFileSync(`${directory}/fixture.pdf`,pdf);writeFileSync(`${directory}/fixture.png`,png);
 const documentKey=`${organizationId}/${data.accounts.tenant.personId}/${randomUUID()}.pdf`;
 const upload=await service.storage.from('tenant-documents').upload(documentKey,pdf,{contentType:'application/pdf'});

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { getAdminDashboardMetrics, listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth", () => ({}));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/audit", () => ({}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: vi.fn() }));
 
 function mockRows(relatedRows: Record<string, ({ id: string } & Record<string, unknown>)[]>) {
   const from = vi.fn((table: string) => {
@@ -138,6 +141,23 @@ it("keeps later contracts and tenant records in the unit list at the server row 
     { id: "01", parties: [{ person: { id: "a" } }] },
     { id: "02", parties: [{ person: { id: "b", firstName: "Skyddad" } }] },
   ]);
+});
+
+it("uses the authenticated public-opening projection for the dashboard count and the filtered worklist", async () => {
+  const sessionFrom = mockRows({ admin_units_open_for_application: [{ id: "open", status: "RENTED" }] });
+  vi.mocked(createServerSupabaseClient).mockResolvedValue({ from: sessionFrom } as unknown as Awaited<ReturnType<typeof createServerSupabaseClient>>);
+  vi.mocked(getCurrentUser).mockResolvedValue({ organizationId: "org", permissions: ["units:read"] } as Awaited<ReturnType<typeof getCurrentUser>>);
+  mockRows({ Unit: [{ id: "open" }, { id: "closed", status: "PUBLISHED" }] });
+
+  const { availableUnits, totalUnits } = await getAdminDashboardMetrics("org");
+  const { units, total } = await listAdminUnits("org", "available", 1, { propertyId: "property" });
+
+  expect(availableUnits).toBe(1);
+  expect(totalUnits).toBe(2);
+  expect(total).toBe(1);
+  expect(units).toMatchObject([{ id: "open", status: "RENTED" }]);
+  expect(sessionFrom.mock.calls).toEqual([["admin_units_open_for_application"], ["admin_units_open_for_application"]]);
+  expect(sessionFrom.mock.results[1].value.eq).toHaveBeenCalledWith("propertyId", "property");
 });
 
 it("hydrates later staff accounts and role names without exposing another organization's names", async () => {

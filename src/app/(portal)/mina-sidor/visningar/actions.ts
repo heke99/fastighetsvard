@@ -5,7 +5,11 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-export type ViewingActionState = { status: "idle" | "success" | "error"; message?: string };
+export type ViewingActionState = {
+  status: "idle" | "success" | "error";
+  message?: string;
+  waitlisted?: boolean;
+};
 
 export async function viewingBookingAction(
   _prev: ViewingActionState,
@@ -44,6 +48,7 @@ export async function viewingBookingAction(
   revalidatePath("/admin/ansokningar");
   return {
     status: "success",
+    waitlisted: receipt.status === "WAITLISTED",
     message: intent === "cancel" ? "Visningen har avbokats."
       : data?.status === "WAITLISTED" ? "Du står nu på väntelistan." : "Visningen har bokats.",
   };

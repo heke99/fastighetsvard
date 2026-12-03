@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
+import { propertyConstructionYear } from "@/lib/property-construction-year";
 import { requireOperationalPermission, requirePermission, requireStaff, AuthError } from "@/lib/auth";
 import { parseApiKeyRestrictions } from "@/lib/api/key-restrictions";
 import { invoiceWorkOrderCommand } from "@/lib/repositories/maintenance-operations";
@@ -35,6 +36,7 @@ import {
   readStagedListingMedia,
 } from "@/lib/repositories/listing-media-staging";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
+import { ListingStatusUnconfirmedError } from "@/lib/repositories/rental-operations";
 import { audit } from "@/lib/audit";
 import { getAdminPersonDetail } from "@/lib/repositories/admin-records";
 import {
@@ -118,7 +120,7 @@ const propertySchema = z.object({
   postalCode: z.string().optional(),
   city: z.string().min(1, "Ort krävs."),
   municipality: z.string().optional(),
-  yearBuilt: z.string().optional(),
+  yearBuilt: propertyConstructionYear.optional(),
   energyClass: z.string().optional(),
   emergencyPhone: z.string().optional(),
   publiclyListed: z.literal("1").optional(),
@@ -141,7 +143,7 @@ export async function createPropertyAction(
         postalCode: data.postalCode || null,
         city: data.city,
         municipality: data.municipality || null,
-        yearBuilt: data.yearBuilt ? parseInt(data.yearBuilt, 10) : null,
+        yearBuilt: data.yearBuilt ?? null,
         energyClass: data.energyClass || null,
         emergencyPhone: data.emergencyPhone || null,
         publiclyListed: data.publiclyListed === "1",
@@ -310,7 +312,7 @@ export async function createListingAction(
     });
     if (result.status === "unit_not_found") return { status: "error", message: "Objektet hittades inte." };
     const listing = result.listing;
-    let mediaResult: { uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[] } = { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
+    let mediaResult: Awaited<ReturnType<typeof uploadListingMedia>> = { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
     try {
       mediaResult = await uploadListingMedia({
         organizationId: user.organizationId!,
@@ -332,7 +334,7 @@ export async function createListingAction(
     return {
       status: "success",
       message: `Annonsen skapades (utkast). Publicera den när den är klar.${mediaMessage}`,
-      data: { listingId: listing.id, failedFiles: mediaResult.failed, uploadedIds: mediaResult.uploadedIds, failedIds: mediaResult.failedIds },
+      data: { listingId: listing.id, failedFiles: mediaResult.failed, uploadedIds: mediaResult.uploadedIds, failedIds: mediaResult.failedIds, invalidImageIds: mediaResult.invalidImageIds },
     };
   } catch (e) {
     return { ...errState(e), ...(creationAttempted ? { data: { retrySameRequest: true } } : {}) };
@@ -385,15 +387,14 @@ export async function uploadListingMediaAction(
     }
     revalidatePath("/admin/annonser");
     revalidatePath(`/annons/${listing.slug}`);
-    if (result.uploaded === 0) {
-      return { status: "error", message: "Ingen fil kunde laddas upp.", data: { uploadedIds: result.uploadedIds, failedIds: result.failedIds } };
-    }
+    const data = { uploadedIds: result.uploadedIds, failedIds: result.failedIds, invalidImageIds: result.invalidImageIds };
+    if (result.uploaded === 0) return { status: "error", message: "Ingen fil kunde laddas upp.", data };
     return {
       status: "success",
       message: result.failed.length > 0
         ? `${result.uploaded} filer laddades upp. ${result.failed.length} filer misslyckades.`
         : `${result.uploaded} filer laddades upp och visas på objektets annonser.`,
-      data: { uploadedIds: result.uploadedIds, failedIds: result.failedIds },
+      data,
     };
   } catch (e) {
     return errState(e);
@@ -410,13 +411,23 @@ export async function changeListingStatusAction(
     const expectedStatus = String(formData.get("expectedStatus")) as ListingStatus;
     const toStatus = String(formData.get("toStatus")) as ListingStatus;
     const expectedUpdatedAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/).safeParse(formData.get("expectedUpdatedAt"));
-    if (!expectedUpdatedAt.success) return { status: "error", message: "Ladda om sidan innan du ändrar annonsstatus." };
-    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus, expectedUpdatedAt.data);
-    revalidatePath("/admin/annonser");
-    revalidatePath(`/admin/annonser/${listingId}/forhandsvisning`);
-    revalidatePath(`/annons/${listing.slug}`);
-    return { status: "success", message: "Annonsens status uppdaterades." };
+    const operationId = z.uuid().safeParse(formData.get("operationId"));
+    if (!expectedUpdatedAt.success || !operationId.success) return { status: "error", message: "Ladda om sidan innan du ändrar annonsstatus." };
+    const mediaRevision = toStatus === "PUBLISHED" ? z.string().regex(/^[a-f0-9]{64}$/).safeParse(formData.get("expectedMediaRevision")) : undefined;
+    if (mediaRevision && !mediaRevision.success) return { status: "error", message: "Ladda om sidan och granska bilderna innan du publicerar." };
+    const listing = await changeListingStatus(user.organizationId!, listingId, toStatus, expectedStatus, expectedUpdatedAt.data, operationId.data, mediaRevision?.data);
+    try {
+      revalidatePath("/admin/annonser");
+      revalidatePath(`/admin/annonser/${listingId}/forhandsvisning`);
+      revalidatePath(`/annons/${listing.slug}`);
+    } catch {
+      throw new ListingStatusUnconfirmedError();
+    }
+    return { status: "success", message: "Annonsens statusändring har bekräftats." };
   } catch (error) {
+    if (error instanceof ListingStatusUnconfirmedError || (error instanceof AuthError && error.code === "unauthenticated")) {
+      return { status: "error", message: error.message, data: { retrySameRequest: true } };
+    }
     return errState(error);
   }
 }

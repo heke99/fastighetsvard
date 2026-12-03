@@ -125,6 +125,21 @@ BEGIN
       IF (v_catalog_rent, v_catalog_price) IS DISTINCT FROM (5000::numeric, 1750000::numeric) THEN
         RAISE EXCEPTION 'catalog did not fall back to the unit rent and price';
       END IF;
+      UPDATE public."Unit" SET "availableFrom" = v_today + interval '10 days' WHERE id = v_unit_id;
+      IF (SELECT "moveInDate"::date FROM public.published_listing_catalog WHERE id = v_listing_id)
+        IS DISTINCT FROM (v_today + interval '10 days')::date THEN
+        RAISE EXCEPTION 'catalog did not use the unit date when the listing had no date';
+      END IF;
+      UPDATE public."Listing" SET "moveInDate" = v_today + interval '5 days' WHERE id = v_listing_id;
+      IF (SELECT "moveInDate"::date FROM public.published_listing_catalog WHERE id = v_listing_id)
+        IS DISTINCT FROM (v_today + interval '10 days')::date THEN
+        RAISE EXCEPTION 'catalog advertised a date earlier than the unit availability';
+      END IF;
+      UPDATE public."Listing" SET "moveInDate" = v_today + interval '20 days' WHERE id = v_listing_id;
+      IF (SELECT "moveInDate"::date FROM public.published_listing_catalog WHERE id = v_listing_id)
+        IS DISTINCT FROM (v_today + interval '20 days')::date THEN
+        RAISE EXCEPTION 'catalog did not preserve the later listing date';
+      END IF;
       PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
       PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
       PERFORM set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',v_auth)::text, true);

@@ -20,6 +20,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   listing_rent_required: "Ange en positiv månadshyra på annonsen eller objektet före publicering.",
   listing_not_open: "Annonsen är inte öppen för ansökningar.",
   application_deadline_passed: "Sista ansökningsdatum har passerat.",
+  application_payload_invalid: "Kontrollera uppgifterna i ansökan och försök igen.",
   application_has_active_offer: "Besvara det utestående erbjudandet innan du återkallar ansökan. Kontakta FaddeBo om svarstiden har passerat.",
   application_cannot_be_withdrawn: "Ansökan kan inte återkallas i sitt nuvarande läge.",
   active_application_exists: "Du har redan en aktiv ansökan för det här objektet.",
@@ -27,6 +28,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   application_not_found: "Ansökan hittades inte.",
   application_not_offerable: "Ansökan är inte i ett läge där erbjudande kan skickas.",
   optimistic_lock_conflict: "Uppgifterna har ändrats av någon annan. Ladda om sidan och försök igen.",
+  listing_media_review_changed: "Annonsens bilder har ändrats. Öppna förhandsvisningen och granska bilderna igen.",
   offer_not_found: "Erbjudandet hittades inte.",
   offer_person_mismatch: "Erbjudandet tillhör inte dig.",
   offer_already_open: "Det finns redan ett öppet erbjudande för ansökan.",
@@ -392,6 +394,8 @@ export async function readListingPublicationReadiness(listingId: string) {
   const client = await createServerSupabaseClient();
   const readiness = await rpc<{
     updatedAt: string;
+    mediaRevision: string;
+    media: { id: string; kind: string; url: string; caption: string | null; sortOrder: number }[];
     blockers: string[];
     visibleFrom: string | null;
     visible: boolean;
@@ -402,25 +406,44 @@ export async function readListingPublicationReadiness(listingId: string) {
   };
 }
 
+export class ListingStatusUnconfirmedError extends Error {
+  constructor() {
+    super("Annonsens statusändring kunde inte bekräftas. Försök bekräfta samma ändring igen.");
+  }
+}
+
 export async function changeRentalListingStatus(input: {
   listingId: string;
   expectedStatus: string;
   toStatus: string;
   expectedUpdatedAt: string;
+  operationId: string;
+  expectedMediaRevision?: string;
 }) {
   const client = await createServerSupabaseClient();
-  return rpc<{
+  const { data, error, status } = await client.rpc("change_listing_status_once", {
+    p_listing_id: input.listingId,
+    p_expected_status: input.expectedStatus,
+    p_to_status: input.toStatus,
+    p_expected_updated_at: input.expectedUpdatedAt,
+    p_expected_media_revision: input.expectedMediaRevision ?? null,
+    p_operation_id: input.operationId,
+  }).then(undefined, () => { throw new ListingStatusUnconfirmedError(); });
+  if (error) {
+    // PostgREST maps a definitive PostgreSQL no-data error to HTTP 500.
+    if (error.code !== "P0002" && (status === 0 || status >= 500)) throw new ListingStatusUnconfirmedError();
+    throw normalizeRpcError(error);
+  }
+  if (data?.listingId !== input.listingId || data?.status !== input.toStatus || typeof data?.slug !== "string") {
+    throw new ListingStatusUnconfirmedError();
+  }
+  return data as {
     listingId: string;
     unitId: string;
     slug: string;
     title: string;
     status: string;
-  }>(client, "change_listing_status_versioned", {
-    p_expected_updated_at: input.expectedUpdatedAt,
-    p_listing_id: input.listingId,
-    p_expected_status: input.expectedStatus,
-    p_to_status: input.toStatus,
-  });
+  };
 }
 
 export async function completeRentalUnitListings(input: {

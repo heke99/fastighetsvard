@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ListingSearchPage } from "@/components/ListingSearch";
+import { formatSek } from "@/components/ListingCard";
 import { isOptimizableListingImage, listingImageRemotePattern } from "@/lib/listing-image";
 
 const { searchListings } = vi.hoisted(() => ({
@@ -85,6 +86,16 @@ describe("public listing search", () => {
     await renderSearch({ moveIn: "2028-02-29" });
     expect(searchListings.mock.calls[0][0].moveInBefore.toISOString())
       .toBe("2028-02-29T23:59:59.999Z");
+  });
+
+  it("displays öre and lets renters filter by the exact advertised rent", async () => {
+    expect(formatSek("5200.49").replace(/\s/g, " ")).toBe("5 200,49");
+    expect(formatSek("5200.50").replace(/\s/g, " ")).toBe("5 200,50");
+    expect(formatSek("5200.00").replace(/\s/g, " ")).toBe("5 200");
+    const html = await renderSearch({ rentMin: "4999.50", rentMax: "5200.49" });
+    expect(html).toMatch(/<input[^>]*id="rentMin"[^>]*step="0\.01"/);
+    expect(html).toMatch(/<input[^>]*id="rentMax"[^>]*step="0\.01"/);
+    expect(searchListings.mock.calls[0][0]).toMatchObject({ rentMin: 4999.5, rentMax: 5200.49 });
   });
 
   it("uses compact commercial filters and sends a guest back to the selected search", async () => {

@@ -217,9 +217,12 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                       {v.kind === "GROUP" ? "Gruppvisning" : v.kind === "DIGITAL" ? "Digital" : v.kind === "SELF_SERVICE" ? "Självvisning" : "Individuell"}
                     </span>
                     {bookingByViewing.has(v.id) ? (
-                      <Link className="btn-secondary" href="/mina-sidor/visningar">
-                        {bookingByViewing.get(v.id)?.status === "WAITLISTED" ? "På väntelista" : "Bokad"}
-                      </Link>
+                      <div className="flex flex-wrap items-start gap-2">
+                        <Link className="btn-secondary" href="/mina-sidor/visningar">
+                          {bookingByViewing.get(v.id)?.status === "WAITLISTED" ? "På väntelista" : "Bokad"}
+                        </Link>
+                        {bookingByViewing.get(v.id)?.status === "WAITLISTED" && <ViewingBookingForm id={v.id} intent="book" checkingWaitlist />}
+                      </div>
                     ) : user?.personId ? (
                       <ViewingBookingForm id={v.id} intent="book" />
                     ) : !user ? (

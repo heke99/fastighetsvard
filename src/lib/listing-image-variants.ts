@@ -1,6 +1,7 @@
 import "server-only";
 import sharp from "sharp";
-import { LISTING_MEDIA_MAX_BYTES } from "@/lib/listing-upload";
+import { LISTING_IMAGE_WIDTHS } from "@/lib/listing-image";
+import { LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MAX_PIXELS } from "@/lib/listing-upload";
 
 const CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const CACHE_MAX_ENTRIES = 128;
@@ -47,6 +48,28 @@ export async function readListingImageBytes(response: Response): Promise<Buffer>
   return Buffer.concat(chunks, received);
 }
 
+async function renderListingImage(source: Buffer, width: number): Promise<Buffer> {
+  const image = sharp(source, { failOn: "warning", limitInputPixels: LISTING_MEDIA_MAX_PIXELS, pages: 1 });
+  const metadata = await image.metadata();
+  if (!metadata.width || !metadata.height || !["jpeg", "png", "webp", "avif", "heif"].includes(metadata.format ?? "")) {
+    throw new Error("Unsupported image");
+  }
+  return image.rotate().resize({ width, withoutEnlargement: true })
+    .webp({ quality: 80, effort: 3 }).timeout({ seconds: 5 }).toBuffer();
+}
+
+/** Verify the image can actually render before making its original bytes durable. */
+export async function validateListingImage(source: Buffer): Promise<boolean> {
+  return transformSlot(async () => {
+    try {
+      await renderListingImage(source, Math.max(...LISTING_IMAGE_WIDTHS));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Call only after a fresh publication/property-scope check. Never HTTP-cache its output. */
 export async function listingImageVariant(storageKey: string, width: number, load: () => Promise<Buffer>): Promise<Buffer> {
   const key = `${storageKey}:${width}:webp-v1`;
@@ -62,14 +85,7 @@ export async function listingImageVariant(storageKey: string, width: number, loa
   const active = pending.get(key);
   if (active) return active;
   const processing = transformSlot(async () => {
-    const source = await load();
-    const image = sharp(source, { failOn: "warning", limitInputPixels: 40_000_000, pages: 1 });
-    const metadata = await image.metadata();
-    if (!metadata.width || !metadata.height || !["jpeg", "png", "webp", "avif", "heif"].includes(metadata.format ?? "")) {
-      throw new Error("Unsupported image");
-    }
-    const bytes = await image.rotate().resize({ width, withoutEnlargement: true })
-      .webp({ quality: 80, effort: 3 }).timeout({ seconds: 5 }).toBuffer();
+    const bytes = await renderListingImage(await load(), width);
     while (variants.size && (cachedBytes + bytes.length > CACHE_MAX_BYTES || variants.size >= CACHE_MAX_ENTRIES)) {
       const oldestKey = variants.keys().next().value!;
       cachedBytes -= variants.get(oldestKey)!.bytes.length;

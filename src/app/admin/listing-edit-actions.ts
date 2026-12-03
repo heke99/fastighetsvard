@@ -9,6 +9,9 @@ import { requireOperationalPermission, requirePermission } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
 import { detectImageMimeType } from "@/lib/repositories/listing-media";
+import { ListingImageBusyError, validateListingImage } from "@/lib/listing-image-variants";
+import { LISTING_MEDIA_MAX_PIXELS } from "@/lib/listing-upload";
+import { propertyConstructionYear } from "@/lib/property-construction-year";
 import { PROPERTY_PHOTO_BUCKET, PROPERTY_PHOTO_MAX_BYTES, propertyPhotoId, propertyPhotoPath, propertyPhotoStorageKey } from "@/lib/property-photo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -30,16 +33,12 @@ const photoUrl = z.string().trim().max(2000).refine((value) => {
   }
 }, "Ange en giltig HTTPS-adress för fastighetsfotot.").transform((value) => value || null);
 
-const constructionYear = z.string().trim().refine((value) =>
-  !value || (/^\d{4}$/.test(value) && Number(value) >= 1000 && Number(value) <= new Date().getFullYear() + 1),
-"Ange ett giltigt fyrsiffrigt byggnadsår.").transform((value) => value ? Number(value) : null);
-
 const expectedUpdatedAt=z.string().min(10).max(40).refine(v=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z?$/.test(v)&&Number.isFinite(Date.parse(v.endsWith("Z")?v:v+"Z")),"Ladda om sidan innan du sparar.");
 const propertyInput = z.object({
   expectedUpdatedAt,
   id: required, name: required, address: required, city: required, photoUrl,
   designation: z.string().trim().max(300).transform((value) => value || null),
-  yearBuilt: constructionYear,
+  yearBuilt: z.string().trim(),
   publiclyListed: z.literal("1").optional().transform((value) => value === "1"),
 });
 const unitInput = z.object({
@@ -97,8 +96,21 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
     const user = await requirePermission("properties", "update");
     const parsed = propertyInput.safeParse(Object.fromEntries(formData));
     if (!parsed.success) return { status: "error", message: "Kontrollera de markerade fälten.", fieldErrors: Object.fromEntries(parsed.error.issues.map(issue => [issue.path.join("."), [issue.message]])) };
-    const { id, ...values } = parsed.data;
+    const { id, yearBuilt, ...fields } = parsed.data;
     const organizationId = user.organizationId!;
+    const year = propertyConstructionYear.safeParse(yearBuilt);
+    if (!year.success) {
+      const invalidYear = { status: "error" as const, message: "Kontrollera de markerade fälten.", fieldErrors: { yearBuilt: year.error.issues.map(issue => issue.message) } };
+      if (fields.publiclyListed) return invalidYear;
+
+      // Older records can keep their existing year while hidden. The write
+      // still needs to match the editor's exact version.
+      const { data: current, error } = await createAdminClient().from("Property").select("yearBuilt")
+        .eq("organizationId", organizationId).eq("id", id).maybeSingle();
+      if (error || !current) return { status: "error", message: "Fastigheten hittades inte." };
+      if (current.yearBuilt === null || String(current.yearBuilt) !== yearBuilt) return invalidYear;
+    }
+    const values = { ...fields, ...(year.success ? { yearBuilt: year.data } : {}) };
     const upload = formData.get("photoFile");
     if (upload instanceof File && upload.size > 0) {
       if (!propertyPhotoId.test(id) || upload.size > PROPERTY_PHOTO_MAX_BYTES) {
@@ -110,9 +122,16 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
       if (lookupError || !property) return { status: "error", message: "Fastigheten hittades inte." };
 
       if (String(property.updatedAt).replace(/Z$/,"")!==values.expectedUpdatedAt.replace(/Z$/,"")) return {status:"error",message:"Fastigheten har ändrats. Ladda om innan du väljer ett nytt foto."};
-      const bytes = new Uint8Array(await upload.arrayBuffer());
+      const bytes = Buffer.from(await upload.arrayBuffer());
       const contentType = detectImageMimeType(bytes);
-      if (!contentType) return { status: "error", message: "Välj en bild i JPEG-, PNG-, WebP- eller AVIF-format." };
+      try {
+        if (!contentType || !await validateListingImage(bytes)) {
+          return { status: "error", message: `Välj en giltig bild i JPEG-, PNG-, WebP- eller AVIF-format på högst ${LISTING_MEDIA_MAX_PIXELS / 1_000_000} megapixlar.` };
+        }
+      } catch (error) {
+        if (error instanceof ListingImageBusyError) return { status: "error", message: "Bildbehandlingen är tillfälligt upptagen. Försök igen." };
+        throw error;
+      }
 
       const token = randomUUID();
       const key = propertyPhotoStorageKey(id, token);

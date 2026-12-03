@@ -16,6 +16,7 @@ BEGIN
     'public.register_contractor_work_order_photo(text,text,text,text,text,text,text,integer,text)',
     'public.sync_verified_auth_email_change()',
     'public.report_workspace(text,text,date,date,text,text,text,text,text,text,integer,integer,timestamptz)',
+    'public.listing_media_revision(text)',
     'public.purge_retained_maintenance_document(text,text,text,boolean)',
     'public.claim_maintenance_mail(text,integer)',
     'public.claim_maintenance_mail(text,integer,boolean)',
@@ -228,6 +229,8 @@ BEGIN
     'public.review_current_rental_offer(text)',
     'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)',
     'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp)',
+    'public.change_listing_status_versioned(text,public."ListingStatus",public."ListingStatus",timestamp,text)',
+    'public.change_listing_status_once(text,public."ListingStatus",public."ListingStatus",timestamp,text,uuid)',
     'public.complete_unit_listings(text,text)',
     'public.change_contract_status(text,public."ContractStatus",public."ContractStatus",text)',
     'public.create_contract_version(text,jsonb,text,integer)',
@@ -271,6 +274,7 @@ DECLARE
     'public.schedule_current_move_out_inspection(text,public."InspectionType",text,timestamptz,integer,uuid)'::regprocedure::oid,
     'public.current_listing_publication_readiness(text)'::regprocedure::oid,
     'public.delete_listing_media_once(text)'::regprocedure::oid,
+    'public.change_listing_status_once(text,public."ListingStatus",public."ListingStatus",timestamp,text,uuid)'::regprocedure::oid,
     'public.confirm_move_in_plan(text,timestamp,timestamptz,text,text)'::regprocedure::oid,
     'public.review_current_rental_offer(text)'::regprocedure::oid,
     'public.send_reviewed_rental_offer(text,timestamp,integer,numeric,timestamp)'::regprocedure::oid,
@@ -291,6 +295,7 @@ DECLARE
     -- Internal helper has no external caller, including service_role.
     'public.staff_message_recipients(text,boolean)'::regprocedure::oid,
     'public.staff_message_recipients(text,boolean,text)'::regprocedure::oid,
+    'public.fill_viewing_waitlist(text)'::regprocedure::oid,
     'public.apply_tenant_import_row(text,text,jsonb)'::regprocedure::oid
   ];
 BEGIN

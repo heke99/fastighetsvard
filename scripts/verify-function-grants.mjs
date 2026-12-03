@@ -51,6 +51,7 @@ const expectedAuthenticatedSignatures = [
  */
 const postLockAuthenticatedRpcNames = new Set([
   "change_listing_status_versioned",
+  "change_listing_status_once",
   "delete_listing_media_once",
   "confirm_move_in_plan",
   "review_current_rental_offer",

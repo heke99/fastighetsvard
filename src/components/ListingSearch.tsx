@@ -186,22 +186,22 @@ export async function ListingSearchPage({
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label htmlFor="priceMin" className="label">Pris från</label>
-                      <input id="priceMin" name="priceMin" type="number" min="0" defaultValue={params.priceMin ?? ""} className="input" />
+                      <input id="priceMin" name="priceMin" type="number" min="0" step="0.01" defaultValue={params.priceMin ?? ""} className="input" />
                     </div>
                     <div>
                       <label htmlFor="priceMax" className="label">Pris till</label>
-                      <input id="priceMax" name="priceMax" type="number" min="0" defaultValue={params.priceMax ?? ""} className="input" />
+                      <input id="priceMax" name="priceMax" type="number" min="0" step="0.01" defaultValue={params.priceMax ?? ""} className="input" />
                     </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label htmlFor="rentMin" className="label">Hyra från</label>
-                      <input id="rentMin" name="rentMin" type="number" min="0" defaultValue={params.rentMin ?? ""} className="input" />
+                      <input id="rentMin" name="rentMin" type="number" min="0" step="0.01" defaultValue={params.rentMin ?? ""} className="input" />
                     </div>
                     <div>
                       <label htmlFor="rentMax" className="label">Hyra till</label>
-                      <input id="rentMax" name="rentMax" type="number" min="0" defaultValue={params.rentMax ?? ""} className="input" />
+                      <input id="rentMax" name="rentMax" type="number" min="0" step="0.01" defaultValue={params.rentMax ?? ""} className="input" />
                     </div>
                   </div>
                 )}

@@ -33,12 +33,14 @@ export default async function AdminListingPreviewPage({ params }: { params: Prom
   const floorplans = media.filter((item) => item.kind === "FLOORPLAN");
   const isSale = listing.category === "SALE";
   const amount = isSale ? listing.price ?? unit.price : listing.rent ?? unit.rent;
+  const moveInDate = !listing.moveInDate || (unit.availableFrom && unit.availableFrom > listing.moveInDate)
+    ? unit.availableFrom : listing.moveInDate;
   const facts = [
     ["Objektsnummer", unit.unitNumber],
     [isSale ? "Pris" : "Hyra", amount == null ? "Saknas" : `${formatSek(amount)} ${isSale ? "kr" : "kr/mån"}`],
     ...(unit.rooms != null ? [["Antal rum", String(unit.rooms)]] : []),
     ...(unit.livingArea != null ? [["Boyta", `${unit.livingArea} m²`]] : []),
-    ...(listing.moveInDate ? [["Tillträde", formatDate(listing.moveInDate)]] : []),
+    ...(moveInDate ? [["Tillträde", formatDate(moveInDate)]] : []),
     ...(listing.applicationDeadline ? [["Sista ansökningsdag", formatListingDeadline(listing.applicationDeadline)]] : []),
     ...(listing.contactName ? [["Kontaktperson", listing.contactName]] : []),
     ...(listing.contactEmail ? [["Kontakt-e-post", listing.contactEmail]] : []),

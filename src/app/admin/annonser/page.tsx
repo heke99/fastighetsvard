@@ -92,11 +92,12 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
     const propertyId = l.unit?.propertyId;
     const canUpdate = propertyScopeIncludes(updateScope, propertyId);
     const canDelete = propertyScopeIncludes(deleteScope, propertyId);
+    const media = publicationReadiness?.media ?? l.unit.media;
     return <div className="space-y-5">
                   {hasPermission(user!.permissions, "viewings", "read") && <Link href={`/admin/visningar?annons=${encodeURIComponent(l.id)}`} className="btn-secondary">Visningar och deltagare</Link>}
                   {canUpdate && (
                     <div className="space-y-2">
-                      <ListingEditor slug={l.slug} publicationReadiness={publicationReadiness} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={l.unit?.media?.filter((media: { kind: string }) => media.kind === "IMAGE").length ?? 0} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
+                      <ListingEditor slug={l.slug} publicationReadiness={publicationReadiness} unitAmount={l.category === "SALE" ? l.unit?.price : l.unit?.rent} mediaCount={media.filter((item: { kind: string }) => item.kind === "IMAGE").length} id={l.id} updatedAt={l.updatedAt} status={l.status} category={l.category}
                         values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
                           moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
                           contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}
@@ -135,10 +136,10 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                       </details>
                       <details>
                         <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">
-                          Hantera bilder ({l.unit.media.length})
+                          Hantera bilder ({media.length})
                         </summary>
                         <div className="mt-2 min-w-0">
-                          <ListingMediaManager unitId={l.unitId} media={l.unit.media} />
+                          <ListingMediaManager unitId={l.unitId} media={media} />
                         </div>
                       </details>
 

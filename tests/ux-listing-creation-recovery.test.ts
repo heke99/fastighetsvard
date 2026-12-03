@@ -94,6 +94,10 @@ describe("listing creation recovery boundary", () => {
     mocks.finalize.mockResolvedValue({ uploaded: 1, failed: ["same.png"], uploadedIds: ["image"], failedIds: ["plan"] });
     expect(await createListingAction({ status: "idle" }, form())).toMatchObject({ status: "success", data: { listingId: "listing", failedFiles: ["same.png"], uploadedIds: ["image"], failedIds: ["plan"] } });
   });
+  it("passes on invalid image IDs without discarding the confirmed draft", async () => {
+    mocks.finalize.mockResolvedValue({ uploaded: 1, failed: ["same.png"], uploadedIds: ["image"], failedIds: ["plan"], invalidImageIds: ["plan"] });
+    expect(await createListingAction({ status: "idle" }, form())).toMatchObject({ status: "success", data: { listingId: "listing", uploadedIds: ["image"], failedIds: ["plan"], invalidImageIds: ["plan"] } });
+  });
   it("keeps the confirmed draft receipt even if media finalization throws", async () => {
     mocks.finalize.mockRejectedValue(new Error("Storage unavailable"));
     expect(await createListingAction({ status: "idle" }, form())).toMatchObject({ status: "success", data: { listingId: "listing", uploadedIds: [], failedIds: ["image", "plan"] } });

@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { LISTING_MEDIA_MAX_BYTES, LISTING_STAGE_BUCKET, type ListingMediaKind } from "@/lib/listing-upload";
+import { validateListingImage } from "@/lib/listing-image-variants";
 
 import { protectListingStage } from "@/lib/repositories/listing-media-staging";
 
@@ -71,7 +72,7 @@ export async function uploadListingMedia(input: {
   organizationId: string;
   unitId: string;
   media: ListingMediaUpload[];
-}): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[] }> {
+}): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[]; invalidImageIds?: string[] }> {
   if (input.media.length === 0) return { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
 
   const admin = createAdminClient();
@@ -83,6 +84,7 @@ export async function uploadListingMedia(input: {
   const failed: string[] = [];
   const uploadedIds: string[] = [];
   const failedIds: string[] = [];
+  const invalidImageIds: string[] = [];
   const failFile = (file: ListingMediaUpload) => { failed.push(file.name); failedIds.push(file.id); };
   async function clearStage(id: string) {
     try {
@@ -126,7 +128,8 @@ export async function uploadListingMedia(input: {
       }
       const buffer = Buffer.from(await staged.arrayBuffer());
       const detectedType = detectImageMimeType(buffer);
-      if (detectedType !== file.type) {
+      if (detectedType !== file.type || !await validateListingImage(buffer)) {
+        invalidImageIds.push(file.id);
         failFile(file); await clearStage(file.id); continue;
       }
 
@@ -164,5 +167,5 @@ export async function uploadListingMedia(input: {
       failFile(file);
     }
   }
-  return { uploaded: uploadedIds.length, failed, uploadedIds, failedIds };
+  return { uploaded: uploadedIds.length, failed, uploadedIds, failedIds, ...(invalidImageIds.length ? { invalidImageIds } : {}) };
 }

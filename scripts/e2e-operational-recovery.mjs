@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
@@ -211,17 +212,45 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
   }
   const exact=v=>actual=>actual===v;
   const staff=await session(owner,1280), guest=await session(null,390), other=await session(applicant,390);
+  const mediaDirectory=mkdtempSync(join(tmpdir(),"faddebo-listing-photos-"));
   try{
     await visit(staff,"/admin/fastigheter?vy=ny");
     await staff.locator('input[name="name"]').fill(token);
     await staff.locator('input[name="address"]').fill("Testgatan 1");
     await staff.locator('input[name="city"]').fill("Teststad");
     await staff.locator('input[name="publiclyListed"]').check();
-    await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
     const propFilter='"organizationId"='+q(org)+' AND name='+q(token);
+    const invalidYear=new Date().getFullYear()+70;
+    const yearError=staff.getByText("Ange ett giltigt fyrsiffrigt byggnadsår.",{exact:true});
+    await staff.getByLabel("Byggnadsår",{exact:true}).fill(String(invalidYear));
+    await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
+    await yearError.waitFor();
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE '+propFilter),"0");
+    await staff.getByLabel("Byggnadsår",{exact:true}).fill("1960");
+    await staff.getByRole("button",{name:"Skapa fastighet",exact:true}).click();
     const property=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Property" WHERE '+propFilter),v=>Boolean(v),"Property was persisted by UI");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."Property" WHERE '+propFilter),"1");
-    console.log("FAD acceptance property PASS: UI created one scoped property");
+    runFixtureSql('UPDATE public."Property" SET "yearBuilt"='+invalidYear+' WHERE '+propFilter);
+    const propertyPath="/admin/fastigheter/"+encodeURIComponent(property);
+    const propertyEditor=staff.locator("details").filter({has:staff.getByText("Redigera",{exact:true})});
+    const catalogVisibility=propertyEditor.getByLabel("Visa i den publika fastighetskatalogen",{exact:true});
+    await visit(staff,propertyPath);
+    await propertyEditor.locator("summary").click();
+    await catalogVisibility.uncheck();
+    await propertyEditor.getByRole("button",{name:"Spara ändringar",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT "publiclyListed" FROM public."Property" WHERE '+propFilter),exact("f"),"Property with a legacy year was hidden");
+    assert.equal(runFixtureSql('SELECT "yearBuilt" FROM public."Property" WHERE '+propFilter),String(invalidYear));
+    await visit(guest,"/vara-fastigheter");
+    assert.equal(await guest.getByRole("heading",{name:token,exact:true}).count(),0);
+    await visit(staff,propertyPath);
+    await propertyEditor.locator("summary").click();
+    await catalogVisibility.check();
+    await propertyEditor.getByRole("button",{name:"Spara ändringar",exact:true}).click();
+    await yearError.waitFor();
+    await propertyEditor.getByLabel("Byggnadsår",{exact:true}).fill("1960");
+    await propertyEditor.getByRole("button",{name:"Spara ändringar",exact:true}).click();
+    await awaitValue(()=>runFixtureSql('SELECT "publiclyListed" FROM public."Property" WHERE '+propFilter),exact("t"),"Corrected property was made visible");
+    console.log("FAD acceptance property PASS: scoped creation, legacy-year hide and corrected republication");
     await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
     await staff.locator('select[name="propertyId"]').selectOption(property);
     await staff.locator('input[name="unitNumber"]').fill(token);
@@ -240,8 +269,22 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await staff.locator('textarea[name="description"]').fill("Synthetic listing acceptance description, never published on a hosted site.");
     await staff.locator('input[name="rent"]').fill("5500");
     await staff.locator('input[name="contactEmail"]').fill("listing-test@example.invalid");
-    const files=await Promise.all(Array.from({length:10},async(_,i)=>({name:"acceptance-"+i+".png",mimeType:"image/png",buffer:await sharp({create:{width:64,height:48,channels:3,background:{r:20+i*20,g:100,b:150}}}).png().toBuffer()})));
-    await staff.getByLabel("Bilder på objektet",{exact:true}).setInputFiles(files);
+    const sameNameBytes=await Promise.all([10,190].map(r=>sharp({create:{width:96,height:72,channels:3,background:{r,g:80,b:90}}}).png({compressionLevel:0}).toBuffer()));
+    assert.equal(sameNameBytes[0].length,sameNameBytes[1].length);
+    assert.notDeepEqual(sameNameBytes[0],sameNameBytes[1]);
+    const fileInput=staff.getByLabel("Bilder på objektet",{exact:true});
+    for (const [index,bytes] of sameNameBytes.entries()) {
+      const directory=join(mediaDirectory,String(index));
+      mkdirSync(directory);
+      const path=join(directory,"rum.png");
+      writeFileSync(path,bytes);
+      utimesSync(path,1700000000,1700000000);
+      await fileInput.setInputFiles(path);
+    }
+    const sameNamePreviews=staff.getByRole("img",{name:"Förhandsvisning: rum.png",exact:true});
+    await sameNamePreviews.nth(1).waitFor();
+    const files=await Promise.all(Array.from({length:8},async(_,i)=>({name:"acceptance-"+i+".png",mimeType:"image/png",buffer:await sharp({create:{width:64,height:48,channels:3,background:{r:20+i*20,g:100,b:150}}}).png().toBuffer()})));
+    await fileInput.setInputFiles(files);
     await staff.getByRole("button",{name:"Skapa annons (utkast)",exact:true}).click();
     const listingFilter='"organizationId"='+q(org)+' AND "unitId"='+q(unit)+' AND title='+q(token);
     const listing=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Listing" WHERE '+listingFilter),v=>Boolean(v),"Listing was persisted by UI");
@@ -250,8 +293,13 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const mediaFilter='"unitId"='+q(unit);
     await awaitValue(()=>runFixtureSql('SELECT count(*) FROM public."UnitMedia" WHERE '+mediaFilter),exact("10"),"All ten images were persisted");
     await staff.getByRole("link",{name:"Fortsätt redigera och publicera",exact:true}).waitFor();
-    const media=await admin.from("UnitMedia").select("id,url,sortOrder").eq("unitId",unit).order("sortOrder").order("id");
+    const media=await admin.from("UnitMedia").select("id,url,sortOrder,storageKey").eq("unitId",unit).order("sortOrder").order("id");
     assert.equal(media.error,null);assert.equal(media.data.length,10);
+    for (const [index,bytes] of sameNameBytes.entries()) {
+      const stored=await admin.storage.from("listing-media").download(media.data[index].storageKey);
+      assert.equal(stored.error,null);
+      assert.deepEqual(Buffer.from(await stored.data.arrayBuffer()),bytes);
+    }
     console.log("FAD acceptance upload persisted PASS: one draft and 10 stored media records");
     const slug=runFixtureSql('SELECT slug FROM public."Listing" WHERE id='+q(listing));
     const publicPath="/annons/"+encodeURIComponent(slug);
@@ -495,7 +543,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.deepEqual(errors,[]);
     console.log("FAD acceptance leasing PASS: same listing/application/contract, actual PDF publication, verified signature with synthetic delivery, browser countersignature/activation, tenant role, rented unit and one move-in case");
 
-  }finally{for(const context of contexts)await context.close();await browser.close();}
+  }finally{for(const context of contexts)await context.close();await browser.close();rmSync(mediaDirectory,{recursive:true,force:true});}
 }
 
 export async function verifyGuestMaintenanceReceipt({ app, admin }) {

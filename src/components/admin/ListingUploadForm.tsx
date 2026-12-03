@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { prepareListingMediaAction, type AdminFormState } from "@/app/admin/actions";
-import { LISTING_STAGE_BUCKET, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "@/lib/listing-upload";
+import { LISTING_STAGE_BUCKET, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MAX_PIXELS, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "@/lib/listing-upload";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ActionForm } from "./ActionForm";
 import { settleWithConcurrency } from "@/lib/settle-with-concurrency";
@@ -11,8 +11,15 @@ import { listingFileAccept, needsListingConversion, convertListingFile } from "@
 
 type UploadGrant = { path: string; token: string; ticket: string; expiresAt: number; upsert: boolean; scope: string };
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
-type UploadState = "waiting" | "uploading" | "uploaded" | "error";
-const uploadLabels: Record<UploadState, string> = { waiting: "Väntar på uppladdning", uploading: "Laddar upp …", uploaded: "Uppladdad · sparar kopplingen till objektet", error: "Uppladdningen misslyckades · filen finns kvar för nytt försök" };
+type UploadState = "waiting" | "uploading" | "uploaded" | "error" | "invalid";
+const maxMegapixels = LISTING_MEDIA_MAX_PIXELS / 1_000_000;
+const uploadLabels: Record<UploadState, string> = {
+  waiting: "Väntar på uppladdning",
+  uploading: "Laddar upp …",
+  uploaded: "Uppladdad · sparar kopplingen till objektet",
+  error: "Uppladdningen misslyckades · filen finns kvar för nytt försök",
+  invalid: `Bilden kunde inte läsas eller är större än ${maxMegapixels} megapixlar.`,
+};
 const FilesContext = createContext<{ files: SelectedFile[]; states: Map<File, UploadState>; busy: boolean; replace: (kind: ListingMediaKind, files: File[]) => void; append: (kind: ListingMediaKind, files: File[]) => void; clear: () => void } | null>(null);
 
 export function useListingUploadSelection() {
@@ -35,7 +42,7 @@ export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; labe
     <label htmlFor={id} className="label">{label}</label>
     <input id={id} type="file" accept={listingFileAccept(kind)} multiple disabled={context.busy} className="input"
       onChange={event => { const additions = Array.from(event.target.files ?? []); event.target.value = ""; context.append(kind, additions); }} />
-    <p className="text-xs text-stone-600">{kind === "FLOORPLAN" ? "PDF-planritningar omvandlas till en bild per sida. Originalfilen sparas inte." : "JPG, PNG, WebP, AVIF och HEIC/HEIF när webbläsaren kan läsa formatet."}</p>
+    <p className="text-xs text-stone-600">{kind === "FLOORPLAN" ? "PDF-planritningar omvandlas till en bild per sida. Originalfilen sparas inte." : `Högst ${maxMegapixels} megapixlar per bild. JPG, PNG, WebP, AVIF och HEIC/HEIF när webbläsaren kan läsa formatet.`}</p>
     <ul className="grid grid-cols-2 gap-2">{previews.map(({ file, url }, index) => <li key={`${file.name}-${file.size}-${index}`} className="rounded-lg border bg-white p-2">
       <img src={url} alt={`Förhandsvisning: ${file.name}`} width={160} height={120} className="aspect-[4/3] w-full rounded object-cover" />
       <p className="mt-1 break-words text-xs">{file.name} · {(file.size / 1024 / 1024).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MB</p>
@@ -69,8 +76,10 @@ export function ListingUploadForm({ action, submitLabel, children }: {
   }
 
   function replace(kind: ListingMediaKind, additions: File[]) {
-    const unique = additions.filter((file, index) => additions.findIndex(other => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified) === index);
-    const next = [...files.filter(item => item.kind !== kind), ...unique.map(file => files.find(item => item.kind === kind && item.file.name === file.name && item.file.size === file.size && item.file.lastModified === file.lastModified) ?? { file, kind })];
+    const next = [
+      ...files.filter(item => item.kind !== kind),
+      ...Array.from(new Set(additions), file => files.find(item => item.kind === kind && item.file === file) ?? { file, kind }),
+    ];
     if (next.length > LISTING_MEDIA_MAX_FILES || next.some(({ file }) => file.size <= 0 || file.size > LISTING_MEDIA_MAX_BYTES || !(LISTING_MEDIA_MIME_TYPES as readonly string[]).includes(file.type))) {
       setError("Välj högst 12 bilder i JPG, PNG, WebP eller AVIF, högst 15 MB per fil. Ditt tidigare urval finns kvar.");
       return;
@@ -165,10 +174,14 @@ export function ListingUploadForm({ action, submitLabel, children }: {
       const response = await action(state, data);
       const uploadedIds = Array.isArray(response.data?.uploadedIds) ? response.data.uploadedIds.filter((id): id is string => typeof id === "string") : [];
       const failedIds = Array.isArray(response.data?.failedIds) ? response.data.failedIds.filter((id): id is string => typeof id === "string") : [];
+      const invalidImageIds = Array.isArray(response.data?.invalidImageIds) ? response.data.invalidImageIds : [];
       const remaining = selected.filter(item => !item.upload || !uploadedIds.includes(item.upload.path))
         .map(item => item.upload && failedIds.includes(item.upload.path) ? { ...item, staged: false } : item);
       setFiles(remaining);
-      setUploadStates(new Map(remaining.map(item => [item.file, item.staged ? "uploaded" : "error"])));
+      const remainingStates = remaining.map((item): [File, UploadState] => [
+        item.file, item.upload && invalidImageIds.includes(item.upload.path) ? "invalid" : item.staged ? "uploaded" : "error",
+      ]);
+      setUploadStates(new Map(remainingStates));
       if (creating && typeof response.data?.listingId === "string") {
         setCreated({ id: response.data.listingId, message: response.message ?? "Annonsen skapades." });
         setUncertainCreation(false);
@@ -177,6 +190,10 @@ export function ListingUploadForm({ action, submitLabel, children }: {
         setUncertainCreation(true);
       } else if (creating && !uncertainCreation) {
         creationSnapshot.current = null;
+      }
+      if (invalidImageIds.length) {
+        const retryMessage = remainingStates.some(([, status]) => status !== "invalid") ? " Försök sedan igen med de kvarvarande filerna." : "";
+        return { ...response, status: "error", message: `${response.message ?? ""} Ta bort de markerade bilderna eller välj andra filer.${retryMessage}`.trim() };
       }
       if (response.status === "success" && remaining.length) return { ...response, status: "error", message: `${response.message ?? "Annonsen är sparad."} Försök igen med de kvarvarande filerna.` };
       return response;

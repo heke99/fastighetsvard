@@ -27,7 +27,10 @@ const typeLabels: Record<string, string> = {
 export function formatSek(value: unknown): string {
   const n = Number(value);
   if (!isFinite(n)) return "–";
-  return new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 0 }).format(n);
+  return new Intl.NumberFormat("sv-SE", {
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(n);
 }
 
 export function formatDate(d: Date | string | null | undefined): string {

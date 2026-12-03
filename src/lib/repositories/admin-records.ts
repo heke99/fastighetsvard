@@ -278,7 +278,7 @@ export async function getAdminListingPreview(organizationId: string, listingId: 
 
   let unitQuery = admin
     .from("Unit")
-    .select("id,unitNumber,address,city,rooms,livingArea,rent,price")
+    .select("id,unitNumber,address,city,rooms,livingArea,rent,price,availableFrom")
     .eq("organizationId", organizationId)
     .eq("id", listing.unitId);
   if (propertyIds !== null) unitQuery = unitQuery.in("propertyId", propertyIds);
@@ -739,17 +739,23 @@ export async function listAdminMaintenance(
   };
 }
 
+const unitsOpenForApplication = "admin_units_open_for_application";
+
 export async function listAdminUnits(organizationId: string, status?: string, page = 1, filters: { propertyId?: string; unitNumber?: string; address?: string; unitId?: string } = {}, requestedPageSize = 50) {
   const pageSize = parsePageSize(requestedPageSize);
   const admin = createAdminClient();
-  let query = admin
-    .from("Unit")
+  const available = status === "available";
+  const unitRows = available
+    ? (await createServerSupabaseClient()).from(unitsOpenForApplication)
+    : admin.from("Unit");
+  let query = unitRows
     .select("id,propertyId,unitNumber,apartmentNumber,type,status,address,postalCode,city,rent,price,availableFrom,createdAt,updatedAt", {count:"exact"})
     .eq("organizationId", organizationId);
-  if (!filters.unitId) query = query.in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]).not("status","in","(FOR_SALE,BIDDING,SOLD)");
-  if (status === "available") query = query.in("status", ["PUBLISHED", "APPLICATION_OPEN"]);
-  else if (status === "not_rented") query = query.neq("status", "RENTED");
-  else if (status) query = query.eq("status", status);
+  if (!available) {
+    if (!filters.unitId) query = query.in("type", ["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]).not("status","in","(FOR_SALE,BIDDING,SOLD)");
+    if (status === "not_rented") query = query.neq("status", "RENTED");
+    else if (status) query = query.eq("status", status);
+  }
   if (filters.propertyId) query = query.eq("propertyId", filters.propertyId);
   if (filters.unitId) query = query.eq("id", filters.unitId);
   if (filters.unitNumber) query = query.ilike("unitNumber", `%${escapeAdminSearch(filters.unitNumber)}%`);
@@ -1090,6 +1096,14 @@ async function countAdminRows(
   return count ?? 0;
 }
 
+async function countUnitsOpenForApplication(organizationId: string) {
+  const supabase = await createServerSupabaseClient();
+  const { count, error } = await supabase.from(unitsOpenForApplication)
+    .select("id", { count: "exact", head: true }).eq("organizationId", organizationId);
+  if (error) fail("Objekt öppna för ansökan", error);
+  return count ?? 0;
+}
+
 async function getAdminDashboardMetricsFallback(
   organizationId: string,
   now = new Date()
@@ -1121,7 +1135,7 @@ async function getAdminDashboardMetricsFallback(
   ] = await Promise.all([
     count("units", "Unit"),
     count("units", "Unit", (query) => query.eq("status", "RENTED")),
-    count("units", "Unit", (query) => query.in("status", ["PUBLISHED", "APPLICATION_OPEN"])),
+    hasPermission(actor.permissions, "units", "read") ? countUnitsOpenForApplication(organizationId) : Promise.resolve(0),
     count("units", "Unit", (query) => query.eq("status", "UPCOMING")),
     count("units", "Unit", (query) => query.in("status", ["FOR_SALE", "BIDDING"])),
     count("listings", "Listing", (query) => query.eq("status", "PUBLISHED")),

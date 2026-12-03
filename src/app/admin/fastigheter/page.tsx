@@ -17,6 +17,15 @@ import { listNotesPage } from "@/lib/repositories/notes";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
+function PropertyConstructionYearField({ id, value }: { id: string; value?: number | null }) {
+  return (
+    <div>
+      <label htmlFor={id} className="label">Byggnadsår</label>
+      <input id={id} name="yearBuilt" type="number" step="1" defaultValue={value ?? ""} className="input" />
+    </div>
+  );
+}
+
 export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[]; anteckningssida?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
@@ -58,7 +67,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                         <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required />
                         <EditTextField id={`city-${p.id}`} name="city" label="Ort" value={p.city} required />
                         <EditTextField id={`designation-${p.id}`} name="designation" label="Fastighetsbeteckning" value={p.designation} />
-                        <EditTextField id={`year-${p.id}`} name="yearBuilt" label="Byggnadsår" value={p.yearBuilt} step="1" />
+                        <PropertyConstructionYearField id={`year-${p.id}`} value={p.yearBuilt} />
                         <label className="block">
                           <span className="label">Ladda upp fastighetsfoto (högst 4 MB)</span>
                           <input className="input" type="file" name="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" />
@@ -188,10 +197,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                 <label htmlFor="municipality" className="label">Kommun</label>
                 <input id="municipality" name="municipality" className="input" />
               </div>
-              <div>
-                <label htmlFor="yearBuilt" className="label">Byggnadsår</label>
-                <input id="yearBuilt" name="yearBuilt" type="number" className="input" />
-              </div>
+              <PropertyConstructionYearField id="yearBuilt" />
               <div>
                 <label htmlFor="energyClass" className="label">Energiklass</label>
                 <input id="energyClass" name="energyClass" className="input" placeholder="A–G" />

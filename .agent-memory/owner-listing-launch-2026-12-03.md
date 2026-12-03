@@ -1,0 +1,21 @@
+# Granskning inför annonseringsstart 2026-12-03
+
+Granskningen utgick från `main` på `cd9bc2e02a9b9d3db2fd50a6323b1d883c2595a0`. Den revisionens CI och produktionsröktest var gröna. Produktionskatalogen hade tre publika fastigheter och inga publika annonser vid kontrollen. Verifieringen av nya ändringar använder syntetiska roller i lokal Supabase.
+
+| Fynd | Ändring | Lokal verifiering |
+| --- | --- | --- |
+| SYS-07 och SYS-22 | Kontrollera verklig avkodning och bildvariantens gemensamma 40 MP-gräns innan ny bild blir annons- eller fastighetsmedia. | Två avvisade filer och en giltig bild i Chromium. Kontroll av Storage, befintligt fastighetsfoto, anonym bildvisning och WebP. |
+| SYS-17 | Bind publicering till den granskade listan över media och aktuell annonsversion. Kontrollera båda under databaslås. | Två flikar lade till en ny bild efter granskning. Publicering avvisades. Ny granskning publicerade text och bilder. Test provade även avpublicering och bildåtkomst. |
+| SYS-20 | Låt adminkortet och arbetslistan använda den publika katalogens öppningsregel via samma avgränsade projektion. | En publicering ökade räkningen med ett objekt och sista avpubliceringen minskade den. Arbetslistan följde fastighetsfiltret. SQL provade dubbla annonser, framtida start, passerad sista ansökningsdag, reservation och nekad åtkomst. |
+| SYS-21 | Spara statusändringen och dess kvittens atomärt. Återanvänd samma avsikt efter svarstapp och kontrollera aktuell fastighetsbehörighet även vid återläsning. | Två samtidiga anrop och tappat svar i Chromium. Omladdning och återförsök gav kvittens utan dubbel publicering eller webhook. En senare pausering låg kvar. SQL provade ändrad avsikt, gammal version och återkallad behörighet. |
+| SYS-23 | Visa och filtrera på den senare av annonsens tillträdesdag och objektets tillgänglighet. Det sparade önskemålet kan behållas. | Den interna förhandsvisningen, publika kortet och annonsen, sökfiltret och erbjudandets förhandsvisning följde objektets tidigaste dag. SQL provade även saknat annonsdatum och senarelagt önskemål. |
+| SYS-24 | Visa ören när beloppet har decimaler och acceptera 0,01 kr i publika pris- och hyresfilter. | Fastighetskort och annons visade 5 200,49 kr. En gräns på exakt belopp inkluderade annonsen och en gräns ett öre lägre uteslöt den. |
+| SYS-26 | Stoppa erbjudanden medan objektet är sålt, under renovering, spärrat, ej uthyrningsbart eller arkiverat. | SQL med fastighetsavgränsad ägare provade samtliga fem statusar och ett lyckat erbjudande efter att spärren hävts. |
+| SYS-27 | Validera lokalansökans verksamhetsuppgifter mot annonsens kategori. Behåll valideringen för bostadsansökningar. | Inloggad sökande skickade den ordinarie lokalansökan och fick kvittens. En ansökan, en ögonblicksbild och ett köjobb sparades. |
+| SYS-28 | Fyll ledig visningsplats i köordning efter återpublicering vid nästa giltiga bokningsförsök. Befintliga köande kan kontrollera en ledig plats från annonsen. | Ägare och sökande gick genom publicering, full visning, väntelista, paus, avbokning, återpublicering och kontroll av ledig plats. Samma boknings-ID och en notis behölls. SQL provade även en ny bokning före den köandes försök. |
+| SYS-29 | Samma årsgräns för skapande och redigering. Tillåt avpublicering med bevarat äldre byggnadsår. | Två äldre fastigheter doldes, varav en hade ett nytt foto. Besökaren fick 404 för det dolda fotot. Korrigerat år möjliggjorde återpublicering med foto. |
+| SYS-30 | Behåll olika filval med identiska synliga filuppgifter och knyt uppladdningskvittensen till rätt fil. | Två olika original med samma namn, storlek och ändringstid sparades i rätt ordning. Storage-innehållet jämfördes byte för byte. |
+
+Äldre sparade bilder behöver inventeras före återpublicering. När en visningsannons återpubliceras sker första befordran vid nästa giltiga boknings- eller avbokningsförsök. Regelbunden avstämning skulle även kunna hantera återöppning utan aktivitet.
+
+Öppna fynd inför annonseringsstart omfattar dubbla intresseanmälningar efter svarstapp, felaktig annonskategori, dubbla fastigheter efter svarstapp och ändringar av bildtext från gamla flikar. Den bredare granskningen har 32 registrerade fynd och den aktuella etappen behandlar tolv.

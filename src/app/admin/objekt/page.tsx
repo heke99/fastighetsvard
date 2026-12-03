@@ -18,7 +18,7 @@ import { listNotesPage } from "@/lib/repositories/notes";
 export const metadata = { title: "Admin – Objekt" };
 
 const statusLabels: Record<string, string> = {
-  available: "Lediga (publicerade och ansökan öppen)",
+  available: "Öppna för ansökan",
   not_rented: "Övriga statusar (inte uthyrd)",
   DRAFT: "Utkast", NOT_PUBLISHED: "Ej publicerad", UPCOMING: "Kommande",
   PUBLISHED: "Publicerad", APPLICATION_OPEN: "Ansökan öppen", VIEWING: "Visning",

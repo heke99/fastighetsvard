@@ -15,6 +15,7 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
 import { updateListingAction, updatePropertyAction, updateUnitAction } from "@/app/admin/listing-edit-actions";
 import { reorderListingMediaAction, updateListingMediaCaptionAction } from "@/app/admin/listing-media-actions";
+import { detectImageMimeType } from "@/lib/repositories/listing-media";
 
 const idle = { status: "idle" as const };
 const actor = { id: "staff", organizationId: "org" };
@@ -116,6 +117,40 @@ describe("versioned listing editor actions", () => {
     expect(mocks.permission).toHaveBeenCalledWith("properties", "update");
     expect(mocks.rpc).toHaveBeenCalledWith("edit_listing_record_versioned", expect.objectContaining({ p_record_type: "property", p_values: { expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: null, designation: null, yearBuilt: 1980, publiclyListed: true } }));
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("can hide a property with an unchanged legacy construction year without rewriting the year", async () => {
+    const lookup = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
+    lookup.maybeSingle.mockResolvedValue({ data: { yearBuilt: 2096 }, error: null });
+    mocks.from.mockReturnValue(lookup);
+    const values = { id: "property", expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: "", designation: "", yearBuilt: "2096" };
+
+    expect(await updatePropertyAction(idle, form(values))).toMatchObject({ status: "success" });
+    expect(lookup.eq.mock.calls).toEqual([["organizationId", "org"], ["id", "property"]]);
+    expect(mocks.rpc).toHaveBeenCalledWith("edit_listing_record_versioned", expect.objectContaining({
+      p_record_type: "property", p_values: { expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: null, designation: null, publiclyListed: false },
+    }));
+
+    mocks.rpc.mockClear();
+    for (const rejected of [form({ ...values, publiclyListed: "1" }), form({ ...values, yearBuilt: "2097" })]) {
+      expect(await updatePropertyAction(idle, rejected)).toMatchObject({
+        status: "error", fieldErrors: { yearBuilt: ["Ange ett giltigt fyrsiffrigt byggnadsår."] },
+      });
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("does not replace the current property photo if the selected image cannot render", async () => {
+    const lookup = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn() };
+    lookup.maybeSingle.mockResolvedValue({ data: { id: "property", updatedAt: version }, error: null });
+    mocks.from.mockReturnValue(lookup);
+    vi.mocked(detectImageMimeType).mockReturnValue("image/png");
+    const data = form({ id: "property", expectedUpdatedAt: version, name: "Huset", address: "Gatan 1", city: "Staden", photoUrl: "https://example.invalid/original.png", designation: "", yearBuilt: "1980", publiclyListed: "1" });
+    const invalid = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    data.set("photoFile", new File([invalid], "bild.png", { type: "image/png" }));
+
+    expect(await updatePropertyAction(idle, data)).toMatchObject({ status: "error", message: expect.stringContaining("40 megapixlar") });
+    expect(mocks.from.mock.calls).toEqual([["Property"]]);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });
 

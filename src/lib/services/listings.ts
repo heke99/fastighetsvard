@@ -21,8 +21,10 @@ export async function changeListingStatus(
   toStatus: ListingStatus,
   expectedStatus: ListingStatus,
   expectedUpdatedAt: string,
+  operationId: string,
+  expectedMediaRevision?: string,
 ) {
-  return changeRentalListingStatus({ listingId, expectedStatus, toStatus, expectedUpdatedAt });
+  return changeRentalListingStatus({ listingId, expectedStatus, toStatus, expectedUpdatedAt, operationId, expectedMediaRevision });
 }
 
 /** Avpublicera alla annonser för ett objekt (t.ex. när det hyrts ut eller sålts). */

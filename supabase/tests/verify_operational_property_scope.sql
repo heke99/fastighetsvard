@@ -12,6 +12,8 @@ DECLARE
   v_reviewed_a timestamp;
   v_current_a timestamp;
   v_reviewed_b timestamp;
+  v_reviewed_media text;
+  v_unit_hold public."UnitStatus";
   v_message text;
 BEGIN
   SELECT id INTO STRICT v_owner_role FROM public."Role"
@@ -140,9 +142,24 @@ BEGIN
   RESET ROLE;
   UPDATE public."Unit" SET status = 'DRAFT' WHERE id = v_prefix || '-unit-a';
   SET LOCAL ROLE authenticated;
+  v_reviewed_media := public.current_listing_publication_readiness(v_prefix || '-listing-a')->>'mediaRevision';
+  RESET ROLE;
+  INSERT INTO public."UnitMedia" (id, "unitId", kind, url)
+  VALUES (v_prefix || '-later-photo', v_prefix || '-unit-a', 'IMAGE', '/later-photo');
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.change_listing_status_versioned(
+      v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED', v_current_a, v_reviewed_media
+    );
+    RAISE EXCEPTION 'a new photo was published using a stale review';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message <> 'listing_media_review_changed' THEN RAISE; END IF;
+  END;
+  v_reviewed_media := public.current_listing_publication_readiness(v_prefix || '-listing-a')->>'mediaRevision';
   IF public.change_listing_status_versioned(
     v_prefix || '-listing-a', 'DRAFT', 'PUBLISHED',
-    v_current_a
+    v_current_a, v_reviewed_media
   )->>'status' IS DISTINCT FROM 'PUBLISHED' THEN
     RAISE EXCEPTION 'owner could not publish an assigned property';
   END IF;
@@ -177,6 +194,31 @@ BEGIN
     IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
   END;
   v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  RESET ROLE;
+  FOREACH v_unit_hold IN ARRAY ARRAY['BLOCKED', 'RENOVATING', 'NOT_RENTABLE', 'ARCHIVED', 'SOLD']::public."UnitStatus"[]
+  LOOP
+    UPDATE public."Unit" SET status = v_unit_hold WHERE id = v_prefix || '-unit-a';
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.send_reviewed_rental_offer(
+        v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+        (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
+        (v_offer_review->>'startsAt')::timestamp
+      );
+      RAISE EXCEPTION 'a held unit received an offer: %', v_unit_hold;
+    EXCEPTION WHEN exclusion_violation THEN
+      GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+      IF v_message <> 'unit_not_available' THEN RAISE; END IF;
+    END;
+    RESET ROLE;
+    IF EXISTS (SELECT 1 FROM public.published_listing_catalog WHERE id = v_prefix || '-listing-a') OR
+      EXISTS (SELECT 1 FROM public."Offer" WHERE "applicationId" = v_prefix || '-application-a') OR
+      (SELECT status FROM public."Unit" WHERE id = v_prefix || '-unit-a') IS DISTINCT FROM v_unit_hold THEN
+      RAISE EXCEPTION 'a refused offer changed the unit or opened the listing: %', v_unit_hold;
+    END IF;
+  END LOOP;
+  UPDATE public."Unit" SET status = 'PUBLISHED' WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
   IF public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
       (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
       (v_offer_review->>'startsAt')::timestamp)->>'status' IS DISTINCT FROM 'SENT' THEN
