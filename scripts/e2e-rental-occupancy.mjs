@@ -102,7 +102,9 @@ export async function verifyRentalOccupancyBrowser({ app, admin, createAccount, 
   try {
     await assertProjection(2, 50);
     await visit(`/admin/objekt?fastighet=${encodeURIComponent(prefix)}`);
-    const ongoingRow = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "ongoing", exact: true }) });
+    // On mobile the responsive label is part of the accessible cell name.
+    const ongoingCell = page.locator('td[data-label="Objektsnr"]').filter({ hasText: /^ongoing$/ });
+    const ongoingRow = page.getByRole("row").filter({ has: ongoingCell });
     const ongoingText = await ongoingRow.innerText();
     assert.match(ongoingText, /PRIVATE-OCCUPANCY-TENANT/);
     assert.match(ongoingText, /PRIVATE-OCCUPANCY-COTENANT/);
