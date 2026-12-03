@@ -118,6 +118,26 @@ BEGIN
         AND "invoiceCount" = 1 AND "totalAmount" = 500 AND "paidAmount" = 500) THEN
     RAISE EXCEPTION 'financial_report_amounts_incorrect';
   END IF;
+  result := public.persist_external_invoice(org_id, 'test', 'invoice', 'missing-paid', person_id,
+    NULL, NULL, NULL, 'PAID', (invoice - 'paidAmount') || '{"invoiceNumber":"MISSING-PAID"}', '1', source_time);
+  IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'paid_invoice_has_balance'
+     OR EXISTS (SELECT 1 FROM public."Invoice" WHERE "organizationId" = org_id AND "invoiceNumber" = 'MISSING-PAID')
+     OR EXISTS (SELECT 1 FROM public."ExternalReference" WHERE "organizationId" = org_id AND "externalId" = 'missing-paid') THEN
+    RAISE EXCEPTION 'new_paid_invoice_with_balance_was_saved';
+  END IF;
+
+  result := public.persist_external_invoice(org_id, 'test', 'invoice', 'invoice', person_id,
+    NULL, NULL, NULL, 'PAID', (invoice - 'paidAmount') || '{"totalAmount":1200}', '12', source_time);
+  IF result->>'status' IS DISTINCT FROM 'review' OR result->>'reason' IS DISTINCT FROM 'paid_invoice_has_balance'
+     OR NOT EXISTS (SELECT 1 FROM public."Invoice" WHERE id = invoice_id
+       AND status = 'PARTIALLY_PAID' AND "totalAmount" = 1100 AND "paidAmount" = 800)
+     OR NOT EXISTS (SELECT 1 FROM public."ExternalReference" WHERE "organizationId" = org_id
+       AND "externalId" = 'invoice' AND "sourceVersion" = '11')
+     OR EXISTS (SELECT 1 FROM public."InvoiceStatusEvent" WHERE "invoiceId" = invoice_id AND "toStatus" = 'PAID')
+     OR EXISTS (SELECT 1 FROM public."InvoiceLine" WHERE "invoiceId" = invoice_id) THEN
+    RAISE EXCEPTION 'contradictory_paid_snapshot_changed_applied_state';
+  END IF;
+
   result := public.persist_external_invoice(org_id, 'test', 'invoice', 'invoice', person_id,
     NULL, NULL, NULL, 'PAID', invoice || '{"totalAmount":1100,"paidAmount":1100,"lines":[]}', '12', source_time);
   IF result->>'status' IS DISTINCT FROM 'updated' THEN RAISE EXCEPTION 'paid_transition_failed'; END IF;
@@ -127,6 +147,15 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM public."Invoice" WHERE id = invoice_id AND status = 'PAID' AND "totalAmount" = 1100)
      OR NOT EXISTS (SELECT 1 FROM public."ExternalReference" WHERE "organizationId"=org_id AND "externalId"='invoice' AND "sourceVersion"='12')
   THEN RAISE EXCEPTION 'invalid_transition_changed_financial_snapshot'; END IF;
+
+  result := public.persist_external_invoice(org_id, 'test', 'invoice', 'rounded-paid', person_id,
+    NULL, NULL, NULL, 'PAID',
+    invoice || '{"invoiceNumber":"ROUNDED-PAID","totalAmount":1200,"paidAmount":1199.999}', '1', source_time);
+  IF result->>'status' IS DISTINCT FROM 'created'
+     OR NOT EXISTS (SELECT 1 FROM public."Invoice" WHERE id = result->>'invoiceId'
+       AND status = 'PAID' AND "totalAmount" = "paidAmount") THEN
+    RAISE EXCEPTION 'paid_snapshot_at_stored_precision_not_created';
+  END IF;
 
   INSERT INTO public."Person" (id,"organizationId","firstName","lastName") VALUES (org_id||'-other',org_id,'Other','Person');
   result := public.persist_external_invoice(org_id, 'test', 'credit_note', 'valid-credit', person_id,

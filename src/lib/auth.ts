@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { cache } from "react";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { hasOperationalPermission, hasPermission, type Resource, type Action, type PropertyPermissionScope } from "./permissions";
 import { createServerSupabaseClient } from "./supabase/server";
 import { getTrustedClientIp } from "./http-client-ip";
@@ -9,6 +10,7 @@ import {
 } from "./repositories/auth-context";
 import { isStaffAccount } from "./role-routing";
 import { reconcileVerifiedAuthUser } from "./repositories/auth-reconciliation";
+import { authorizationUnavailable } from "./auth-status";
 
 export class AuthError extends Error {
   constructor(message: string, public code: string) {
@@ -96,33 +98,59 @@ export interface CurrentUser {
   } | null;
 }
 
-/** Hämtar och verifierar Supabase Auth-användaren, därefter appens profil/RBAC. */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) return null;
+type CurrentUserSession =
+  | { status: "authenticated"; user: CurrentUser }
+  | { status: "unauthenticated" | "unavailable"; user: null };
 
+/** Verifierar identitet och appbehörigheter inom den aktuella förfrågan. */
+export const getCurrentUserSession = cache(async (): Promise<CurrentUserSession> => {
   try {
-    return await readCurrentUserContext(supabase);
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.auth.getUser();
+    if (error) {
+      if (isAuthRetryableFetchError(error) || error.name === "AuthUnknownError" || error.status === 429 || (error.status ?? 0) >= 500) {
+        console.error("FaddeBo user verification service unavailable", error.status ?? "unknown_status");
+        return { status: "unavailable", user: null };
+      }
+      return { status: "unauthenticated", user: null };
+    }
+    if (!data.user) return { status: "unauthenticated", user: null };
+
+    const user = await readCurrentUserContext(supabase);
+    return user ? { status: "authenticated", user } : { status: "unauthenticated", user: null };
   } catch (error) {
     console.error("FaddeBo current user context failed", error);
-    return null;
+    return { status: "unavailable", user: null };
   }
 });
+
+type CurrentUserOptions = { onUnavailable?: "throw" };
+
+export async function getCurrentUser(options?: CurrentUserOptions): Promise<CurrentUser | null> {
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable" && options?.onUnavailable === "throw") {
+    // Next can reuse an existing layout on client navigation. Its error boundary
+    // receives this code even when Next redacts the server error message.
+    throw Object.assign(new AuthError("Behörigheten kunde inte verifieras.", authorizationUnavailable), {
+      digest: authorizationUnavailable,
+    });
+  }
+  return user;
+}
 
 export async function logout() {
   const supabase = await createServerSupabaseClient();
   await supabase.auth.signOut();
 }
 
-export async function requireUser(): Promise<CurrentUser> {
-  const user = await getCurrentUser();
+export async function requireUser(options?: CurrentUserOptions): Promise<CurrentUser> {
+  const user = await getCurrentUser(options);
   if (!user) throw new AuthError("Inloggning krävs.", "unauthenticated");
   return user;
 }
 
-export async function requirePermission(resource: Resource, action: Action): Promise<CurrentUser> {
-  const user = await requireUser();
+export async function requirePermission(resource: Resource, action: Action, options?: CurrentUserOptions): Promise<CurrentUser> {
+  const user = await requireUser(options);
   if (!hasPermission(user.permissions, resource, action)) {
     throw new AuthError("Behörighet saknas.", "forbidden");
   }

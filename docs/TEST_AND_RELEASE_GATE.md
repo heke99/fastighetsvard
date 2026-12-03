@@ -98,6 +98,17 @@ inför annonseringsstart. Befintliga ansökningar och erbjudanden ligger kvar p�
 ursprungsannonsen. Ägaren kan använda **Duplicera som utkast** för en ny
 annons i rätt kategori.
 
+### Kontrollera bindande avtalsperioder inför återuthyrning
+
+Kör `supabase/release/check-reletting-binding-periods.sql` före
+`20261203123160`. Utred ogiltiga perioder och överlapp. En godkänd uppsägning
+daterad före avtalets start frigör ingen bindande period. Migreringen bygger om databasens
+överlappsvillkor och avbryter om tabellåsen inte kan tas. Kör förkontrollen igen
+inför en eventuell schemaåterställning. En träff i `legacy_overlap_pairs`
+betyder att en godkänd uppsägning möjliggjort ett efterföljande avtal som
+måste hanteras innan det tidigare villkoret kan återinföras. En återgång av
+appversion kan behålla det nya schemat och samma anropssignaturer.
+
 ### Avveckla äldre skrivkommandon för annonser och erbjudanden
 
 Vid utrullningen som inför granskade versioner behöver äldre appinstanser

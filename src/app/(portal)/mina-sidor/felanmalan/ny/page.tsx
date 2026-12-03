@@ -13,7 +13,7 @@ export default async function NewMaintenancePage({
 }: {
   searchParams: Promise<{ unit?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in?next=/mina-sidor/felanmalan/ny");
   const { unit: preselectedUnit } = await searchParams;
 

@@ -48,7 +48,7 @@ const statusActionLabels: Record<string, string> = {
 };
 
 export default async function AdminMaintenancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "maintenance", "read")) {
     redirect("/admin");
   }

@@ -7,7 +7,7 @@ import { settingsNavigation } from "@/lib/settings-navigation";
 export const metadata = { title: "Admin – Inställningar" };
 
 export default async function SettingsPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/admin");
   const links = settingsNavigation(user.permissions);
   return <div className="space-y-6">

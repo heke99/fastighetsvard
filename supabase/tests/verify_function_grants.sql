@@ -24,6 +24,7 @@ BEGIN
     'public.claim_portal_mail(text,integer)',
     'public.enqueue_integration_sync_job(text,text,text,text)',
     'public.claim_integration_sync_job(text,text)',
+    'public.claim_integration_sync_job(text,text,boolean)',
     'public.assert_integration_sync_claim(text,uuid)',
     'public.append_integration_sync_page(text,uuid,text,text,text,jsonb)',
     'public.fail_integration_sync_phase(text,uuid,text,text,boolean)',

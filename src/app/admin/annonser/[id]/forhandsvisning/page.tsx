@@ -16,7 +16,7 @@ export const metadata = {
 };
 
 export default async function AdminListingPreviewPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/admin");
   const scope = propertyScopeForPermission(user, "listings", "read");
   if (scope?.length === 0) redirect("/admin");

@@ -18,7 +18,7 @@ import { changeWorkOrderStatusAction } from "../actions";
 export const metadata = { title: "Admin – Arbetsorder" };
 
 export default async function AdminWorkOrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "workorders", "read")) redirect("/admin");
   const params = await searchParams;
   const pageSize = parseAdminPageSize(params.sidstorlek);

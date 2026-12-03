@@ -14,7 +14,7 @@ export default async function AdminTenantsPage({
 }: {
   searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; skyddade?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "persons", "read")) {
     redirect("/admin");
   }

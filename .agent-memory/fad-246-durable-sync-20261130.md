@@ -79,3 +79,29 @@ original acceptance remains open until database and staging gates are executed.
 
 No production business rows, external messages, DNS or public originals were
 used in local implementation checks.
+
+## FV-GR-087 köprogression, 2026-12-03
+
+En körning kunde stanna när första jobbet gällde en inaktiv anslutning eller
+en ändrad datakälla. PostgreSQL sparade `FAILED` och returnerade samma
+`NULL` som för en tom kö. Den schemalagda workern väntade därför till
+nästa körning med övriga jobb.
+
+`20261203123190_continue_sync_after_discarded_claim.sql` lägger till en
+explicit signal för ett avslutat jobb som aldrig fick ett arbetarlås.
+Workern räknar felet och fortsätter inom sin befintliga jobb- och tidsbudget.
+Den tidigare signaturen kan användas av föregående apprevision under
+utrullningen. Lägg på migrationen före apprevisionen.
+
+- Lokalt PostgreSQL med `service_role` verifierade gammal och ny signatur,
+  organisationsavgränsning, inaktiv anslutning, ändrad källa, nästa körklara
+  jobb och tom kö. Recovery-sviten och explicita funktionsgrantar gick också
+  igenom. Fokuserade tester för integration- och webhookworkers gav 25 gröna.
+- En faktisk lokal schemakörning via `GET /api/internal/webhooks/process`
+  avslutade båda gamla jobben utan arbetsförsök och slutförde det körklara
+  jobbet i samma anrop. Endast mockanslutningen fick `lastSyncAt`. Det
+  befintliga HTTP 503-svaret signalerade de två felen och redovisade samtidigt
+  den slutförda synken. Båda PostgREST-signaturerna fungerade i samma miljö.
+- Chromium på `/admin/integrationer` med `integrations:read` visade två
+  misslyckade och ett slutfört jobb. Inget återupptagningskommando visades för
+  läsrollen. Verifieringen använde syntetiska uppgifter och mockleverantören.

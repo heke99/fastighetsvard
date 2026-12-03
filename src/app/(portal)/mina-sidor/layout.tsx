@@ -1,14 +1,16 @@
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserSession } from "@/lib/auth";
 import { defaultDashboardForRoles } from "@/lib/role-routing";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { PortalNav } from "./PortalNav";
 import { getMyInboxUnreadCount } from "@/lib/repositories/portal-inbox";
+import { SessionUnavailable } from "@/components/ui/PageFeedback";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable") return <main className="p-5"><SessionUnavailable /></main>;
   if (!user) redirect("/logga-in?next=/mina-sidor");
   const dashboardHref = defaultDashboardForRoles(user.roleSlugs);
   if (dashboardHref !== "/mina-sidor") redirect(dashboardHref);

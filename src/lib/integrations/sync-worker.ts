@@ -5,7 +5,7 @@ import type { AccountingProvider } from "./provider";
 import { getProviderForConnection, syncCustomerRecord, upsertExternalInvoice, upsertExternalPayment } from "./sync";
 import { withSyncWork } from "./sync-work";
 import {
-  appendSyncPage, claimSyncJob, failSyncPhase, finishSyncItem, pendingSyncItems, settleSyncJob, SyncJobError,
+  appendSyncPage, claimNextSyncJob, failSyncPhase, finishSyncItem, pendingSyncItems, settleSyncJob, SyncJobError,
   type DurableSyncJob, type SyncDomain, type SyncItem, type SyncOutcome,
 } from "@/lib/repositories/sync-jobs";
 
@@ -62,8 +62,13 @@ export async function processIntegrationSyncQueue(options: { organizationId?: st
   const maximumJobs = Math.min(5, Math.max(1, options.maxJobs ?? 3));
   const result = { claimed: 0, completed: 0, pending: 0, failed: 0, processed: 0 };
   for (let index = 0; index < maximumJobs && performance.now() < deadline; index++) {
-    let job = await claimSyncJob(options.organizationId, options.jobId);
-    if (!job) break;
+    const claimed = await claimNextSyncJob(options.organizationId, options.jobId);
+    if (!claimed) break;
+    if ("discarded" in claimed) {
+      result.failed++;
+      continue;
+    }
+    let job = claimed;
     result.claimed++;
     try {
       const { provider, connection } = await getProviderForConnection(job.connectionId, job.organizationId);

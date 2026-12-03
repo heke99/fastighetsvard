@@ -3,7 +3,7 @@ const mocks = vi.hoisted(() => ({ from: vi.fn(), user: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks.from }) }));
-import { getAdminDashboardMetrics } from "@/lib/repositories/admin-records";
+import { getAdminDashboardMetrics, listAdminInvoices } from "@/lib/repositories/admin-records";
 import { listingPropertyChoices } from "@/lib/repositories/listing-property-choices";
 
 const queries: Array<{ table: string; query: Record<string, any> }> = [];
@@ -46,6 +46,22 @@ describe("role-relevant dashboard data", () => {
     const metrics = await getAdminDashboardMetrics("org-a");
     expect(Object.values(metrics).every(value => value === 0)).toBe(true);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("counts and pages the same overdue invoice view while retaining source-status filters", async () => {
+    mocks.user.mockResolvedValue({ organizationId: "org-a", permissions: ["invoices:read"] });
+    const metrics = await getAdminDashboardMetrics("org-a");
+    const page = await listAdminInvoices("org-a", "overdue_group", 2, "person-a");
+    await listAdminInvoices("org-a", "OVERDUE");
+
+    expect(metrics.overdueInvoices).toBe(7);
+    expect(page.total).toBe(7);
+    expect(queries.map(item => item.table)).toEqual(["admin_overdue_invoices", "admin_overdue_invoices", "Invoice"]);
+    expect(queries[0].query.select).toHaveBeenCalledWith("id", { count: "exact", head: true });
+    expect(queries[1].query.eq).toHaveBeenCalledWith("personId", "person-a");
+    expect(queries[1].query.range).toHaveBeenCalledWith(50, 99);
+    expect(queries[1].query.in).not.toHaveBeenCalled();
+    expect(queries[2].query.eq).toHaveBeenCalledWith("status", "OVERDUE");
+    for (const { query } of queries) expect(query.eq).toHaveBeenCalledWith("organizationId", "org-a");
   });
   it("rejects foreign and unauthenticated organizations before querying", async () => {
     for (const user of [null, { organizationId: "org-b", permissions: ["*"] }]) {

@@ -18,7 +18,7 @@ import {
 export const metadata = { title: "Admin – Översikt" };
 
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<{ fastighet?: string | string[] }> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/logga-in");
   if (user.permissions.length === 0) {
     if (hasOperationalPermission(user, "listings", "read")) redirect("/admin/annonser");

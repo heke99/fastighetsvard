@@ -9,7 +9,7 @@ import { getBranding } from "@/lib/branding";
 export const metadata = { title: "Min profil" };
 
 export default async function ProfilePage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user) redirect("/logga-in");
   const brand = getBranding();
 

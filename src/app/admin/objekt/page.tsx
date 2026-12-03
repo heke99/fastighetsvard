@@ -32,7 +32,7 @@ export default async function AdminUnitsPage({
 }: {
   searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[]; objekt?:string|string[]; anteckningssida?:string|string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
     redirect("/admin");
   }

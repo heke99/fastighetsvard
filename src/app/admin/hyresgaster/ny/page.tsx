@@ -10,7 +10,7 @@ import { ExistingTenantUnitFields } from "@/components/admin/ExistingTenantUnitF
 export const metadata = { title: "Admin – Lägg till befintlig hyresgäst" };
 
 export default async function NewExistingTenantPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "create")) {
     redirect("/admin");
   }

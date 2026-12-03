@@ -11,7 +11,7 @@ import { StaffMessageForm } from "./StaffMessageForm";
 export const metadata = { title: "Admin – Meddelanden" };
 
 export default async function AdminMessagesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "messages", "read")) redirect("/admin");
   const params = await searchParams;
   const canCreate = hasPermission(user.permissions, "messages", "create");

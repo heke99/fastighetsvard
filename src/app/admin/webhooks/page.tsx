@@ -17,7 +17,7 @@ function WebhookPages({pages,section,total,failedOnly,pageSize}:{pages:Pages;sec
  return <AdminPagination page={pages[section]} pageSize={pageSize} total={total} parameter={section} query={Object.fromEntries(Object.entries({...pages,...(failedOnly ? {leveransstatus:"failed"} : {})}).map(([key,value])=>[key,String(value)]))}/>;
 }
 export default async function AdminWebhooksPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "webhooks", "read")) {
     redirect("/admin");
   }

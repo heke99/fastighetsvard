@@ -22,7 +22,7 @@ export default async function AdminContractsPage({
 }: {
   searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?: string|string[]; person?: string|string[]; avtal?: string|string[] }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "contracts", "read")) {
     redirect("/admin");
   }

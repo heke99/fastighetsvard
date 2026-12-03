@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 type Filter = {
   column: string;
-  operator: "eq" | "gte" | "lte" | "ilike";
+  operator: "eq" | "gte" | "lt" | "lte" | "ilike";
   value: string | number | boolean;
 };
 
@@ -17,20 +17,27 @@ export async function listOrganizationRecords(input: {
   take: number;
 }): Promise<{ items: Record<string, any>[]; total: number }> {
   const admin = createAdminClient();
-  let query = admin
-    .from(input.table)
-    .select(input.columns, { count: "exact" })
-    .eq("organizationId", input.organizationId);
-  for (const filter of input.filters ?? []) {
-    if (filter.operator === "eq") query = query.eq(filter.column, filter.value);
-    if (filter.operator === "gte") query = query.gte(filter.column, filter.value);
-    if (filter.operator === "lte") query = query.lte(filter.column, filter.value);
-    if (filter.operator === "ilike") query = query.ilike(filter.column, String(filter.value));
-  }
-  const { data, error, count } = await query
+  const scoped = (head = false) => {
+    let query = admin.from(input.table)
+      .select(input.columns, { count: "exact", head })
+      .eq("organizationId", input.organizationId);
+    for (const filter of input.filters ?? []) {
+      query = query.filter(filter.column, filter.operator, filter.value);
+    }
+    return query;
+  };
+  const { data, error, count } = await scoped()
     .order(input.order.column, { ascending: input.order.ascending })
     .order("id", { ascending: true })
     .range(input.skip, input.skip + input.take - 1);
+  if (error?.code === "PGRST103") {
+    if (count != null) return { items: [], total: count };
+    const recount = await scoped(true);
+    if (recount.error || recount.count === null) {
+      throw new Error(`API-räkning av ${input.table} misslyckades (${recount.error?.code ?? "missing_count"}).`);
+    }
+    return { items: [], total: recount.count };
+  }
   if (error) throw new Error(`API-läsning av ${input.table} misslyckades (${error.code}).`);
   return {
     items: (data ?? []) as unknown as Record<string, any>[],

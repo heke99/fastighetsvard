@@ -13,7 +13,7 @@ export const metadata = { title: "Meddelanden" };
 export default async function MessagesPage({ searchParams }: {
   searchParams: Promise<{ typ?: string; olasta?: string; sida?: string | string[]; q?: string; arendetyp?: string; arende?: string; viktigt?: string }>;
 }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
   const brand = getBranding();
   const params = await searchParams;

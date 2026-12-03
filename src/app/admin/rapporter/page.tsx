@@ -30,7 +30,7 @@ function operationHref(row: ReportRow, user: CurrentUser) {
 }
 
 export default async function AdminReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "reports", "read")) redirect("/admin");
   const { filters, errors } = parseReportFilters(await searchParams);
   let snapshot: ReportSnapshot | null = null;

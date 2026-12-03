@@ -320,7 +320,14 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const sameNamePreviews=staff.getByRole("img",{name:"Förhandsvisning: rum.png",exact:true});
     await sameNamePreviews.nth(1).waitFor();
     const files=await Promise.all(Array.from({length:8},async(_,i)=>({name:"acceptance-"+i+".png",mimeType:"image/png",buffer:await sharp({create:{width:64,height:48,channels:3,background:{r:20+i*20,g:100,b:150}}}).png().toBuffer()})));
-    await fileInput.setInputFiles(files);
+    const unreadable={name:"syntetiskt-olaslig.heic",mimeType:"image/heic",buffer:Buffer.from("synthetic undecodable image")};
+    await fileInput.setInputFiles([files[0],unreadable,...files.slice(1)]);
+    const selectionError=staff.getByRole("alert").filter({hasText:"Filer som inte lades till"});
+    await selectionError.getByText(unreadable.name,{exact:true}).waitFor();
+    await selectionError.getByText(/kan inte konvertera HEIC\/HEIF/).waitFor();
+    for (const file of files) await staff.getByRole("img",{name:"Förhandsvisning: "+file.name,exact:true}).waitFor();
+    assert.equal(await sameNamePreviews.count(),2);
+    assert.equal(await staff.getByRole("img",{name:"Förhandsvisning: "+unreadable.name,exact:true}).count(),0);
     await staff.getByRole("button",{name:"Skapa annons (utkast)",exact:true}).click();
     const listingFilter='"organizationId"='+q(org)+' AND "unitId"='+q(unit)+' AND title='+q(token);
     const listing=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Listing" WHERE '+listingFilter),v=>Boolean(v),"Listing was persisted by UI");

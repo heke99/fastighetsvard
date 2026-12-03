@@ -2,32 +2,43 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CurrentUser } from "@/lib/auth";
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+const invalidContext = "Användarkontextens format är ogiltigt.";
+
 export async function readCurrentUserContext(
   client: SupabaseClient
 ): Promise<CurrentUser | null> {
   const { data, error } = await client.rpc("current_user_context");
   if (error) throw new Error(`Användarkontext kunde inte läsas (${error.code}).`);
-  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (data === null) return null;
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(invalidContext);
   const value = data as Record<string, unknown>;
+  const scopedPermissions = value.propertyPermissions ?? [];
+  if (typeof value.id !== "string" || !value.id || typeof value.email !== "string" ||
+      !isStringArray(value.permissions) || !isStringArray(value.roleSlugs) || !Array.isArray(scopedPermissions)) {
+    throw new Error(invalidContext);
+  }
   const person =
     value.person && typeof value.person === "object" && !Array.isArray(value.person)
       ? value.person as Record<string, unknown>
       : null;
-  const propertyPermissions = (Array.isArray(value.propertyPermissions) ? value.propertyPermissions : [])
-    .flatMap((scope: unknown) => {
-      if (!scope || typeof scope !== "object" || !("propertyId" in scope) || !("permissions" in scope)) return [];
-      if (typeof scope.propertyId !== "string" || !Array.isArray(scope.permissions)) return [];
-      return [{ propertyId: scope.propertyId, permissions: scope.permissions.filter((permission) => typeof permission === "string") }];
-    });
+  const propertyPermissions = scopedPermissions.map((scope: unknown) => {
+    if (!scope || typeof scope !== "object" || !("propertyId" in scope) || !("permissions" in scope) ||
+        typeof scope.propertyId !== "string" || !isStringArray(scope.permissions)) throw new Error(invalidContext);
+    return { propertyId: scope.propertyId, permissions: scope.permissions };
+  });
   return {
-    id: String(value.id),
-    email: String(value.email),
+    id: value.id,
+    email: value.email,
     organizationId: value.organizationId ? String(value.organizationId) : null,
     personId: value.personId ? String(value.personId) : null,
     supplierId: value.supplierId ? String(value.supplierId) : null,
-    permissions: Array.isArray(value.permissions) ? value.permissions.map(String) : [],
+    permissions: value.permissions,
     propertyPermissions,
-    roleSlugs: Array.isArray(value.roleSlugs) ? value.roleSlugs.map(String) : [],
+    roleSlugs: value.roleSlugs,
     roleNames: Array.isArray(value.roleNames) ? value.roleNames.map(String) : [],
     person: person
       ? {

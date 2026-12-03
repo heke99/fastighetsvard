@@ -1,6 +1,7 @@
 import { readablePersonExport } from "@/lib/gdpr-readable-export";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserSession } from "@/lib/auth";
+import { authorizationUnavailable } from "@/lib/auth-status";
 import { audit } from "@/lib/audit";
 import { getMyGdprExport } from "@/lib/repositories/portal-records";
 
@@ -9,7 +10,13 @@ import { getMyGdprExport } from "@/lib/repositories/portal-records";
  * Registerutdrag (dataportabilitet enligt GDPR art. 15/20) för inloggad person.
  */
 export async function GET(request: Request) {
-  const user = await getCurrentUser();
+  const { status, user } = await getCurrentUserSession();
+  if (status === "unavailable") {
+    return NextResponse.json(
+      { error: { code: authorizationUnavailable, message: "Behörigheten kunde inte verifieras. Försök igen om en stund." } },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
   if (!user?.personId || !user.organizationId) {
     return NextResponse.json(
       { error: { code: "unauthenticated", message: "Inloggning krävs." } },

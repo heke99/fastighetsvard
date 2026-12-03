@@ -9,7 +9,7 @@ export const metadata={title:"Intresseanmälningar"};
 export const dynamic="force-dynamic";
 const labels:Record<string,string>={NEW:"Ny",CONTACTED:"Kontaktad",VIEWING:"Visning planerad",ARCHIVED:"Arkiverad"};
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
- const user=await getCurrentUser();
+ const user=await getCurrentUser({ onUnavailable: "throw" });
  if(!user?.organizationId||!hasPermission(user.permissions,"applications","read"))redirect("/admin");
  const sp=await searchParams;
  const page=typeof sp.sida==="string"?Math.max(1,Math.min(100000,Math.floor(Number(sp.sida)||1))):1;

@@ -611,16 +611,21 @@ export async function listAdminContracts(organizationId: string, status?: string
   })) as Row[], total: count ?? 0 };
 }
 
+const overdueInvoiceView = "admin_overdue_invoices";
+
 export async function listAdminInvoices(organizationId: string, status?: string, page = 1, personId?: string, invoiceId?: string, requestedPageSize = 50) {
   const pageSize = parsePageSize(requestedPageSize);
   const admin = createAdminClient();
+  const allOverdue = status === "overdue_group";
   let query = admin
-    .from("Invoice")
+    .from(allOverdue ? overdueInvoiceView : "Invoice")
     .select("id,personId,contractId,invoiceNumber,status,invoiceDate,dueDate,totalAmount,paidAmount,currency,isCreditNote,createdAt,updatedAt", { count: "exact" })
     .eq("organizationId", organizationId);
   if (invoiceId) query = query.eq("id", invoiceId);
   if (personId) query = query.eq("personId", personId);
-  if(status==="overdue_group") query=query.in("status",["OVERDUE","REMINDED","COLLECTION"]); else if(status && ["DRAFT","SENT","PARTIALLY_PAID","PAID","OVERDUE","REMINDED","COLLECTION","CREDITED","CANCELLED","DISPUTED"].includes(status)) query=query.eq("status",status);
+  if (status && ["DRAFT", "SENT", "PARTIALLY_PAID", "PAID", "OVERDUE", "REMINDED", "COLLECTION", "CREDITED", "CANCELLED", "DISPUTED"].includes(status)) {
+    query = query.eq("status", status);
+  }
   const { data, error, count } = await query.order("invoiceDate", { ascending: false }).order("id").range((page - 1) * pageSize, page * pageSize - 1);
   if (error && error.code !== "PGRST103") fail("Fakturaadministration", error);
   const invoices = (data ?? []) as unknown as Row[];
@@ -1141,7 +1146,7 @@ async function getAdminDashboardMetricsFallback(
     count("listings", "Listing", (query) => query.eq("status", "PUBLISHED")),
     count("applications", "Application", (query) => query.not("status", "in", "(CLOSED,WITHDRAWN,DECLINED)")),
     count("contracts", "Contract", (query) => query.in("status", ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"])),
-    count("invoices", "Invoice", (query) => query.in("status", ["OVERDUE", "REMINDED", "COLLECTION"])),
+    count("invoices", overdueInvoiceView),
     count("maintenance", "MaintenanceRequest", (query) => query.not("status", "in", "(CLOSED,REJECTED)")),
     count("workorders", "WorkOrder", (query) => query
       .eq("priority", "URGENT")

@@ -1,0 +1,550 @@
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+-- GiST expressions can only use the contract row. Project the authoritative
+-- approved notice here without changing the contracted end or pending notice.
+LOCK TABLE public."Contract", public."Termination" IN SHARE ROW EXCLUSIVE MODE;
+ALTER TABLE public."Contract" ADD COLUMN "confirmedTerminationEndsOn" date;
+
+CREATE FUNCTION public.confirmed_contract_termination_end(p_contract_id text, p_organization_id text, p_start_day date)
+RETURNS date LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+  SELECT CASE WHEN min(t."effectiveEndDate")::date >= p_start_day THEN min(t."effectiveEndDate")::date END
+  FROM public."Termination" t
+  WHERE t."contractId" = p_contract_id AND t."organizationId" = p_organization_id
+    AND t.status IN ('CONFIRMED', 'INSPECTION_BOOKED', 'COMPLETED')
+$function$;
+REVOKE ALL ON FUNCTION public.confirmed_contract_termination_end(text, text, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.confirmed_contract_termination_end(text, text, date) TO service_role;
+
+WITH approved AS (
+  SELECT c.id, public.confirmed_contract_termination_end(c.id, c."organizationId", c."startDate"::date) AS day
+  FROM public."Contract" c
+)
+UPDATE public."Contract" c SET "confirmedTerminationEndsOn" = approved.day
+FROM approved WHERE c.id = approved.id AND approved.day IS NOT NULL;
+
+-- Preserve the existing timestamp boundary for fixed contracts. An approved
+-- notice that determines the end binds the whole final Swedish calendar day.
+CREATE FUNCTION public.contract_binding_period(p_start timestamp, p_fixed_end timestamp, p_notice_end date)
+RETURNS tsrange LANGUAGE sql IMMUTABLE SET search_path = pg_catalog
+AS $function$
+  SELECT tsrange(p_start, COALESCE(LEAST(p_fixed_end, (p_notice_end + 1)::timestamp), 'infinity'::timestamp), '[)')
+$function$;
+REVOKE ALL ON FUNCTION public.contract_binding_period(timestamp, timestamp, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.contract_binding_period(timestamp, timestamp, date) TO service_role;
+
+ALTER TABLE public."Contract" DROP CONSTRAINT "Contract_non_overlapping_binding_periods";
+ALTER TABLE public."Contract" ADD CONSTRAINT "Contract_non_overlapping_binding_periods"
+  EXCLUDE USING gist (
+    "unitId" WITH =,
+    public.contract_binding_period("startDate", "endDate", "confirmedTerminationEndsOn") WITH &&
+  ) WHERE (status IN ('SENT_FOR_SIGNING', 'PARTIALLY_SIGNED', 'SIGNED', 'ACTIVE'));
+
+CREATE FUNCTION public.enforce_confirmed_contract_termination_end()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  NEW."confirmedTerminationEndsOn" := public.confirmed_contract_termination_end(NEW.id, NEW."organizationId", NEW."startDate"::date);
+  RETURN NEW;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.enforce_confirmed_contract_termination_end() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_confirmed_contract_termination_end() TO service_role;
+CREATE TRIGGER contract_confirmed_termination_end
+  BEFORE INSERT OR UPDATE OF "confirmedTerminationEndsOn", "organizationId", "startDate" ON public."Contract"
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_confirmed_contract_termination_end();
+
+CREATE FUNCTION public.sync_confirmed_contract_termination_end()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_old_id text;
+  v_new_id text;
+  v_contract record;
+  v_end date;
+BEGIN
+  IF TG_OP <> 'INSERT' AND OLD.status IN ('CONFIRMED', 'INSPECTION_BOOKED', 'COMPLETED') THEN
+    v_old_id := OLD."contractId";
+  END IF;
+  IF TG_OP <> 'DELETE' AND NEW.status IN ('CONFIRMED', 'INSPECTION_BOOKED', 'COMPLETED') THEN
+    v_new_id := NEW."contractId";
+  END IF;
+  IF TG_OP = 'UPDATE' AND v_old_id IS NOT DISTINCT FROM v_new_id
+    AND OLD."organizationId" = NEW."organizationId"
+    AND OLD."effectiveEndDate" IS NOT DISTINCT FROM NEW."effectiveEndDate" THEN
+    RETURN NULL;
+  END IF;
+
+  FOR v_contract IN
+    SELECT c.id, c."unitId", c."organizationId", c."startDate" FROM public."Contract" c
+    WHERE c.id IN (v_old_id, v_new_id) ORDER BY c."unitId", c.id
+  LOOP
+    -- Some legacy callers already hold the notice or contract row. A retry
+    -- avoids a lock cycle with an offer that acquired the unit lock first.
+    IF NOT pg_try_advisory_xact_lock(hashtextextended('rental_offer_unit:' || v_contract."unitId", 0)) THEN
+      RAISE EXCEPTION 'optimistic_lock_conflict' USING ERRCODE = 'PT409';
+    END IF;
+    v_end := public.confirmed_contract_termination_end(v_contract.id, v_contract."organizationId", v_contract."startDate"::date);
+    UPDATE public."Contract" c SET "confirmedTerminationEndsOn" = v_end
+    WHERE c.id = v_contract.id AND c."confirmedTerminationEndsOn" IS DISTINCT FROM v_end;
+  END LOOP;
+  RETURN NULL;
+EXCEPTION WHEN exclusion_violation THEN
+  RAISE EXCEPTION 'termination_conflicts_with_binding_contract' USING ERRCODE = '23P01';
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.sync_confirmed_contract_termination_end() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_confirmed_contract_termination_end() TO service_role;
+CREATE TRIGGER termination_sync_contract_end
+  AFTER INSERT OR UPDATE OF status, "effectiveEndDate", "contractId", "organizationId" OR DELETE ON public."Termination"
+  FOR EACH ROW EXECUTE FUNCTION public.sync_confirmed_contract_termination_end();
+
+CREATE OR REPLACE VIEW public.rental_unit_availability AS
+SELECT u.id, u."organizationId", GREATEST(u."availableFrom", (
+  SELECT (max(LEAST(c."endDate"::date, c."confirmedTerminationEndsOn")) + 1)::timestamp
+  FROM public."Contract" c
+  WHERE c."unitId" = u.id AND c."organizationId" = u."organizationId" AND c.status = 'ACTIVE'
+    AND c."confirmedTerminationEndsOn" IS NOT NULL
+))::timestamp(3) AS "availableFrom"
+FROM public."Unit" u;
+
+CREATE OR REPLACE VIEW public.listing_publication_readiness WITH (security_barrier = true) AS
+SELECT l.id,
+       l."updatedAt",
+       ARRAY_REMOVE(ARRAY[
+         CASE WHEN NULLIF(btrim(l.title), '') IS NULL OR NULLIF(btrim(l.description), '') IS NULL
+              THEN 'listing_not_publishable' END,
+         CASE WHEN b.status IS DISTINCT FROM 'ACTIVE' THEN 'listing_brand_inactive' END,
+         CASE WHEN l.category NOT IN ('RENTAL', 'COMMERCIAL')
+                OR mapping.category IS NULL THEN 'listing_category_not_public'
+              WHEN l.category IS DISTINCT FROM mapping.category THEN 'listing_category_mismatch' END,
+         CASE WHEN COALESCE(l.rent, u.rent) IS NULL OR COALESCE(l.rent, u.rent) <= 0
+                OR COALESCE(l.rent, u.rent) = 'NaN'::numeric THEN 'listing_rent_required' END,
+         CASE WHEN l."applicationDeadline" <= CURRENT_TIMESTAMP THEN 'application_deadline_passed' END,
+         CASE WHEN l."applicationDeadline" <= l."publishAt" AND l."publishAt" > CURRENT_TIMESTAMP
+              THEN 'listing_deadline_before_publication' END,
+         CASE WHEN u.status IN ('RESERVED','CONTRACT_SENT','SOLD','RENOVATING','BLOCKED','NOT_RENTABLE','ARCHIVED')
+                OR (u.status = 'RENTED' AND occupancy."currentContracts" = 0)
+              THEN 'listing_unit_unavailable' END,
+         CASE WHEN occupancy."blockingContracts" > 0 THEN 'unit_has_binding_contract' END,
+         CASE WHEN EXISTS (
+           SELECT 1 FROM public."Reservation" r
+           WHERE r."unitId" = u.id AND r."organizationId" = l."organizationId" AND r.status = 'ACTIVE'
+         ) THEN 'unit_already_reserved' END
+       ], NULL) AS blockers,
+       CASE WHEN l."publishAt" > CURRENT_TIMESTAMP THEN l."publishAt" END AS "visibleFrom",
+       availability."startAt"::timestamp(3) AS "moveInDate"
+FROM public."Listing" l
+JOIN public."Unit" u ON u.id = l."unitId" AND u."organizationId" = l."organizationId"
+LEFT JOIN public.listing_unit_categories mapping ON mapping."unitType" = u.type
+JOIN public."Property" p ON p.id = u."propertyId" AND p."organizationId" = l."organizationId"
+LEFT JOIN public."Brand" b ON b.id = l."brandId" AND b."organizationId" = l."organizationId"
+JOIN public.rental_unit_availability dates ON dates.id = u.id AND dates."organizationId" = u."organizationId"
+     CROSS JOIN LATERAL ( SELECT GREATEST(l."moveInDate",
+              CASE WHEN u."availableFrom" IS NOT NULL THEN dates."availableFrom" END) AS "startAt") availability
+     CROSS JOIN LATERAL ( SELECT count(*) FILTER (WHERE c.status = ANY (ARRAY['ACTIVE'::"ContractStatus", 'TERMINATED'::"ContractStatus"])) AS "currentContracts",
+            count(*) FILTER (WHERE (c.status IN ('ACTIVE', 'TERMINATED')
+              AND availability."startAt"::date > (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date
+              AND LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") >= (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date
+              AND LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") < availability."startAt"::date) IS NOT TRUE) AS "blockingContracts"
+           FROM "Contract" c
+          WHERE c."unitId" = u.id AND c."organizationId" = l."organizationId" AND (c.status = ANY (ARRAY['SENT_FOR_SIGNING'::"ContractStatus", 'PARTIALLY_SIGNED'::"ContractStatus", 'SIGNED'::"ContractStatus", 'ACTIVE'::"ContractStatus", 'TERMINATED'::"ContractStatus"]))) occupancy;
+
+CREATE FUNCTION public.rental_unit_available_from(u public."Unit")
+RETURNS timestamp LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+  SELECT COALESCE((SELECT d."availableFrom" FROM public.rental_unit_availability d
+    WHERE d.id = (u).id AND d."organizationId" = (u)."organizationId"), (u)."availableFrom")
+$function$;
+REVOKE ALL ON FUNCTION public.rental_unit_available_from(public."Unit") FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rental_unit_available_from(public."Unit") TO service_role;
+
+CREATE OR REPLACE FUNCTION public.rental_offer_terms(a public."Application", l public."Listing", u public."Unit")
+RETURNS TABLE (rent numeric, "startsAt" timestamp)
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+  SELECT COALESCE((l).rent, (u).rent),
+         GREATEST((CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Stockholm')::date,
+           (l)."moveInDate", public.rental_unit_available_from(u), (a)."desiredMoveInDate");
+$function$;
+
+CREATE OR REPLACE FUNCTION public.send_rental_offer(
+  p_application_id text,
+  p_expires_at timestamp,
+  p_expected_application_version integer DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_application public."Application"%ROWTYPE;
+  v_listing public."Listing"%ROWTYPE;
+  v_unit public."Unit"%ROWTYPE;
+  v_unit_id text;
+  v_start timestamp;
+  v_rent numeric(12,2);
+  v_person_id text;
+  v_offer_id text := gen_random_uuid()::text;
+  v_offer_version integer;
+BEGIN
+  IF p_expires_at <= CURRENT_TIMESTAMP THEN
+    RAISE EXCEPTION 'offer_expiry_must_be_future' USING ERRCODE = '22007';
+  END IF;
+
+  SELECT l."unitId" INTO v_unit_id
+  FROM public."Application" a
+  JOIN public."Listing" l ON l."id" = a."listingId" AND l."organizationId" = a."organizationId"
+  WHERE a."id" = p_application_id
+    AND (auth.role() = 'service_role' OR a."organizationId" = public.current_app_organization_id());
+  IF NOT FOUND THEN RAISE EXCEPTION 'application_not_found' USING ERRCODE = 'P0002'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('rental_offer_unit:' || v_unit_id, 0));
+
+  SELECT * INTO v_application
+  FROM public."Application"
+  WHERE "id" = p_application_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'application_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF auth.role() <> 'service_role'
+     AND public.current_app_organization_id() IS DISTINCT FROM v_application."organizationId" THEN
+    RAISE EXCEPTION 'organization_mismatch' USING ERRCODE = '42501';
+  END IF;
+  IF auth.role() <> 'service_role' AND NOT public.app_has_property_permission('offers:create', (
+    SELECT u."propertyId" FROM public."Listing" l
+    JOIN public."Unit" u ON u."id" = l."unitId"
+    WHERE l."id" = v_application."listingId" AND u."organizationId" = v_application."organizationId"
+  )) THEN
+    RAISE EXCEPTION 'permission_denied' USING ERRCODE = '42501';
+  END IF;
+  IF p_expected_application_version IS NOT NULL
+     AND v_application."version" <> p_expected_application_version THEN
+    RAISE EXCEPTION 'optimistic_lock_conflict' USING ERRCODE = 'PT409';
+  END IF;
+  SELECT * INTO v_listing FROM public."Listing"
+  WHERE "id" = v_application."listingId" FOR UPDATE;
+  IF NOT FOUND OR v_listing."unitId" IS DISTINCT FROM v_unit_id THEN
+    RAISE EXCEPTION 'listing_not_found' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT * INTO v_unit FROM public."Unit"
+  WHERE "id" = v_unit_id AND "organizationId" = v_application."organizationId" FOR UPDATE;
+  IF NOT FOUND OR v_unit."status" IN ('SOLD','RENOVATING','BLOCKED','NOT_RENTABLE','ARCHIVED') THEN
+    RAISE EXCEPTION 'unit_not_available' USING ERRCODE = '23P01';
+  END IF;
+
+  PERFORM public.expire_unsigned_rental_reservation(v_application."organizationId", v_unit_id);
+
+  WITH expired AS (
+    UPDATE public."Offer" o
+    SET "status" = 'EXPIRED', "respondedAt" = CURRENT_TIMESTAMP, "version" = o."version" + 1
+    FROM public."Listing" l
+    WHERE l."id" = o."listingId" AND l."unitId" = v_unit_id
+      AND o."organizationId" = v_application."organizationId" AND o."status" = 'SENT'
+      AND (o."expiresAt" <= CURRENT_TIMESTAMP OR o."offeredStartDate" IS NULL)
+    RETURNING o."applicationId"
+  ), reopened AS (
+    UPDATE public."Application" a
+    SET "status" = 'UNDER_REVIEW', "version" = a."version" + 1
+    WHERE a."id" IN (SELECT "applicationId" FROM expired) AND a."status" = 'OFFER_SENT'
+    RETURNING a."id"
+  )
+  INSERT INTO public."ApplicationStatusEvent" ("applicationId", "fromStatus", "toStatus", "comment")
+  SELECT "id", 'OFFER_SENT', 'UNDER_REVIEW', 'Erbjudandet gick ut eller hade inga sparade villkor' FROM reopened;
+
+  SELECT * INTO STRICT v_application FROM public."Application" WHERE "id" = p_application_id;
+  IF v_application."status" NOT IN ('QUALIFIED','UNDER_REVIEW','VIEWING_BOOKED','VIEWING_OFFERED') THEN
+    RAISE EXCEPTION 'application_not_offerable' USING ERRCODE = 'P0001';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public."Offer" o WHERE o."applicationId" = p_application_id AND o."status" = 'SENT'
+  ) THEN RAISE EXCEPTION 'offer_already_open' USING ERRCODE = 'P0001'; END IF;
+  IF v_listing."category" = 'SALE' THEN RAISE EXCEPTION 'unit_type_not_rentable' USING ERRCODE = '22023'; END IF;
+  PERFORM public.contract_type_for_unit(v_unit."type");
+
+  SELECT terms.rent, terms."startsAt" INTO v_rent, v_start
+  FROM public.rental_offer_terms(v_application, v_listing, v_unit) terms;
+  IF v_rent IS NULL OR v_rent <= 0 OR v_rent = 'NaN'::numeric THEN
+    RAISE EXCEPTION 'listing_rent_required' USING ERRCODE = 'P0001';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public."Reservation" r
+    WHERE r."unitId" = v_listing."unitId" AND r."status" = 'ACTIVE'
+  ) OR EXISTS (
+    SELECT 1 FROM public."Contract" c
+    WHERE c."unitId" = v_listing."unitId"
+      AND c."status" IN ('SENT_FOR_SIGNING','PARTIALLY_SIGNED','SIGNED','ACTIVE')
+      AND (LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") IS NULL
+        OR LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") >= v_start::date)
+  ) THEN
+    RAISE EXCEPTION 'unit_not_available' USING ERRCODE = '23P01';
+  END IF;
+
+  SELECT am."personId" INTO v_person_id
+  FROM public."ApplicationMember" am
+  WHERE am."applicationId" = p_application_id AND am."role" = 'MAIN_APPLICANT'
+  FOR UPDATE;
+  IF v_person_id IS NULL THEN RAISE EXCEPTION 'main_applicant_missing' USING ERRCODE = 'P0002'; END IF;
+
+  SELECT COALESCE(max(o."version"), 0) + 1 INTO v_offer_version
+  FROM public."Offer" o WHERE o."applicationId" = p_application_id;
+
+  INSERT INTO public."Offer" (
+    "id", "organizationId", "listingId", "applicationId", "personId",
+    "status", "expiresAt", "isInternalTransfer", "version",
+    "offeredRent", "offeredStartDate", "offeredDeposit", "offeredNoticePeriodMonths"
+  ) VALUES (
+    v_offer_id, v_application."organizationId", v_application."listingId",
+    p_application_id, v_person_id, 'SENT', p_expires_at,
+    v_application."isInternalTransfer", v_offer_version,
+    v_rent, v_start, v_unit."deposit", v_unit."noticePeriodMonths"
+  );
+  UPDATE public."Application"
+  SET "status" = 'OFFER_SENT', "version" = "version" + 1
+  WHERE "id" = p_application_id;
+  INSERT INTO public."ApplicationStatusEvent" (
+    "applicationId", "fromStatus", "toStatus", "comment", "changedByUserId"
+  ) VALUES (
+    p_application_id, v_application."status", 'OFFER_SENT',
+    'Erbjudande skickat atomiskt', public.current_app_user_id()
+  );
+  UPDATE public."Unit" SET "status" = 'OFFER_SENT' WHERE "id" = v_listing."unitId";
+  INSERT INTO public."Notification" (
+    "organizationId", "personId", "eventType", "title", "body"
+  ) VALUES (
+    v_application."organizationId", v_person_id, 'offer_sent',
+    'Du har fått ett erbjudande',
+    'Du har fått ett bostadserbjudande. Svara före ' || to_char(p_expires_at, 'YYYY-MM-DD HH24:MI') || '.'
+  );
+  PERFORM public.enqueue_outbox_event(
+    v_application."organizationId", 'offer.sent', 'offer', v_offer_id,
+    v_person_id,
+    jsonb_build_object('offerId', v_offer_id, 'applicationId', p_application_id,
+      'listingId', v_application."listingId", 'expiresAt', p_expires_at),
+    'offer.sent:' || v_offer_id
+  );
+  PERFORM public.write_audit_event(
+    v_application."organizationId", 'offer_sent', 'offer', v_offer_id,
+    NULL, jsonb_build_object('applicationId', p_application_id, 'personId', v_person_id,
+      'expiresAt', p_expires_at, 'version', v_offer_version),
+    'user', public.current_app_user_id()
+  );
+  RETURN jsonb_build_object(
+    'offerId', v_offer_id, 'applicationId', p_application_id, 'personId', v_person_id,
+    'status', 'SENT', 'expiresAt', p_expires_at, 'version', v_offer_version
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.accept_rental_offer(
+  p_offer_id text,
+  p_person_id text,
+  p_start_date timestamp DEFAULT NULL,
+  p_idempotency_key text DEFAULT NULL,
+  p_request_hash text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_offer public."Offer"%ROWTYPE;
+  v_unit_id text;
+  v_listing public."Listing"%ROWTYPE;
+  v_unit public."Unit"%ROWTYPE;
+  v_application public."Application"%ROWTYPE;
+  v_contract_id text := gen_random_uuid()::text;
+  v_reservation_id text := gen_random_uuid()::text;
+  v_contract_number text;
+  v_contract_type public."ContractType";
+  v_sequence integer;
+  v_start timestamp;
+  v_version_id text := gen_random_uuid()::text;
+  v_content jsonb;
+  v_hash text;
+  v_idempotency record;
+  v_response jsonb;
+  v_key text := COALESCE(NULLIF(p_idempotency_key,''), gen_random_uuid()::text);
+  v_req_hash text := COALESCE(NULLIF(p_request_hash,''), encode(digest(convert_to(p_offer_id || ':' || p_person_id || ':accept', 'UTF8'), 'sha256'), 'hex'));
+BEGIN
+  IF auth.role() <> 'service_role' AND public.current_app_person_id() IS DISTINCT FROM p_person_id THEN
+    RAISE EXCEPTION 'person_mismatch' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT l."unitId" INTO v_unit_id
+  FROM public."Offer" o JOIN public."Listing" l
+    ON l."id" = o."listingId" AND l."organizationId" = o."organizationId"
+  WHERE o."id" = p_offer_id AND o."personId" = p_person_id
+    AND (auth.role() = 'service_role' OR o."organizationId" = public.current_app_organization_id());
+  IF NOT FOUND THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('rental_offer_unit:' || v_unit_id, 0));
+
+  SELECT * INTO v_offer FROM public."Offer" WHERE "id" = p_offer_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'offer_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF v_offer."personId" <> p_person_id THEN RAISE EXCEPTION 'offer_person_mismatch' USING ERRCODE = '42501'; END IF;
+  IF auth.role() <> 'service_role' AND public.current_app_organization_id() IS DISTINCT FROM v_offer."organizationId" THEN
+    RAISE EXCEPTION 'organization_mismatch' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_idempotency FROM public.claim_idempotent_operation(
+    v_offer."organizationId", 'person', p_person_id, 'accept_rental_offer', v_key, v_req_hash, 120
+  );
+  IF v_idempotency."isReplay" THEN RETURN v_idempotency."responseBody"; END IF;
+
+  IF v_offer."status" <> 'SENT' THEN RAISE EXCEPTION 'offer_not_open' USING ERRCODE = 'P0001'; END IF;
+  IF v_offer."expiresAt" <= CURRENT_TIMESTAMP THEN RAISE EXCEPTION 'offer_expired' USING ERRCODE = 'P0001'; END IF;
+
+  SELECT * INTO v_listing FROM public."Listing" WHERE "id" = v_offer."listingId" FOR UPDATE;
+  IF NOT FOUND OR v_listing."unitId" IS DISTINCT FROM v_unit_id THEN
+    RAISE EXCEPTION 'offer_not_open' USING ERRCODE = 'P0001';
+  END IF;
+  SELECT * INTO v_unit FROM public."Unit" WHERE "id" = v_listing."unitId" AND "organizationId" = v_offer."organizationId" FOR UPDATE;
+  IF NOT FOUND OR v_unit."status" IN ('SOLD','RENOVATING','BLOCKED','NOT_RENTABLE','ARCHIVED') THEN
+    RAISE EXCEPTION 'unit_not_available' USING ERRCODE = '23P01';
+  END IF;
+  SELECT * INTO v_application FROM public."Application" WHERE "id" = v_offer."applicationId" FOR UPDATE;
+
+  IF v_listing."category" = 'SALE' THEN
+    RAISE EXCEPTION 'unit_type_not_rentable' USING ERRCODE = '22023';
+  END IF;
+  v_contract_type := public.contract_type_for_unit(v_unit."type");
+
+  IF v_offer."offeredStartDate" IS NULL OR v_offer."offeredRent" IS NULL OR v_offer."offeredNoticePeriodMonths" IS NULL THEN
+    RAISE EXCEPTION 'offer_terms_unavailable' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_offer."offeredStartDate" < GREATEST(v_listing."moveInDate", public.rental_unit_available_from(v_unit))
+     OR (p_start_date IS NOT NULL AND p_start_date <> v_offer."offeredStartDate") THEN
+    RAISE EXCEPTION 'offer_start_date_conflict' USING ERRCODE = 'P0001';
+  END IF;
+  v_start := v_offer."offeredStartDate";
+
+  IF EXISTS (
+    SELECT 1 FROM public."Reservation"
+    WHERE "unitId" = v_unit."id" AND "status" = 'ACTIVE'
+  ) THEN RAISE EXCEPTION 'unit_already_reserved' USING ERRCODE = '23P01'; END IF;
+  IF EXISTS (
+    SELECT 1 FROM public."Contract" c
+    WHERE c."unitId" = v_unit."id" AND c."status" IN ('SENT_FOR_SIGNING','PARTIALLY_SIGNED','SIGNED','ACTIVE')
+      AND (LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") IS NULL
+        OR LEAST(c."endDate"::date, c."confirmedTerminationEndsOn") >= v_start::date)
+  ) THEN RAISE EXCEPTION 'unit_has_binding_contract' USING ERRCODE = '23P01'; END IF;
+
+  INSERT INTO public."Counter" ("organizationId", "key", "value")
+  VALUES (v_offer."organizationId", 'contract', 1)
+  ON CONFLICT ("organizationId", "key") DO UPDATE SET "value" = public."Counter"."value" + 1
+  RETURNING "value" INTO v_sequence;
+
+  v_contract_number := 'HK-' || to_char(CURRENT_DATE, 'YYYY') || '-' || lpad(v_sequence::text, 6, '0');
+  v_content := jsonb_build_object(
+    'contractNumber', v_contract_number,
+    'unitId', v_unit."id",
+    'rent', v_offer."offeredRent",
+    'startDate', v_start,
+    'deposit', v_offer."offeredDeposit",
+    'noticePeriodMonths', v_offer."offeredNoticePeriodMonths",
+    'contractType', v_contract_type,
+    'offerId', v_offer."id"
+  );
+  v_hash := encode(digest(convert_to(v_content::text, 'UTF8'), 'sha256'), 'hex');
+
+  INSERT INTO public."Contract" (
+    "id", "organizationId", "unitId", "contractNumber", "type", "status",
+    "startDate", "noticePeriodMonths", "rent", "deposit"
+  ) VALUES (
+    v_contract_id, v_offer."organizationId", v_unit."id", v_contract_number,
+    v_contract_type,
+    'SENT_FOR_SIGNING', v_start, v_offer."offeredNoticePeriodMonths",
+    v_offer."offeredRent", v_offer."offeredDeposit"
+  );
+
+  INSERT INTO public."ContractParty" ("contractId", "personId", "role")
+  SELECT v_contract_id, am."personId",
+    CASE WHEN am."role" = 'MAIN_APPLICANT' THEN 'TENANT'::public."ContractPartyRole" ELSE 'CO_TENANT'::public."ContractPartyRole" END
+  FROM public."ApplicationMember" am
+  WHERE am."applicationId" = v_application."id"
+    AND am."role" IN ('MAIN_APPLICANT','CO_APPLICANT');
+
+  INSERT INTO public."ContractVersion" (
+    "id", "contractId", "versionNumber", "content", "documentHash", "createdByUserId"
+  ) VALUES (v_version_id, v_contract_id, 1, v_content, v_hash, public.current_app_user_id());
+
+  INSERT INTO public."SigningSession" (
+    "organizationId", "contractId", "contractVersionId", "expiresAt"
+  ) VALUES (v_offer."organizationId", v_contract_id, v_version_id, CURRENT_TIMESTAMP + INTERVAL '14 days');
+
+  INSERT INTO public."ContractStatusEvent" ("contractId", "toStatus", "comment", "changedByUserId")
+  VALUES (v_contract_id, 'SENT_FOR_SIGNING', 'Skapat atomiskt från accepterat erbjudande', public.current_app_user_id());
+
+  INSERT INTO public."Reservation" (
+    "id", "organizationId", "unitId", "listingId", "offerId", "contractId", "expiresAt"
+  ) VALUES (
+    v_reservation_id, v_offer."organizationId", v_unit."id", v_listing."id", v_offer."id", v_contract_id,
+    CURRENT_TIMESTAMP + INTERVAL '14 days'
+  );
+
+  UPDATE public."Offer"
+  SET "status" = 'ACCEPTED', "respondedAt" = CURRENT_TIMESTAMP, "contractId" = v_contract_id,
+      "version" = "version" + 1
+  WHERE "id" = v_offer."id";
+
+  WITH withdrawn AS (
+    UPDATE public."Offer" o
+    SET "status" = 'WITHDRAWN', "respondedAt" = CURRENT_TIMESTAMP, "version" = o."version" + 1
+    FROM public."Listing" l
+    WHERE l."id" = o."listingId" AND l."unitId" = v_unit_id
+      AND o."organizationId" = v_offer."organizationId" AND o."id" <> v_offer."id" AND o."status" = 'SENT'
+    RETURNING o."applicationId"
+  ), reopened AS (
+    UPDATE public."Application" a
+    SET "status" = 'UNDER_REVIEW', "version" = a."version" + 1
+    WHERE a."id" IN (SELECT "applicationId" FROM withdrawn)
+      AND a."id" <> v_application."id" AND a."status" = 'OFFER_SENT'
+    RETURNING a."id"
+  )
+  INSERT INTO public."ApplicationStatusEvent" ("applicationId", "fromStatus", "toStatus", "comment")
+  SELECT "id", 'OFFER_SENT', 'UNDER_REVIEW', 'Ett annat erbjudande för objektet accepterades' FROM reopened;
+
+  UPDATE public."Application"
+  SET "status" = 'CONTRACT_SENT', "version" = "version" + 1
+  WHERE "id" = v_application."id";
+
+  INSERT INTO public."ApplicationStatusEvent" ("applicationId", "fromStatus", "toStatus", "comment")
+  VALUES (v_application."id", v_application."status", 'CONTRACT_SENT', 'Erbjudande accepterat och avtal skapat');
+
+  UPDATE public."Unit" SET "status" = 'CONTRACT_SENT' WHERE "id" = v_unit."id";
+
+  INSERT INTO public."Notification" ("organizationId", "personId", "eventType", "title", "body")
+  VALUES (v_offer."organizationId", p_person_id, 'contract_sent', 'Avtal att signera',
+    'Avtal ' || v_contract_number || ' är skickat till dig för signering.');
+
+  PERFORM public.enqueue_outbox_event(
+    v_offer."organizationId", 'offer.accepted', 'offer', v_offer."id", p_person_id,
+    jsonb_build_object('offerId', v_offer."id", 'contractId', v_contract_id, 'reservationId', v_reservation_id),
+    'offer.accepted:' || v_offer."id"
+  );
+  PERFORM public.write_audit_event(
+    v_offer."organizationId", 'offer_accepted', 'offer', v_offer."id",
+    jsonb_build_object('status', v_offer."status"),
+    jsonb_build_object('status', 'ACCEPTED', 'contractId', v_contract_id, 'reservationId', v_reservation_id,
+      'internalTransferPending', v_offer."isInternalTransfer"),
+    'person', p_person_id, v_key
+  );
+
+  v_response := jsonb_build_object(
+    'offerId', v_offer."id", 'status', 'ACCEPTED', 'contractId', v_contract_id,
+    'contractNumber', v_contract_number, 'reservationId', v_reservation_id,
+    'terminationId', NULL, 'internalTransferPending', v_offer."isInternalTransfer"
+  );
+  PERFORM public.complete_idempotent_operation(v_idempotency."recordId", 200, v_response);
+  RETURN v_response;
+END;
+$$;
+
+COMMIT;
+

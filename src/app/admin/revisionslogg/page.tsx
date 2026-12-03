@@ -19,7 +19,7 @@ function ChangedValues({ before, after }: { before: unknown; after: unknown }) {
 }
 
 export default async function AdminAuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "audit", "read")) redirect("/admin");
   const params = await searchParams;
   const { filters, error } = parseAuditFilters(params);

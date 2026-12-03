@@ -10,7 +10,7 @@ import { listMyContracts } from "@/lib/repositories/portal-records";
 export const metadata = { title: "Mina avtal" };
 
 export default async function MyContractsPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
   const contracts = await listMyContracts();

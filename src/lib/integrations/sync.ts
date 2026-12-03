@@ -386,6 +386,7 @@ export async function upsertExternalInvoice(
       currency_mismatch: "Fakturans valuta skiljer sig från en bokförd betalning.",
       changed_invoice_number: "Den externa fakturan har fått ett annat fakturanummer.",
       duplicate_invoice_number: `Fakturanummer ${inv.invoiceNumber} finns redan internt.`,
+      paid_invoice_has_balance: "Fakturan är markerad som betald men har ett kvarstående belopp. Kontrollera underlaget hos leverantören.",
       status_conflict: "Fakturans status strider mot den bokförda statusen. Ingen ändring har gjorts.",
       customer_mismatch: "Fakturans kund tillhör inte organisationen.",
       contract_party_mismatch: "Fakturans kund är inte avtalspart.",
