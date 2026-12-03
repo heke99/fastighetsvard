@@ -26,7 +26,7 @@ export default async function ContractDetailPage({
 
   const [contract, signingSource] = await Promise.all([getMyContract(id), getCurrentSigningSource(id)]);
   if (!contract) notFound();
-  const signingEvidence = signingSource && user.organizationId
+  const signingEvidence = signingSource && !signingSource.canSign && user.organizationId
     ? await getMySigningEvidence(user.organizationId, id, signingSource.versionId) : null;
 
   const myParty = contract.parties.find((p) => p.personId === user.personId);

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_SIGNING_SOURCE_BYTES, validateSigningPdf } from "@/lib/signing-pdf";
@@ -19,12 +20,20 @@ export { MAX_SIGNING_SOURCE_BYTES } from "@/lib/signing-pdf";
 const safeId = /^[a-zA-Z0-9_-]+$/;
 const pdfKey = /^[a-f0-9-]{36}\.pdf$/;
 
-export async function getCurrentSigningSource(contractId: string) {
+export const getCurrentSigningSource = cache(async (contractId: string) => {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("current_contract_signing_source", { p_contract_id: contractId });
-  if (error) throw new Error("Avtalsversionen kunde inte hämtas.");
-  return data as SigningSource | null;
-}
+  const params = { p_contract_id: contractId };
+  let result = await supabase.rpc("current_contract_signing_source", params);
+  // This read-only RPC uses POST, which PostgREST's client does not retry.
+  if (result.error && [0, 502, 503, 504].includes(result.status)) {
+    result = await supabase.rpc("current_contract_signing_source", params);
+  }
+  if (result.error) {
+    console.error("FaddeBo contract signing source read failed", { status: result.status, code: result.error.code });
+    throw new Error("Avtalsversionen kunde inte hämtas.");
+  }
+  return result.data as SigningSource | null;
+});
 
 export async function readCurrentSigningAsset(input: {
   organizationId: string; contractId: string; versionId: string; index: number;
