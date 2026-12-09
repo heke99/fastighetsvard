@@ -115,3 +115,17 @@ och bekräftade oförändrade originalbytes. De 16 berörda SQL-sviterna gick ig
 
 Rättningen kräver ingen databasmigrering. Nästa steg är att verifiera PR:ns
 CI och sedan den aktiva utrullningen innan ett produktionsutfall bekräftas.
+
+## Första publicering i produktion den 9 december
+
+Bildtestet på det riktiga Boxholmsutkastet passerade och testbilden togs bort.
+Den första publiceringen avvisades med `23502` i `ListingPublication.id`.
+Produktionsschemat saknade ID-standardvärdet från källschemat. Första
+webbpubliceringen utelämnar ID och förlitar sig på det standardvärdet.
+Läsningen efter felet bekräftade ett utkast, ett opublicerat objekt och noll
+publiceringsposter.
+
+`20261209091113_restore_listing_publication_id_default` återställer det
+genererade ID:t utan att skriva om befintliga rader. Kör
+`verify_listing_status_receipt.sql` och kontrollera den första publiceringen
+via ordinarie adminformulär efter utrullning.

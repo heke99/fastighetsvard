@@ -85,6 +85,13 @@ BEGIN
   END;
 
   RESET ROLE;
+  IF NOT EXISTS (
+    SELECT 1 FROM public."ListingPublication"
+    WHERE "listingId" = v_listing AND channel = 'web'
+      AND id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+  ) THEN
+    RAISE EXCEPTION 'first web publication did not receive a generated UUID';
+  END IF;
   SELECT "updatedAt" INTO STRICT v_published_version FROM public."Listing" WHERE id = v_listing;
   UPDATE public."UnitMedia" SET caption = 'Ny bildtext' WHERE id = v_org || '-image';
   PERFORM set_config('request.jwt.claim.sub', v_auth_id::text, true);
