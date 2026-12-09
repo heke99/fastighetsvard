@@ -3,7 +3,9 @@
 The portal, administration and contractor layouts used their respective start
 pages as the login continuation, even on requests for specific protected
 pages. Middleware now supplies the original path and query to the layouts
-through a server-controlled request header. The layouts still decide whether
+through a server-controlled request header. The entry point is in
+`src/middleware.ts`, next to `src/app`, and runs only for the three
+protected workspaces. The layouts still decide whether
 access requires login and enforce their existing role rules. File and API
 handlers retain their response contracts.
 
