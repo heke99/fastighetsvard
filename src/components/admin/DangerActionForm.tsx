@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
@@ -32,7 +33,10 @@ export function DangerActionForm({
 }) {
   const [state, formAction, pending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
     try { return await action(previous, data); }
-    catch { return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen genomförts innan du försöker igen." }; }
+    catch (error) {
+      unstable_rethrow(error);
+      return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen genomförts innan du försöker igen." };
+    }
   }, initialState);
   const [confirming, setConfirming] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);

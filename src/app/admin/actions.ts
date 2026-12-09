@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { z } from "zod";
 import { listingDeadline } from "@/lib/listing-deadline";
 import { propertyConstructionYear } from "@/lib/property-construction-year";
@@ -492,10 +492,10 @@ export async function deleteListingAction(
       entityId: listingId,
     });
     revalidatePath("/admin/annonser");
-    return { status: "success", message: "Annonsutkastet raderades." };
   } catch (e) {
     return errState(e);
   }
+  redirect("/admin/annonser?raderad=1", RedirectType.replace);
 }
 
 export async function deleteUnitAction(
@@ -525,10 +525,10 @@ export async function deleteUnitAction(
     });
     revalidatePath("/admin/objekt");
     revalidatePath("/admin/fastigheter");
-    return { status: "success", message: "Objektet raderades." };
   } catch (e) {
     return errState(e);
   }
+  redirect("/admin/objekt?raderad=1", RedirectType.replace);
 }
 
 export async function deletePropertyAction(
@@ -557,10 +557,10 @@ export async function deletePropertyAction(
       entityId: propertyId,
     });
     revalidatePath("/admin/fastigheter");
-    return { status: "success", message: "Fastigheten raderades." };
   } catch (e) {
     return errState(e);
   }
+  redirect("/admin/fastigheter?raderad=1", RedirectType.replace);
 }
 
 // ---------------------------------------------------------------------------

@@ -86,10 +86,12 @@ describe("API usage telemetry", () => {
     vi.setSystemTime(now);
   });
 
-  it("skips all telemetry database work while the usage timestamp is fresh", async () => {
-    await touchApiKeyUsage({ ...apiKey, lastUsedAt: new Date(now.getTime() - 59_000).toISOString() });
-    expect(mocks.createAdminClient).not.toHaveBeenCalled();
-  });
+  it.each(["2026-11-30T11:59:01.000Z", "2026-11-30T11:59:01.000", "2026-11-30T12:59:01.000+01:00"])(
+    "skips database work for fresh telemetry timestamp %s regardless of the runtime timezone", async lastUsedAt => {
+      await touchApiKeyUsage({ ...apiKey, lastUsedAt });
+      expect(mocks.createAdminClient).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([null, "2026-11-30T11:58:00.000Z"])("atomically bounds writes for stale usage %s", async lastUsedAt => {
     await touchApiKeyUsage({ ...apiKey, lastUsedAt });

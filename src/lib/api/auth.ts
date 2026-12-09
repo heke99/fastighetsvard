@@ -2,6 +2,7 @@ import { apiKeyStatus } from "./key-status";
 import { NextRequest } from "next/server";
 import { sha256 } from "@/lib/crypto";
 import { getTrustedClientIp } from "@/lib/http-client-ip";
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasApiScope, type ApiScope } from "@/lib/permissions";
 import type { ApiKey } from "@/lib/database-types";
@@ -96,7 +97,8 @@ const API_USAGE_FRESHNESS_MS = 60_000;
 export async function touchApiKeyUsage(key: ApiKey): Promise<void> {
   const now = Date.now();
   const cutoff = new Date(now - API_USAGE_FRESHNESS_MS).toISOString();
-  if (key.lastUsedAt && new Date(key.lastUsedAt).getTime() > now - API_USAGE_FRESHNESS_MS) return;
+  const lastUsedAt = utcTimestampForClient(key.lastUsedAt);
+  if (lastUsedAt && Date.parse(lastUsedAt) > now - API_USAGE_FRESHNESS_MS) return;
 
   try {
     // The database predicate is still required when several server instances
