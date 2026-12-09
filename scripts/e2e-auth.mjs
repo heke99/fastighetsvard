@@ -166,6 +166,11 @@ async function verifyAdminFilterNavigation(page) {
   await page.waitForURL(app + "/admin/visningar");
   await expectSelected("period", "upcoming");
 
+  await page.locator('select[name="period"]').selectOption("past");
+  await page.getByRole("button", { name: "Visa visningar", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("period") === "past");
+  await expectSelected("period", "past");
+
   console.log("Admin filter E2E passed: quick choices, form submission and browser history keep the active selection");
 }
 

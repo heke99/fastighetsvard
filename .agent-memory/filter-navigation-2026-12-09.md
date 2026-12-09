@@ -5,6 +5,9 @@ navigation while the results used new URL filters. Reproduced in listing
 status, work order status and viewing period. The affected filter forms now
 key their input state by the normalized active selection. Search submission
 and browser history are covered by the Auth Chromium scenario.
+The first main run exposed a stale viewing period on browser back even after
+the form key change. The three selects now own their current draft and the
+forms opt out of native persisted field values on history navigation.
 
 Contractor pages and their layout share the workspace check before page
 data loads. This keeps redirects and session-unavailable feedback consistent
