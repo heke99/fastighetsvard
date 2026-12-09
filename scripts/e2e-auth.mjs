@@ -137,9 +137,11 @@ try {
     const page = await loginBrowser.newPage({ viewport: scenario.viewport });
     await page.goto(app + scenario.path);
     assert.equal(new URL(page.url()).searchParams.get("next"), scenario.path);
-    await page.locator('input[name="email"]').fill(scenario.email);
-    await page.locator('input[name="password"]').fill(scenario.password);
-    await page.getByRole("button", { name: "Logga in", exact: true }).click();
+    const submit = page.getByRole("button", { name: "Logga in", exact: true });
+    const loginForm = page.locator("form").filter({ has: submit });
+    await loginForm.getByLabel("E-postadress", { exact: true }).fill(scenario.email);
+    await loginForm.getByLabel("Lösenord", { exact: true }).fill(scenario.password);
+    await submit.click();
     await page.waitForURL(app + scenario.path);
     await page.getByRole("heading", { name: scenario.heading, exact: true }).waitFor();
     await page.close();
