@@ -34,13 +34,13 @@ const statusLabels: Record<string, string> = {
   PAUSED: "Pausad", UNPUBLISHED: "Avpublicerad", COMPLETED: "Avslutad",
 };
 
-export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[]; anteckningssida?: string | string[] }> }) {
+export default async function AdminListingsPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; raderad?: string | string[]; q?: string | string[]; sida?: string | string[]; vy?: string | string[]; hantera?: string | string[]; kopiera?: string | string[]; status?: string | string[]; kategori?: string | string[]; objekt?: string | string[]; fastighet?: string | string[]; objektsok?: string | string[]; soktyp?: string | string[]; anteckningssida?: string | string[] }> }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId) redirect("/admin");
   const readScope = propertyScopeForPermission(user, "listings", "read");
   if (readScope?.length === 0) redirect("/admin");
 
-  const { q: search, sida, vy, hantera, kopiera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
+  const { q: search, sida, vy, raderad, hantera, kopiera, status: rawStatus, kategori, objekt, fastighet, objektsok, soktyp } = await searchParams;
   const uuid = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : undefined;
   const unitId = uuid(objekt);
   const propertyId = uuid(fastighet);
@@ -184,6 +184,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
         {detailId || creating ? <Link href={listHref} className="btn-secondary">Till annonser</Link> : canCreate && <Link href="/admin/annonser?vy=ny#ny-annons" className="btn-primary">Ny annons</Link>}
       </header>
 
+      {!detailId && !creating && raderad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsutkastet raderades.</p>}
       {!creating && !detailId && <>
       <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         {unitId && <input type="hidden" name="objekt" value={unitId} />}

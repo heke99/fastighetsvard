@@ -27,7 +27,7 @@ function PropertyConstructionYearField({ id, value }: { id: string; value?: numb
   );
 }
 
-export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[]; anteckningssida?: string | string[] }> }) {
+export default async function AdminPropertiesPage({ searchParams }: { searchParams: Promise<{ sidstorlek?: string | string[]; raderad?: string | string[]; sida?: string | string[]; vy?: string | string[]; q?: string | string[]; fastighet?: string | string[]; anteckningssida?: string | string[] }> }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "properties", "read")) {
     redirect("/admin");
@@ -114,6 +114,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold text-stone-900">{detailId ? "Fastighetsöversikt" : creating ? "Ny fastighet" : "Fastigheter"}</h1>{creating || detailId ? <Link href={listHref} className="btn-secondary">Till fastigheter</Link> : canCreate && <Link href="/admin/fastigheter?vy=ny" className="btn-primary">Ny fastighet</Link>}</header>
 
+      {!detailId && !creating && params.raderad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Fastigheten raderades.</p>}
       {!creating && !detailId && <>
       <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} /><div className="flex-1"><label htmlFor="q" className="label">Sök fastighetsnamn</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div><button type="submit" className="btn-primary">Sök</button><Link href="/admin/fastigheter" className="btn-secondary">Rensa</Link></QueryForm>
       <p className="text-sm text-stone-600">{total} fastigheter i urvalet.</p>

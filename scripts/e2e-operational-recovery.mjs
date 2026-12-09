@@ -85,6 +85,34 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     assert.equal(await tenantPage.getByText(note,{exact:true}).count(),0);
     console.log("FAD177 browser: owner note persisted, read-only staff sees note without write/delete, resident denied");
 
+    const emptyUnit = p + "-empty-unit";
+    runFixtureSql('INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,status,address,city) VALUES (' +
+      [q(emptyUnit), q(org), q(p), q(emptyUnit), "'APARTMENT'", "'NOT_PUBLISHED'", q("Testgatan 1"), q("Teststad")].join(",") + ");");
+    const deleteCases = [
+      { table: "Listing", id: listingId, detail: notePath, list: "/admin/annonser", label: "Radera utkast", receipt: "Annonsutkastet raderades." },
+      { table: "Unit", id: emptyUnit, detail: "/admin/objekt?objekt=" + emptyUnit, list: "/admin/objekt", label: "Radera", receipt: "Objektet raderades." },
+    ];
+    for (const { table, id, detail, list, label, receipt } of deleteCases) {
+      await visit(staffPage, detail);
+      await staffPage.getByRole("button", { name: label, exact: true }).click();
+      await staffPage.getByRole("button", { name: "Avbryt", exact: true }).click();
+      const remaining = () => runFixtureSql(`SELECT count(*) FROM public."${table}" WHERE id=${q(id)}`);
+      assert.equal(remaining(), "1");
+      await staffPage.getByRole("button", { name: label, exact: true }).click();
+      await staffPage.getByRole("button", { name: "Ja, radera", exact: true }).click();
+      await staffPage.waitForURL(app + list + "?raderad=1");
+      await staffPage.getByRole("status").filter({ hasText: receipt }).waitFor();
+      assert.equal(remaining(), "0");
+      assert.equal(runFixtureSql('SELECT count(*) FROM public."AuditEvent" WHERE "entityId"=' + q(id) + " AND action='delete'"), "1");
+    }
+    await visit(staffPage, "/admin/objekt?objekt=" + unitId);
+    await staffPage.getByRole("button", { name: "Radera", exact: true }).click();
+    await staffPage.getByRole("button", { name: "Ja, radera", exact: true }).click();
+    await staffPage.getByRole("alert").filter({ hasText: "Objektet kan inte raderas" }).waitFor();
+    assert.equal(new URL(staffPage.url()).searchParams.get("objekt"), unitId);
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Unit" WHERE id=' + q(unitId)), "1");
+    console.log("Admin deletion E2E: cancellation, listing and unit receipts, and a blocked occupied unit retained in detail");
+
     // FAD171: submit with real uploaded file, drop only the committed action
     // response, then use the same operation identifier on retry.
     const maintenancePath="/mina-sidor/felanmalan/ny?unit="+unitId;
@@ -143,6 +171,8 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     assert.equal(photo(),photoUrl);
     await staffPage.getByRole("button",{name:"Radera",exact:true}).click();
     await staffPage.getByRole("button",{name:"Ja, radera",exact:true}).click();
+    await staffPage.waitForURL(app + "/admin/fastigheter?raderad=1");
+    await staffPage.getByRole("status").filter({ hasText: "Fastigheten raderades." }).waitFor();
     await eventually(()=>runFixtureSql('SELECT count(*) FROM public."Property" WHERE id='+q(photoProperty)),"0","Confirmed property deletion");
     assert.equal(runFixtureSql('SELECT count(*) FROM public."ListingMediaDeletion" WHERE "storageKey"='+q(key)),"1");
     const cron=process.env.CRON_SECRET;assert.ok(cron);

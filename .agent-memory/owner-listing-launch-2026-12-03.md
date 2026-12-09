@@ -155,3 +155,25 @@ fortfarande avstängda i produktion vid kontrollen.
 saknade standardvärden på de observerade 52 tabellerna. Nästa steg är
 granskning av PR:n, och sedan en ny skrivskyddad jämförelse när rättningen
 har rullats ut. Ingen produktionsändring ingick i granskningen.
+
+## Kvittens efter radering och angränsande kontroller den 9 december
+
+Produktionsprovet av portalmejl använde den redan godkända testmottagaren.
+Resend bekräftade sex mejl, inklusive publik felanmälan, statusuppdatering,
+intresseanmälan, interna aviseringar och ett portalmeddelande. Supabase Auth
+utfärdade en återställningslänk via befintlig SMTP. Mottagning av det mejlet
+kräver verifiering i mottagarens inkorg. Produktionsdatabasen hade inga
+bokföringsanslutningar. Kodens leverantörsregister och anslutningsformulär
+stöder demokopplingen. Skarp synk kräver leverantörsval och en riktig adapter.
+
+Vid lyckad radering renderade Next om detaljsidan innan den lokala
+kvittensen visades. Samma beteende finns för annonsutkast, objekt och
+fastighet. Åtgärderna navigerar nu till respektive översikt och visar
+kvittensen där. Behörighets- och blockeringskontroller används före radering.
+API-nyckelns användningstid tolkas genom den befintliga UTC-hjälparen.
+Arbetsorderns knapp och val använder samma åtgärdstext.
+
+Verifiera radering, avbruten radering, spärrat uthyrt objekt och verklig
+rensning av fastighetsfoto i `scripts/e2e-operational-recovery.mjs`.
+Verifiera API-telemetri i både Stockholmstid och UTC, samt att de fyra
+GitHub-jobben avser exakt granskat PR-huvud före eventuell utrullning.

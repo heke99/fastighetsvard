@@ -30,13 +30,13 @@ const statusLabels: Record<string, string> = {
 export default async function AdminUnitsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sidstorlek?: string | string[]; status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[]; objekt?:string|string[]; anteckningssida?:string|string[] }>;
+  searchParams: Promise<{ sidstorlek?: string | string[]; raderad?: string | string[]; status?: string; sida?:string|string[]; vy?:string|string[]; fastighet?:string|string[]; q?:string|string[]; adress?:string|string[]; objekt?:string|string[]; anteckningssida?:string|string[] }>;
 }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "units", "read")) {
     redirect("/admin");
   }
-  const {status,sida,vy,fastighet,q:rawQuery,adress,objekt}=await searchParams;
+  const {status,sida,vy,raderad,fastighet,q:rawQuery,adress,objekt}=await searchParams;
   const detailId = typeof objekt === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(objekt) ? objekt : undefined;
   if (objekt && !detailId) redirect("/admin/objekt");
   const propertyId = typeof fastighet === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(fastighet) ? fastighet : "";
@@ -123,6 +123,7 @@ export default async function AdminUnitsPage({
         </QueryForm>}
       </header>
 
+      {!detailId && !creating && raderad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Objektet raderades.</p>}
       {!creating && !detailId && <>
       <div className="card overflow-x-auto">
         <table role="table" className="admin-responsive-table w-full min-w-[760px] text-sm">
