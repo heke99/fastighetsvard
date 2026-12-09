@@ -5,9 +5,12 @@ import { WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { contractorCalendarPeriod } from "@/lib/contractor-calendar";
 import { getContractorCalendar } from "@/lib/repositories/contractor-calendar";
 import { formatViewingDateTime } from "@/lib/viewing-time";
+import { SessionUnavailable } from "@/components/ui/PageFeedback";
+import { getContractorWorkspaceUser } from "../access";
 
 export const metadata = { title: "Min arbetskalender" };
 export default async function ContractorCalendarPage({ searchParams }: { searchParams: Promise<{ manad?: string; dag?: string; sida?: string | string[] }> }) {
+  if (!await getContractorWorkspaceUser()) return <SessionUnavailable />;
   const params = await searchParams;
   const period = contractorCalendarPeriod({ month: params.manad, day: params.dag });
   const page = parseAdminPage(params.sida);

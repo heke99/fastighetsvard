@@ -186,7 +186,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
       {!detailId && !creating && raderad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsutkastet raderades.</p>}
       {!creating && !detailId && <>
-      <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
+      <QueryForm key={new URLSearchParams(filters).toString()} className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         {unitId && <input type="hidden" name="objekt" value={unitId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök annons</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" /></div>
         <div><label htmlFor="status" className="label">Status</label><select id="status" name="status" defaultValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>

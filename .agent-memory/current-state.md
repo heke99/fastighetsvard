@@ -1,5 +1,8 @@
 # Current state — 2026-12-01
 
+The admin filter and contractor calendar follow-up is tracked in
+[filter-navigation-2026-12-09.md](filter-navigation-2026-12-09.md).
+
 The post-#101 release follow-up is tracked in
 [protected-login-continuation-2026-12-09.md](protected-login-continuation-2026-12-09.md).
 

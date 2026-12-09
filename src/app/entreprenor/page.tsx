@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { isContractorAccount } from "@/lib/role-routing";
+import { notFound } from "next/navigation";
+import { SessionUnavailable } from "@/components/ui/PageFeedback";
+import { getContractorWorkspaceUser } from "./access";
 import { WorkOrderStatusBadge } from "@/components/StatusBadges";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { WorkOrderFilters } from "@/components/admin/WorkOrderFilters";
@@ -17,8 +17,7 @@ import { getContractorCalendar } from "@/lib/repositories/contractor-calendar";
 export const metadata = { title: "Mina arbetsorder" };
 
 export default async function ContractorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await getCurrentUser();
-  if (!user?.supplierId || !user.organizationId || !isContractorAccount(user.roleSlugs)) redirect("/logga-in");
+  if (!await getContractorWorkspaceUser()) return <SessionUnavailable />;
   const params = await searchParams;
   const page = parseAdminPage(params.sida);
   const filters = parseWorkOrderFilters(params, true);

@@ -1,21 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getCurrentUser, loginHrefForRequest } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
-import { defaultDashboardForRoles, isContractorAccount } from "@/lib/role-routing";
+import { SessionUnavailable } from "@/components/ui/PageFeedback";
+import { getContractorWorkspaceUser } from "./access";
 
 export const metadata = { title: "Entreprenörsportal" };
 export const dynamic = "force-dynamic";
 
 export default async function ContractorLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
-  if (!user) redirect(await loginHrefForRequest("/entreprenor"));
-  // Endast entreprenörskonton (kopplade till leverantör) släpps in.
-  if (!isContractorAccount(user.roleSlugs)) {
-    redirect(defaultDashboardForRoles(user.roleSlugs));
-  }
-  // Undvik redirect-loop för ett felkonfigurerat entreprenörskonto.
-  if (!user.supplierId) redirect("/?kontofel=entreprenor-saknar-leverantor");
+  if (!await getContractorWorkspaceUser()) return <main className="p-5"><SessionUnavailable /></main>;
 
   return (
     <div className="flex min-h-screen flex-col">
