@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, loginHrefForRequest } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { defaultDashboardForRoles, isContractorAccount } from "@/lib/role-routing";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ContractorLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/logga-in?next=/entreprenor");
+  if (!user) redirect(await loginHrefForRequest("/entreprenor"));
   // Endast entreprenörskonton (kopplade till leverantör) släpps in.
   if (!isContractorAccount(user.roleSlugs)) {
     redirect(defaultDashboardForRoles(user.roleSlugs));

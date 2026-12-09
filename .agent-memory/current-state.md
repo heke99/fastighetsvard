@@ -1,5 +1,8 @@
 # Current state — 2026-12-01
 
+The post-#101 release follow-up is tracked in
+[protected-login-continuation-2026-12-09.md](protected-login-continuation-2026-12-09.md).
+
 For the subsequent owner and listing launch review, see [owner-listing-launch-2026-12-03.md](owner-listing-launch-2026-12-03.md). It records the locally verified changes and what remains before advertising starts.
 
 ## FV-GR issue #89 continuation

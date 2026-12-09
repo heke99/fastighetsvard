@@ -1,11 +1,13 @@
 const appOrigin = "https://app.invalid";
+export const authRequestPathHeader = "x-faddebo-auth-request-path";
 
 export function authReturnPath(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 2048 || !value.startsWith("/") || value.startsWith("//")) {
     return undefined;
   }
   if (/[\\\u0000-\u001f\u007f]/.test(value)) return undefined;
-  return new URL(value, appOrigin).origin === appOrigin ? value : undefined;
+  const url = new URL(value, appOrigin);
+  return url.origin === appOrigin && !url.pathname.startsWith("//") ? value : undefined;
 }
 
 export function authReturnHref(path: string, next: unknown): string {

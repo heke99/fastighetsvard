@@ -14,7 +14,7 @@ describe("return to an application after signup", () => {
   });
 
   it("ignores external destinations from both the link and saved metadata", () => {
-    for (const path of ["//example.org", "/\\example.org", "/\texample.org", "https://example.org"]) {
+    for (const path of ["//example.org", "/.//example.org", "/\\example.org", "/\texample.org", "https://example.org"]) {
       expect(authReturnPath(path)).toBeUndefined();
       expect(signupReturnPath(path, path)).toBe("/mina-sidor");
     }
