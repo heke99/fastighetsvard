@@ -1,7 +1,7 @@
 import { QueryForm } from "@/components/QueryForm";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getCurrentUserSession } from "@/lib/auth";
+import { getCurrentUserSession, loginHrefForRequest } from "@/lib/auth";
 import { getRoleDisplayNames, hasOperationalPermission } from "@/lib/permissions";
 import { defaultDashboardForRoles, isStaffAccount } from "@/lib/role-routing";
 import { Logo } from "@/components/Logo";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { status, user } = await getCurrentUserSession();
   if (status === "unavailable") return <main className="p-5"><SessionUnavailable /></main>;
-  if (!user) redirect("/logga-in?next=/admin");
+  if (!user) redirect(await loginHrefForRequest("/admin"));
   if (!isStaffAccount(user.roleSlugs)) redirect(defaultDashboardForRoles(user.roleSlugs));
 
   const counts = await getAdminNavigationCounts();

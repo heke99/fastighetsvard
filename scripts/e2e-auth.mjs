@@ -17,6 +17,7 @@ import { verifyOperationalRecovery } from "./e2e-operational-recovery.mjs";
 import { verifyMoveOutBrowser } from "./e2e-move-out.mjs";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import { chromium } from "playwright";
 
 function localOrigin(value) {
   const url = new URL(value);
@@ -67,7 +68,7 @@ async function createAccount(name, owner = false) {
   const session = await client.auth.signInWithPassword({ email, password });
   assert.ok(!session.error && session.data.session, `Sign in ${name}: ${session.error?.code}`);
   assert.ok(cookies.size, `Write ${name} session cookies`);
-  return { cookies, email, client };
+  return { cookies, email, password, client };
 }
 
 async function request(path, cookies = new Map(), method = "GET") {
@@ -102,18 +103,54 @@ async function expectPage(path, heading, cookies) {
   assert.match(await response.text(), heading, path);
 }
 
-await expectRedirect("/admin", "/logga-in?next=/admin");
-await expectRedirect("/mina-sidor", "/logga-in?next=/mina-sidor");
+function loginHref(target) {
+  return "/logga-in?" + new URLSearchParams({ next: target });
+}
 
-const { cookies: applicant, email: applicantEmail, client: applicantClient } = await createAccount("Sokande");
+for (const path of [
+  "/admin",
+  "/admin/ansokningar?status=SUBMITTED",
+  "/mina-sidor",
+  "/mina-sidor/avtal",
+  "/mina-sidor/felanmalan/ny",
+  "/mina-sidor/meddelanden",
+  "/entreprenor/kalender?manad=2026-12",
+]) {
+  await expectRedirect(path, loginHref(path));
+}
+
+const { cookies: applicant, email: applicantEmail, password: applicantPassword, client: applicantClient } = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
 
-const { cookies: owner, email: ownerEmail } = await createAccount("Agare", true);
+const { cookies: owner, email: ownerEmail, password: ownerPassword } = await createAccount("Agare", true);
 await expectPage("/admin", /<h1[^>]*>Översikt<\/h1>/, owner);
 await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; personer<\/h1>/, owner);
 await expectRedirect("/mina-sidor", "/admin", owner);
 
+const loginBrowser = await chromium.launch();
+try {
+  for (const scenario of [
+    { path: "/mina-sidor/ansokningar", heading: "Mina ansökningar", email: applicantEmail, password: applicantPassword, viewport: { width: 375, height: 812 } },
+    { path: "/admin/hyresgaster?q=Agare", heading: "Hyresgäster & personer", email: ownerEmail, password: ownerPassword },
+  ]) {
+    const page = await loginBrowser.newPage({ viewport: scenario.viewport });
+    await page.goto(app + scenario.path);
+    assert.equal(new URL(page.url()).searchParams.get("next"), scenario.path);
+    const submit = page.getByRole("button", { name: "Logga in", exact: true });
+    const loginForm = page.locator("form").filter({ has: submit });
+    await loginForm.getByLabel("E-postadress", { exact: true }).fill(scenario.email);
+    await loginForm.getByLabel("Lösenord", { exact: true }).fill(scenario.password);
+    await submit.click();
+    await page.waitForURL(app + scenario.path);
+    await page.getByRole("heading", { name: scenario.heading, exact: true }).waitFor();
+    await page.close();
+  }
+} finally {
+  await loginBrowser.close();
+}
+
+console.log("Auth E2E passed: protected login links keep their destination and search filters");
 console.log("Auth E2E passed: anonymous, applicant, owner and logout");
 
 // Submit the server-rendered React action form as an anonymous browser would.
@@ -314,7 +351,7 @@ assert.ok(!subscriptionSection.includes(subscriptions[0].url), "The first page i
 console.log("Webhook count E2E passed: final subscription page includes the exact delivery count");
 
 await expectRedirect("/api/auth/logout", "/", owner, "POST");
-await expectRedirect("/admin", "/logga-in?next=/admin", owner);
+await expectRedirect("/admin", loginHref("/admin"), owner);
 
 const projectId = readFileSync("supabase/config.toml", "utf8")
   .match(/^project_id = "(faddebo-ci-\d+-\d+-e2e)"$/m)?.[1];

@@ -11,6 +11,7 @@ import {
 import { isStaffAccount } from "./role-routing";
 import { reconcileVerifiedAuthUser } from "./repositories/auth-reconciliation";
 import { authorizationUnavailable } from "./auth-status";
+import { authRequestPathHeader, authReturnHref, authReturnPath } from "./auth-return";
 
 export class AuthError extends Error {
   constructor(message: string, public code: string) {
@@ -74,6 +75,11 @@ export async function login(email: string, password: string, ip?: string) {
 
 /** Supabase SSR skriver auth-cookies direkt vid signIn/signUp. */
 export async function setSessionCookie(_token?: string) {}
+
+export async function loginHrefForRequest(fallbackPath?: string) {
+  const requestPath = (await headers()).get(authRequestPathHeader);
+  return authReturnHref("/logga-in", authReturnPath(requestPath) ?? fallbackPath);
+}
 
 export async function clearSessionCookie() {
   const supabase = await createServerSupabaseClient();
