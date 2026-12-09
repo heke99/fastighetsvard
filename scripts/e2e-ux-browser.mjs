@@ -414,7 +414,7 @@ await scenario('property-photo-adoption-and-cleanup',async()=>{
  async function upload(){
   await visit(page,path);await page.getByText('Redigera',{exact:true}).click();
   await page.getByLabel('Visa i den publika fastighetskatalogen',{exact:true}).uncheck();
-  await page.getByLabel('Ladda upp fastighetsfoto (högst 4 MB)',{exact:true}).setInputFiles(`${directory}/fixture.png`);
+  await page.getByLabel('Ladda upp fastighetsfoto',{exact:true}).setInputFiles(`${directory}/fixture.png`);
   const previous=(await row('Property',fixtures.propertyId)).photoUrl;
   await page.getByRole('button',{name:'Spara ändringar',exact:true}).click();
   return poll(()=>row('Property',fixtures.propertyId),r=>Boolean(r.photoUrl)&&r.photoUrl!==previous,'Property photograph upload/adoption',30000);

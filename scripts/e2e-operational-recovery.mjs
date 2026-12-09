@@ -125,7 +125,7 @@ export async function verifyOperationalRecovery({ app, admin, createAccount, run
     const propertyPath="/admin/fastigheter?fastighet="+photoProperty;
     await visit(staffPage,propertyPath);
     await staffPage.getByText("Redigera",{exact:true}).click();
-    await staffPage.getByLabel("Ladda upp fastighetsfoto (högst 4 MB)",{exact:true}).setInputFiles({name:"photo.png",mimeType:"image/png",buffer:bytes});
+    await staffPage.getByLabel("Ladda upp fastighetsfoto",{exact:true}).setInputFiles({name:"photo.png",mimeType:"image/png",buffer:bytes});
     await staffPage.getByRole("button",{name:"Spara ändringar",exact:true}).click();
     const photo=()=>runFixtureSql('SELECT coalesce("photoUrl",\'\') FROM public."Property" WHERE id='+q(photoProperty));
     // The returned path, not a guessed object key, determines what is tested.
@@ -287,6 +287,35 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await visit(guest,"/vara-fastigheter/"+encodeURIComponent(property));
     await guest.getByText("Testgatan 1, 592 31 Teststad",{exact:true}).waitFor();
     console.log("FAD acceptance property PASS: creation replay, legacy-year hide and corrected metadata after republication");
+
+    // A real JPEG above the Server Action body limit must be reduced before upload.
+    const pixels = Buffer.alloc(3000 * 2250 * 3);
+    let seed = 42;
+    for (let index = 0; index < pixels.length; index += 1) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+      pixels[index] = seed >>> 24;
+    }
+    const largePhoto = await sharp(pixels, { raw: { width: 3000, height: 2250, channels: 3 } }).jpeg({ quality: 100 }).toBuffer();
+    assert.ok(largePhoto.length > 5 * 1024 * 1024 && largePhoto.length < 15 * 1024 * 1024);
+    await visit(staff, propertyPath);
+    await propertyEditor.locator("summary").click();
+    await propertyEditor.getByLabel("Ladda upp fastighetsfoto", { exact: true })
+      .setInputFiles({ name: "fastighet.jpg", mimeType: "image/jpeg", buffer: largePhoto });
+    await propertyEditor.getByRole("button", { name: "Spara ändringar", exact: true }).click();
+    const uploadedPhotoPath = await awaitValue(() => runFixtureSql('SELECT "photoUrl" FROM public."Property" WHERE ' + propFilter),
+      value => value.startsWith("/api/media/fastighet/"), "Large property photo was persisted");
+    const photoResponse = await guest.request.get(app + uploadedPhotoPath);
+    assert.equal(photoResponse.status(), 200);
+    const photoBytes = await photoResponse.body();
+    assert.ok(photoBytes.length <= 4 * 1024 * 1024);
+    const photoMetadata = await sharp(photoBytes).metadata();
+    assert.equal(photoMetadata.format, "jpeg");
+    assert.equal(photoMetadata.width, 2400);
+    await visit(guest, "/vara-fastigheter/" + encodeURIComponent(property));
+    const publicPhoto = guest.getByRole("img", { name: "Foto av " + token, exact: true });
+    assert.equal(await publicPhoto.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 2400);
+    console.log("Property photo PASS: browser reduced a large original and the guest decoded the saved image");
+
     await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
     await staff.locator('select[name="propertyId"]').selectOption(property);
     await staff.locator('input[name="unitNumber"]').fill(token);
@@ -400,12 +429,12 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await visit(staff,editPath);
     await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
     runFixtureSql('UPDATE public."Listing" SET "contactName"='+q('Samtidig ändring')+' WHERE id='+q(listing));
-    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await editor.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
     assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
     await visit(staff,editPath);
     await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
-    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
     for(const viewport of [390,1280]){
       await guest.setViewportSize({width:viewport,height:900});
@@ -457,7 +486,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     // Republish the same actual listing and exercise the continuous leasing journey.
     await visit(staff,editPath);
     await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
-    await staff.getByRole("button",{name:"Publicerad",exact:true}).click();
+    await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Republication persisted");
     const {data:person,error:personError}=await admin.from("Person").select("id,organizationId").eq("email",applicant.email).single();
     assert.equal(personError,null);assert.equal(person.organizationId,org);
