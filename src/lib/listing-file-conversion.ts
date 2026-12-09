@@ -1,4 +1,5 @@
 import { LISTING_MEDIA_MAX_BYTES, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_PIXELS, LISTING_MEDIA_MIME_TYPES, type ListingMediaKind } from "./listing-upload";
+import { PROPERTY_PHOTO_MAX_BYTES } from "./property-photo";
 
 const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
 const isHeic = (file: File) => /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
@@ -9,10 +10,10 @@ export function listingFileAccept(kind: ListingMediaKind) {
 const basename = (file: File) => file.name.replace(/\.[^.]*$/, "").slice(0,200);
 class ListingFileValidationError extends Error {}
 
-function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number, maxBytes = LISTING_MEDIA_MAX_BYTES): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => {
-      if (!blob || blob.size === 0 || blob.size > LISTING_MEDIA_MAX_BYTES) {
+      if (!blob || blob.size === 0 || blob.size > maxBytes) {
         reject(new ListingFileValidationError("Den konverterade bilden kunde inte sparas inom filgränsen."));
         return;
       }
@@ -20,19 +21,59 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): 
     }, type, quality);
   });
 }
-async function convertHeic(file: File): Promise<File> {
+async function resizePhotoAsJpeg(file: File, maxBytes: number): Promise<File> {
   const url = URL.createObjectURL(file);
   try {
-    const image = new Image(); image.src = url;
+    const image = new Image();
+    image.src = url;
     await image.decode();
-    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > LISTING_MEDIA_MAX_PIXELS) throw Error("Bildstorleken stöds inte.");
-    const scale = Math.min(1,2400/Math.max(image.naturalWidth,image.naturalHeight));
-    const canvas = document.createElement("canvas"); canvas.width=Math.max(1,Math.round(image.naturalWidth*scale)); canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    try {const context=canvas.getContext("2d");if(!context)throw Error("Bildkonvertering saknas.");context.drawImage(image,0,0,canvas.width,canvas.height);const blob=await canvasBlob(canvas,"image/jpeg",0.9);return new File([blob],basename(file)+".jpg",{type:"image/jpeg",lastModified:file.lastModified});}
-    finally {canvas.width=0;canvas.height=0;}
-  } catch {throw Error("Den här webbläsaren kan inte konvertera HEIC/HEIF. Öppna bilden på din enhet och exportera som JPG, eller använd ett format som webbläsaren stöder.");}
-  finally {URL.revokeObjectURL(url);}
+    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > LISTING_MEDIA_MAX_PIXELS) {
+      throw new ListingFileValidationError(`Välj en bild på högst ${LISTING_MEDIA_MAX_PIXELS / 1_000_000} megapixlar.`);
+    }
+    const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    try {
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Bildkonvertering saknas.");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await canvasBlob(canvas, "image/jpeg", 0.9, maxBytes);
+      return new File([blob], basename(file) + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
+
+async function convertHeic(file: File, maxBytes = LISTING_MEDIA_MAX_BYTES): Promise<File> {
+  try {
+    return await resizePhotoAsJpeg(file, maxBytes);
+  } catch {
+    throw new Error("Den här webbläsaren kan inte konvertera HEIC/HEIF. Öppna bilden på din enhet och exportera som JPG, eller använd ett format som webbläsaren stöder.");
+  }
+}
+
+export async function preparePropertyPhoto(file: File): Promise<File> {
+  if (file.size > LISTING_MEDIA_MAX_BYTES) throw new Error("Välj ett fastighetsfoto på högst 15 MB.");
+  if (isHeic(file)) return convertHeic(file, PROPERTY_PHOTO_MAX_BYTES);
+  if (file.size <= PROPERTY_PHOTO_MAX_BYTES) return file;
+  if (!(LISTING_MEDIA_MIME_TYPES as readonly string[]).includes(file.type)) {
+    throw new Error("Välj ett fastighetsfoto i JPG, PNG, WebP eller AVIF.");
+  }
+  try {
+    return await resizePhotoAsJpeg(file, PROPERTY_PHOTO_MAX_BYTES);
+  } catch (error) {
+    if (error instanceof ListingFileValidationError) throw error;
+    throw new Error("Fastighetsfotot kunde inte förminskas. Prova att exportera bilden som JPG och välj den igen.");
+  }
+}
+
 async function convertPdf(file: File, remaining: number): Promise<File[]> {
   // PDF bytes never leave the browser. Only static PNG pages enter the existing
   // image staging pipeline. The worker is same-origin and no CSP exception is added.

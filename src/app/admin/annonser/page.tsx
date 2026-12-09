@@ -105,7 +105,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
                         values={{ title: l.title ?? "", description: l.description ?? "", rent: l.rent == null ? "" : String(l.rent), price: l.price == null ? "" : String(l.price),
                           moveInDate: l.moveInDate?.slice(0, 10) ?? "", applicationDeadline: l.applicationDeadline ? formatListingDeadline(l.applicationDeadline) : "",
                           contactName: l.contactName ?? "", contactEmail: l.contactEmail ?? "", contactPhone: l.contactPhone ?? "" }}
-                        transitions={(listingTransitions[l.status] ?? []).map(next => ({ value: next, label: statusLabels[next] }))} />
+                        transitions={(listingTransitions[l.status] ?? []).map(next => ({ value: next, label: next === "PUBLISHED" ? "Publicera annons" : statusLabels[next] }))} />
                       {["DRAFT", "SCHEDULED", "PUBLISHED"].includes(l.status) && (
                         <details>
                           <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-brand-700">Lägg till visning</summary>

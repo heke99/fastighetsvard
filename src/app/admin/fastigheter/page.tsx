@@ -14,6 +14,7 @@ import { NotesPanel } from "@/components/admin/NotesPanel";
 import { deletePropertyAction } from "../actions";
 import { listAdminProperties } from "@/lib/repositories/admin-records";
 import { listNotesPage } from "@/lib/repositories/notes";
+import { listingFileAccept } from "@/lib/listing-file-conversion";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
@@ -62,7 +63,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
   function renderPropertyActions(p: (typeof properties)[number]) {
     return (                  <div className="space-y-3">{canCreateUnit && <Link href={`/admin/objekt?vy=ny&fastighet=${encodeURIComponent(p.id)}`} className="btn-secondary">Nytt objekt</Link>}
                     {canUpdate && (
-                      <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction}>
+                      <AdminEditDetails key={p.updatedAt} id={p.id} updatedAt={p.updatedAt} action={updatePropertyAction} propertyPhoto>
                         <EditTextField id={`name-${p.id}`} name="name" label="Namn" value={p.name} required={Boolean(p.name.trim())} />
                         <EditTextField id={`address-${p.id}`} name="address" label="Adress" value={p.address} required={Boolean(p.address.trim())} />
                         <EditTextField id={`postal-code-${p.id}`} name="postalCode" label="Postnummer" value={p.postalCode} />
@@ -73,9 +74,10 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                         <EditTextField id={`energy-class-${p.id}`} name="energyClass" label="Energiklass" value={p.energyClass} />
                         <EditTextField id={`emergency-phone-${p.id}`} name="emergencyPhone" label="Akutnummer" value={p.emergencyPhone} />
                         <label className="block">
-                          <span className="label">Ladda upp fastighetsfoto (högst 4 MB)</span>
-                          <input className="input" type="file" name="photoFile" accept="image/jpeg,image/png,image/webp,image/avif" />
+                          <span className="label">Ladda upp fastighetsfoto</span>
+                          <input className="input" type="file" name="photoFile" accept={listingFileAccept("IMAGE")} aria-describedby={`photo-help-${p.id}`} />
                         </label>
+                        <p id={`photo-help-${p.id}`} className="text-xs text-stone-600">Högst 15 MB. Bilder över 4 MB förminskas före uppladdning. HEIC stöds när webbläsaren kan läsa formatet.</p>
                         <EditTextField id={`photo-${p.id}`} name="photoUrl" label="Befintligt foto eller HTTPS-adress" value={p.photoUrl} />
                         <label className="flex min-h-11 items-center gap-2 text-sm">
                           <input type="checkbox" name="publiclyListed" value="1" defaultChecked={p.publiclyListed} />

@@ -92,3 +92,26 @@ PR #95 på `759c49f06efd23938a9c7e664afd5bc0b4213c23` passerade alla fyra CI-job
 - **FV-GR-119.** Lokal konto­bekräftelse kunde växla värd under omdirigering och därmed tappa den nya sessionen i första hoppen. Relativ fortsättning använder samma värd och leder till den ursprungliga ansökan. En separat syntetisk besökare registrerade sig, loggade in via lösenord och fick exakt en ansökan sparad. Ingen extern mejlleverans ingick. Se [autentisering och approller](authentication-and-rbac.md).
 
 Verifiera det sammanlagda uppföljningsarbetet på exakt slutrevision före release. Den nya framåtmigrationen för återställning efter avslutad signering är `20261203123200`.
+
+## Fastighetsfoto och publicering den 9 december
+
+En giltig JPEG på 9 486 242 byte skickades tidigare i sin helhet till
+fastighetsformulärets Server Action. Next avvisade anropet innan
+`updatePropertyAction` kunde validera filen. Webbläsaren visade ett generellt
+fel om att åtgärden inte kunde bekräftas.
+
+Fastighetsformuläret förbereder nu bilder före serveranropet. Webbläsaren
+förminskar stödda bilder som överskrider servergränsen på 4 MiB. Servern
+behåller sin validering av format, storlek och pixelantal. Annonsredigeraren
+visar åtgärden **Publicera annons**.
+
+I isolerad Chromium med PostgreSQL, Supabase Auth och Storage sparades samma
+JPEG som 2 955 483 byte och avkodades på den publika fastighetssidan. Två
+kompletta omgångar skapade fastighet, objekt och utkast via admin. Båda
+verifierade att originalen av annonsbilderna sparades, att bilderna var
+privata under utkastet och att besökare kunde öppna annonsen och bilderna
+efter publicering. En omgång använde även den stora JPEG-filen som annonsbild
+och bekräftade oförändrade originalbytes. De 16 berörda SQL-sviterna gick igenom.
+
+Rättningen kräver ingen databasmigrering. Nästa steg är att verifiera PR:ns
+CI och sedan den aktiva utrullningen innan ett produktionsutfall bekräftas.
