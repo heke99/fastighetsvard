@@ -129,3 +129,29 @@ publiceringsposter.
 genererade ID:t utan att skriva om befintliga rader. Kör
 `verify_listing_status_receipt.sql` och kontrollera den första publiceringen
 via ordinarie adminformulär efter utrullning.
+
+## Produktionsjämförelse av angränsande flöden den 9 december
+
+På `602ef3110106c65faeb5cec187b316a477531db6` matchade
+produktionsregistret alla 206 kanoniska migreringar. En jämförelse mot en ren
+lokal återspelning fann 52 saknade UUID-standardvärden för obligatoriska
+`id`-kolumner. Alla 1 028 förväntade kolumner och 353 förväntade
+tabellconstraints fanns. Äldre extrakolumner och tabeller lämnades orörda.
+
+Isolerade prov med produktionsavvikelsen träffade aktiva flöden för ansökan
+och medsökande, signeringsunderlag, felanmälningssvar, arbetsorderfoto,
+betalningsimport och synk. Webhookprovet gav noll leveransposter och tre
+misslyckade jobb i stället för tre skapade leveransposter. Med en ren databas
+passerade alla 84 SQL-sviter efter två tillämpningar av rättningen. Det
+återställda kolumnschemat matchade det rena referensschemat.
+
+Chromium på den lokala referensmiljön bekräftade gästfelanmälan och svar,
+uthyrning från fastighet och bilder till ansökan, erbjudande, signering och
+inflyttning, samt inbjudan och återförsök för intern omflyttning och
+avflyttning. Signeringsmejlet fångades lokalt. Automatiska portalmejl var
+fortfarande avstängda i produktion vid kontrollen.
+
+`20261209101147_restore_legacy_record_id_defaults` återställer endast
+saknade standardvärden på de observerade 52 tabellerna. Nästa steg är
+granskning av PR:n, och sedan en ny skrivskyddad jämförelse när rättningen
+har rullats ut. Ingen produktionsändring ingick i granskningen.
