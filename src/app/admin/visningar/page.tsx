@@ -3,7 +3,6 @@ import { ActionForm } from "@/components/admin/ActionForm";
 import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
 import { changeViewingScheduleAction } from "../annonser/viewing-actions";
 import { QueryForm } from "@/components/QueryForm";
-import { QuerySelect } from "@/components/QuerySelect";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -35,8 +34,8 @@ export default async function AdminViewingsPage({ searchParams }: { searchParams
   const backQuery = new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) });
   return <div className="space-y-6">
     <header className="space-y-2"><h1 className="text-2xl font-bold text-stone-900">Visningar och deltagare</h1><p className="text-sm text-stone-600">Visningstider, bokade platser och deltagarstatus samlade per annons.</p></header>
-    {selected ? <Link href={`/admin/visningar?${backQuery}`} className="btn-secondary">Till visningarna</Link> : <QueryForm key={new URLSearchParams(filters).toString()} autoComplete="off" className="flex flex-wrap items-end gap-3"><input type="hidden" name="sidstorlek" value={pageSize} />{listingId && <input type="hidden" name="annons" value={listingId} />}<label className="block"><span className="label">Period</span><QuerySelect name="period" className="input" initialValue={period}><option value="upcoming">Kommande och pågående</option><option value="past">Tidigare</option><option value="all">Alla tider</option></QuerySelect></label><button type="submit" className="btn-secondary">Visa visningar</button>{listingId && <Link href="/admin/visningar" className="btn-secondary">Visa alla annonser</Link>}</QueryForm>}
-    {!result.items.length && <div className="card space-y-3 p-6"><p>Inga visningar i det här urvalet.</p><Link href={`/admin/visningar?${new URLSearchParams({ ...(listingId ? { annons: listingId } : {}), period: "all" })}`} className="btn-secondary">Visa alla tider</Link></div>}
+    {selected ? <Link href={`/admin/visningar?${backQuery}`} className="btn-secondary">Till visningarna</Link> : <form action="/admin/visningar" method="get" key={new URLSearchParams(filters).toString()} autoComplete="off" className="flex flex-wrap items-end gap-3"><input type="hidden" name="sidstorlek" value={pageSize} />{listingId && <input type="hidden" name="annons" value={listingId} />}<label className="block"><span className="label">Period</span><select name="period" className="input" defaultValue={period}><option value="upcoming">Kommande och pågående</option><option value="past">Tidigare</option><option value="all">Alla tider</option></select></label><button type="submit" className="btn-secondary">Visa visningar</button>{listingId && <a href="/admin/visningar" className="btn-secondary">Visa alla annonser</a>}</form>}
+    {!result.items.length && <div className="card space-y-3 p-6"><p>Inga visningar i det här urvalet.</p><a href={`/admin/visningar?${new URLSearchParams({ ...(listingId ? { annons: listingId } : {}), period: "all" })}`} className="btn-secondary">Visa alla tider</a></div>}
     <ul className="space-y-4">{result.items.map(viewing => <li key={viewing.id} className="card min-w-0 space-y-3 p-5 [overflow-wrap:anywhere]"><div className="flex flex-wrap justify-between gap-3"><h2 className="font-semibold">{viewing.listing.title}</h2>
       <div className="flex flex-wrap gap-2">
         <span className="badge bg-brand-50 text-brand-800">{VIEWING_KIND_LABELS[viewing.kind] ?? "Visning"}</span>

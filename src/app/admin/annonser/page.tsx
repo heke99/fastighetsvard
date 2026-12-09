@@ -1,5 +1,3 @@
-import { QueryForm } from "@/components/QueryForm";
-import { QuerySelect } from "@/components/QuerySelect";
 import { getBranding } from "@/lib/branding";
 import { formatListingDeadline } from "@/lib/listing-deadline";
 import { ListingEditor } from "@/components/admin/ListingEditor";
@@ -187,15 +185,15 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
 
       {!detailId && !creating && raderad === "1" && <p role="status" className="rounded-lg bg-brand-50 p-3 text-sm text-brand-900">Annonsutkastet raderades.</p>}
       {!creating && !detailId && <>
-      <QueryForm key={new URLSearchParams(filters).toString()} autoComplete="off" className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
+      <form action="/admin/annonser" method="get" key={new URLSearchParams(filters).toString()} autoComplete="off" className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         {unitId && <input type="hidden" name="objekt" value={unitId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök annons</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q ?? ""} placeholder="Sök annonsrubrik …" className="input" /></div>
-        <div><label htmlFor="status" className="label">Status</label><QuerySelect id="status" name="status" initialValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</QuerySelect></div>
+        <div><label htmlFor="status" className="label">Status</label><select id="status" name="status" defaultValue={status} className="input"><option value="">Alla</option>{Object.entries(statusLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="kategori" className="label">Kategori</label><select id="kategori" name="kategori" defaultValue={category} className="input"><option value="">Alla</option>{Object.entries(categories).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div className="w-full min-w-0 sm:w-72"><ReportPropertyPicker initial={selectedProperty} endpoint="/admin/annonser/fastighetssok"/></div>
-        <button type="submit" className="btn-primary">Filtrera</button><Link href="/admin/annonser" className="btn-secondary">Rensa</Link>
-      </QueryForm>
-      <nav aria-label="Annonsstatus" className="flex flex-wrap gap-2">{[["", "Alla annonser"], ["DRAFT", "Utkast"], ["PUBLISHED", "Publicerade"], ["COMPLETED", "Avslutade"]].map(([value,label]) => <Link key={value} href={`/admin/annonser?${new URLSearchParams({ ...filters, status: value, sida: "1" })}`} aria-current={status === value ? "page" : undefined} className={status === value ? "btn-primary" : "btn-secondary"}>{label}</Link>)}</nav>
+        <button type="submit" className="btn-primary">Filtrera</button><a href="/admin/annonser" className="btn-secondary">Rensa</a>
+      </form>
+      <nav aria-label="Annonsstatus" className="flex flex-wrap gap-2">{[["", "Alla annonser"], ["DRAFT", "Utkast"], ["PUBLISHED", "Publicerade"], ["COMPLETED", "Avslutade"]].map(([value,label]) => <a key={value} href={`/admin/annonser?${new URLSearchParams({ ...filters, status: value, sida: "1" })}`} aria-current={status === value ? "page" : undefined} className={status === value ? "btn-primary" : "btn-secondary"}>{label}</a>)}</nav>
       <p className="text-sm text-stone-600">{total} annonser i urvalet.</p>
 
       <div className="card overflow-x-auto">
