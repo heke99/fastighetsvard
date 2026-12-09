@@ -122,11 +122,52 @@ for (const path of [
 const { cookies: applicant, email: applicantEmail, password: applicantPassword, client: applicantClient } = await createAccount("Sokande");
 await expectPage("/mina-sidor", /<h1[^>]*>Hej (?:<!-- -->)?Sokande/, applicant);
 await expectRedirect("/admin", "/mina-sidor", applicant);
+await expectRedirect("/entreprenor/kalender?manad=2026-12", "/mina-sidor", applicant);
 
 const { cookies: owner, email: ownerEmail, password: ownerPassword } = await createAccount("Agare", true);
 await expectPage("/admin", /<h1[^>]*>Översikt<\/h1>/, owner);
 await expectPage("/admin/hyresgaster?q=Agare", /<h1[^>]*>Hyresgäster &amp; personer<\/h1>/, owner);
 await expectRedirect("/mina-sidor", "/admin", owner);
+await expectRedirect("/entreprenor/kalender?manad=2026-12", "/admin", owner);
+
+async function verifyAdminFilterNavigation(page) {
+  const expectSelected = (name, value) =>
+    page.locator(`select[name="${name}"] option[value="${value}"]:checked`).waitFor({ state: "attached" });
+
+  await page.goto(app + "/admin/annonser");
+  await page.getByRole("link", { name: "Utkast", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("status") === "DRAFT");
+  await expectSelected("status", "DRAFT");
+  await page.getByRole("searchbox", { name: "Sök annons", exact: true }).fill("CI filter");
+  await page.getByRole("button", { name: "Filtrera", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("q") === "CI filter");
+  assert.equal(new URL(page.url()).searchParams.get("status"), "DRAFT");
+
+  await page.goto(app + "/admin/arbetsorder");
+  await page.getByRole("link", { name: "Fakturerade utan fakturaunderlag", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("status") === "invoiced_missing_reference");
+  await expectSelected("status", "invoiced_missing_reference");
+  await page.getByRole("searchbox", { name: "Sök rubrik eller ordernummer", exact: true }).fill("CI filter");
+  await page.getByRole("button", { name: "Visa arbetsorder", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("q") === "CI filter");
+  assert.equal(new URL(page.url()).searchParams.get("status"), "invoiced_missing_reference");
+
+  await page.goto(app + "/admin/visningar");
+  await page.getByRole("link", { name: "Visa alla tider", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("period") === "all");
+  await expectSelected("period", "all");
+  await page.getByRole("button", { name: "Visa visningar", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.has("sidstorlek"));
+  assert.equal(new URL(page.url()).searchParams.get("period"), "all");
+  await page.goBack();
+  await page.waitForURL(app + "/admin/visningar?period=all");
+  await expectSelected("period", "all");
+  await page.goBack();
+  await page.waitForURL(app + "/admin/visningar");
+  await expectSelected("period", "upcoming");
+
+  console.log("Admin filter E2E passed: quick choices, form submission and browser history keep the active selection");
+}
 
 const loginBrowser = await chromium.launch();
 try {
@@ -144,6 +185,7 @@ try {
     await submit.click();
     await page.waitForURL(app + scenario.path);
     await page.getByRole("heading", { name: scenario.heading, exact: true }).waitFor();
+    if (scenario.email === ownerEmail) await verifyAdminFilterNavigation(page);
     await page.close();
   }
 } finally {
