@@ -2,9 +2,12 @@
 
 The published build preserved uncontrolled filter inputs across client-side
 navigation while the results used new URL filters. Reproduced in listing
-status, work order status and viewing period. The affected filter forms now
-key their input state by the normalized active selection. Search submission
-and browser history are covered by the Auth Chromium scenario.
+status, work order status and viewing period. Repeated Chromium runs also
+reproduced a stale period on history navigation with keyed forms and controlled
+selects. The affected searches and filter shortcuts now use standard GET
+navigation so each history entry gets its own document and canonical filters.
+The forms opt out of browser-restored field values. Search submission, manual
+selection and browser history remain covered by the Auth Chromium scenario.
 
 Contractor pages and their layout share the workspace check before page
 data loads. This keeps redirects and session-unavailable feedback consistent
