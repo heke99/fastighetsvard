@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { savedSearchReceiptId } from "@/lib/saved-search";
+import { normalizeSavedSearch, validSearchRange, savedSearchReceiptId } from "@/lib/saved-search";
 
 export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
   const router = useRouter();
@@ -23,6 +23,19 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
 
   async function save() {
     if (requestInFlight.current || saved || refreshing) return;
+    const form = document.getElementById("listing-filters");
+    if (form instanceof HTMLFormElement) {
+      if (!form.reportValidity()) return;
+      const visible = { ...Object.fromEntries(new FormData(form)), basePath: criteria.basePath };
+      if (!validSearchRange(visible)) {
+        setError("Kontrollera att det lägsta beloppet inte överstiger det högsta.");
+        return;
+      }
+      if (JSON.stringify(normalizeSavedSearch(visible)) !== JSON.stringify(normalizeSavedSearch(criteria))) {
+        setError("Använd de ändrade filtren innan du sparar sökningen.");
+        return;
+      }
+    }
     requestInFlight.current = true;
     setPending(true);
     setError(null);

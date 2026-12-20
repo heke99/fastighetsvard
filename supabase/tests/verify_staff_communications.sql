@@ -84,7 +84,7 @@ DECLARE
   replay jsonb;
   operation_id text := gen_random_uuid()::text;
 BEGIN
-  preview := public.preview_current_staff_message(prefix||'-property',false);
+  preview := public.preview_current_staff_message(prefix||'-property',false,1,NULL,'Fixture subject','Fixture body');
   IF (preview->>'recipientCount')::integer <> 2 OR (preview->>'excludedByPreference')::integer <> 1 THEN
     RAISE EXCEPTION 'optional_audience_incorrect'; END IF;
   IF preview::text LIKE '%Secret%' OR preview::text LIKE '%Identity%' OR preview::text LIKE '%personId%'
@@ -94,6 +94,10 @@ BEGIN
   important := public.preview_current_staff_message(prefix||'-property',true);
   IF (important->>'recipientCount')::integer <> 3 OR (important->>'excludedByPreference')::integer <> 0 THEN
     RAISE EXCEPTION 'important_audience_incorrect'; END IF;
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Fixture subject','Changed body',false,preview->>'snapshot',gen_random_uuid()::text);
+    RAISE EXCEPTION 'unreviewed_body_sent';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   first_receipt := public.send_current_staff_message(prefix||'-property','Fixture subject','Fixture body',false,preview->>'snapshot',operation_id);
   replay := public.send_current_staff_message(prefix||'-property','Fixture subject','Fixture body',false,preview->>'snapshot',operation_id);
   IF first_receipt IS DISTINCT FROM replay OR (first_receipt->>'recipientCount')::integer <> 2 THEN RAISE EXCEPTION 'idempotent_receipt_failed'; END IF;
@@ -115,7 +119,7 @@ BEGIN
   EXCEPTION WHEN no_data_found THEN NULL; END;
   BEGIN
     PERFORM public.send_current_staff_message(prefix||'-empty','Empty','Nothing',false,
-      public.preview_current_staff_message(prefix||'-empty',false)->>'snapshot',gen_random_uuid()::text);
+      public.preview_current_staff_message(prefix||'-empty',false,1,NULL,'Empty','Nothing')->>'snapshot',gen_random_uuid()::text);
     RAISE EXCEPTION 'empty_audience_accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
   PERFORM set_config('ux.message_optional_snapshot',preview->>'snapshot',true);
@@ -141,11 +145,11 @@ DECLARE prefix text := current_setting('ux.message_fixture'); preview jsonb; rec
 BEGIN
   SELECT count(*) INTO before_count FROM public."Message" WHERE "organizationId"=prefix;
   BEGIN
-    PERFORM public.send_current_staff_message(prefix||'-property','Stale','No delivery',false,current_setting('ux.message_optional_snapshot'),gen_random_uuid()::text);
+    PERFORM public.send_current_staff_message(prefix||'-property','Fixture subject','Fixture body',false,current_setting('ux.message_optional_snapshot'),gen_random_uuid()::text);
     RAISE EXCEPTION 'stale_audience_accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   IF (SELECT count(*) FROM public."Message" WHERE "organizationId"=prefix) <> before_count THEN RAISE EXCEPTION 'stale_send_partially_committed'; END IF;
-  preview := public.preview_current_staff_message(prefix||'-property',true);
+  preview := public.preview_current_staff_message(prefix||'-property',true,1,NULL,'Important fixture','Service notice');
   receipt := public.send_current_staff_message(prefix||'-property','Important fixture','Service notice',true,preview->>'snapshot',gen_random_uuid()::text);
   IF (receipt->>'recipientCount')::integer <> 3 OR (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId"=receipt->>'batchId' AND "isImportant")<>3 THEN RAISE EXCEPTION 'important_messages_incorrect'; END IF;
 END;
@@ -213,13 +217,13 @@ BEGIN
     SELECT prefix||'-contract-1', prefix||'-page-'||n, 'CO_TENANT' FROM generate_series(1,53) n;
 
   EXECUTE 'SET LOCAL ROLE authenticated';
-  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
-  second_page := public.preview_current_staff_message(prefix||'-property', false, 2);
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1,NULL,'Pagination','Synthetic');
+  second_page := public.preview_current_staff_message(prefix||'-property', false, 2,NULL,'Pagination','Synthetic');
   IF first_page->>'recipientCount' IS DISTINCT FROM '54'
     OR jsonb_array_length(first_page->'recipients') <> 50
     OR jsonb_array_length(second_page->'recipients') <> 4
     OR first_page->>'snapshot' IS DISTINCT FROM second_page->>'snapshot'
-    OR first_page->>'snapshot' IS DISTINCT FROM public.preview_current_staff_message(prefix||'-property', false)->>'snapshot'
+    OR first_page->>'snapshot' IS DISTINCT FROM public.preview_current_staff_message(prefix||'-property', false, 1,NULL,'Pagination','Synthetic')->>'snapshot'
     OR EXISTS (SELECT 1 FROM jsonb_array_elements(first_page->'recipients') a
       JOIN jsonb_array_elements(second_page->'recipients') b ON b.value->>'name' = a.value->>'name') THEN
     RAISE EXCEPTION 'invalid_recipient_pages: %', second_page;
@@ -234,7 +238,7 @@ BEGIN
     RAISE EXCEPTION 'page_two_change_did_not_invalidate_send';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
-  first_page := public.preview_current_staff_message(prefix||'-property', false, 1);
+  first_page := public.preview_current_staff_message(prefix||'-property', false, 1,NULL,'Pagination','Synthetic');
   receipt := public.send_current_staff_message(prefix||'-property','Pagination','Synthetic',false,first_page->>'snapshot',gen_random_uuid()::text);
   EXECUTE 'RESET ROLE';
   IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 53 THEN
@@ -257,7 +261,7 @@ BEGIN
   UPDATE public."Unit" SET "buildingId" = prefix||'-building-a' WHERE id = prefix||'-unit-2';
   UPDATE public."Unit" SET "buildingId" = prefix||'-building-b' WHERE id = prefix||'-unit-1';
   EXECUTE 'SET LOCAL ROLE authenticated';
-  preview := public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-a');
+  preview := public.preview_current_staff_message(prefix||'-property',true,1,prefix||'-building-a','Building','Test');
   IF preview->>'recipientCount' IS DISTINCT FROM '1' OR preview->>'buildingName' IS DISTINCT FROM 'Hus A' THEN
     RAISE EXCEPTION 'building_preview_scope_incorrect';
   END IF;

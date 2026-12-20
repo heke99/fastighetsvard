@@ -161,9 +161,9 @@ const unitSchema = z.object({
   unitNumber: z.string().min(1, "Objektsnummer krävs."),
   apartmentNumber: z.string().optional(),
   type: z.enum(["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]),
-  address: z.string().min(1, "Adress krävs."),
+  address: z.string().trim().min(1, "Adress krävs."),
   postalCode: z.string().optional(),
-  city: z.string().min(1, "Ort krävs."),
+  city: z.string().trim().min(1, "Ort krävs."),
   area: z.string().optional(),
   floorLevel: z.string().optional(),
   rooms: z.string().optional(),
@@ -171,7 +171,7 @@ const unitSchema = z.object({
   rent: z.string().optional(),
   price: z.string().optional(),
   deposit: z.string().optional(),
-  noticePeriodMonths: z.string().optional(),
+  noticePeriodMonths: z.string().regex(/^(?:[0-9]|[12][0-9]|3[0-6])?$/, "Ange uppsägningstiden som ett heltal mellan 0 och 36.").optional(),
   description: z.string().optional(),
 });
 
@@ -202,7 +202,7 @@ export async function createUnitAction(
         rent: data.rent ? parseFloat(data.rent.replace(",", ".")) : null,
         price: data.price ? parseFloat(data.price.replace(",", ".")) : null,
         deposit: data.deposit ? parseFloat(data.deposit.replace(",", ".")) : null,
-        noticePeriodMonths: data.noticePeriodMonths ? parseInt(data.noticePeriodMonths, 10) : 3,
+        noticePeriodMonths: data.noticePeriodMonths ? Number(data.noticePeriodMonths) : 3,
         description: data.description || null,
         hasElevator: features("hasElevator"),
         hasBalcony: features("hasBalcony"),
@@ -335,7 +335,7 @@ export async function createListingAction(
     return {
       status: "success",
       message: `Annonsen skapades (utkast). Publicera den när den är klar.${mediaMessage}`,
-      data: { listingId: listing.id, failedFiles: mediaResult.failed, uploadedIds: mediaResult.uploadedIds, failedIds: mediaResult.failedIds, invalidImageIds: mediaResult.invalidImageIds },
+      data: { listingId: listing.id, failedFiles: mediaResult.failed, uploadedIds: mediaResult.uploadedIds, failedIds: mediaResult.failedIds, invalidImageIds: mediaResult.invalidImageIds, duplicateMediaIds: mediaResult.duplicateMediaIds },
     };
   } catch (e) {
     return { ...errState(e), ...(creationAttempted ? { data: { retrySameRequest: true } } : {}) };
@@ -388,7 +388,7 @@ export async function uploadListingMediaAction(
     }
     revalidatePath("/admin/annonser");
     revalidatePath(`/annons/${listing.slug}`);
-    const data = { uploadedIds: result.uploadedIds, failedIds: result.failedIds, invalidImageIds: result.invalidImageIds };
+    const data = { uploadedIds: result.uploadedIds, failedIds: result.failedIds, invalidImageIds: result.invalidImageIds, duplicateMediaIds: result.duplicateMediaIds };
     if (result.uploaded === 0) return { status: "error", message: "Ingen fil kunde laddas upp.", data };
     return {
       status: "success",
@@ -447,8 +447,10 @@ export async function deleteListingMediaAction(
     if (formData.get("confirmMediaRemoval") !== "1") return { status: "error", message: "Bekräfta att filen ska tas bort från alla objektets annonser." };
     if (!mediaId) return { status: "error", message: "Bilden saknas." };
 
-    if (!await deleteUnitMedia(mediaId)) {
-      return { status: "error", message: "Bilden hittades inte." };
+    const expectedIds = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)).max(1000)
+      .safeParse(JSON.parse(String(formData.get("expectedIds") ?? "null")));
+    if (!expectedIds.success || !expectedIds.data.includes(mediaId) || !await deleteUnitMedia(mediaId, expectedIds.data)) {
+      return { status: "error", message: "Bildlistan har ändrats eller bilden saknas. Ladda om och kontrollera omslaget innan du bekräftar igen." };
     }
     revalidatePath("/admin/annonser");
     revalidatePath("/admin/objekt");
@@ -654,7 +656,7 @@ export async function deleteNoteAction(
 const existingTenantSchema = z.object({
   firstName: z.string().min(1, "Förnamn krävs."),
   lastName: z.string().min(1, "Efternamn krävs."),
-  email: z.string().email("Ogiltig e-post.").optional().or(z.literal("")),
+  email: z.string().trim().toLowerCase().email("Ogiltig e-post.").optional().or(z.literal("")),
   phone: z.string().optional(),
   personalNumber: z.string().optional(),
   unitId: z.string().min(1, "Välj objekt."),
@@ -663,7 +665,7 @@ const existingTenantSchema = z.object({
   contractEndDate: z.string().optional(),
   rent: z.string().min(1, "Hyra krävs."),
   deposit: z.string().optional(),
-  noticePeriodMonths: z.string().optional(),
+  noticePeriodMonths: z.string().regex(/^(?:[0-9]|[12][0-9]|3[0-6])?$/, "Ange uppsägningstiden som ett heltal mellan 0 och 36.").optional(),
   invoiceReference: z.string().optional(),
   externalSystem: z.string().optional(),
   externalCustomerId: z.string().optional(),
@@ -678,6 +680,9 @@ export async function registerExistingTenantAction(
   try {
     const user = await requirePermission("contracts", "create");
     const data = existingTenantSchema.parse(Object.fromEntries(formData.entries()));
+    if ((data.externalCustomerId?.trim() || data.externalContractId?.trim()) && !data.externalSystem?.trim()) {
+      return { status: "error", message: "Välj externt system för kund-ID eller avtalsnummer." };
+    }
     const rent = parseFloat(data.rent.replace(",", "."));
     if (!isFinite(rent) || rent <= 0) return { status: "error", message: "Ogiltig hyra." };
 
@@ -695,7 +700,7 @@ export async function registerExistingTenantAction(
         contractEndDate: data.contractEndDate ? new Date(data.contractEndDate) : undefined,
         rent,
         deposit: data.deposit ? parseFloat(data.deposit.replace(",", ".")) : undefined,
-        noticePeriodMonths: data.noticePeriodMonths ? parseInt(data.noticePeriodMonths, 10) : undefined,
+        noticePeriodMonths: data.noticePeriodMonths ? Number(data.noticePeriodMonths) : undefined,
         invoiceReference: data.invoiceReference || undefined,
         externalSystem: data.externalSystem || undefined,
         externalCustomerId: data.externalCustomerId || undefined,
@@ -704,19 +709,28 @@ export async function registerExistingTenantAction(
       user.id
     );
 
-    let invitationInfo = "";
-    if (data.sendInvitation === "1" && data.email) {
-      try {
-        await createInvitation(user.organizationId!, result.person.id, user.id);
-        invitationInfo = " Inbjudan har lämnats till e-posttjänsten.";
-      } catch {
-        invitationInfo = " Utskicket av inbjudan kunde inte bekräftas.";
+    let invitationInfo = " Ingen inbjudan begärdes.";
+    if (data.sendInvitation === "1") {
+      if (result.hasAccount) {
+        invitationInfo = " Inbjudan skickades inte eftersom personen redan har ett konto.";
+      } else if (!result.person.email) {
+        invitationInfo = " Inbjudan skickades inte. Personen saknar e-postadress. Bekräfta adressen på personkortet innan du bjuder in.";
+      } else if (!data.email || result.person.email.trim().toLowerCase() !== data.email) {
+        invitationInfo = " Inbjudan skickades inte. Kontrollera e-postadressen på personkortet.";
+      } else {
+        try {
+          await createInvitation(user.organizationId!, result.person.id, user.id, undefined, data.email);
+          invitationInfo = " Inbjudan har lämnats till e-posttjänsten.";
+        } catch {
+          invitationInfo = " Utskicket av inbjudan kunde inte bekräftas. Kontrollera utskicket på personkortet. Registrera inte avtalet igen.";
+        }
       }
     }
 
     revalidatePath("/admin/hyresgaster");
     return {
       status: "success",
+      data: { registeredTenantId: result.person.id },
       message: `Avtal ${result.contract.contractNumber} registrerat för ${result.person.firstName} ${result.person.lastName}${result.personCreated ? " (ny person)" : " (befintlig person matchades)"}.${invitationInfo}`,
     };
   } catch (e) {
@@ -732,7 +746,7 @@ export async function sendInvitationFormAction(_previous: AdminFormState, formDa
     if (!detail?.person?.email) return { status: "error", message: "Personen kan inte bjudas in eller saknar e-postadress." };
     try {
       const operationId = z.uuid().optional().parse(formData.get("operationId") ?? undefined);
-      await createInvitation(user.organizationId!, personId, user.id, operationId);
+      await createInvitation(user.organizationId!, personId, user.id, operationId, detail.person.email);
     } catch {
       return { status: "error", message: "Utskicket kunde inte bekräftas. Försök igen med samma utskick eller kontakta support om det inte går att slutföra." };
     }
@@ -958,6 +972,7 @@ export async function changeWorkOrderStatusAction(
     } else {
       await changeWorkOrderStatus(user.organizationId!, workOrderId, toStatus, {
         actorUserId: user.id,
+        expectedReviewVersion: Number(formData.get("expectedReviewVersion")) || undefined,
         expectedScheduledAt: String(formData.get("expectedScheduledAt") ?? "") || undefined,
         expectedStatus: (String(formData.get("expectedStatus") ?? "") || undefined) as WorkOrderStatus | undefined,
         offeredSupplierId: String(formData.get("offeredSupplierId") || "") || undefined,

@@ -28,6 +28,14 @@ export function normalizeSavedSearch(values: Record<string, unknown>) {
   }
   return criteria;
 }
+export function validSearchRange(values: Record<string, unknown>) {
+  const criteria = normalizeSavedSearch(values);
+  const fields = criteria.basePath === "/till-salu" ? ["priceMin", "priceMax"] : ["rentMin", "rentMax"];
+  if (fields.some(key => String(values[key] ?? "").trim() && criteria[key] === undefined)) return false;
+  const [min, max] = fields.map(key => criteria[key]);
+  return min === undefined || max === undefined || Number(min) <= Number(max);
+}
+
 export function isRetiredSavedSearch(criteria: Record<string, unknown>) { return criteria.basePath === "/till-salu" || criteria.basePath === "/parkering"; }
 export function savedSearchHref(criteria: Record<string, string>) {
   if (isRetiredSavedSearch(criteria)) return "/lediga-objekt";

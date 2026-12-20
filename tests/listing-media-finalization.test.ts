@@ -9,6 +9,7 @@ const operations = vi.hoisted(() => ({
   deletePublic: vi.fn(),
   insert: vi.fn(),
   readMedia: vi.fn(),
+  duplicate: vi.fn(),
   permanentDownload: vi.fn(),
   recovery: vi.fn(),
   protect: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         select: () => query,
         eq: () => query,
         order: () => query,
-        limit: () => ({ maybeSingle: () => ({ data: null, error: null }) }),
+        limit: () => ({ maybeSingle: operations.duplicate }),
         maybeSingle: () => table === "Unit" ? ({ data: { id: "unit-a" }, error: null }) : operations.readMedia(),
         insert: operations.insert,
         upsert: operations.recovery,
@@ -61,6 +62,7 @@ describe("finalizing listing uploads", () => {
     operations.insert.mockResolvedValue({ error: null });
     operations.deletePublic.mockResolvedValue({ error: null });
     operations.readMedia.mockResolvedValue({data:null,error:null});
+    operations.duplicate.mockResolvedValue({data:null,error:null});
     operations.recovery.mockResolvedValue({ error: null });
     operations.protect.mockResolvedValue({ data: true, error: null });
     operations.permanentDownload.mockResolvedValue({ data: new Blob([png]), error: null });
@@ -113,6 +115,22 @@ describe("finalizing listing uploads", () => {
       p_media_id: "ticket-a", p_unit_id: "unit-a", p_kind: "FLOORPLAN",
     }));
     expect(operations.clearStage).toHaveBeenCalledWith(["ticket-a"]);
+  });
+
+  it("F61 skips a verified duplicate before permanent storage", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.duplicate.mockResolvedValue({ data: { id: "original" }, error: null });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, duplicateMediaIds: ["original"] });
+    expect(operations.upload).not.toHaveBeenCalled();
+    expect(operations.insert).not.toHaveBeenCalled();
+  });
+
+  it("F61 lets the atomic adoption report a duplicate and retains cleanup for the new copy", async () => {
+    operations.download.mockResolvedValue({ data: new Blob([png]), error: null });
+    operations.insert.mockResolvedValue({ data: "prior-photo", error: null });
+    expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, duplicateMediaIds: ["prior-photo"], failedIds: ["ticket-a"] });
+    expect(operations.insert).toHaveBeenCalledWith("append_listing_media", expect.objectContaining({p_sha256: expect.stringMatching(/^[a-f0-9]{64}$/)}));
+    expect(operations.deletePublic).not.toHaveBeenCalled();
   });
 
   it("preserves a permanent object when commit outcome is unverified", async () => {
@@ -183,6 +201,19 @@ describe("finalizing listing uploads", () => {
     const result = await uploadListingMedia({ ...input, media: [...input.media, { ...input.media[0], id: "ticket-b" }] });
     expect(result).toEqual({ uploaded: 1, failed: ["plan.png"], uploadedIds: ["ticket-b"], failedIds: ["ticket-a"] });
     expect(operations.insert).toHaveBeenCalledTimes(1);
+  });
+  it("F76 persists B then A on retry and never overrides a later manual sort", async () => {
+    const other = await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();
+    const a = { ...input.media[0], kind: "IMAGE" as const, id: "A" };
+    const b = { ...a, id: "B", size: other.length };
+    operations.download.mockRejectedValueOnce(new Error("lost A"))
+      .mockResolvedValueOnce({data:new Blob([new Uint8Array(other)])})
+      .mockResolvedValueOnce({data:new Blob([png])});
+    expect(await uploadListingMedia({...input,media:[a,b]})).toMatchObject({uploadedIds:["B"],failedIds:["A"]});
+    expect(await uploadListingMedia({...input,media:[a]})).toMatchObject({uploadedIds:["A"],failedIds:[]});
+    expect(operations.insert.mock.calls.map(([name,args])=>[name,args.p_media_id])).toEqual([
+      ["append_listing_media","B"],["append_listing_media","A"],
+    ]);
   });
   it("returns the saved receipt and retries staging cleanup after a returned Storage error", async () => {
     operations.download.mockResolvedValue({ data: new Blob([png]), error: null });

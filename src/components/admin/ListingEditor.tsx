@@ -36,8 +36,8 @@ function readStatusAttempt(key: string): ListingStatusAttempt | null {
   return null;
 }
 
-export function ListingEditor({ id, slug, publicationReadiness, unitAmount, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
-  id: string; slug: string; publicationReadiness?: { updatedAt: string; mediaRevision?: string; blockers: string[]; visibleFrom: string | null; visible: boolean } | null; unitAmount?: string | number | null; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
+export function ListingEditor({ id, slug, publicationReadiness, unitAmount, coverUrl, mediaCount = 0, updatedAt, status, category, values: initialValues, transitions }: {
+  id: string; slug: string; publicationReadiness?: { updatedAt: string; mediaRevision?: string; blockers: string[]; visibleFrom: string | null; visible: boolean } | null; unitAmount?: string | number | null; coverUrl?: string; mediaCount?: number; updatedAt: string; status: string; category: string; values: ListingEditorValues;
   transitions: { value: string; label: string }[];
 }) {
   const router = useRouter();
@@ -219,7 +219,11 @@ export function ListingEditor({ id, slug, publicationReadiness, unitAmount, medi
       <p className="text-sm text-stone-600">Dina ändringar sparas före statusbytet. Kontrollera rubrik, belopp, bilder och kontaktuppgifter i förhandsvisningen.</p>
       {transitions.some(item => item.value === "PUBLISHED") && !dirty && !saving && !readiness?.mediaRevision
         && <p role="status" className="text-sm text-stone-600">Bildunderlaget kunde inte bekräftas. Ladda om sidan innan du publicerar.</p>}
-      {transitions.some(item => item.value === "PUBLISHED") && <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" disabled={changingStatus || !readiness?.mediaRevision} className="mt-1 h-4 w-4" checked={confirmed} onChange={event => setReviewedMediaRevision(event.target.checked ? readiness?.mediaRevision ?? null : null)} />Jag har granskat annonsen och vill publicera den.</label>}
+      {coverUrl && transitions.some(item => item.value === "PUBLISHED") && <figure className="space-y-1">
+        <img src={coverUrl} alt="Aktuellt omslag för publicering" className="max-h-44 max-w-full rounded-lg object-contain" />
+        <figcaption className="text-sm">Aktuellt omslag. Byt omslag under bildhantering om en annan bild ska visas först.</figcaption>
+      </figure>}
+      {transitions.some(item => item.value === "PUBLISHED") && <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" disabled={changingStatus || !readiness?.mediaRevision} className="mt-1 h-4 w-4" checked={confirmed} onChange={event => setReviewedMediaRevision(event.target.checked ? readiness?.mediaRevision ?? null : null)} />Jag har granskat annonsen och vill publicera den.{coverUrl && " Jag godkänner bilden ovan som omslag."}</label>}
       <div className="flex flex-wrap gap-2">{transitions.map(item => <button type="button" key={item.value} className={item.value === "PUBLISHED" ? "btn-primary" : "btn-secondary"} disabled={saving || changingStatus || (item.value === "PUBLISHED" && (!confirmed || missing.length > 0 || blockers.length > 0))} onClick={() => { void transition(item.value); }}>{changingStatus ? "Uppdaterar …" : item.label}</button>)}</div>
     </div>}
   </section>;

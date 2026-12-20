@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, useRef, useLayoutEffect, useCallback } from "react";
 import type { AdminFormState } from "@/app/admin/actions";
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
@@ -73,6 +74,11 @@ export function ActionForm({
       {state.status === "success" && (
         <div role="status" className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800 break-all">
           {state.message}
+          {typeof state.data?.registeredTenantId === "string" && (
+            <Link href={`/admin/hyresgaster/${encodeURIComponent(state.data.registeredTenantId)}#konto`} className="mt-2 block underline">
+              Öppna personkort och kontrollera inbjudan
+            </Link>
+          )}
           {state.data?.key ? (
             <code className="mt-2 block rounded bg-white p-2 font-mono text-xs">{String(state.data.key)}</code>
           ) : null}

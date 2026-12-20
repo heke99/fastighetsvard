@@ -23,6 +23,7 @@ export interface MaintenanceEmailInput {
   description: string;
   category: string;
   status?: string;
+  scheduleChange?: string;
   isEmergency: boolean;
   reporterName?: string;
   reporterEmail?: string | null;
@@ -127,10 +128,11 @@ export function renderMaintenanceStatusEmail(to: string, input: MaintenanceEmail
   const statusLabel = isMaintenanceStatus(input.status)
     ? getMaintenanceStatusLabel(input.status, "tenant")
     : input.status ?? "Uppdaterad";
-  if (input.guest) return addressedEmail(to, renderFaddeboEmail("guest-maintenance-status", { reference: input.requestNumber, statusLabel }), idempotencyKey);
+  if (input.guest) return addressedEmail(to, renderFaddeboEmail("guest-maintenance-status", { reference: input.requestNumber, statusLabel, scheduleChange: input.scheduleChange }), idempotencyKey);
   return addressedEmail(to, renderFaddeboEmail("maintenance-status", {
     requestNumber: input.requestNumber,
     statusLabel,
+    scheduleChange: input.scheduleChange,
     actionUrl: `${getBranding().appUrl}/mina-sidor/felanmalan/${encodeURIComponent(input.requestId)}`,
   }), idempotencyKey);
 }

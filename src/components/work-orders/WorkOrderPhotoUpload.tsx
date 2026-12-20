@@ -1,5 +1,7 @@
 "use client";
 
+import { MaintenanceFilePreview } from "@/components/MaintenanceFilePreview";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { prepareWorkOrderPhotosAction, finalizeWorkOrderPhotosAction } from "@/app/entreprenor/photo-actions";
@@ -43,6 +45,7 @@ export function WorkOrderPhotoUpload({ workOrderId }: { workOrderId: string }) {
       let completed = 0;
       const uploads = await Promise.allSettled(prepared.uploads.map(async (grant, index) => {
         if (!grant) throw new Error("upload_unavailable");
+        if (grant.replay) return grant.claim;
         const { error } = await staging.uploadToSignedUrl(grant.path, grant.token, files[index].file, { contentType: files[index].file.type });
         if (error) throw error;
         completed += 1; setProgress(`Laddat upp ${completed} av ${files.length} bilder …`);
@@ -70,10 +73,16 @@ export function WorkOrderPhotoUpload({ workOrderId }: { workOrderId: string }) {
       <h3 className="font-semibold">Lägg till arbetsbilder</h3>
       <p id={`${id}-help`} className="text-sm text-stone-600">Högst fem före- och fem efterbilder per arbetsorder. JPG, PNG eller WebP, högst 10 MB per bild. Ett nytt filval ersätter urvalet. Bilderna delas med förvaltningen.</p>
       <fieldset disabled={pending} className="space-y-3">
-        <div><label htmlFor={`${id}-phase`} className="label">När togs bilderna?</label><select id={`${id}-phase`} value={phase} onChange={event => setPhase(event.target.value as WorkOrderPhotoPhase)} className="input">{Object.entries(WORK_ORDER_PHOTO_PHASES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        <div><label htmlFor={`${id}-phase`} className="label">När togs bilderna?</label><select id={`${id}-phase`} value={phase} onChange={event => {
+          if (result?.status === "error" && files.length && !window.confirm("Kontrollera först om bilderna redan sparats på arbetsordern. Vill du lägga till urvalet som nya bilder i den andra fasen?")) return;
+          setPhase(event.target.value as WorkOrderPhotoPhase);
+          // Phase is part of the stored identity. A changed phase is a new intent.
+          setFiles(files.map(item => ({ ...item, id: crypto.randomUUID() })));
+          setResult(null);
+        }} className="input">{Object.entries(WORK_ORDER_PHOTO_PHASES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor={`${id}-files`} className="label">Välj arbetsbilder</label><input id={`${id}-files`} type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby={`${id}-help`} className="input" onChange={event => { select(Array.from(event.target.files ?? []).map(file => ({ id: crypto.randomUUID(), file }))); event.target.value = ""; }} /></div>
         <div className="sm:hidden"><label htmlFor={`${id}-camera`} className="label">Ta en arbetsbild</label><input id={`${id}-camera`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={files.length >= WORK_ORDER_PHOTO_LIMIT} className="input" onChange={event => { const file = event.target.files?.[0]; if (file) select([...files, { id: crypto.randomUUID(), file }]); event.target.value = ""; }} /></div>
-        {files.length > 0 && <ul className="space-y-2">{files.map(({ id: fileId, file }) => <li key={fileId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3 text-sm"><span className="min-w-0 break-all">{file.name} · {Math.max(1, Math.round(file.size / 1024))} kB</span><button type="button" className="btn-secondary" aria-label={`Ta bort ${file.name} ur urvalet`} onClick={() => setFiles(files.filter(item => item.id !== fileId))}>Ta bort</button></li>)}</ul>}
+        {files.length > 0 && <ul className="space-y-2">{files.map(({ id: fileId, file }, index) => <li key={fileId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 p-3 text-sm"><MaintenanceFilePreview file={file} /><span className="min-w-0 break-all">Bild {index + 1} · {WORK_ORDER_PHOTO_PHASES[phase]} · {file.name} · {Math.max(1, Math.round(file.size / 1024))} kB</span><button type="button" className="btn-secondary" aria-label={`Ta bort bild ${index + 1}, ${file.name} ur urvalet`} onClick={() => setFiles(files.filter(item => item.id !== fileId))}>Ta bort</button></li>)}</ul>}
       </fieldset>
       {result && <p ref={feedback} tabIndex={-1} role={result.status === "error" ? "alert" : "status"} className={result.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{result.message}</p>}
       {pending && <p role="status" className="text-sm">{progress}</p>}

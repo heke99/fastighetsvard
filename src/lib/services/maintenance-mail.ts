@@ -18,7 +18,7 @@ type MaintenanceMailJob = {
   recipient: string | null;
   attemptCount: number;
   createdAt: string;
-  payload?: { deliveryPhase?: "preparing" | "prepared"; firstAttemptAt?: string; frozenEmail?: string; status?: string };
+  payload?: { deliveryPhase?: "preparing" | "prepared"; firstAttemptAt?: string; frozenEmail?: string; scheduleChange?: string; status?: string };
 };
 
 export function maintenanceMailRetryFailure(job: Pick<MaintenanceMailJob, "attemptCount" | "payload">, now = Date.now()) {
@@ -119,7 +119,7 @@ export async function deliverMaintenanceMail(job: MaintenanceMailJob,workerId:st
       rendered = null;
     } else if (job.eventType === "maintenance.mail.status") {
       if (!job.payload?.status) throw new Error("maintenance_status_snapshot_missing");
-      rendered = renderMaintenanceStatusEmail(job.recipient, { ...input, status: job.payload.status }, key);
+      rendered = renderMaintenanceStatusEmail(job.recipient, { ...input, status: job.payload.status, ...(job.payload.scheduleChange ? { scheduleChange: job.payload.scheduleChange } : {}) }, key);
     } else {
       rendered = renderMaintenanceReceiptEmail(job.recipient, input, key);
     }

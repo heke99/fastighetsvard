@@ -38,9 +38,9 @@ export async function listUnitMedia(input: {
     .map(({createdAt: _createdAt, ...media}) => media);
 }
 
-export async function deleteUnitMedia(mediaId: string): Promise<boolean> {
+export async function deleteUnitMedia(mediaId: string, expectedIds: string[]): Promise<boolean> {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("delete_listing_media_once", { p_media_id: mediaId });
+  const { data, error } = await client.rpc("delete_listing_media_once", { p_media_id: mediaId, p_expected_ids: expectedIds });
   if (error) throw new Error(`Mediaposten kunde inte tas bort (${error.code}).`);
   return data === true;
 }

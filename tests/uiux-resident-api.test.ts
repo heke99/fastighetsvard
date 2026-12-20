@@ -192,13 +192,13 @@ describe("owned invoice archive boundary", () => {
 });
 
 describe("optional in-app preference", () => {
-  const form = (value: string) => { const result = new FormData(); result.set("optionalNotificationsEnabled", value); result.set("personId", "forged"); return result; };
+  const form = (value: string) => { const result = new FormData(); result.set("expectedEnabled", "true"); result.set("optionalNotificationsEnabled", value); result.set("personId", "forged"); return result; };
   it("accepts only an explicit boolean and uses actor-derived canonical RPC", async () => {
     expect(await updateNotificationPreference({ status: "idle" }, form("yes"))).toMatchObject({ status: "error" });
     expect(mocks.rpc).not.toHaveBeenCalled();
     mocks.rpc.mockResolvedValue({ data: false, error: null });
     expect(await updateNotificationPreference({ status: "idle" }, form("false"))).toMatchObject({ status: "success" });
-    expect(mocks.rpc).toHaveBeenCalledWith("set_my_optional_notifications", { p_enabled: false });
+    expect(mocks.rpc).toHaveBeenCalledWith("set_my_optional_notifications", { p_enabled: false, p_expected: true });
     expect(mocks.revalidate).toHaveBeenCalledWith("/mina-sidor/profil");
   });
 });

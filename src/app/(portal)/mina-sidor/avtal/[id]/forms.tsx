@@ -138,10 +138,12 @@ export function SignContractForm({ contractId, documentHash }: { contractId: str
 export function TerminateContractForm({
   contractId,
   earliestEndDate,
+  fixedEndDate,
   idempotencyKey,
 }: {
   contractId: string;
   earliestEndDate: string;
+  fixedEndDate?: string;
   idempotencyKey: string;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: ContractFormState, form: FormData): Promise<ContractFormState> => {
@@ -178,6 +180,7 @@ export function TerminateContractForm({
           name="moveOutDate"
           type="date"
           min={earliestEndDate}
+          max={fixedEndDate}
           value={moveOutDate} onChange={event => setMoveOutDate(event.target.value)}
           required
           disabled={pending}

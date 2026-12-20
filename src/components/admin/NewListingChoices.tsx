@@ -52,7 +52,7 @@ export function NewListingChoices({ units, initialUnitId, initialRent, initialTi
     <>
       <div className="sm:col-span-2">
         <label htmlFor="unit-search" className="label">Hitta objekt</label>
-        <input id="unit-search" type="search" maxLength={120} className="input" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Sök adress eller objektsnummer i hela beståndet" aria-describedby="unit-search-status" />
+        <input id="unit-search" type="search" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} maxLength={120} className="input" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Sök adress eller objektsnummer i hela beståndet" aria-describedby="unit-search-status" />
         <label htmlFor="unitId" className="label mt-3">Välj objekt</label>
         <select id="unitId" name="unitId" required className="input" value={unitId} onChange={event => choose(matches.find(unit => unit.id === event.target.value))}>
           <option value="">Välj objekt …</option>

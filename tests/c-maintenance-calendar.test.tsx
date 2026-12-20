@@ -1,0 +1,32 @@
+import React from "react";
+import { renderToStaticMarkup as render } from "react-dom/server";
+import { it, vi, expect } from "vitest";
+import Calendar from "@/app/entreprenor/kalender/page";
+import Orders from "@/app/entreprenor/page";
+vi.stubGlobal("React",React);
+const stub=vi.hoisted(()=>({order:vi.fn(),calendar:vi.fn()}));
+vi.mock("@/app/entreprenor/access",()=>({getContractorWorkspaceUser:async()=>({id:"id"})}));
+vi.mock("@/lib/repositories/contractor-calendar",()=>({getContractorCalendar:stub.calendar}));
+vi.mock("@/lib/repositories/work-order-workspace",()=>({getWorkOrderWorkspaceDetail:stub.order}));
+vi.mock("@/app/entreprenor/ContractorActions",()=>({ContractorWorkOrderActions:()=>null}));
+vi.mock("@/components/admin/WorkOrderFilters",()=>({WorkOrderFilters:()=>null}));
+vi.mock("@/components/admin/WorkOrderSummary",()=>({WorkOrderSummary:()=>null}));
+vi.mock("@/components/work-orders/WorkOrderPhotos",()=>({WorkOrderPhotos:()=>null}));
+vi.mock("@/components/QueryForm",()=>({QueryForm:"form"}));
+vi.mock("next/link",()=>({default:"a"}));
+
+it.each(["BOOKED","APPROVED"])("F35 retains the agenda on return from %s",async(status)=>{
+ const order={id:"w1",orderNumber:1,title:"Underhåll",status,scheduledAt:"2027-01-10T11:00:00Z"};
+ stub.calendar.mockResolvedValue({days:{"2027-01-10":51},items:[order],total:51});
+ stub.order.mockResolvedValue(order);
+ const page=render(await Calendar({searchParams:Promise.resolve({manad:"2027-01",dag:"2027-01-10",sida:"2"})}));
+ const href=page.match(/href="(\/entreprenor\?order=w1[^"]*)"/)?.[1]?.replaceAll("&amp;","&");
+ const params=Object.fromEntries(new URL(href!,"https://test.invalid").searchParams);
+ expect(params).toMatchObject({manad:"2027-01",dag:"2027-01-10",sida:"2",fran:"kalender"});
+ const detail=render(await Orders({searchParams:Promise.resolve(params)}));
+ expect(detail).toContain("Tillbaka till kalendern");
+ expect(detail).toContain("/entreprenor/kalender?manad=2027-01&amp;dag=2027-01-10&amp;sida=2");
+ const ordinary=render(await Orders({searchParams:Promise.resolve({order:"w1",sida:"2"})}));
+ expect(ordinary).not.toContain("Tillbaka till kalendern");
+ expect(ordinary).toContain("Till mina arbetsorder");
+});

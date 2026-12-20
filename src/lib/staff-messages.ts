@@ -32,4 +32,4 @@ export function sameStaffMessageDraft(left: StaffMessageDraft, right: StaffMessa
     && left.body.trim() === right.body.trim() && left.important === right.important;
 }
 
-export function hasUnfilledMessageTemplate(value: string) { return /\{\{[^{}]+\}\}/.test(value); }
+export function hasUnfilledMessageTemplate(value: string) { return /\{\{|\}\}/.test(value); }

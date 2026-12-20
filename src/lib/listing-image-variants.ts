@@ -48,6 +48,22 @@ export async function readListingImageBytes(response: Response): Promise<Buffer>
   return Buffer.concat(chunks, received);
 }
 
+/** Render at source dimensions after authorization. Sharp strips metadata by default. */
+export async function publishedPhoto(source: Buffer, type: string) {
+  if (!source.length || source.length > LISTING_MEDIA_MAX_BYTES) throw new Error("Invalid image size");
+  return transformSlot(async () => {
+    const image = sharp(source, { failOn: "warning", limitInputPixels: LISTING_MEDIA_MAX_PIXELS, pages: 1 });
+    const { format } = await image.metadata();
+    const expected = type === "image/avif" ? "heif" : type.slice(6);
+    if (!format || format !== expected || !["jpeg", "png", "webp", "heif"].includes(format)) throw new Error("Invalid image type");
+    image.rotate().timeout({ seconds: 8 });
+    if (format === "heif") image.avif({ quality: 85, effort: 3 });
+    if (format === "jpeg") image.jpeg({ quality: 92 });
+    if (format === "webp") image.webp({ quality: 92 });
+    return new Uint8Array(await image.toBuffer());
+  });
+}
+
 async function renderListingImage(source: Buffer, width: number): Promise<Buffer> {
   const image = sharp(source, { failOn: "warning", limitInputPixels: LISTING_MEDIA_MAX_PIXELS, pages: 1 });
   const metadata = await image.metadata();

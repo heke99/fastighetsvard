@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { LISTING_MEDIA_MAX_BYTES, LISTING_STAGE_BUCKET, type ListingMediaKind } from "@/lib/listing-upload";
@@ -72,7 +73,7 @@ export async function uploadListingMedia(input: {
   organizationId: string;
   unitId: string;
   media: ListingMediaUpload[];
-}): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[]; invalidImageIds?: string[] }> {
+}): Promise<{ uploaded: number; failed: string[]; uploadedIds: string[]; failedIds: string[]; invalidImageIds?: string[]; duplicateMediaIds?: string[] }> {
   if (input.media.length === 0) return { uploaded: 0, failed: [], uploadedIds: [], failedIds: [] };
 
   const admin = createAdminClient();
@@ -85,6 +86,7 @@ export async function uploadListingMedia(input: {
   const uploadedIds: string[] = [];
   const failedIds: string[] = [];
   const invalidImageIds: string[] = [];
+  const duplicateMediaIds: string[] = [];
   const failFile = (file: ListingMediaUpload) => { failed.push(file.name); failedIds.push(file.id); };
   async function clearStage(id: string) {
     try {
@@ -134,6 +136,18 @@ export async function uploadListingMedia(input: {
       }
 
       const { kind } = file;
+      const digest = createHash("sha256").update(buffer).digest("hex");
+      // The unit has already been checked against the actor's organization.
+      // Avoid copying known duplicates. The RPC repeats this under the unit lock.
+      const duplicate = await admin.from("UnitMedia").select("id")
+        .eq("unitId", input.unitId).eq("kind", kind).eq("contentSha256", digest).limit(1).maybeSingle();
+      if (duplicate.error) throw duplicate.error;
+      if (duplicate.data?.id && duplicate.data.id !== file.id) {
+        duplicateMediaIds.push(duplicate.data.id);
+        failFile(file);
+        await clearStage(file.id);
+        continue;
+      }
       const storageKey = `${input.organizationId}/${input.unitId}/${kind.toLowerCase()}/${file.id}.${extensionFor(detectedType)}`;
       // Register recovery before creating permanent bytes. The adoption RPC
       // locks and removes this same queue row atomically with UnitMedia.
@@ -149,10 +163,17 @@ export async function uploadListingMedia(input: {
         if (stored.error || !stored.data || !Buffer.from(await stored.data.arrayBuffer()).equals(buffer)) throw uploadError;
       }
 
-      const { error: mediaError } = await admin.rpc("append_listing_media", {
+      const { data: adoptedId, error: mediaError } = await admin.rpc("append_listing_media", {
+        p_sha256: digest,
         p_organization_id: input.organizationId, p_unit_id: input.unitId,
         p_media_id: file.id, p_kind: kind, p_storage_key: storageKey,
       });
+      if (!mediaError && typeof adoptedId === "string" && adoptedId !== file.id) {
+        duplicateMediaIds.push(adoptedId);
+        failFile(file);
+        await clearStage(file.id);
+        continue;
+      }
       if (mediaError) {
         // A failed response cannot prove a rollback. Check the stable media ID;
         // never remove an unverified permanent object after an uncertain commit.
@@ -167,5 +188,5 @@ export async function uploadListingMedia(input: {
       failFile(file);
     }
   }
-  return { uploaded: uploadedIds.length, failed, uploadedIds, failedIds, ...(invalidImageIds.length ? { invalidImageIds } : {}) };
+  return { uploaded: uploadedIds.length, failed, uploadedIds, failedIds, ...(invalidImageIds.length ? { invalidImageIds } : {}), ...(duplicateMediaIds.length ? { duplicateMediaIds } : {}) };
 }

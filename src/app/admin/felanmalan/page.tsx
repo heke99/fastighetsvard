@@ -161,11 +161,13 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                     {r.person?.email && ` · ${r.person.email}`}
                     {(r.contactPhone?.trim() || r.person?.phone) && ` · ${r.contactPhone?.trim() || r.person?.phone}`}
                   </p>
-                  {r.guest && <div className="mt-3 rounded-lg border border-stone-200 p-3 text-sm"><h3 className="font-semibold">Felanmälan utan konto</h3><p>{r.guest.name} · <a className="underline text-brand-700" href={"mailto:"+r.guest.email}>{r.guest.email}</a> · <a className="underline text-brand-700" href={"tel:"+String(r.guest.phone).replace(/[^+0-9]/g,"")}>{r.guest.phone}</a></p><p>{r.guest.address}, {r.guest.city} · {r.guest.commonArea?"Gemensamt utrymme":r.guest.apartmentNumber}</p>{r.guest.needsLinking&&<p className="font-semibold text-amber-900">Behöver kopplas till rätt fastighet eller objekt.</p>}<p>Huvudnyckel: {r.masterKeyAllowed?"Verifierat av personal":r.guest.requestedMasterKey?"Ja enligt anmälaren – tillståndet är inte verifierat. Kontakta anmälaren innan tillträde.":"Nej – boka tid."}</p></div>}
+                  {r.guest && <div className="mt-3 rounded-lg border border-stone-200 p-3 text-sm"><h3 className="font-semibold">Felanmälan utan konto</h3><p>{r.guest.name} · <a className="underline text-brand-700" href={"mailto:"+r.guest.email}>{r.guest.email}</a> · <a className="underline text-brand-700" href={"tel:"+String(r.guest.phone).replace(/[^+0-9]/g,"")}>{r.guest.phone}</a></p><p>{r.guest.address}, {r.guest.city} · {r.guest.commonArea?"Gemensamt utrymme":r.guest.apartmentNumber}</p>{r.guest.needsLinking&&<p className="font-semibold text-amber-900">Behöver kopplas till rätt fastighet eller objekt.</p>}<p>Huvudnyckel: {r.guest.commonArea?"Ej tillämpligt":r.masterKeyAllowed?"Verifierat av personal":r.guest.requestedMasterKey?"Ja enligt anmälaren – tillståndet är inte verifierat. Kontakta anmälaren innan tillträde.":"Nej – boka tid."}</p></div>}
+                  {r.room && <p className="mt-2 text-sm">Rum eller område · {r.room}</p>}
+                  {r.discoveredAt && <p className="mt-2 text-sm">Upptäcktes {r.discoveredAt.slice(0, 10)}</p>}
                   <p data-maintenance-read={r.personId || r.guest ? "initial" : undefined} className="mt-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-stone-600">{r.description}</p>
                   <p className="mt-2 text-sm text-stone-600">Senast uppdaterad {formatViewingDateTime(r.updatedAt)}</p>
                   <p className="mt-2 text-sm text-stone-700">
-                    Huvudnyckel: {r.guest ? (r.masterKeyAllowed ? "Verifierad" : "Ej verifierad – se anmälarens val ovan") : r.masterKeyAllowed ? "OK" : "Nej"} · Husdjur: {r.petsInHome ? "Ja" : "Nej"}
+                    Huvudnyckel: {(r.guest ? r.guest.commonArea : !r.unitId) ? "Ej tillämpligt" : r.guest ? (r.masterKeyAllowed ? "Verifierad" : "Ej verifierad – se anmälarens val ovan") : r.masterKeyAllowed ? "OK" : "Nej"} · Husdjur: {!r.unitId ? "Ej tillämpligt" : r.petsInHome ? "Ja" : "Nej"}
                     {r.preferredTime && ` · Önskad tid: ${r.preferredTime}`}
                   </p>
                   {mailStates.filter((mail) => mail.aggregateId === r.id).map((mail) => (
@@ -267,7 +269,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                             id={`access-${r.id}`}
                             name="accessInfo"
                             className="input"
-                            defaultValue={r.masterKeyAllowed ? "Huvudnyckel tillåten." : "Kontakta hyresgäst för tillträde."}
+                            defaultValue={!r.unitId ? "Gemensamt utrymme." : r.masterKeyAllowed ? "Huvudnyckel tillåten." : "Kontakta hyresgäst för tillträde."}
                           />
                         </div>
                       </div>

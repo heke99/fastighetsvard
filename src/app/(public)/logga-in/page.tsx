@@ -33,7 +33,9 @@ export default async function LoginPage({
       )}
       {authfel && (
         <div role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
-          Länken kunde inte verifieras eller har gått ut. Begär en ny länk och försök igen.
+          {authfel === "adressbyte"
+            ? "Länken för e-postbyte har gått ut eller är ogiltig. Logga in med din nuvarande adress och begär ett nytt byte i din profil."
+            : "Länken kunde inte verifieras eller har gått ut. Begär en ny länk och försök igen."}
         </div>
       )}
       {aktiverat === "1" && (
@@ -47,7 +49,7 @@ export default async function LoginPage({
         </div>
       )}
       <LoginForm next={next} />
-      <ResendConfirmationForm next={next} initiallyOpen={Boolean(authfel || verifiering === "skickad")} />
+      <ResendConfirmationForm next={next} initiallyOpen={Boolean((authfel && authfel !== "adressbyte") || verifiering === "skickad")} />
       <div className="mt-6 space-y-2 text-sm">
         <p>
           <Link href={authReturnHref("/glomt-losenord", next)} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline">

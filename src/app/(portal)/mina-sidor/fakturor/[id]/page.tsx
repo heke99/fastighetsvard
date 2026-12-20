@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CopyValue } from "@/components/ui/CopyValue";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
+import { formatInvoiceAmount, payableInvoice, invoiceBalance } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { getMyInvoice, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
 import { formatViewingDateTime } from "@/lib/viewing-time";
@@ -28,8 +28,7 @@ export default async function InvoiceDetailPage({
     { id, pdfUrl: invoice.pdfUrl, isCreditNote: invoice.isCreditNote },
   ])).has(id);
   const remaining = invoiceBalance(invoice.totalAmount, invoice.paidAmount);
-  const canPay = !invoice.isCreditNote && UNPAID_INVOICE_STATUSES.includes(invoice.status)
-    && Number.isFinite(remaining) && remaining > 0;
+  const canPay = payableInvoice(invoice.status, invoice.isCreditNote, remaining, UNPAID_INVOICE_STATUSES);
   const paymentUpdatedAt = [
     ...invoice.paymentAllocations.flatMap((allocation: { createdAt: string; correctedAt?: string | null }) => [
       allocation.createdAt, allocation.correctedAt,

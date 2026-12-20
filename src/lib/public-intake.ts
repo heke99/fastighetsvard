@@ -49,9 +49,11 @@ export const maintenanceIntakeSchema = common.extend({
   address: z.string().trim().min(2).max(200),
   apartmentNumber: z.string().trim().max(40),
   commonArea: z.enum(["yes","no"]),
-  masterKey: z.enum(["yes","no"]),
+  masterKey: z.enum(["yes","no"]).optional(),
   description: z.string().trim().min(maintenanceDescriptionLength.min).max(maintenanceDescriptionLength.max),
-}).refine(data => data.commonArea === "yes" || data.apartmentNumber.length > 0, { path: ["apartmentNumber"], message: "Ange lägenhetsnummer." });
+}).refine(data => data.commonArea === "yes" || data.apartmentNumber.length > 0, { path: ["apartmentNumber"], message: "Ange lägenhetsnummer." })
+  .refine(data => data.commonArea === "yes" || data.masterKey !== undefined, {path:["masterKey"], message:"Välj Ja eller Nej."})
+  .transform(data => data.commonArea === "yes" ? { ...data, apartmentNumber: "", masterKey: "no" as const } : data);
 const optionalInteger = (max: number, min = 0) => z.union([z.literal(""),z.string().regex(/^\d+$/).refine(s => Number(s)>=min && Number(s)<=max)]);
 export const interestIntakeSchema = common.extend({
   city: z.enum(["Vadstena","Skänninge","Boxholm","Valfri ort"]),

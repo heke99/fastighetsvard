@@ -32,3 +32,9 @@ export function parseStockholmDateTime(value: FormDataEntryValue | null): Date |
   }
   return candidates[0];
 }
+
+/** Dates without a time are calendar days. Submission and response timestamps are UTC. */
+export function stockholmDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return formatStockholmDateTimeInput(value)?.slice(0, 10) ?? "–";
+}

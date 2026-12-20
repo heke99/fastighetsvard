@@ -51,6 +51,8 @@ export async function registerExistingTenantCommand(input: {
   if (error) {
     const combined = `${error.message} ${error.details ?? ""}`;
     if (combined.includes("tenant_identity_conflict")) throw new TenantIdentityConflictError();
+    if (combined.includes("unit_type_not_rentable")) throw new Error("Objektstypen kan inte hyras ut. Välj ett annat objekt.");
+    if (combined.includes("unit_manual_review")) throw new Error("Objektets status kräver manuell kontroll. Inget avtal skapades.");
     if (combined.includes("unit_not_found")) throw new Error("Objektet hittades inte.");
     if (combined.includes("unit_has_binding_contract")) {
       throw new Error("Objektet har redan ett aktivt eller bindande avtal.");
@@ -70,5 +72,14 @@ export async function registerExistingTenantCommand(input: {
     person: Record<string, any>;
     contract: Record<string, any>;
     personCreated: boolean;
+    hasAccount: boolean;
   };
+}
+
+export async function confirmMissingTenantEmail(organizationId: string, actor: string, personId: string, email: string) {
+  const { data, error } = await createAdminClient().rpc("confirm_missing_tenant_email", {
+    p_organization_id: organizationId, p_actor_user_id: actor, p_person_id: personId, p_email: email,
+  });
+  if (error) throw new Error("Adressen kunde inte bekräftas. Kontrollera personkortet innan du försöker igen.");
+  return data === true;
 }

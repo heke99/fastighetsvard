@@ -23,6 +23,7 @@ const errorMessages: Record<string, string> = {
   old_contract_not_active: "Det gamla avtalet är inte längre aktivt. Kontrollera vilket avtal som ska samordnas.",
   transfer_responsible_required: "Ta ansvar för ärendet innan du bekräftar eller stänger det.",
   transfer_end_date_invalid: "Slutdatumet måste följa uppsägningstiden och täcka tiden fram till det nya avtalets start.",
+  termination_after_fixed_end: "Uppsägningen ligger efter avtalets fasta slutdatum. Kontakta uthyraren för manuell bedömning.",
   termination_already_open: "Det gamla avtalet har redan en pågående uppsägning. Granska den innan du fortsätter.",
   person_not_party_to_both_contracts: "Den sökande måste vara hyresgäst eller medhyresgäst på båda avtalen.",
   transfer_contract_period_invalid: "Avtalens perioder medger inte den här omflyttningen. Granska avtalen.",

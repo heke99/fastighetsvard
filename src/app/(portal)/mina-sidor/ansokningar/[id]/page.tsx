@@ -1,3 +1,5 @@
+import { formatAnswer } from "@/lib/application-answers";
+import { stockholmDay } from "@/lib/stockholm-time";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
@@ -13,6 +15,9 @@ export const metadata = { title: "Ansökningsdetaljer" };
 
 const answerFields = [
   ["desiredMoveInDate", "Önskat inflyttningsdatum"],
+  ["currentHousing", "Nuvarande boendeform"],
+  ["employment", "Sysselsättning"],
+  ["employmentType", "Anställningsform"],
   ["currentLandlord", "Nuvarande hyresvärd"],
   ["employer", "Arbetsgivare"],
   ["monthlyIncome", "Månadsinkomst före skatt (kr)"],
@@ -58,7 +63,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       client.from("Offer")
         .select("id,status,expiresAt,offeredStartDate,offeredRent,offeredDeposit,offeredNoticePeriodMonths")
         .eq("applicationId", id).eq("personId", user.personId).eq("status", "SENT")
-        .gt("expiresAt", now).order("expiresAt", { ascending: false }).order("id").limit(1).maybeSingle(),
+        .gt("expiresAt", now).order("expiresAt", { ascending: true }).order("id").limit(1).maybeSingle(),
       client.from("Application").select("isInternalTransfer").eq("id", id).maybeSingle(),
     ]);
     if (offerResult.error || applicationResult.error) throw new Error("Kunde inte läsa erbjudandet.");
@@ -66,7 +71,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
     isInternalTransfer = applicationResult.data?.isInternalTransfer === true;
   }
   const answers = answerFields.flatMap(([key, label]) => {
-    const value = detail.answers?.[key];
+    const raw = detail.isMainApplicant ? detail.answers?.[key] : null;
+    const value = typeof raw !== "string" ? raw
+      : key === "desiredMoveInDate" ? raw.slice(0, 10)
+      : ["currentHousing", "employment", "employmentType"].includes(key) ? formatAnswer(raw) : raw;
     return typeof value === "number" || (typeof value === "string" && value.trim())
       ? [{ key, label, value }]
       : [];
@@ -79,7 +87,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         <h1 className="mt-2 text-2xl font-bold text-stone-900">{detail.title}</h1>
         <p className="mt-1 text-stone-500">{detail.address}, {detail.city}</p>
         <div className="mt-2"><ApplicationStatusBadge status={detail.status} /></div>
-        {detail.submittedAt && <p className="mt-2 text-sm text-stone-500">Inskickad {new Date(detail.submittedAt).toLocaleDateString("sv-SE")}</p>}
+        {detail.submittedAt && <p className="mt-2 text-sm text-stone-500">Inskickad {stockholmDay(detail.submittedAt)}</p>}
       </header>
 
       <section className="card space-y-2 p-5"><h2 className="font-semibold">Deltagare i ansökan</h2>
@@ -120,6 +128,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <p className="text-sm text-stone-700">{detail.withdrawalReason}</p>
         </section>
       )}
+      {detail.isMainApplicant && detail.status === "OFFER_SENT" && !offer &&
+        <p role="status">Det finns inget öppet erbjudande att besvara. Svarstiden kan ha gått ut.</p>}
       {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}
       {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
     </div>

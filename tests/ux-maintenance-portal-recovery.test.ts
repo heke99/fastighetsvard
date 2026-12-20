@@ -28,9 +28,11 @@ const upload = vi.fn();
 const download = vi.fn();
 const signedUpload = vi.fn();
 const removePermanent = vi.fn();
+const reserve = vi.fn(async (_input: { storageKey: string }) => ({ error: null }));
 let raceWinner: Record<string, unknown> | null = null;
 
 function database(table: string) {
+  if (table === "MaintenanceUploadRecovery") return { upsert: reserve };
   const filters: [string, unknown][] = [];
   queries.push({ table, filters });
   let insert: Record<string, unknown> | undefined;
@@ -180,13 +182,14 @@ describe("authorized attachment recovery", () => {
     expect(await finalizeMaintenanceUploads(finalization([retried.claim]))).toMatchObject({ uploaded: 1, failed: 0, uploadedSlots: [1] });
     expect(documents.size).toBe(2);
   });
-  it("does not acknowledge a different concurrent upsert winner and removes only its own losing file", async () => {
+  it("does not acknowledge a different concurrent upsert winner and defers cleanup of the losing file", async () => {
     const grant = await prepare();
     raceWinner = { sha256: "another-content-hash", storageKey: "other-key" };
     expect(await finalizeMaintenanceUploads(finalization([grant.claim]))).toEqual({ uploaded: 0, failed: 1, uploadedSlots: [] });
-    expect(removePermanent).toHaveBeenCalledTimes(1);
+    expect(removePermanent).not.toHaveBeenCalled();
+    expect(reserve).toHaveBeenCalledWith(expect.objectContaining({storageKey: [...permanent.keys()][0]}), expect.anything());
     expect(documents.get("request-attachment-0")?.storageKey).toBe("other-key");
-    expect(permanent.size).toBe(0);
+    expect(permanent.size).toBe(1);
   });
   it("returns only confirmed slots after a partial batch failure", async () => {
     const prepared = await prepareExistingMaintenanceUploadAction({ ...context, files: [file("%PDF-first"), file("%PDF-second")] });

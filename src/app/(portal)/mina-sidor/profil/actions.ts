@@ -3,15 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { audit } from "@/lib/audit";
 import {
-  getMyProfile,
   updateMyProfile,
 } from "@/lib/repositories/portal-records";
 
 export interface ProfileFormState {
   status: "idle" | "error" | "success";
   message?: string;
+  profile?: Record<string, string>;
+  conflict?: boolean;
   fieldErrors?: Partial<Record<"firstName" | "lastName" | "phone" | "address" | "postalCode" | "city", string>>;
 }
 
@@ -42,28 +42,25 @@ export async function updateProfileAction(
   }
 
   try {
-    const before = await getMyProfile(user.personId);
-    await updateMyProfile(user.personId, {
-    firstName: parsed.data.firstName,
-    lastName: parsed.data.lastName,
-    phone: parsed.data.phone || null,
-    address: parsed.data.address || null,
-    postalCode: parsed.data.postalCode || null,
-    city: parsed.data.city || null,
-  });
-    await audit({
-    organizationId: user.organizationId,
-    userId: user.id,
-    action: "profile_updated",
-    entityType: "person",
-    entityId: user.personId,
-    before: { phone: before?.phone, address: before?.address },
-    after: parsed.data,
-    });
+    const labels = { firstName: "förnamn", lastName: "efternamn", phone: "telefon", address: "adress", postalCode: "postnummer", city: "ort" };
+    const original = z.record(z.string(), z.string()).parse(JSON.parse(String(formData.get("original"))));
+    const keys = Object.keys(labels) as Array<keyof typeof labels>;
+    if (!keys.every(key => Object.hasOwn(original, key))) throw new Error("Profilversion saknas");
+    const changes: Record<string, string> = {};
+    for (const key of keys) {
+      if (!formData.has(key)) continue;
+      const next = parsed.data[key] ?? "";
+      if (next !== original[key]) changes[key] = next;
+    }
+    const result = await updateMyProfile(user.personId, original, changes);
+    if (result.conflict) {
+      const fields = result.changed.map(key => labels[key as keyof typeof labels]).join(", ");
+      return { status: "error", conflict: true, profile: result.profile,
+        message: `Andra ändringar har gjorts i följande fält – ${fields}. Dina ändringar sparades inte. Läs in aktuell profil och kontrollera uppgifterna.` };
+    }
+    revalidatePath("/mina-sidor", "layout");
+    return { status: "success", profile: result.profile };
   } catch {
     return { status: "error", message: "Sparningen kunde inte bekräftas. Dina uppgifter finns kvar i formuläret. Försök igen." };
   }
-
-  revalidatePath("/mina-sidor", "layout");
-  return { status: "success" };
 }

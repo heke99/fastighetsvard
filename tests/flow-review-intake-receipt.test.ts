@@ -57,3 +57,15 @@ describe("public intake receipt after a reload", () => {
     expect(() => encryptSecret("synthetic receipt")).toThrow("APP_ENCRYPTION_KEY måste vara 64 hex-tecken");
   });
 });
+
+it("F06 never retries a withdrawn listing as a general interest",async()=>{
+  const data=form("interest");
+  data.set("listingSlug","withdrawn");
+  m.rpc.mockImplementation(async (name:string)=>name==="consume_rate_limit"
+    ? {data:{allowed:true}} : {error:{message:"invalid_interest_listing",code:"22023"}});
+  const result=await submitGuestInterest({status:"idle"},data);
+  expect(result).toMatchObject({status:"error",fields:{listingSlug:expect.stringMatching(/inte längre tillgänglig/)}});
+  const calls=m.rpc.mock.calls.filter(([name])=>name==="submit_public_intake");
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1].p_payload.listingSlug).toBe("withdrawn");
+});

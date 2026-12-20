@@ -12,6 +12,8 @@ export const TENANT_IMPORT_TEMPLATE = reportCsv([
   TENANT_IMPORT_FIELDS.map(([key]) => key),
   ["Exempel", "Testperson", "BYT-TILL-OBJEKTSNUMMER", "2027-01-01", "8500", "testperson@example.invalid", "", "", "", "", ""],
 ]);
+const correctionMarker = "FaddeBoEscapedV1";
+
 export function parseImportSource(source: string): { headers: string[]; rows: string[][]; error?: string } {
   if (!source.trim()) return { headers: [], rows: [] };
   if (new TextEncoder().encode(source).length > MAX_IMPORT_BYTES) return { headers: [], rows: [], error: "Filen är för stor. Dela upp den i filer mindre än 750 kB." };
@@ -23,6 +25,22 @@ export function parseImportSource(source: string): { headers: string[]; rows: st
     } catch { /* Try the other supported delimiter. */ }
   }
   const result = candidates.sort((a,b) => b.headers.length - a.headers.length)[0];
+  // Decode only fields marked by our own versioned error export. Ordinary
+  // apostrophes, including a literal leading apostrophe before +46, survive.
+  if (result && result.headers[0] === "Datarad" && result.headers[1] === "Fel"
+      && result.headers.at(-1) === correctionMarker) {
+    result.headers.pop();
+    for (const row of result.rows) {
+      const flags = row.pop() ?? "";
+      if (!/^v1:(?:[0-9]+(?:,[0-9]+)*)?$/.test(flags)) {
+        return { headers: [], rows: [], error: "Rättningsfilens markering saknas eller är skadad." };
+      }
+      for (const field of new Set(flags.slice(3).split(",").filter(Boolean))) {
+        const pos = Number(field) + 2;
+        if (/^'(?:[\t\r\n]|\s*[=+@-])/u.test(row[pos] ?? "")) row[pos] = row[pos].slice(1);
+      }
+    }
+  }
   return result ?? { headers: [], rows: [], error: "Filen kunde inte läsas. Kontrollera rubrikrad, citattecken och lika många kolumner på varje rad." };
 }
 export function mapImportSource(source: ReturnType<typeof parseImportSource>, mapping: Record<string, string>) {
@@ -39,6 +57,10 @@ export function mapImportSource(source: ReturnType<typeof parseImportSource>, ma
 }
 export function importErrorCsv(csv: string, results: Array<{row: number; status: string; message: string}>) {
   const source = parseImportSource(csv);
-  return reportCsv([["Datarad", "Fel", ...source.headers], ...results.filter(result => result.status === "error")
-    .map(result => [result.row, result.message, ...(source.rows[result.row - 1] ?? [])])]);
+  return reportCsv([["Datarad", "Fel", ...source.headers, correctionMarker], ...results.filter(result => result.status === "error")
+    .map(result => {
+      const row = source.rows[result.row - 1] ?? source.headers.map(() => "");
+      const escaped = row.flatMap((field, i) => /^(?:[\t\r\n]|\s*[=+@-])/u.test(field) ? [i] : []);
+      return [result.row, result.message, ...row, "v1:" + escaped.join(",")];
+    })]);
 }

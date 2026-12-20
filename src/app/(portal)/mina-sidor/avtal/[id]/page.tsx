@@ -33,7 +33,7 @@ export default async function ContractDetailPage({
   const pendingSign =
     ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status) &&
     myParty &&
-    !myParty.signedAt;
+    myParty.requiredSignature !== false && !myParty.signedAt;
   const canTerminate =
     contract.isCurrentTenancy &&
     myParty &&
@@ -115,6 +115,9 @@ export default async function ContractDetailPage({
         </dl>
       </section>
 
+      {myParty?.requiredSignature === false && !myParty.signedAt && (
+        <p className="card p-4">Din underskrift behövs inte.</p>
+      )}
       {(signingSource || pendingSign) && (
         <section aria-labelledby="signera" className="card border-l-4 border-l-brand-600 p-5">
           <h2 id="signera" className="font-semibold text-stone-900">Signeringsunderlag</h2>
@@ -136,7 +139,7 @@ export default async function ContractDetailPage({
                   Signering är inte tillgänglig just nu. Om tidsfristen har passerat kan du kontakta uthyraren för nästa steg.
                 </p>
               )}
-              {signingSource.canSign && (
+              {signingSource.canSign && myParty?.requiredSignature !== false && (
                 <SignContractForm key={signingSource.versionId} contractId={contract.id} documentHash={signingSource.documentHash} />
               )}
             </>
@@ -179,7 +182,7 @@ export default async function ContractDetailPage({
                   Signerad {formatViewingDateTime(party.signedAt)}
                 </span>
               ) : (
-                <span className="badge bg-stone-100 text-stone-600">Ej signerad</span>
+                <span className="badge bg-stone-100 text-stone-600">{party.requiredSignature === false ? "Underskrift behövs inte" : "Ej signerad"}</span>
               )}
             </li>
           ))}
@@ -217,11 +220,15 @@ export default async function ContractDetailPage({
             uppsägningen bokar vi förbesiktning och slutbesiktning, och du får
             information om nyckelåterlämning och slutfaktura.
           </p>
-          <TerminateContractForm
+          {contract.endDate && <p className="mt-2 text-sm">Avtalets fasta slutdatum är {contractDateLabel(contract.endDate)}.</p>}
+          {contract.endDate && earliestEnd.toISOString().slice(0, 10) > contractDateLabel(contract.endDate)
+            ? <p role="status" className="mt-2 text-sm">Avtalet löper ut före tidigaste uppsägningsdatum. Kontakta uthyraren för manuell bedömning.</p>
+            : <TerminateContractForm
+            fixedEndDate={contract.endDate ? contractDateLabel(contract.endDate) : undefined}
             contractId={contract.id}
             earliestEndDate={earliestEnd.toISOString().slice(0, 10)}
             idempotencyKey={randomUUID()}
-          />
+          />}
         </section>
       )}
 

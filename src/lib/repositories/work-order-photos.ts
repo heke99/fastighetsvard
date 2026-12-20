@@ -1,4 +1,6 @@
 import "server-only";
+import { reserveMaintenanceUpload } from "./maintenance-upload-recovery";
+import { validateListingImage } from "@/lib/listing-image-variants";
 import { createHash, randomUUID } from "node:crypto";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -74,21 +76,29 @@ export async function prepareWorkOrderPhotos(workOrderId: string, phase: WorkOrd
     throw new Error("Välj högst fem olika JPG-, PNG- eller WebP-bilder på högst 10 MB vardera.");
   }
   const context = await getWorkOrderPhotoContext(workOrderId);
-  if (!context?.canUpload) throw new Error("Du kan lägga till bilder på dina accepterade och pågående arbetsorder, fram till förvaltningens godkännande.");
-  const existing = await createAdminClient().from("Document").select("sha256").eq("organizationId", context.organizationId)
+  if (!context?.ownOrder) throw new Error("Du kan lägga till bilder på dina accepterade och pågående arbetsorder, fram till förvaltningens godkännande.");
+  const existing = await createAdminClient().from("Document").select("sha256,mimeType,sizeBytes").eq("organizationId", context.organizationId)
     .eq("workOrderId", workOrderId).eq("workOrderPhotoPhase", phase).is("archivedAt", null);
   if (existing.error) throw new Error("De sparade bilderna kunde inte kontrolleras.");
   const hashes = new Set((existing.data ?? []).map(row => row.sha256));
-  if (hashes.size + files.filter(file => !hashes.has(file.sha256)).length > WORK_ORDER_PHOTO_LIMIT) {
+  const replay = (file: WorkOrderPhotoFile) => existing.data?.some(row =>
+    row.sha256 === file.sha256 && row.mimeType === file.type && Number(row.sizeBytes) === file.size);
+  if (!context.canUpload && !files.some(replay)) throw new Error("Du kan inte lägga till nya bilder efter godkännande.");
+  if (context.canUpload && hashes.size + files.filter(file => !hashes.has(file.sha256)).length > WORK_ORDER_PHOTO_LIMIT) {
     throw new Error(`Det finns plats för ${Math.max(0, WORK_ORDER_PHOTO_LIMIT - hashes.size)} nya bilder av den här typen. Ändra urvalet och försök igen.`);
   }
   const staging = createAdminClient().storage.from(MAINTENANCE_STAGING_BUCKET);
   return Promise.all(files.map(async file => {
     const objectId = randomUUID();
+    if (replay(file)) {
+      const claim = signClaim({ ...context, ...file, phase, objectId, expiresAt: Date.now() + 2 * 3_600_000 });
+      return { id: file.id, path: objectId, token: "", claim, replay: true };
+    }
+    if (!context.canUpload) return null;
     const { data, error } = await staging.createSignedUploadUrl(objectId, { upsert: false });
     if (error || !data) return null;
     const claim = signClaim({ ...context, ...file, phase, objectId, expiresAt: Date.now() + 2 * 3_600_000 });
-    return { id: file.id, path: objectId, token: data.token, claim };
+    return { id: file.id, path: objectId, token: data.token, claim, replay: false };
   }));
 }
 
@@ -112,6 +122,8 @@ export async function finalizeWorkOrderPhotos(workOrderId: string, tokens: strin
         if (staged.error || !staged.data || staged.data.size !== claim.size) throw new Error("Bilden kunde inte verifieras.");
         const bytes = Buffer.from(await staged.data.arrayBuffer());
         if (detectImageMimeType(bytes) !== claim.type || createHash("sha256").update(bytes).digest("hex") !== claim.sha256) throw new Error("Bilden har ändrats eller har fel filtyp.");
+        if (!await validateListingImage(bytes)) throw new Error("Bilden kunde inte läsas. Välj en annan fil.");
+        await reserveMaintenanceUpload(storageKey(claim));
         const uploaded = await destination.upload(storageKey(claim), bytes, { contentType: claim.type, upsert: false });
         if (uploaded.error) {
           const previous = await destination.download(storageKey(claim));

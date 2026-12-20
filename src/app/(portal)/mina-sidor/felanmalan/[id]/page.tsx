@@ -49,6 +49,9 @@ export default async function MaintenanceDetailPage({
           {request.description}
         </p>
         <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+          {request.room && <div><dt>Rum eller område</dt><dd>{request.room}</dd></div>}
+          {request.subcategory && <div><dt>Typ av problem</dt><dd>{request.subcategory}</dd></div>}
+          {request.discoveredAt && <div><dt>Upptäcktes</dt><dd>{request.discoveredAt.slice(0, 10)}</dd></div>}
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Anmäld</dt>
             <dd className="font-medium">{formatViewingDateTime(request.createdAt)}</dd>
@@ -61,11 +64,11 @@ export default async function MaintenanceDetailPage({
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Huvudnyckel</dt>
-            <dd className="font-medium">{request.masterKeyAllowed ? "Tillåten" : "Ej tillåten"}</dd>
+            <dd className="font-medium">{!request.unitId ? "Ej tillämpligt" : request.masterKeyAllowed ? "Tillåten" : "Ej tillåten"}</dd>
           </div>
           <div className="flex justify-between border-b border-stone-100 py-1.5">
             <dt className="text-stone-500">Husdjur i bostaden</dt>
-            <dd className="font-medium">{request.petsInHome ? "Ja" : "Nej"}</dd>
+            <dd className="font-medium">{!request.unitId ? "Ej tillämpligt" : request.petsInHome ? "Ja" : "Nej"}</dd>
           </div>
         </dl>
       </section>

@@ -16,7 +16,7 @@ const draftSchema = z.object({
 export async function staffMessageFormAction(previous: StaffMessageFormState, form: FormData): Promise<StaffMessageFormState> {
   const parsed = draftSchema.safeParse({ propertyId: form.get("propertyId"), buildingId: form.get("buildingId") || undefined, subject: form.get("subject"), body: form.get("body"), important: form.get("important") === "yes" });
   if (!parsed.success) return { ...previous, status: "error", message: parsed.error.issues[0]?.message ?? "Kontrollera meddelandet." };
-  if (hasUnfilledMessageTemplate(parsed.data.subject) || hasUnfilledMessageTemplate(parsed.data.body)) return { ...previous, status: "error", message: "Ersätt mallens markerade uppgifter inom dubbla klamrar innan du granskar eller skickar meddelandet." };
+  if (hasUnfilledMessageTemplate(parsed.data.subject) || hasUnfilledMessageTemplate(parsed.data.body)) return { ...previous, status: "error", message: hasUnfilledMessageTemplate(parsed.data.subject) ? "Fyll i mallfältet i rubriken och ta bort dubbla klamrar." : "Fyll i alla mallfält i meddelandet och ta bort dubbla klamrar." };
   try {
     if (form.get("intent") === "preview") return { status: "preview", preview: await previewStaffMessage(parsed.data) };
     const recipientPage = form.get("recipientPage");
@@ -33,6 +33,9 @@ export async function staffMessageFormAction(previous: StaffMessageFormState, fo
     }
     const intent = z.object({ operationId: z.uuid(), snapshot: z.string().regex(/^[a-f0-9]{64}$/), confirm: z.literal("yes"), intent: z.literal("send") }).safeParse(Object.fromEntries(form));
     if (!intent.success) return { ...previous, status: "error", message: "Granska mottagarna och bekräfta utskicket innan du skickar." };
+    if (!previous.preview || previous.preview.snapshot !== intent.data.snapshot || !sameStaffMessageDraft(parsed.data, previous.preview.draft)) {
+      throw new StaffMessageError("Granska aktuell text och mottagare på nytt innan du skickar.", true);
+    }
     const receipt = await sendStaffMessage(parsed.data, intent.data.snapshot, intent.data.operationId);
     revalidatePath("/admin/meddelanden");
     revalidatePath("/mina-sidor");

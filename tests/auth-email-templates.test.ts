@@ -104,7 +104,7 @@ describe("Supabase secure email-change callback", () => {
     try {
       auth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { code: "otp_expired" } });
       const response = await confirm(new NextRequest("https://www.faddebo.se/auth/confirm?token_hash=test-token&type=email_change"));
-      expect(response.headers.get("location")).toBe("https://www.faddebo.se/logga-in?authfel=utgangen_lank");
+      expect(response.headers.get("location")).toBe("https://www.faddebo.se/logga-in?authfel=adressbyte");
       expect(logger).toHaveBeenCalled();
       expect(JSON.stringify(logger.mock.calls)).not.toContain("test-token");
     } finally { logger.mockRestore(); }

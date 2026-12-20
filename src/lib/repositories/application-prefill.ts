@@ -5,5 +5,7 @@ export async function getMyApplicationPrefill(): Promise<{ submittedAt: string; 
   const { data, error } = await client.rpc("current_person_application_prefill");
   if (error) throw new Error("Tidigare ansökningsuppgifter kunde inte hämtas. Försök igen.");
   if (!data?.answers) return null;
-  return { submittedAt: data.submittedAt, answers: Object.fromEntries(Object.entries(data.answers).filter((entry): entry is [string,string] => typeof entry[1] === "string")) };
+  const answers = Object.fromEntries(Object.entries(data.answers).filter((entry): entry is [string,string] =>
+    typeof entry[1] === "string" && entry[1].trim().length > 0));
+  return Object.keys(answers).length ? { submittedAt: data.submittedAt, answers } : null;
 }

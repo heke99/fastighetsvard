@@ -59,7 +59,11 @@ export function reportStatusLabel(metric: ReportMetric, status: string) {
 export type ReportMeasure = { key: string; section: string; label: string; metric: ReportMetric; status?: string; currency?: string; format: "number" | "money" | "percent"; current: number; previous: number | null };
 export function buildReportMeasures(snapshot: ReportSnapshot): ReportMeasure[] {
   const groups = snapshot.groups;
-  const sum = (metric: ReportMetric, period: ReportPeriod, field: keyof Pick<ReportGroup, "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance"> = "count", status?: string, currency?: string) => groups.filter(g => g.kind === metric && g.period === period && (!status || g.status === status) && (!currency || g.currency === currency)).reduce((total, g) => total + Number(g[field]), 0);
+  const sum = (metric: ReportMetric, period: ReportPeriod, field: keyof Pick<ReportGroup, "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance"> = "count", status?: string, currency?: string) => {
+    const scale = ["amount", "paid", "overdue_balance"].includes(field) ? 100 : 1;
+    const matching = groups.filter(g => g.kind === metric && g.period === period && (!status || g.status === status) && (!currency || g.currency === currency));
+    return matching.reduce((total, g) => total + Math.round(Number(g[field]) * scale), 0) / scale;
+  };
   const result: ReportMeasure[] = [];
   const add = (metric: ReportMetric, label: string, section: string, field: "count" | "amount" | "paid" | "ordinary_count" | "overdue_count" | "overdue_balance" = "count", status?: string, currency?: string, drillStatus = status) => result.push({ key: [metric,field,status,currency].join("-"), label, section, metric, status: drillStatus, currency, format: ["amount", "paid", "overdue_balance"].includes(field) ? "money" : "number", current: sum(metric, isSnapshotMetric(metric) ? "snapshot" : "current", field, status, currency), previous: isSnapshotMetric(metric) ? null : sum(metric, "previous", field, status, currency) });
   const eligible = sum("occupancy", "snapshot"), occupied = sum("occupancy", "snapshot", "count", "OCCUPIED");

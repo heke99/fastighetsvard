@@ -8,7 +8,7 @@ import {
   listPublishedCities,
 } from "@/lib/repositories/public-catalog";
 import type { ListingCategory } from "@/lib/database-types";
-import { describeSavedSearchFilter, normalizeSavedSearch, savedSearchHref } from "@/lib/saved-search";
+import { describeSavedSearchFilter, normalizeSavedSearch, savedSearchHref, validSearchRange } from "@/lib/saved-search";
 import { hasMySavedSearch } from "@/lib/repositories/portal-records";
 import { SaveSearchButton } from "./SaveSearchButton";
 
@@ -100,6 +100,9 @@ export async function ListingSearchPage({
       : Promise.resolve(new Set<string>()),
     user?.personId && user.organizationId ? hasMySavedSearch(user.organizationId,user.personId,criteria) : Promise.resolve(false),
   ]);
+  const cityOptions = params.city
+    ? cities.filter(city => city.toLocaleLowerCase("sv-SE") !== params.city!.toLocaleLowerCase("sv-SE"))
+    : cities;
   const favoriteIds = favorites;
   const isSale = category === "SALE";
   const pageNumbers = [...new Set([1, result.page - 1, result.page, result.page + 1, result.totalPages])]
@@ -136,9 +139,7 @@ export async function ListingSearchPage({
   const activeFilters = Object.entries(criteria).filter(([key]) => !["basePath", "sort"].includes(key));
   const hasFilters = activeFilters.length > 0;
   const pageOutOfRange = result.items.length === 0 && result.total > 0;
-  const invalidRange = isSale
-    ? params.priceMin !== undefined && params.priceMax !== undefined && params.priceMin > params.priceMax
-    : params.rentMin !== undefined && params.rentMax !== undefined && params.rentMin > params.rentMax;
+  const invalidRange = !validSearchRange(criteria);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -150,7 +151,7 @@ export async function ListingSearchPage({
       <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* Filter */}
         <aside aria-label="Filtrera sökresultat">
-          <QueryForm action={basePath} className="card space-y-4 p-4">
+          <QueryForm key={`filters-${searchHref}`} id="listing-filters" action={basePath} className="card space-y-4 p-4">
             <input type="hidden" name="sort" value={params.sort} />
             <div>
               <label htmlFor="q" className="label">Sök på ort, område eller adress</label>
@@ -167,8 +168,8 @@ export async function ListingSearchPage({
               <label htmlFor="city" className="label">Ort</label>
               <select id="city" name="city" defaultValue={params.city ?? ""} className="input">
                 <option value="">Alla orter</option>
-                {params.city && !cities.includes(params.city) && <option value={params.city}>{params.city}</option>}
-                {cities.map((city) => (
+                {params.city && <option value={params.city}>{params.city}</option>}
+                {cityOptions.map((city) => (
                   <option key={city} value={city}>{city}</option>
                 ))}
               </select>
@@ -214,7 +215,7 @@ export async function ListingSearchPage({
                   )}
                   {!isParking && <div>
                     <label htmlFor="areaMin" className="label">{isMixedCatalog ? "Minsta yta (m²)" : isCommercial ? "Minsta lokalarea (m²)" : "Minsta boyta (m²)"}</label>
-                    <input id="areaMin" name="areaMin" type="number" min="0" defaultValue={params.livingAreaMin ?? ""} className="input" />
+                    <input id="areaMin" name="areaMin" type="number" min="0" step="any" defaultValue={params.livingAreaMin ?? ""} className="input" />
                   </div>}
                 </div>
                 {hasHousingFilters && <div><label htmlFor="floorMin" className="label">Lägsta våning</label><input id="floorMin" name="floorMin" type="number" step="1" defaultValue={params.floorMin ?? ""} className="input" /></div>}
@@ -274,7 +275,7 @@ export async function ListingSearchPage({
             {result.total > 0 && (
               <p className="text-sm text-stone-600" role="status">{result.total} objekt hittades.</p>
             )}
-            <QueryForm action={basePath} className="flex max-w-full flex-wrap items-center gap-2">
+            <QueryForm key={searchHref} action={basePath} className="flex max-w-full flex-wrap items-center gap-2">
               {Object.entries(criteria)
                 .filter(([k]) => k !== "basePath" && k !== "sort")
                 .map(([k, v]) => (

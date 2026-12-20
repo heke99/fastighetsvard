@@ -60,9 +60,13 @@ export function GuestLocationFields({ requestId, guestAddress, guestCity, initia
   }
 
   return <div className="space-y-3">
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="label">Gatuadress<input type="search" className="input" maxLength={200} value={address} onChange={e => setAddress(e.target.value)} /></label>
-      <label className="label">Ort<input type="search" className="input" maxLength={100} value={city} onChange={e => setCity(e.target.value)} /></label>
+    <div className="grid gap-3 sm:grid-cols-2" onKeyDown={event => {
+      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (!searching) void search(1);
+    }}>
+      <label className="label">Gatuadress<input type="search" className="input" maxLength={200} value={address} onChange={e => { setAddress(e.target.value); setConfirmed(false); setVerify(false); }} /></label>
+      <label className="label">Ort<input type="search" className="input" maxLength={100} value={city} onChange={e => { setCity(e.target.value); setConfirmed(false); setVerify(false); }} /></label>
     </div>
     <button type="button" className="btn-secondary" onClick={() => void search(1)} disabled={searching}>{searching ? "Söker …" : "Sök fastighet"}</button>
     {searchError && <p role="alert">Fastigheterna kunde inte läsas. Försök igen.</p>}

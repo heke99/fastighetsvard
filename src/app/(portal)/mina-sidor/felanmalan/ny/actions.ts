@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { readPortalMaintenanceReceipt, type MaintenanceReceipt } from "@/lib/repositories/portal-maintenance-receipt";
+import { categories } from "@/lib/portal-maintenance-categories";
 import { getCurrentUser } from "@/lib/auth";
 import { createMaintenanceRequest } from "@/lib/services/maintenance";
 import { listMyRentalUnits } from "@/lib/repositories/portal-records";
@@ -12,6 +14,8 @@ import { maintenanceUploadFile, MAX_MAINTENANCE_FILES } from "@/lib/maintenance-
 export interface MaintenanceFormState {
   status: "idle" | "error" | "saved";
   requestId?: string;
+  operationConflict?: boolean;
+  receipt?: MaintenanceReceipt;
   retryAttachmentSlots?: number[];
   message?: string;
   fieldErrors?: Record<string, string>;
@@ -20,10 +24,11 @@ export interface MaintenanceFormState {
 const schema = z.object({
   operationId: z.string().uuid(),
   locationId: z.string().min(1, "Välj var felet finns."),
-  category: z.string().min(1, "Välj kategori."),
+  subcategory: z.string().trim().optional(),
+  category: z.string().trim().min(1, "Välj kategori."),
   room: z.string().optional(),
-  title: z.string().min(3, "Ange en rubrik.").max(200),
-  description: z.string().min(10, "Beskriv felet med minst 10 tecken."),
+  title: z.string().trim().min(3, "Ange en rubrik.").max(200),
+  description: z.string().trim().min(10, "Beskriv felet med minst 10 tecken."),
   discoveredAt: z.union([z.literal(""), z.string().date()]).optional(),
   contactPhone: z.string().trim().optional(),
   preferredTime: z.string().optional(),
@@ -81,6 +86,12 @@ export async function createMaintenanceAction(
   }
   const data = parsed.data;
 
+  if (data.subcategory && (!Object.hasOwn(categories, data.category) || !categories[data.category].includes(data.subcategory))) {
+    return { status: "error", message: "Välj en problemtyp som hör till kategorin.", fieldErrors: { category: "Kontrollera problemtypen." } };
+  }
+  if (data.discoveredAt && data.discoveredAt > new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date())) {
+    return { status: "error", message: "Kontrollera datumet.", fieldErrors: { discoveredAt: "Datumet får inte ligga i framtiden." } };
+  }
   const { unitId, propertyId } = await resolveRentalLocation(data.locationId);
   if (!propertyId) {
     return {
@@ -100,20 +111,26 @@ export async function createMaintenanceAction(
         propertyId,
         personId: user.personId,
         category: data.category,
+        subcategory: data.subcategory || undefined,
         room: data.room || undefined,
         title: data.title,
         description: data.description,
         discoveredAt: data.discoveredAt ? new Date(data.discoveredAt) : undefined,
         contactPhone: data.contactPhone || undefined,
         preferredTime: data.preferredTime || undefined,
-        masterKeyAllowed: data.masterKeyAllowed === "1",
-        petsInHome: data.petsInHome === "1",
+        masterKeyAllowed: Boolean(unitId) && data.masterKeyAllowed === "1",
+        petsInHome: Boolean(unitId) && data.petsInHome === "1",
         isEmergency: data.isEmergency === "1",
       },
       user.id
     );
   } catch (e) {
-    return { status: "error", message: e instanceof Error ? e.message : "Kunde inte skapa felanmälan." };
+    const operationConflict = e instanceof Error && e.cause === "maintenance_operation_conflict";
+    return {
+      status: "error", operationConflict,
+      ...(operationConflict ? { receipt: await readPortalMaintenanceReceipt(user.organizationId, user.personId, data.operationId) } : {}),
+      message: e instanceof Error ? e.message : "Kunde inte skapa felanmälan.",
+    };
   }
 
   let uploaded = 0;
@@ -148,7 +165,9 @@ export async function createMaintenanceAction(
   const attachmentMessage = failed === 0 ? ""
     : uploaded > 0 ? " Några bilagor kunde inte laddas upp."
     : " Bilagorna kunde inte laddas upp.";
+  const stored = await readPortalMaintenanceReceipt(user.organizationId, user.personId, data.operationId, requestId);
   return { status: "saved", requestId, message: receipt + attachmentMessage,
+    ...(stored ? { receipt: stored } : {}),
     ...(failed > 0 ? { retryAttachmentSlots: Array.from({ length: claims.length + failedUploads }, (_, index) => index).filter(slot => !uploadedSlots.includes(slot)) } : {}),
   };
 }

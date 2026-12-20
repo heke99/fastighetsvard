@@ -52,6 +52,7 @@ DECLARE
     'current_admin_internal_transfers','run_admin_internal_transfer',
     'current_staff_maintenance_queue',
     'set_my_optional_notifications',
+    'update_my_contact_profile',
     'update_my_saved_search',
     'current_person_application_catalog_page',
     'current_person_viewing_booking_details',

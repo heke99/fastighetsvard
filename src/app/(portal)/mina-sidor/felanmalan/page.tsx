@@ -1,3 +1,4 @@
+import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -6,6 +7,11 @@ import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { listMyMaintenanceHistoryPage } from "@/lib/repositories/portal-records";
 import { maintenanceRequestLocationLabel } from "@/lib/maintenance-location-label";
+
+function submittedDay(value: string) {
+  const instant = utcTimestampForClient(value);
+  return instant ? new Date(instant).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }) : "Datum saknas";
+}
 
 export const metadata = { title: "Mina felanmälningar" };
 
@@ -43,7 +49,7 @@ export default async function MyMaintenancePage({ searchParams }: { searchParams
                   </p>
                   <p className="text-sm text-stone-500">
                     {maintenanceRequestLocationLabel(r)} · {r.category} ·{" "}
-                    {new Date(r.createdAt).toLocaleDateString("sv-SE")}
+                    {submittedDay(r.createdAt)}
                   </p>
                 </div>
                 <MaintenanceStatusBadge status={r.status} audience="tenant" />

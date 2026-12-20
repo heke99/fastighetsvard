@@ -19,17 +19,7 @@ import { AttachmentForm } from "../[id]/AttachmentForm";
 
 const initialState: MaintenanceFormState = { status: "idle" };
 
-const categories: Record<string, string[]> = {
-  "VVS": ["Kran/blandare", "Avlopp", "Toalett", "Värme", "Vattenläcka", "Annat"],
-  "El": ["Belysning", "Eluttag", "Säkringar", "Vitvaror", "Annat"],
-  "Kök": ["Spis/ugn", "Kyl/frys", "Diskmaskin", "Fläkt", "Annat"],
-  "Badrum": ["Dusch", "Ventilation", "Fukt/mögel", "Annat"],
-  "Dörrar och lås": ["Ytterdörr", "Lås", "Nycklar", "Porttelefon", "Annat"],
-  "Fönster": ["Trasig ruta", "Drag", "Beslag", "Annat"],
-  "Allmänna utrymmen": ["Trapphus", "Tvättstuga", "Källare/förråd", "Utemiljö", "Hiss", "Annat"],
-  "Skadedjur": ["Insekter", "Gnagare", "Annat"],
-  "Övrigt": ["Övrigt"],
-};
+import { categories } from "@/lib/portal-maintenance-categories";
 
 export function MaintenanceForm({
   units,
@@ -48,6 +38,7 @@ export function MaintenanceForm({
   const [location, setLocation] = useState(preselectedUnitId ? `unit:${preselectedUnitId}` : units.length === 1 ? `unit:${units[0].id}` : "");
   const [category, setCategory] = useState("");
   const [problem, setProblem] = useState("");
+  const manualTitle = useRef(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [emergency, setEmergency] = useState(false);
@@ -60,11 +51,20 @@ export function MaintenanceForm({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadMessage, setUploadMessage] = useState("");
   const [uploadStates, setUploadStates] = useState<Record<number, string>>({});
+  const [newAttempt, setNewAttempt] = useState(false);
   const operation = useRef<string | null>(null);
   const [state, formAction, pending] = useActionState(async (previous: MaintenanceFormState, formData: FormData): Promise<MaintenanceFormState> => {
     const files = selectedFiles;
+    setNewAttempt(false);
     setUploadMessage("");
     setUploadStates({});
+    const fieldErrors: Record<string, string> = {};
+    if (title.trim().length < 3) fieldErrors.title = "Ange en rubrik.";
+    if (description.trim().length < 10) fieldErrors.description = "Beskriv felet med minst 10 tecken.";
+    if (discoveredAt > new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date())) {
+      fieldErrors.discoveredAt = "Datumet får inte ligga i framtiden.";
+    }
+    if (Object.keys(fieldErrors).length) return { status: "error", message: "Kontrollera fälten nedan.", fieldErrors };
     if (files.length > MAX_MAINTENANCE_FILES || files.some((file) => !maintenanceUploadFile.safeParse({
       name: file.name, type: file.type, size: file.size,
     }).success)) {
@@ -152,11 +152,21 @@ export function MaintenanceForm({
   }, [state]);
 
   if (state.status === "saved" && state.requestId) {
+    const storedLocation = state.receipt?.unitId
+      ? units.filter(unit => unit.id === state.receipt?.unitId).map(maintenanceUnitLabel).join("")
+      : properties.find(property => property.id === state.receipt?.propertyId)?.name;
     return (
       <div className="card space-y-3 p-6">
         <h2 className="text-lg font-semibold">Din felanmälan är mottagen</h2>
         <p role="status">{state.message}</p>
-        <dl className="space-y-1 text-sm"><div><dt className="inline font-semibold">Ärende: </dt><dd className="inline">{title}</dd></div><div><dt className="inline font-semibold">Plats: </dt><dd className="inline">{location.startsWith("unit:") ? units.filter(unit => unit.id === location.slice(5)).map(maintenanceUnitLabel).join("") : properties.find(property => property.id === location.slice(9))?.name}</dd></div><div><dt className="inline font-semibold">Kategori: </dt><dd className="inline">{category}{problem ? ` · ${problem}` : ""}</dd></div><div><dt className="inline font-semibold">Akut: </dt><dd className="inline">{emergency ? "Ja" : "Nej"}</dd></div></dl>
+        {state.receipt && (
+          <dl className="space-y-1 text-sm">
+            <div><dt className="inline font-semibold">Ärende · </dt><dd className="inline">{state.receipt.title}</dd></div>
+            <div><dt className="inline font-semibold">Plats · </dt><dd className="inline">{storedLocation || "Öppna felanmälan för platsuppgifter"}</dd></div>
+            <div><dt className="inline font-semibold">Kategori · </dt><dd className="inline">{[state.receipt.category, state.receipt.subcategory].filter(Boolean).join(" · ")}</dd></div>
+            <div><dt className="inline font-semibold">Akut · </dt><dd className="inline">{state.receipt.isEmergency ? "Ja" : "Nej"}</dd></div>
+          </dl>
+        )}
         <p className="text-sm text-stone-600">Du kan följa status och eventuella svar i Mina felanmälningar.</p>
         {state.retryAttachmentSlots?.length ? <AttachmentForm requestId={state.requestId} initialOperationId={operation.current ?? undefined}
           initialFiles={selectedFiles.map((file, slot) => ({ file, slot })).filter(item => state.retryAttachmentSlots?.includes(item.slot))} /> : null}
@@ -170,11 +180,23 @@ export function MaintenanceForm({
   return (
     <form ref={keepForm} action={formAction} aria-busy={pending} className="card space-y-5 p-4 sm:p-6">
       <UnsavedChangesGuard dirty={dirty} busy={pending} />
-      {state.status === "error" && (
+      {state.status === "error" && !newAttempt && (
         <div role="alert" tabIndex={-1} className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
         </div>
       )}
+      {state.operationConflict && <div className="space-y-2">
+        {state.receipt ? <div>
+          <p>Registrerad felanmälan #{state.receipt.requestNumber} · {state.receipt.title}</p>
+          <Link href={`/mina-sidor/felanmalan/${encodeURIComponent(state.receipt.id)}`} className="btn-secondary">Öppna tidigare felanmälan</Link>
+        </div> : <Link href="/mina-sidor/felanmalan" className="btn-secondary">Kontrollera tidigare felanmälningar</Link>}
+        <button type="button" className="btn-secondary" disabled={pending || newAttempt} onClick={() => {
+          operation.current = crypto.randomUUID();
+          try { sessionStorage.setItem(persistenceKey, operation.current); } catch { /* Retain the ID in memory. */ }
+          setNewAttempt(true);
+        }}>Starta ny felanmälan med dessa uppgifter</button>
+        {newAttempt && <p role="status">Nytt försök förberett. Kontrollera uppgifterna och skicka när du är klar.</p>}
+      </div>}
       <SessionRecoveryNotice message={state.message} />
 
       <fieldset disabled={pending} className="space-y-5">
@@ -189,7 +211,11 @@ export function MaintenanceForm({
 
       <div>
         <label htmlFor="locationId" className="label">Var är felet? <span aria-hidden="true" className="text-red-600">*</span></label>
-        <select id="locationId" name="locationId" aria-invalid={Boolean(state.fieldErrors?.locationId)} aria-describedby={state.fieldErrors?.locationId ? "locationId-error" : undefined} required value={location} onChange={event => setLocation(event.target.value)} className="input">
+        <select id="locationId" name="locationId" aria-invalid={Boolean(state.fieldErrors?.locationId)} aria-describedby={state.fieldErrors?.locationId ? "locationId-error" : undefined} required value={location} onChange={event => {
+          setLocation(event.target.value);
+          setMasterKeyAllowed(false);
+          setPetsInHome(false);
+        }} className="input">
           <option value="">Välj objekt eller gemensamt utrymme …</option>
           <optgroup label="Mina objekt">
             {units.map((unit) => (
@@ -211,11 +237,11 @@ export function MaintenanceForm({
             <legend className="label">Vad gäller felet? <span aria-hidden="true" className="text-red-600">*</span></legend>
             <div className="grid grid-cols-2 gap-2">
               {Object.keys(categories).map(value => <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm ${category === value ? "border-brand-700 bg-brand-50 font-semibold" : "border-stone-200"}`}>
-                <input type="radio" name="category" value={value} required checked={category === value} onChange={() => { setCategory(value); setProblem(""); }} aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} className="h-5 w-5 shrink-0" />{value}
+                <input type="radio" name="category" value={value} required checked={category === value} onChange={() => { setCategory(value); setProblem(""); if (!manualTitle.current) setTitle(""); }} aria-invalid={Boolean(state.fieldErrors?.category)} aria-describedby={state.fieldErrors?.category ? "category-error" : undefined} className="h-5 w-5 shrink-0" />{value}
               </label>)}
             </div>
           </fieldset>
-          {category && <div className="mt-3"><label htmlFor="problem" className="label">Typ av problem (valfritt)</label><select id="problem" value={problem} onChange={event => { const value = event.target.value; if (!title.trim() || title === problem) setTitle(value === "Annat" ? "" : value); setProblem(value); }} className="input"><option value="">Välj problem</option>{categories[category]?.map(value => <option key={value}>{value}</option>)}</select></div>}
+          {category && <div className="mt-3"><label htmlFor="problem" className="label">Typ av problem (valfritt)</label><select id="problem" name="subcategory" value={problem} onChange={event => { const value = event.target.value; if (!manualTitle.current) setTitle(value === "Annat" ? "" : value); setProblem(value); }} className="input"><option value="">Välj problem</option>{categories[category]?.map(value => <option key={value}>{value}</option>)}</select></div>}
           {state.fieldErrors?.category && <p id="category-error" className="form-error">{state.fieldErrors.category}</p>}
         </div>
         <div>
@@ -226,7 +252,7 @@ export function MaintenanceForm({
 
       <div>
         <label htmlFor="title" className="label">Rubrik <span aria-hidden="true" className="text-red-600">*</span></label>
-        <input id="title" name="title" aria-invalid={Boolean(state.fieldErrors?.title)} aria-describedby={state.fieldErrors?.title ? "title-error" : undefined} required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} className="input" placeholder="Kort beskrivning av felet" />
+        <input id="title" name="title" aria-invalid={Boolean(state.fieldErrors?.title)} aria-describedby={state.fieldErrors?.title ? "title-error" : undefined} required maxLength={200} value={title} onChange={event => { manualTitle.current = Boolean(event.target.value.trim()); setTitle(event.target.value); }} className="input" placeholder="Kort beskrivning av felet" />
         {state.fieldErrors?.title && <p id="title-error" className="form-error">{state.fieldErrors.title}</p>}
       </div>
 
@@ -282,7 +308,7 @@ export function MaintenanceForm({
         </div>
       </div>
 
-      <fieldset className="space-y-2">
+      {location.startsWith("unit:") && <fieldset className="space-y-2">
         <legend className="label">Tillträde</legend>
         <label className="flex min-h-11 items-start gap-2 text-sm text-stone-700">
           <input type="checkbox" name="masterKeyAllowed" value="1" checked={masterKeyAllowed} onChange={event => setMasterKeyAllowed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-stone-300 text-brand-700" />
@@ -293,7 +319,7 @@ export function MaintenanceForm({
           <span>Det finns husdjur i bostaden.</span>
         </label>
 
-      </fieldset>
+      </fieldset>}
 
       </fieldset>
       {pending && uploadMessage && <p role="status" className="text-sm font-medium">{uploadMessage}</p>}

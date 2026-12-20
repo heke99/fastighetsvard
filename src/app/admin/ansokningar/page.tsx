@@ -1,3 +1,4 @@
+import { stockholmDay } from "@/lib/stockholm-time";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
@@ -69,7 +70,7 @@ export default async function AdminApplicationsPage({
 
       <ApplicationComparison applications={applications.map(application => {
         const person = application.members.find(member => member.role === "MAIN_APPLICANT")?.person;
-        return { id: application.id, name: person ? `${person.firstName} ${person.lastName}` : "Personuppgift saknas", listing: application.listing?.title ?? "Annons", href: `/admin/ansokningar/${application.id}?${backParams}`, status: application.status, monthlyIncome: application.monthlyIncome == null ? null : Number(application.monthlyIncome), employment: application.employment ?? null, submittedDate: application.submittedAt ? new Date(application.submittedAt).toLocaleDateString("sv-SE", { timeZone: "UTC" }) : "Inte inskickad" };
+        return { id: application.id, name: person ? `${person.firstName} ${person.lastName}` : "Personuppgift saknas", listing: application.listing?.title ?? "Annons", href: `/admin/ansokningar/${application.id}?${backParams}`, status: application.status, monthlyIncome: application.monthlyIncome == null ? null : Number(application.monthlyIncome), employment: application.employment ?? null, submittedDate: application.submittedAt ? stockholmDay(application.submittedAt) : "Inte inskickad" };
       })} />
 
       {applications.length === 0 ? (
@@ -98,7 +99,7 @@ export default async function AdminApplicationsPage({
                     <p className="text-sm text-stone-500">
                       Inkomst: {app.monthlyIncome ? `${formatSek(app.monthlyIncome)} kr/mån` : "–"} ·{" "}
                       Sysselsättning: {employmentLabel(app.employment)} ·{" "}
-                      Ansökt: {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("sv-SE") : "–"}
+                      Ansökt: {app.submittedAt ? stockholmDay(app.submittedAt) : "–"}
                       {app.isInternalTransfer && (
                         <span className="badge ml-2 bg-brand-700 text-white">Intern omflyttning</span>
                       )}

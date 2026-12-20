@@ -11,7 +11,7 @@ import { ContractorWorkOrderActions } from "./ContractorActions";
 import { getWorkOrderWorkspaceDetail, listWorkOrderWorkspace } from "@/lib/repositories/work-order-workspace";
 import { isWorkOrderScheduleOverdue, parseWorkOrderFilters, workOrderFilterQuery, workspaceRecordId } from "@/lib/work-order-workspace";
 import { formatViewingDateTime } from "@/lib/viewing-time";
-import { contractorToday } from "@/lib/contractor-calendar";
+import { contractorCalendarPeriod, contractorToday } from "@/lib/contractor-calendar";
 import { getContractorCalendar } from "@/lib/repositories/contractor-calendar";
 
 export const metadata = { title: "Mina arbetsorder" };
@@ -26,9 +26,14 @@ export default async function ContractorPage({ searchParams }: { searchParams: P
   const listHref = `/entreprenor?${new URLSearchParams({ ...query, sida: String(page) })}`;
 
   if (detailId) {
+    const period = contractorCalendarPeriod({ month: params.manad, day: params.dag });
+    const fromCalendar = params.fran === "kalender" && params.manad === period.month;
+    const back = fromCalendar ? "/entreprenor/kalender?" + new URLSearchParams({
+      manad: period.month, ...(period.day ? { dag: period.day } : {}), sida: String(page),
+    }) : listHref;
     const order = await getWorkOrderWorkspaceDetail(detailId, true);
     if (!order) notFound();
-    return <div className="space-y-6"><header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Arbetsorder #{order.orderNumber}</h1><Link href={listHref} className="btn-secondary">Till mina arbetsorder</Link></header><WorkOrderSummary order={order} contractor /><WorkOrderPhotos workOrderId={order.id} contractor /><section className="card space-y-4 p-5" aria-labelledby="contractor-action-heading"><h2 id="contractor-action-heading" className="text-lg font-semibold">Nästa steg</h2><ContractorWorkOrderActions key={`${order.id}:${order.status}:${order.scheduledAt ?? ""}`} workOrderId={order.id} status={order.status} scheduledAt={order.scheduledAt} report={{ timeReported: order.timeReported, cost: order.cost, materialsUsed: order.materialsUsed, notes: order.notes }} /></section></div>;
+    return <div className="space-y-6"><header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Arbetsorder #{order.orderNumber}</h1><Link href={back} className="btn-secondary">{fromCalendar ? "Tillbaka till kalendern" : "Till mina arbetsorder"}</Link></header><WorkOrderSummary order={order} contractor /><WorkOrderPhotos workOrderId={order.id} contractor /><section className="card space-y-4 p-5" aria-labelledby="contractor-action-heading"><h2 id="contractor-action-heading" className="text-lg font-semibold">Nästa steg</h2><ContractorWorkOrderActions key={`${order.id}:${order.reviewVersion}:${order.status}:${order.scheduledAt ?? ""}`} workOrderId={order.id} status={order.status} reviewVersion={order.reviewVersion} scheduledAt={order.scheduledAt} report={{ timeReported: order.timeReported, cost: order.cost, materialsUsed: order.materialsUsed, notes: order.notes }} /></section></div>;
   }
 
   const today = contractorToday();

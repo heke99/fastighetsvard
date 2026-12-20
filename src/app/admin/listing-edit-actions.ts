@@ -127,6 +127,9 @@ export async function updatePropertyAction(_state: AdminFormState, formData: For
         || [...invalidIdentityFields].some(field => current[field] !== fields[field])) return invalid;
     }
     const upload = formData.get("photoFile");
+    if (upload instanceof File && upload.name && upload.size === 0) {
+      return { status: "error", message: "Fastighetsfotot är tomt. Välj en annan bild." };
+    }
     if (upload instanceof File && upload.size > 0) {
       if (!propertyPhotoId.test(id) || upload.size > PROPERTY_PHOTO_MAX_BYTES) {
         return { status: "error", message: "Välj ett fastighetsfoto på högst 4 MB." };

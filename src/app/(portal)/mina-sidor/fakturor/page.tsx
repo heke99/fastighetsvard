@@ -2,7 +2,7 @@ import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { formatInvoiceAmount, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
+import { formatInvoiceAmount, payableInvoice, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
 import { parsePortalInvoiceFilters } from "@/lib/portal-invoice-filters";
@@ -28,7 +28,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
     invoices.map(({ id, pdfUrl, isCreditNote }) => ({ id, pdfUrl, isCreditNote })));
 
   const unpaid = invoices.filter((i) =>
-    UNPAID_INVOICE_STATUSES.includes(i.status)
+    payableInvoice(i.status, i.isCreditNote, invoiceBalance(i.totalAmount, i.paidAmount), UNPAID_INVOICE_STATUSES)
   );
 
   const unpaidAmounts = unpaid.map(({ currency, totalAmount, paidAmount }) => ({

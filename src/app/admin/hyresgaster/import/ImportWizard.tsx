@@ -35,6 +35,8 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const [sourceText, setSourceText] = useState("");
+  const fileVersion = useRef(0);
+  const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState("");
   const [manualMapping, setManualMapping] = useState<Record<string, string>>({});
   const source = useMemo(() => parseImportSource(sourceText), [sourceText]);
@@ -42,7 +44,11 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
   const mapped = source.headers.length ? mapImportSource(source, mapping) : { csv: "", error: undefined };
   const csv = mapped.csv;
   function setSource(value: string) { setSourceText(value); setManualMapping({}); setFileError(""); }
-  const [previewState, previewAction, previewPending] = useActionState(recover(previewImportAction), initialState);
+  const [previewState, previewAction, previewPending] = useActionState(async (previous: AdminFormState, data: FormData): Promise<AdminFormState> => {
+    const version = fileVersion.current;
+    const result = await recover(previewImportAction)(previous, data);
+    return { ...result, data: { ...result.data, fileVersion: version } };
+  }, initialState);
   const [runState, runAction, runPending] = useActionState(recover(runImportAction), initialState);
   const pendingReview = useRef<{ row: number; csv: string; attempt: string } | null>(null);
   const [reviewState, reviewAction, reviewPending] = useActionState(async (previous: AdminFormState, form: FormData): Promise<AdminFormState> => {
@@ -59,7 +65,8 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
   const lastReviewed = reviewedJob?.rowResults.find(row => row.row === reviewState.data?.reviewedRow);
   const [selectedRow, setSelectedRow] = useState("");
   const skippedRows = reviewedJob?.rowResults.filter(row => row.status === "skipped") ?? [];
-  const sourcePending = previewPending || runPending || reviewPending;
+  const actionPending = previewPending || runPending || reviewPending;
+  const sourcePending = reading || actionPending;
 
   function reconsiderRow() {
     if (!reviewJob || !reviewedJob || !skippedRows.some(row => String(row.row) === selectedRow)) return;
@@ -79,8 +86,8 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
   const previewProof = typeof previewState.data?.previewProof === "string" ? previewState.data.previewProof : "";
   const previewResults = (previewState.data?.results as RowResult[] | undefined) ?? [];
   const runJob = runState.data?.job as TenantImportProgress | undefined;
-  const previewStale = previewState.status === "success" && previewCsv !== csv;
-  const previewOk = previewState.status === "success" && Boolean(previewProof) && !previewStale && !previewPending;
+  const previewStale = previewState.status === "success" && (previewCsv !== csv || previewState.data?.fileVersion !== fileVersion.current);
+  const previewOk = !reading && !fileError && Boolean(csv) && previewState.status === "success" && Boolean(previewProof) && !previewStale && !previewPending;
   const currentRunStatus = runState.data?.previewProof === previewProof ? runState.status : "idle";
 
   return (
@@ -91,10 +98,21 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
           <p className="text-sm text-stone-600">Välj originalfilen igen och koppla kolumnerna som vid importen. Filen används för kontroll och sparas inte på nytt.</p>
           <input type="hidden" name="jobId" value={reviewJob.id} />
         </>}
-        <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="csv-file" className="label">CSV-fil (högst 750 kB)</label><input id="csv-file" type="file" accept=".csv,text/csv" disabled={!hydrated || sourcePending} className="input" onChange={async event => {
+        <div className="flex flex-wrap items-end gap-3"><div className="min-w-0 flex-1"><label htmlFor="csv-file" className="label">CSV-fil (högst 750 kB)</label><input id="csv-file" type="file" accept=".csv,text/csv" disabled={!hydrated || actionPending} className="input" onChange={async event => {
+          const version = ++fileVersion.current;
+          setSource("");
+          setReading(false);
           const file = event.target.files?.[0]; if (!file) return;
           if (file.size > MAX_IMPORT_BYTES) { setFileError("Filen är för stor. Dela upp den i filer mindre än 750 kB."); return; }
-          try { setSource(await file.text()); } catch { setFileError("Filen kunde inte läsas. Välj den igen."); }
+          setReading(true);
+          try {
+            const text = await file.text();
+            if (version === fileVersion.current) setSource(text);
+          } catch {
+            if (version === fileVersion.current) setFileError("Filen kunde inte läsas. Välj den igen.");
+          } finally {
+            if (version === fileVersion.current) setReading(false);
+          }
         }}/></div><button type="button" className="btn-secondary" onClick={() => downloadCsv(TENANT_IMPORT_TEMPLATE, "mall-hyresgastimport.csv")}>Ladda ner CSV-mall</button></div>
         {fileError && <p role="alert" className="text-sm text-red-800">{fileError}</p>}
         <input type="hidden" name="csv" value={csv}/>
