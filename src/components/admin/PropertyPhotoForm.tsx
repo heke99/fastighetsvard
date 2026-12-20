@@ -22,7 +22,10 @@ export function PropertyPhotoInput({ propertyId }: { propertyId: string }) {
 export function PropertyPhotoForm({ action, ...props }: ComponentProps<typeof ActionForm>) {
   async function saveProperty(previous: AdminFormState, data: FormData): Promise<AdminFormState> {
     const photo = data.get("photoFile");
-    if (photo instanceof File && (photo.name || photo.size > 0)) {
+    // Omit the browser placeholder before the server action can serialize it as a named blob.
+    if (photo instanceof File && photo.name === "" && photo.size === 0) {
+      data.delete("photoFile");
+    } else if (photo instanceof File) {
       try {
         data.set("photoFile", await preparePropertyPhoto(photo));
       } catch (error) {
