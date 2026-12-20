@@ -7,3 +7,4 @@ F20–26. Migration 20261221070000 samordnar erbjudandefrist, återtag och listo
 Lokal kontroll. 105 riktade Vitest-tester i UTC och 12 G-tester i America/New_York godkända. Separat PGlite-körning av migrationen på syntetiskt schema täckte bl.a. gränstid, erbjudandeordning, förifyllnad, signeringskrav och avslut. Chromium kontrollerade SiteHeader vid 390 och 1440 px med simulerad Next-navigering. git diff --check godkänd.
 
 Kvar för integrerad miljö är autentiseringsmejl, riktiga RLS-roller och samtidiga skrivningar. Inga ändringar i extern databas eller produktionsmiljö.
+PR 105 F05. The Supabase recovery replay check now requires the dedicated expired-link page, a visible retry message, no signed-in user and no recovery marker.
