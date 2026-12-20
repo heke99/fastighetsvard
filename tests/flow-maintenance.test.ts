@@ -9,6 +9,7 @@ vi.mock("@/lib/auth",()=>({getCurrentUser:async()=>({id:"test",personId:"person"
 vi.mock("@/lib/repositories/portal-records",()=>({listMyRentalUnits:async()=>[{id:"u1",propertyId:"p1"}]}));
 vi.mock("@/lib/services/maintenance",()=>({createMaintenanceRequest:create}));
 vi.mock("@/lib/repositories/maintenance-files",()=>({}));
+vi.mock("@/lib/repositories/portal-maintenance-receipt", () => ({ readPortalMaintenanceReceipt: async () => undefined }));
 beforeEach(()=>{
   vi.stubGlobal("React",React);
   create.mockReset().mockResolvedValue({id:"request",requestNumber:1});
@@ -66,7 +67,7 @@ it("F14 offers a new attempt only after a confirmed conflict",async()=>{
 });
 
 it("F15 accepts blank, yesterday and today and rejects tomorrow at Swedish midnight", async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date("2026-07-14T22:00:00Z"));
     for (const discoveredAt of ["", "2026-07-14", "2026-07-15"]) {
