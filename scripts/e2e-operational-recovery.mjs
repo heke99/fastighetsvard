@@ -457,13 +457,24 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await awaitValue(()=>runFixtureSql('SELECT rent::numeric::text FROM public."Listing" WHERE id='+q(listing)),v=>Number(v)===6250,"Updated rent persisted");
     assert.equal(runFixtureSql('SELECT description FROM public."Listing" WHERE id='+q(listing)),"Updated synthetic description with ten images.");
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    async function approveCover() {
+      const shown = editor.getByRole("img", { name: "Aktuellt omslag för publicering", exact: true });
+      await shown.waitFor();
+      assert.equal(await shown.getAttribute("src"), "/api/media/annons/" + order());
+      const confirm = editor.getByRole("checkbox", {
+        name: "Jag har granskat annonsen och vill publicera den. Jag godkänner bilden ovan som omslag.",
+        exact: true,
+      });
+      assert.equal(await confirm.isChecked(), false);
+      await confirm.check();
+    }
+    await approveCover();
     runFixtureSql('UPDATE public."Listing" SET "contactName"='+q('Samtidig ändring')+' WHERE id='+q(listing));
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await editor.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
     assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await approveCover();
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
     for(const viewport of [390,1280]){
@@ -515,7 +526,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     console.log("FAD acceptance unpublication/access PASS: applicant denied staff editor, listing and all 10 images no longer public");
     // Republish the same actual listing and exercise the continuous leasing journey.
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await approveCover();
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Republication persisted");
     const {data:person,error:personError}=await admin.from("Person").select("id,organizationId").eq("email",applicant.email).single();
