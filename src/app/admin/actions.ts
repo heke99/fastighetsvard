@@ -1,5 +1,6 @@
 "use server";
 
+import { listingFileCount } from "@/lib/listing-upload-labels";
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
@@ -328,9 +329,9 @@ export async function createListingAction(
     revalidatePath(`/annons/${listing.slug}`);
     const mediaMessage =
       mediaResult.failed.length > 0
-        ? ` ${mediaResult.uploaded} filer sparades, men ${mediaResult.failed.length} kunde inte laddas upp.`
+        ? ` ${listingFileCount(mediaResult.uploaded)} sparades, men ${mediaResult.failed.length} kunde inte laddas upp.`
         : mediaResult.uploaded > 0
-          ? ` ${mediaResult.uploaded} bilder/planritningar laddades upp.`
+          ? ` ${listingFileCount(mediaResult.uploaded)} laddades upp.`
           : "";
     return {
       status: "success",
@@ -393,8 +394,8 @@ export async function uploadListingMediaAction(
     return {
       status: "success",
       message: result.failed.length > 0
-        ? `${result.uploaded} filer laddades upp. ${result.failed.length} filer misslyckades.`
-        : `${result.uploaded} filer laddades upp och visas på objektets annonser.`,
+        ? `${listingFileCount(result.uploaded)} laddades upp. ${listingFileCount(result.failed.length)} misslyckades.`
+        : `${listingFileCount(result.uploaded)} laddades upp och visas på objektets annonser.`,
       data,
     };
   } catch (e) {

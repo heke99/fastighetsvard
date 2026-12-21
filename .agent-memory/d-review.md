@@ -21,3 +21,7 @@ PR 105 publication journey verifies the preview against persisted order and fres
 The confirmed receipt offers “Skapa nästa annons” through a native GET only when no selected files are pending. It starts clean even on the same URL. Creation route inputs key the upload wrapper, switching units clears duplicate previews, and aborted unit searches cannot overwrite newer results. Same-unit media deduplication remains in force.
 
 Local checks passed for npm run lint, 162 listing Vitest cases, script syntax and git diff --check. The isolated browser journey in scripts/e2e-operational-recovery.mjs now creates two units via UI, repeats three object searches, reuses a photo on the second unit and verifies a fresh same-URL restart. Run that journey against the disposable stack before treating it as verified.
+
+## 2026-12-21 · Production draft verification
+
+Three independent non-public units, six searches and three three-file uploads passed. Changed cover and order, removed a test file and uploaded it again. Each draft had three distinct positions and three corresponding storage objects. Existing listing and unit checksums were unchanged. The production preview rounded a small PNG to zero MB and showed plural for one upload. Added byte/kB display and singular receipts. Regression tests also cover listing access for every standard role before property scoping. Verify cleanup and deployment in the PR journal.

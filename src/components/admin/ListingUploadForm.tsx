@@ -1,5 +1,6 @@
 "use client";
 
+import { listingFileSize } from "@/lib/listing-upload-labels";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { prepareListingMediaAction, type AdminFormState } from "@/app/admin/actions";
@@ -45,7 +46,7 @@ export function ListingFileInput({ kind, label }: { kind: ListingMediaKind; labe
     <p className="text-xs text-stone-600">{kind === "FLOORPLAN" ? "PDF-planritningar omvandlas till en bild per sida. Originalfilen sparas inte." : `Högst ${maxMegapixels} megapixlar per bild. JPG, PNG, WebP, AVIF och HEIC/HEIF när webbläsaren kan läsa formatet.`}</p>
     <ul className="grid grid-cols-2 gap-2">{previews.map(({ file, url }, index) => <li key={`${file.name}-${file.size}-${index}`} className="rounded-lg border bg-white p-2">
       <img src={url} alt={`Förhandsvisning: ${file.name}`} width={160} height={120} className="aspect-[4/3] w-full rounded object-cover" />
-      <p className="mt-1 break-words text-xs">{file.name} · {(file.size / 1024 / 1024).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MB</p>
+      <p className="mt-1 break-words text-xs">{file.name} · {listingFileSize(file.size)}</p>
       {context.states.has(file) && <div role="status" className="mt-2 space-y-1 text-xs"><p>{uploadLabels[context.states.get(file)!]}</p>{context.states.get(file) === "uploading" ? <progress className="w-full" aria-label={`Laddar upp ${file.name}`} /> : context.states.get(file) === "uploaded" ? <progress className="w-full" max={1} value={1} aria-label={`${file.name} uppladdad`} /> : null}</div>}
       <button type="button" disabled={context.busy} className="btn-secondary mt-1 w-full px-2" aria-label={`Ta bort ${file.name} från urvalet`} onClick={() => context.replace(kind, previews.filter((_, i) => i !== index).map(item => item.file))}>Ta bort</button>
     </li>)}</ul>
