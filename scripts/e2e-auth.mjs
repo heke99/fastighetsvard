@@ -1040,3 +1040,49 @@ await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql }
 await verifyInvitationRecovery({ app, admin, createAccount, runFixtureSql, serviceKey });
 await verifyOperationalRecovery({ app, admin, createAccount, runFixtureSql });
 await verifyMoveOutBrowser({ app, admin, createAccount, runFixtureSql });
+
+// This script requires loopback services. Only the new disposable profile
+// below changes role. Full navigations must reflect the current assignment.
+async function verifyRoleWorkspaces() {
+  const account = await createAccount("WorkspaceFixture");
+  const email = quoteSql(account.email);
+  const userId = quoteSql(runFixtureSql(`SELECT id FROM public."User" WHERE email=${email}`));
+  assert.equal(runFixtureSql(`SELECT count(*) FROM public."UserRole" WHERE "userId"=${userId}`), "0");
+  const editors = ["superadmin", "org-admin", "property-owner", "property-manager", "leasing-agent", "sales-manager"];
+  const others = ["customer-service", "caretaker", "finance", "facility-worker", "inspector", "report-viewer", "contractor"];
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(app + "/logga-in");
+    const submit = page.getByRole("button", { name: "Logga in", exact: true });
+    const form = page.locator("form").filter({ has: submit });
+    await form.getByLabel("E-postadress", { exact: true }).fill(account.email);
+    await form.getByLabel("Lösenord", { exact: true }).fill(account.password);
+    await submit.click();
+    await page.waitForURL(url => url.pathname.startsWith("/mina-sidor"));
+    for (const slug of [...editors, ...others]) {
+      const assignment = runFixtureSql(`INSERT INTO public."UserRole" ("userId","roleId")
+        SELECT ${userId},id FROM public."Role" WHERE slug=${quoteSql(slug)} AND "organizationId" IS NULL RETURNING id`);
+      assert.ok(assignment, slug);
+      try {
+        const contractor = slug === "contractor";
+        await page.goto(app + (contractor ? "/entreprenor" : "/admin"));
+        await page.getByRole("heading", { name: contractor ? "Mina arbetsorder" : "Översikt", exact: true }).first().waitFor();
+        const canRead = editors.includes(slug) || slug === "customer-service";
+        const links = page.locator('a[href="/admin/annonser"]');
+        assert.equal(await links.count() > 0, canRead, slug + " listing navigation");
+        if (canRead) {
+          await page.goto(app + "/admin/annonser");
+          await page.getByRole("searchbox", { name: "Sök annons", exact: true }).waitFor();
+          assert.equal(await page.getByRole("link", { name: "Ny annons", exact: true }).count(), editors.includes(slug) ? 1 : 0, slug);
+        }
+        console.log("Role workspace passed", slug);
+      } finally {
+        runFixtureSql(`DELETE FROM public."UserRole" WHERE id=${quoteSql(assignment)} AND "userId"=${userId}`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+await verifyRoleWorkspaces();

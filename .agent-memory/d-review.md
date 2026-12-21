@@ -27,3 +27,5 @@ Local checks passed for npm run lint, 162 listing Vitest cases, script syntax an
 Three independent non-public units, six searches and three three-file uploads passed. Changed cover and order, removed a test file and uploaded it again. Each draft had three distinct positions and three corresponding storage objects. Existing listing and unit checksums were unchanged. The production preview rounded a small PNG to zero MB and showed plural for one upload. Added byte/kB display and singular receipts. Regression tests also cover listing access for every standard role before property scoping. Verify cleanup and deployment in the PR journal.
 
 CI 50794007416 observed an unavailable occupancy summary after the direct occupancy check passed. Retry a transient read once with identical arguments, never retry denied access, and record sanitized status and attempt. The original response had no usable database code.
+
+Local browser CI now exercises the 13 standard role workspaces and listing navigation using a disposable account.
