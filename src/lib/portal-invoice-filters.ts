@@ -10,3 +10,8 @@ export function invoiceDateRange(filters: PortalInvoiceFilters) {
   const next = filters.month ? new Date(Date.UTC(year, month, 1)) : new Date(Date.UTC(year + 1, 0, 1));
   return { from: `${filters.year}-${filters.month || "01"}-01`, until: next.toISOString().slice(0, 10) };
 }
+
+export function invoiceQuery(filters: PortalInvoiceFilters, page = 1) {
+  return { status: filters.status, ...(filters.year ? { ar: filters.year } : {}),
+    ...(filters.month ? { manad: filters.month } : {}), ...(page > 1 ? { sida: String(page) } : {}) };
+}

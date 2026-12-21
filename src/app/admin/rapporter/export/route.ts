@@ -1,3 +1,4 @@
+import { reportSelection } from "@/lib/report-selection";
 import { RENTAL_OCCUPANCY_DEFINITION } from "@/lib/rental-occupancy";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -11,10 +12,15 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
   const user = await getCurrentUser();
   if (!user?.organizationId || !hasPermission(user.permissions, "reports", "read") || !hasPermission(user.permissions, "reports", "export")) return Response.json({ error: "Behörighet saknas." }, { status: 403, headers });
-  const { filters, errors } = parseReportFilters(Object.fromEntries(new URL(request.url).searchParams));
+  const query = new URL(request.url).searchParams;
+  if (new Set(query.keys()).size !== query.size) return Response.json({ error: "Välj ett värde per filter." }, { status: 400, headers });
+  const { filters, errors } = parseReportFilters(Object.fromEntries(query));
   if (errors.length) return Response.json({ error: errors.join(" ") }, { status: 400, headers });
   try {
     const snapshot = await getReportWorkspace(filters, true);
+    if (query.has("urval") && query.get("urval") !== reportSelection(filters, snapshot)) {
+      return Response.json({ error: "Rapporten har ändrats. Uppdatera rapporten och granska urvalet före export." }, { status: 409, headers });
+    }
     let records: (string | number | null | undefined)[][];
     if (filters.metric === "units") {
       // Retain the existing authorized unit export and protected-identity mask.

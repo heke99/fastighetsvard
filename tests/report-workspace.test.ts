@@ -139,3 +139,16 @@ it("FAD-220: occupancy drill-through and complete export retain the property/cat
   expect(mocks.units).not.toHaveBeenCalled();
   expect(buildReportMeasures({ ...snapshot, groups: [] }).find(m => m.key === "occupancy-share")).toMatchObject({ current: 0, previous: null });
 });
+
+it("K82 blocks ambiguous filters and a stale export after the summary changes", async () => {
+  vi.stubGlobal("React", React);
+  const html = renderToStaticMarkup(await AdminReportsPage({ searchParams: Promise.resolve({
+    fran: snapshot.from, till: snapshot.to, typ: "APARTMENT", jamfor: "ingen", fastighet: "property",
+  }) }));
+  const url = "https://app.example.invalid" + html.match(/href="(\/admin\/rapporter\/export\?[^"]+)"/)![1].replaceAll("&amp;", "&");
+  expect((await GET(new Request(url))).status).toBe(200);
+  expect((await GET(new Request(url + "&typ=OFFICE"))).status).toBe(400);
+  mocks.snapshot.mockResolvedValue({ ...snapshot, groups: [] });
+  expect((await GET(new Request(url))).status).toBe(409);
+  expect(mocks.audit).toHaveBeenCalledTimes(1);
+});

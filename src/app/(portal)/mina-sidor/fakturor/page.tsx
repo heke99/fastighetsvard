@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, payableInvoice, invoiceBalance, unpaidInvoiceTotals } from "@/lib/invoice-money";
 import { InvoiceStatusBadge } from "@/components/StatusBadges";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
-import { parsePortalInvoiceFilters } from "@/lib/portal-invoice-filters";
+import { invoiceQuery, parsePortalInvoiceFilters } from "@/lib/portal-invoice-filters";
 import { InvoiceBulkDownload } from "./InvoiceBulkDownload";
 import styles from "./InvoiceTable.module.css";
 import { listMyInvoiceHistoryPage, UNPAID_INVOICE_STATUSES } from "@/lib/repositories/portal-records";
@@ -21,7 +21,8 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const page = parseAdminPage(params.sida);
   const filters = parsePortalInvoiceFilters(params);
-  const query = { status: filters.status, ...(filters.year ? { ar: filters.year } : {}), ...(filters.month ? { manad: filters.month } : {}) };
+  const query = invoiceQuery(filters);
+  const selection = new URLSearchParams(invoiceQuery(filters, page)).toString();
   const { items: invoices, total } = await listMyInvoiceHistoryPage(user.personId, page, filters);
 
   const availablePdfs = await listAvailableOwnedInvoicePdfIds(user.organizationId,
@@ -57,7 +58,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
       </header>
 
       <nav className="flex flex-wrap gap-2" aria-label="Fakturastatus">{[["all", "Alla fakturor"], ["unpaid", "Obetalda"], ["paid", "Betalda"]].map(([value, label]) => <Link key={value} href={`?${new URLSearchParams({ ...query, status: value })}`} className={filters.status === value ? "btn-primary" : "btn-secondary"} aria-current={filters.status === value ? "page" : undefined}>{label}</Link>)}</nav>
-      <QueryForm className="card flex flex-wrap items-end gap-3 p-4">
+      <QueryForm key={JSON.stringify(params)} className="card flex flex-wrap items-end gap-3 p-4">
         <input type="hidden" name="status" value={filters.status} />
         <div className="w-full min-w-0 sm:w-auto"><label htmlFor="invoice-year" className="label">Fakturaår</label><input id="invoice-year" name="ar" type="number" min="1900" max="9998" step="1" defaultValue={filters.year} placeholder="Alla år" className="input" /></div>
         <div className="w-full min-w-0 sm:w-auto"><label htmlFor="invoice-month" className="label">Fakturamånad</label><select id="invoice-month" name="manad" defaultValue={filters.month} className="input" aria-describedby="invoice-date-help"><option value="">Hela året</option>{Array.from({ length: 12 }, (_, index) => <option key={index} value={String(index + 1).padStart(2, "0")}>{new Intl.DateTimeFormat("sv-SE", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, index, 1)))}</option>)}</select></div>
@@ -80,7 +81,7 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
           {total ? "Inga fakturor på denna sida." : filters.status !== "all" || filters.year ? "Inga fakturor matchar detta urval." : "Inga fakturor att visa ännu."}
         </div>
       ) : (
-        <InvoiceBulkDownload><div className={`card overflow-x-auto ${styles.frame}`}>
+        <InvoiceBulkDownload key={JSON.stringify([selection, [...availablePdfs].sort()])}><div className={`card overflow-x-auto ${styles.frame}`}>
           <table role="table" className={`admin-responsive-table w-full min-w-[640px] text-sm ${styles.table}`}>
             <caption className="sr-only">Dina fakturor</caption>
             <thead role="rowgroup">
@@ -96,7 +97,10 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
               </tr>
             </thead>
             <tbody role="rowgroup" className="divide-y divide-stone-100">
-              {invoices.map((inv) => (
+              {invoices.map((inv) => {
+                const remaining = invoiceBalance(inv.totalAmount, inv.paidAmount);
+                const canPay = payableInvoice(inv.status, inv.isCreditNote, remaining, UNPAID_INVOICE_STATUSES);
+                return (
                 <tr role="row" key={inv.id} className="hover:bg-stone-50">
                   <td role="cell" data-label="Välj PDF" className="px-4 py-3">{availablePdfs.has(inv.id) ? <label className="inline-flex min-h-11 w-11 items-center justify-center"><input type="checkbox" name="invoiceId" value={inv.id} className="h-5 w-5" aria-label={`Välj faktura ${inv.invoiceNumber}`} aria-describedby="bulk-invoice-help" /></label> : <span className="text-xs text-stone-600">PDF saknas</span>}</td>
                   <td role="cell" data-label="Fakturanr" className="px-4 py-3 font-medium text-stone-900">
@@ -111,16 +115,16 @@ export default async function MyInvoicesPage({ searchParams }: { searchParams: P
                   </td>
                   <td role="cell" data-label="Belopp" className="px-4 py-3 text-right">{formatInvoiceAmount(inv.totalAmount, inv.currency)}</td>
                   <td role="cell" data-label="Återstår" className="px-4 py-3 text-right font-medium">
-                    {formatInvoiceAmount(invoiceBalance(inv.totalAmount, inv.paidAmount), inv.currency)}
+                    {canPay ? formatInvoiceAmount(remaining, inv.currency) : "–"}
                   </td>
-                  <td role="cell" data-label="Status" className="px-4 py-3"><InvoiceStatusBadge status={inv.status} /></td>
+                  <td role="cell" data-label="Status" className="px-4 py-3"><InvoiceStatusBadge status={inv.status} credit={inv.isCreditNote} payable={canPay} remaining={remaining} /></td>
                   <td role="cell" className="px-4 py-3 text-right">
-                    <Link href={`/mina-sidor/fakturor/${inv.id}`} className="btn-secondary min-h-11">
+                    <Link href={`/mina-sidor/fakturor/${inv.id}?${selection}`} className="btn-secondary min-h-11">
                       Visa faktura
                     </Link>
                   </td>
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
         </div></InvoiceBulkDownload>
