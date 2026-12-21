@@ -30,3 +30,21 @@ it("fails closed on database authorization errors and never substitutes status c
   mocks.rpc.mockResolvedValue({ data: null, error: null });
   await expect(getRentalOccupancy()).rejects.toThrow("Avtalsbeläggningen kunde inte hämtas");
 });
+
+it("retries a transient read once with unchanged scope and time", async () => {
+  const summary = { referenceDay: "2026-07-01", eligible: 4, occupied: 2, available: 1, vacant: 1, property: null, unitType: null };
+  mocks.rpc.mockResolvedValueOnce({ status: 0, error: { code: "" }, data: null })
+    .mockResolvedValueOnce({ status: 200, error: null, data: summary });
+  expect(await getRentalOccupancy()).toEqual(summary);
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
+});
+
+it("never retries a denial and stops after two empty responses", async () => {
+  mocks.rpc.mockResolvedValue({ status: 403, error: { code: "42501" }, data: null });
+  await expect(getRentalOccupancy()).rejects.toThrow();
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  mocks.rpc.mockClear().mockResolvedValue({ status: 200, error: null, data: null });
+  await expect(getRentalOccupancy()).rejects.toThrow();
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
