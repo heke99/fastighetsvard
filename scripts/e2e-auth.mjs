@@ -1066,6 +1066,12 @@ async function verifyRoleWorkspaces() {
       assert.ok(assignment, slug);
       try {
         const contractor = slug === "contractor";
+        if (contractor) {
+          runFixtureSql(`WITH fixture AS (
+            INSERT INTO public."Supplier" ("organizationId",name)
+            SELECT "organizationId",'Workspace fixture' FROM public."User" WHERE id=${userId} RETURNING id
+          ) UPDATE public."User" SET "supplierId"=fixture.id FROM fixture WHERE "User".id=${userId}`);
+        }
         await page.goto(app + (contractor ? "/entreprenor" : "/admin"));
         await page.getByRole("heading", { name: contractor ? "Mina arbetsorder" : "Översikt", exact: true }).first().waitFor();
         const canRead = editors.includes(slug) || slug === "customer-service";
