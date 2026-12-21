@@ -8,7 +8,19 @@ import { listInternalTransfers, type InternalTransferCase } from "@/lib/reposito
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), user: vi.fn(), staff: vi.fn(), permission: vi.fn(), revalidate: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({
+  rpc(name: string, args: unknown) {
+    const result = mocks.rpc(name, args);
+    if (name !== "current_admin_internal_transfers") return result;
+    return { retry: (enabled: boolean) => {
+      expect(enabled).toBe(false);
+      return { abortSignal: (signal: AbortSignal) => {
+        expect(signal).toBeInstanceOf(AbortSignal);
+        return result;
+      } };
+    } };
+  },
+}) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user, requireStaff: mocks.staff, requirePermission: mocks.permission }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error("redirect:" + path); } }));
@@ -136,4 +148,48 @@ describe("FAD-196 rendered handler states", () => {
     await expect(listInternalTransfers(1, 50)).rejects.toThrow("uppgifter kunde inte bekräftas");
     expect(mocks.rpc).toHaveBeenCalledWith("current_admin_internal_transfers", { p_offset: 0, p_limit: 50 });
   });
+});
+
+describe("F78 transfer read recovery", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each([[503, ""], [500, "57014"], [504, "PGRST003"], [0, ""]] as const)(
+    "retries only the read after a committed transfer (%i, %s)", async (status, code) => {
+      const confirmed = { ...plannedCase, status: "CONFIRMED", terminationId: "termination" };
+      mocks.rpc.mockResolvedValueOnce({ data: receipt(), error: null })
+        .mockResolvedValueOnce({ status, error: { code, message: "private details" } })
+        .mockResolvedValueOnce({ data: { items: [confirmed], total: 1 }, error: null });
+      expect(await runInternalTransferAction({ status: "idle" }, form())).toMatchObject({ status: "success" });
+      const read = listInternalTransfers(2, 25);
+      await vi.advanceTimersByTimeAsync(150);
+      expect(await read).toEqual({ items: [confirmed], total: 1 });
+      expect(mocks.rpc.mock.calls.slice(1)).toEqual(Array(2).fill([
+        "current_admin_internal_transfers", { p_offset: 25, p_limit: 25 },
+      ]));
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain("private details");
+    }
+  );
+
+  it("stops after two failed reads and never returns an empty receipt", async () => {
+    mocks.rpc.mockResolvedValue({ status: 502, error: { code: "", message: "Bad Gateway" } });
+    const check = expect(listInternalTransfers(1, 50)).rejects.toThrow("kunde inte hämtas");
+    await vi.advanceTimersByTimeAsync(500);
+    await check;
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([[401, "PGRST301"], [403, "42501"], [409, "PT409"], [400, "22023"]] as const)(
+    "does not retry rejected reads (%i, %s)", async (status, code) => {
+      mocks.rpc.mockResolvedValue({ status, error: { code, message: "denied" } });
+      await expect(listInternalTransfers(1, 50)).rejects.toThrow("kunde inte hämtas");
+      expect(mocks.rpc).toHaveBeenCalledOnce();
+    }
+  );
 });

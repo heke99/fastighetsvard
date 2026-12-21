@@ -40,6 +40,7 @@ export function NewListingChoices({ units, initialUnitId, initialRent, initialTi
       try {
         const response = await fetch(`/admin/annonser/objektsok?${new URLSearchParams({ q: query, sida: String(page) })}`, { signal: controller.signal, cache: "no-store" });
         const data = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok || !Array.isArray(data.items)) throw new Error(data.error ?? "Objekten kunde inte hämtas.");
         setResults(data.items); setTotal(data.total);
       } catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Sökningen kunde inte slutföras."); }
