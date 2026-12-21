@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import path from "path";
 
 export default defineConfig({
@@ -12,6 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    exclude: [...configDefaults.exclude, "scripts/verify-release-candidate.test.mjs", "scripts/tests/*.node.mjs"],
     fileParallelism: false,
     testTimeout: 30000,
     env: {

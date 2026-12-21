@@ -93,3 +93,9 @@ Historical source checkpoints are preserved in
 
 Supersedes the interim 33-item checkpoint for this branch. 68 local changes across seven stages, including ten in G. See a-review.md through g-review.md for scope and residual checks. Combined lint and typecheck passed, 1706 tests passed in 178 files. PostgreSQL 17 applied 220 migrations with local Auth and Storage substitutes, 85 SQL suites and two multi-session checks passed. Browser checks cover isolated components with synthetic services. No remote release or live edits.
 Next production build passed with a temporary single CPU, webpack worker, memory optimizations and disabled webpack cache. Used existing assets without prebuild. Original configuration restored.
+
+## K01–K119 · start vid 3b5f2ae
+Se k-register.md. K78 reproducerades med Node 22.16.0 och npm 10.9.2.
+Vitest hittade inga egna testfall i Nodes releasefil. npm test kör nu båda
+Node-sviterna (10 godkända fall) följt av Vitest. CI kör samma kommando.
+Följ upp hela körningen och fyra GitHub-jobb på aktuell revision före merge.
