@@ -21,11 +21,22 @@ export function ProfileForm({
     city: string;
   };
 }) {
-  const [dirty, setDirty] = useState(false);
+  const [baseline, setBaseline] = useState(initial);
+  const [refreshed, setRefreshed] = useState(false);
   const [values, setValues] = useState(initial);
+  const dirty = Object.keys(values).some(key => values[key as keyof typeof values] !== baseline[key as keyof typeof baseline]);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [state, formAction, pending] = useActionState(async (previous: ProfileFormState, form: FormData): Promise<ProfileFormState> => {
-    try { const result = await updateProfileAction(previous, form); if (result.status === "success") setDirty(false); return result; }
+    try {
+      setRefreshed(false);
+      const result = await updateProfileAction(previous, form);
+      if (result.status === "success") {
+        const saved = { ...values, ...result.profile };
+        setValues(saved);
+        setBaseline(saved);
+      }
+      return result;
+    }
     catch { return { status: "error", message: "Sparningen kunde inte bekräftas. Dina uppgifter finns kvar i formuläret. Försök igen." }; }
   }, initialState);
   useEffect(() => { if (state.status === "error") errorSummary.current?.focus(); }, [state]);
@@ -43,14 +54,22 @@ export function ProfileForm({
 
   return (
     <><UnsavedChangesGuard dirty={dirty} busy={pending}/>
-    <form onChange={() => setDirty(true)} ref={preserveControlledForm} action={formAction} className="card space-y-4 p-6" noValidate aria-busy={pending}>
-      {state.status === "error" && (
+    <form ref={preserveControlledForm} action={formAction} className="card space-y-4 p-6" noValidate aria-busy={pending}>
+      <input type="hidden" name="original" value={JSON.stringify({ ...baseline, email: undefined })} />
+      {dirty && <p role="status" className="text-sm">Osparade ändringar</p>}
+      {state.status === "error" && !refreshed && (
         <div ref={errorSummary} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
           {state.message}
+          {state.conflict && state.profile && <button type="button" className="btn-secondary mt-2" onClick={() => {
+            const latest = { ...baseline, ...state.profile };
+            setBaseline(latest);
+            setValues(latest);
+            setRefreshed(true);
+          }}>Läs in sparade uppgifter och släng mina ändringar</button>}
         </div>
       )}
       <SessionRecoveryNotice message={state.message}/>
-      {state.status === "success" && (
+      {state.status === "success" && !dirty && (
         <div role="status" className="rounded-lg bg-brand-50 p-3 text-sm font-medium text-brand-800">
           Dina uppgifter är sparade.
         </div>

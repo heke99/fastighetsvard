@@ -1,4 +1,6 @@
 import "server-only";
+import { reserveMaintenanceUpload, cleanupMaintenanceUploads } from "./maintenance-upload-recovery";
+import { validateListingImage } from "@/lib/listing-image-variants";
 import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -63,6 +65,7 @@ export async function cleanupMaintenanceStaging() {
     removed += deleted?.length ?? 0;
     if (expired.length < batchSize || !deleted?.length) break;
   }
+  await cleanupMaintenanceUploads();
   return { removed };
 }
 
@@ -147,9 +150,11 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
         const detectedType = buffer.subarray(0, 5).toString("ascii") === "%PDF-"
           ? "application/pdf" : detectImageMimeType(buffer);
         if (detectedType !== claim.type) throw new Error("Bilagan har fel filtyp.");
+        if (claim.type !== "application/pdf" && !await validateListingImage(buffer)) throw new Error("Bilden kunde inte läsas. Välj en annan fil.");
         const digest = createHash("sha256").update(buffer).digest("hex");
         if (claim.sha256 && digest !== claim.sha256) throw new Error("Bilagan har ändrats. Välj filen igen.");
         const storageKey = `${input.organizationId}/${input.personId}/${input.requestId}/${claim.slot}-${digest}.${MAINTENANCE_FILE_EXTENSIONS[claim.type]}`;
+        await reserveMaintenanceUpload(storageKey);
         const { error: uploadError } = await destination.upload(storageKey, buffer, {
           contentType: claim.type, upsert: true,
         });
@@ -177,7 +182,7 @@ export async function finalizeMaintenanceUploads(input: UploadScope & {
             .select("storageKey,sha256").eq("id", documentId).eq("organizationId", input.organizationId)
             .eq("personId", input.personId).eq("maintenanceRequestId", input.requestId).maybeSingle();
           if (winnerError || !winner) throw winnerError ?? new Error("Bilagan kunde inte verifieras.");
-          if (winner.storageKey !== storageKey) await destination.remove([storageKey]);
+          // An unadopted key remains in the recovery queue for a fenced, reference-checked cleanup.
           if (winner.sha256 !== digest) throw new Error("En annan bilaga hann sparas på platsen. Försök igen.");
         }
       }

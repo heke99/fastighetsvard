@@ -58,13 +58,16 @@ BEGIN
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth_id)::text, true);
 
   SET LOCAL ROLE authenticated;
-  IF public.delete_listing_media_once(v_prefix || '-media-b') THEN
+  IF public.delete_listing_media_once(v_prefix || '-media-b', ARRAY[v_prefix || '-media-b']) THEN
     RAISE EXCEPTION 'media removal escaped the assigned property';
   END IF;
-  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+  IF public.delete_listing_media_once(v_prefix || '-media-a', ARRAY[v_prefix || '-stale']) THEN
+    RAISE EXCEPTION 'Stale media order allowed removal';
+  END IF;
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a', ARRAY[v_prefix || '-media-a']) THEN
     RAISE EXCEPTION 'media removal did not return a receipt';
   END IF;
-  IF NOT public.delete_listing_media_once(v_prefix || '-media-a') THEN
+  IF NOT public.delete_listing_media_once(v_prefix || '-media-a', ARRAY[v_prefix || '-media-a']) THEN
     RAISE EXCEPTION 'retry after a committed media removal did not return the same receipt';
   END IF;
   RESET ROLE;

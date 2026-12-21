@@ -9,7 +9,7 @@ import { readWorkspaceUserLabels } from "@/lib/repositories/workspace-user-label
 import { ACTIVE_WORK_ORDER_STATUSES, SCHEDULED_WORK_ORDER_STATUSES, NEW_WORK_ORDER_STATUSES, COMPLETED_WORK_ORDER_STATUSES, workspaceRecordId, type WorkOrderFilters } from "@/lib/work-order-workspace";
 
 type Row = Record<string, any>;
-const COLUMNS = "id,organizationId,requestId,supplierId,assigneeUserId,orderNumber,status,priority,title,description,accessInfo,scheduledAt,completedAt,timeReported,materialsUsed,cost,notes,invoiceReference,invoiceReferenceMissing,approvedAt,createdAt,updatedAt";
+const COLUMNS = "id,organizationId,requestId,supplierId,assigneeUserId,orderNumber,status,reviewVersion,priority,title,description,accessInfo,scheduledAt,completedAt,timeReported,materialsUsed,cost,notes,invoiceReference,invoiceReferenceMissing,approvedAt,createdAt,updatedAt";
 const escapeSearch = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
 async function context(contractor: boolean) {

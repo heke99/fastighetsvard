@@ -11,7 +11,7 @@ export class StaffMessageError extends Error {
 }
 
 function fail(error: { code?: string; message?: string }): never {
-  if (error.code === "PT409") throw new StaffMessageError("Mottagarna har ändrats sedan förhandsgranskningen. Granska mottagarna på nytt innan du skickar.", true);
+  if (error.code === "PT409") throw new StaffMessageError("Meddelandet eller mottagarna har ändrats sedan förhandsgranskningen. Granska utskicket på nytt innan du skickar.", true);
   if (error.code === "42501") throw new StaffMessageError("Behörighet saknas. Logga in igen om sessionen har gått ut.", true);
   if (error.code === "P0002") throw new StaffMessageError("Fastigheten eller byggnaden är inte tillgänglig. Välj målgruppen igen.", true);
   if (error.message?.includes("staff_message_no_recipients")) throw new StaffMessageError("Det finns inga aktuella mottagare för utskicket.", true);
@@ -49,7 +49,7 @@ export async function previewStaffMessage(draft: StaffMessageDraft, recipientPag
   await requirePermission("messages", "create");
   const client = await createServerSupabaseClient();
   const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important, p_page: recipientPage,
-    ...(draft.buildingId ? { p_building_id: draft.buildingId } : {}) });
+    p_building_id: draft.buildingId ?? null, p_subject: draft.subject, p_body: draft.body });
   if (result.error) fail(result.error);
   return { ...result.data, draft } as StaffMessagePreview;
 }

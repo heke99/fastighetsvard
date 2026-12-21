@@ -15,7 +15,7 @@ export default async function NewExistingTenantPage() {
     redirect("/admin");
   }
 
-  // Objekt utan aktivt avtal kan kopplas till befintlig hyresgäst.
+  // The write command rechecks exact overlap and current status under lock.
   const units = await contractUnitChoices();
 
   return (
@@ -28,13 +28,17 @@ export default async function NewExistingTenantPage() {
         <p className="mt-1 text-stone-500">
           Registrera ett redan pågående hyresförhållande i efterhand. Personen matchas
           automatiskt mot befintliga personer via e-post eller personnummer
-          (dubblettkontroll). Objektet markeras som uthyrt och avtalet blir aktivt.
+          (dubblettkontroll). Endast uthyrningsbara objekttyper visas. Pågående och framtida
+          bindande avtal, även påbörjad signering, utesluter objektet här. Äldre perioder
+          kontrolleras när avtalet sparas. Spärrade objekt, försäljning, renovering och
+          arkivering kräver manuell kontroll. En befintlig persons e-postadress ändras
+          inte automatiskt.
         </p>
       </header>
 
       {units.total === 0 ? (
         <div className="card p-8 text-center text-stone-500">
-          Alla objekt har redan aktiva avtal. Skapa först ett objekt under{" "}
+          Inga valbara objekt hittades. Kontrollera status och avtalsperiod under{" "}
           <Link href="/admin/objekt" className="font-medium text-brand-700 underline">Objekt</Link>.
         </div>
       ) : (

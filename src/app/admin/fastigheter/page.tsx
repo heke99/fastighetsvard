@@ -14,7 +14,7 @@ import { NotesPanel } from "@/components/admin/NotesPanel";
 import { deletePropertyAction } from "../actions";
 import { listAdminProperties } from "@/lib/repositories/admin-records";
 import { listNotesPage } from "@/lib/repositories/notes";
-import { listingFileAccept } from "@/lib/listing-file-conversion";
+import { PropertyPhotoInput } from "@/components/admin/PropertyPhotoForm";
 
 export const metadata = { title: "Admin – Fastigheter" };
 
@@ -75,7 +75,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
                         <EditTextField id={`emergency-phone-${p.id}`} name="emergencyPhone" label="Akutnummer" value={p.emergencyPhone} />
                         <label className="block">
                           <span className="label">Ladda upp fastighetsfoto</span>
-                          <input className="input" type="file" name="photoFile" accept={listingFileAccept("IMAGE")} aria-describedby={`photo-help-${p.id}`} />
+                          <PropertyPhotoInput propertyId={p.id} />
                         </label>
                         <p id={`photo-help-${p.id}`} className="text-xs text-stone-600">Högst 15 MB. Bilder över 4 MB förminskas före uppladdning. HEIC stöds när webbläsaren kan läsa formatet.</p>
                         <EditTextField id={`photo-${p.id}`} name="photoUrl" label="Befintligt foto eller HTTPS-adress" value={p.photoUrl} />

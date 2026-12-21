@@ -35,7 +35,9 @@ export default async function MyContractsPage() {
             const source = signingSources.get(contract.id);
             const pendingMySignature = ["SENT_FOR_SIGNING","PARTIALLY_SIGNED"].includes(contract.status) &&
               contract.parties?.some((party: { personId: string; signedAt?: string | null; requiredSignature?: boolean }) => party.personId === user.personId && !party.signedAt && party.requiredSignature !== false);
-            const needsMySignature = source?.canSign === true;
+            const optionalSignature = contract.parties?.some((party: { personId: string; signedAt?: string | null; requiredSignature?: boolean }) =>
+              party.personId === user.personId && !party.signedAt && party.requiredSignature === false);
+            const needsMySignature = !optionalSignature && source?.canSign === true;
             return (
               <li key={contract.id} className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -53,6 +55,7 @@ export default async function MyContractsPage() {
                   <Link href={`/mina-sidor/avtal/${contract.id}${needsMySignature ? "#signera" : ""}`} className={needsMySignature ? "btn-primary" : "btn-secondary"}>
                     {needsMySignature ? "Signera" : "Visa"}
                   </Link>
+                  {optionalSignature && <p className="basis-full text-sm text-stone-600">Din underskrift behövs inte.</p>}
                   {pendingMySignature && !needsMySignature && <p className="basis-full text-sm text-stone-600">{source ? "Signering är inte tillgänglig. Kontakta uthyraren för nästa steg." : "Vi väntar på att uthyraren ska lägga till avtalsdokumentet."}</p>}
                   {!needsMySignature && source && (
                     <Link href={`/mina-sidor/avtal/${contract.id}#signera`} className="inline-flex min-h-11 min-w-11 items-center text-sm text-brand-700 underline">

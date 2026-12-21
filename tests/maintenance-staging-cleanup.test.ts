@@ -3,7 +3,7 @@ import { cleanupMaintenanceStaging } from "@/lib/repositories/maintenance-files"
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), list: vi.fn(), remove: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ storage: { from: mocks.from } }) }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({lt: () => ({ order: () => ({limit: async () => ({data:[]})}) })}) }), storage: { from: mocks.from } }) }));
 
 it("drains multiple expired batches and preserves recent attachments in staging", async () => {
   const old = new Date(Date.now() - 4 * 3_600_000).toISOString();

@@ -4,7 +4,7 @@ import { propertyScopeForPermission } from "@/lib/permissions";
 import { listingTargetInScope } from "@/lib/repositories/operational-property";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LISTING_IMAGE_WIDTHS } from "@/lib/listing-image";
-import { ListingImageBusyError, listingImageVariant, readListingImageBytes } from "@/lib/listing-image-variants";
+import { ListingImageBusyError, listingImageVariant, publishedPhoto, readListingImageBytes } from "@/lib/listing-image-variants";
 
 const responseHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "application/pdf"]);
@@ -50,7 +50,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       return new Response(new Uint8Array(bytes), { headers: { ...responseHeaders, "Content-Type": "image/webp", "Content-Length": String(bytes.length) } });
     }
     const { response, type } = await source();
-    return new Response(response.body, {
+    const body = type === "application/pdf" ? response.body : await publishedPhoto(await readListingImageBytes(response), type);
+    return new Response(body, {
       headers: {
         ...responseHeaders,
         "Content-Type": type,

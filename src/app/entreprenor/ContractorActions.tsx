@@ -4,6 +4,6 @@ import { WorkOrderActions, type SavedWorkReport } from "@/components/admin/WorkO
 import type { WorkOrderStatus } from "@/lib/database-types";
 import { contractorWorkOrderAction } from "./actions";
 
-export function ContractorWorkOrderActions({ workOrderId, status, scheduledAt, report }: { workOrderId: string; status: WorkOrderStatus; scheduledAt?: string | null; report?: SavedWorkReport }) {
-  return <WorkOrderActions id={workOrderId} status={status} scheduledAt={scheduledAt} report={report} action={contractorWorkOrderAction} contractor />;
+export function ContractorWorkOrderActions({ workOrderId, status, scheduledAt, reviewVersion, report }: { workOrderId: string; status: WorkOrderStatus; scheduledAt?: string | null; reviewVersion?: number; report?: SavedWorkReport }) {
+  return <WorkOrderActions id={workOrderId} status={status} scheduledAt={scheduledAt} reviewVersion={reviewVersion} report={report} action={contractorWorkOrderAction} contractor />;
 }

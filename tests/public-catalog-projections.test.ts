@@ -89,3 +89,19 @@ it("does not retry a permission error or assume there is no active lease", async
   await expect(getCurrentActiveTenancy()).rejects.toThrow("42501");
   expect(rpc).toHaveBeenCalledOnce();
 });
+
+it("F01 matches whole literal city names before paging and deduplicates the menu", async () => {
+  const { listPublishedCities } = await import("@/lib/repositories/public-catalog");
+  const query = {
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+    regexIMatch: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockResolvedValue({ data: [], count: 0, error: null }),
+    data: [{ city: " boxholm " }, { city: "Boxholm" }, { city: "  " }, { city: null }],
+    error: null,
+  };
+  from.mockReturnValue(query);
+  await searchPublicListings({ city: "  A.B (C) ", page: 1 });
+  expect(query.regexIMatch).toHaveBeenCalledWith("city", String.raw`^[[:space:]]*A\.B \(C\)[[:space:]]*$`);
+  expect(query.regexIMatch.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+  expect(await listPublishedCities()).toEqual(["Boxholm"]);
+});

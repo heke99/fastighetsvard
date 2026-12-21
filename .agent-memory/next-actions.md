@@ -1,5 +1,7 @@
 # Next actions — 2026-12-01
 
+Local follow-up (2026-12-20) — see [flow remediation](flow-remediation-20261220.md) for branch-only changes, release limitations and next work.
+
 1. PR #68 is live after all four main checks and alias/smoke readback. Do not
    repeat that release; its final main SHA is f36ec8aaf295ee46ac2946fed553098cec3dde53.
 2. PR #69 is merged as bdca7b375013d033f2d279e2fd225bf1e82956c3 after all four
@@ -26,3 +28,7 @@
 Delivery is already authorized. Historical actions are preserved in
 `archive/next-actions-before-completion-20261201.md` and must not restart old
 releases, reapply their migrations or overwrite current Auth/SMTP settings.
+
+## 2026-12-20 · A–G after local integration
+
+Compare with current main and test the 13 migrations since 154a866 on an isolated Supabase copy. Verify auth, Storage, worker retries, mail delivery, debit totals and navigation with real test roles before release. Confirm F58 manual review for blocked rows. Audit legacy data separately. H and I remain outside this checkpoint.

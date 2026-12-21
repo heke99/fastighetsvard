@@ -11,6 +11,7 @@ import { formatInvoiceAmount, invoiceBalance, unpaidInvoiceTotals } from "@/lib/
 import { invitationPresentation } from "@/lib/invitation-status";
 import { getAdminPersonDetail } from "@/lib/repositories/admin-records";
 import { listNotesPage } from "@/lib/repositories/notes";
+import { confirmTenantEmailAction } from "../email-actions";
 import { sendInvitationFormAction } from "../../actions";
 
 export const metadata = { title: "Admin – Personkort" };
@@ -58,6 +59,15 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
         <p className="font-medium">{account ? account.isActive ? account.emailVerifiedAt ? "Aktivt konto · e-post verifierad" : "Konto skapat · e-post väntar på verifiering" : "Avstängt konto" : "Inget inloggningskonto"}</p>
         {account?.lastLoginAt && <p className="text-sm text-stone-600">Senast inloggad {date(account.lastLoginAt)}.</p>}
         {invitationState.label && <p className="text-sm text-stone-600">{invitationState.label}{invitation?.expiresAt ? ` · giltig till ${date(invitation.expiresAt)}` : ""}.</p>}
+        {!account && canUpdate && !person.email && !person.protectedIdentity && roleLabels.length > 0 && detail.roles.some(role => role.role === "TENANT") && (
+          <ActionForm action={confirmTenantEmailAction} submitLabel="Spara bekräftad kontaktadress">
+            <input type="hidden" name="personId" value={id} />
+            <label className="label">Saknad e-postadress<input className="input" type="email" name="email" required maxLength={254} /></label>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required />
+              Jag har kontrollerat att adressen tillhör hyresgästen. Inbjudan skickas separat.
+            </label>
+          </ActionForm>
+        )}
         {!account && (canUpdate && person.email ? <ActionForm action={sendInvitationFormAction} initialOperationId={randomUUID()} submitLabel={invitationState.hasHistory ? "Skicka ny inbjudan" : "Bjud in till Mina sidor"}><input type="hidden" name="personId" value={id}/><p className="text-sm text-stone-600">Inbjudan skickas till den registrerade e-postadressen. Den tidigare länken gäller tills e-postleverantören har accepterat utskicket och länkbytet har sparats.</p></ActionForm> : <p className="text-sm text-stone-600">{!person.email ? "En e-postadress behövs för att bjuda in personen." : "Du har läsbehörighet. En behörig kollega kan skicka inbjudan."}</p>)}
       </section>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

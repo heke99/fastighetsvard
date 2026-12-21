@@ -99,7 +99,10 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
   useEffect(() => { if (state.status === "error" || renewalError) feedback.current?.focus(); }, [state, renewalError]);
   const [commonArea, setCommonArea] = useState("no");
   const [values, setValues] = useState<Record<string,string>>({});
-  const set = (name:string,value:string) => setValues(previous=>({...previous,[name]:value}));
+  const set = (name:string,value:string) => setValues(previous=>({
+    ...previous, [name]:value,
+    ...(["city", "address", "apartmentNumber"].includes(name) ? { masterKey: "" } : {}),
+  }));
   const error = (name:string) => state.fields?.[name] ? <p id={"err-"+name} className="text-sm text-red-700">{state.fields[name]}</p> : null;
   const input = (name:string,label:string,opts:React.InputHTMLAttributes<HTMLInputElement>={}) => <div><label className="label" htmlFor={name}>{label}</label><input id={name} name={name} className="input" {...opts} value={values[name]??""} onChange={e=>set(name,e.target.value)} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined}/>{error(name)}</div>;
   const textarea = (name:string,label:string,required:boolean,maxLength:number) => <div><label className="label" htmlFor={name}>{label}</label><textarea id={name} name={name} className="input min-h-32" rows={5} required={required} maxLength={maxLength} value={values[name]??""} onChange={e=>set(name,e.target.value)} aria-invalid={!!state.fields?.[name]} aria-describedby={state.fields?.[name]?"err-"+name:undefined}/>{error(name)}</div>;
@@ -110,6 +113,10 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
     <UnsavedChangesGuard dirty={dirty} busy={submitting} />
     <input type="hidden" name="operationId" value={recovery?.id ?? operationId}/><div className="hidden" aria-hidden="true"><label htmlFor="website">Webbplats (lämnas tom)</label><input id="website" name="website" tabIndex={-1} autoComplete="off" defaultValue=""/></div>
     {(renewalError || state.status === "error") && <p ref={feedback} tabIndex={-1} role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{renewalError || state.message}</p>}
+    {kind === "interest" && state.fields?.listingSlug && <div className="flex flex-wrap gap-3">
+      <Link href="/lediga-bostader" className="btn-secondary">Se lediga bostäder</Link>
+      <Link href="/intresseanmalan" className="btn-secondary">Lämna en allmän intresseanmälan</Link>
+    </div>}
     {checking && <p role="status">Kontrollerar tidigare inskick …</p>}
     {recovered?.status === "error" && <p role="alert">{recovered.message}</p>}
     {recovery && recovered?.status === "idle" && <p role="status">Vi hittade ingen kvittens. Fyll i samma uppgifter om du vill försöka igen.</p>}
@@ -120,9 +127,9 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
     {kind==="maintenance" ? <>
       {input("address","Gatuadress *",{required:true,maxLength:200,autoComplete:"street-address"})}
       {input("city","Ort *",{required:true,maxLength:100,autoComplete:"address-level2"})}
-      <fieldset aria-describedby={state.fields?.commonArea ? "err-commonArea" : undefined}><legend className="label">Var finns felet?</legend><div className="flex flex-wrap gap-4">{[["no","Lägenhet eller lokal"],["yes","Gemensamt utrymme"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input type="radio" name="commonArea" value={value} checked={commonArea===value} onChange={()=>setCommonArea(value)}/>{label}</label>)}</div>{error("commonArea")}</fieldset>
+      <fieldset aria-describedby={state.fields?.commonArea ? "err-commonArea" : undefined}><legend className="label">Var finns felet?</legend><div className="flex flex-wrap gap-4">{[["no","Lägenhet eller lokal"],["yes","Gemensamt utrymme"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input type="radio" name="commonArea" value={value} checked={commonArea===value} onChange={()=>{setCommonArea(value);set("masterKey","");}}/>{label}</label>)}</div>{error("commonArea")}</fieldset>
       {commonArea==="no"?input("apartmentNumber","Lägenhets- eller objektnummer *",{required:true,maxLength:40}):<input type="hidden" name="apartmentNumber" value=""/>}
-      <fieldset aria-describedby={state.fields?.masterKey ? "err-masterKey" : undefined}><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>
+      {commonArea==="no" && <fieldset aria-describedby={state.fields?.masterKey ? "err-masterKey" : undefined}><legend className="label">Får vi använda huvudnyckel för detta ärende? *</legend>{[["yes","Ja"],["no","Nej"]].map(([value,label])=><label className="flex min-h-11 items-center gap-2" key={value}><input required type="radio" name="masterKey" value={value} checked={values.masterKey===value} onChange={()=>set("masterKey",value)}/>{label}</label>)}{error("masterKey")}</fieldset>}
       {textarea("description","Beskriv vad som är fel *",true,4000)}
     </>:<>
       <input type="hidden" name="listingSlug" value={listingSlug}/>

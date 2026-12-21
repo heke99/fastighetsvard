@@ -60,6 +60,7 @@ async function convertHeic(file: File, maxBytes = LISTING_MEDIA_MAX_BYTES): Prom
 }
 
 export async function preparePropertyPhoto(file: File): Promise<File> {
+  if (!file.size) throw new Error("Fastighetsfotot är tomt. Välj en annan bild.");
   if (file.size > LISTING_MEDIA_MAX_BYTES) throw new Error("Välj ett fastighetsfoto på högst 15 MB.");
   if (isHeic(file)) return convertHeic(file, PROPERTY_PHOTO_MAX_BYTES);
   if (file.size <= PROPERTY_PHOTO_MAX_BYTES) return file;

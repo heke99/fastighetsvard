@@ -42,7 +42,11 @@ it("FAD-092: provisional and cancelled termination dates cannot look confirmed; 
   expect(page).toContain("Föreslaget – ej bekräftat");
   expect(page).toContain("Återtagen – inte gällande");
   const now=Date.parse("2026-11-30T12:00:00Z");
-  expect(isTerminationDue("2026-11-30T12:00:00+00:00",now)).toBe(true);
+  expect(isTerminationDue("2026-11-30T12:00:00+00:00",now)).toBe(false);
+  for (const [lastDay, midnight] of [["2026-11-30","2026-11-30T23:00:00Z"],["2027-06-30","2027-06-30T22:00:00Z"]]) {
+    expect(isTerminationDue(lastDay, Date.parse(midnight)-1)).toBe(false);
+    expect(isTerminationDue(lastDay, Date.parse(midnight))).toBe(true);
+  }
   expect(isTerminationDue("2026-11-30T13:00:00+00:00",now)).toBe(false);
   expect(isTerminationDue("2026-02-30",now)).toBe(false);
 });

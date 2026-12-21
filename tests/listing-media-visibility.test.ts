@@ -36,7 +36,7 @@ describe("private listing images", () => {
     vi.resetAllMocks();
     mock.media.mockResolvedValue({ data: { unitId: "unit", storageKey: "org/unit/image.png" } });
     mock.createSignedUrl.mockResolvedValue({ data: { signedUrl: "https://storage.example.com/private.png?token=internal" } });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("content", { headers: { "Content-Type": "image/png" } })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC", "base64")), { headers: { "Content-Type": "image/png" } })));
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -46,7 +46,7 @@ describe("private listing images", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.has("location")).toBe(false);
-    expect(await response.text()).toBe("content");
+    expect(await sharp(Buffer.from(await response.arrayBuffer())).metadata()).toMatchObject({ width: 1, height: 1, format: "png" });
   });
 
   it("denies draft and unpublished images to anonymous visitors", async () => {

@@ -30,6 +30,8 @@ export default async function MessagesPage({ searchParams }: {
     const key = item.relatedEntityType && item.relatedEntityId ? `${item.relatedEntityType}:${item.relatedEntityId}` : "other";
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
+  const includeRead = new URLSearchParams(query);
+  includeRead.delete("olasta");
   const backQuery = new URLSearchParams({ ...query, sida: String(page) });
 
   return (
@@ -56,7 +58,7 @@ export default async function MessagesPage({ searchParams }: {
       {items.length === 0 ? (
         <div className="card p-8 text-stone-600">
           <p>{unreadOnly ? "Inga olästa meddelanden i det här urvalet." : "Inga meddelanden på den här sidan."}</p>
-          {unreadOnly && <Link className="mt-3 inline-flex min-h-11 min-w-11 items-center text-brand-700 underline" href={`?typ=${query.typ}`}>Visa även lästa</Link>}
+          {unreadOnly && <Link className="mt-3 inline-flex min-h-11 min-w-11 items-center text-brand-700 underline" href={`?${includeRead}`}>Visa även lästa</Link>}
         </div>
       ) : (
         <div className="space-y-5">

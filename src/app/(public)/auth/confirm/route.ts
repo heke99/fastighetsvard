@@ -1,6 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { authReturnHref, authReturnPath, signupReturnPath } from "@/lib/auth-return";
+import { failedEmailHref, authReturnHref, authReturnPath, signupReturnPath } from "@/lib/auth-return";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 const allowedTypes = new Set<EmailOtpType>([
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       type: rawType,
       message: error?.code ?? "missing_verified_user",
     });
-    return NextResponse.redirect(new URL(authReturnHref("/logga-in?authfel=utgangen_lank", next), url.origin));
+    return NextResponse.redirect(new URL(failedEmailHref(rawType, next, "/logga-in?authfel=utgangen_lank"), url.origin));
   }
 
   const fallback = rawType === "invite" || rawType === "recovery" ? "/aterstall-losenord" : "/mina-sidor";

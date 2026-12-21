@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SessionRecoveryNotice } from "@/components/SessionRecoveryNotice";
 import { UnsavedChangesGuard } from "@/components/ui/UnsavedChangesGuard";
-import { changeSavedSearchCategory, describeSavedSearch, normalizeSavedSearch, savedSearchReceiptId } from "@/lib/saved-search";
+import { changeSavedSearchCategory, describeSavedSearch, validSearchRange, normalizeSavedSearch, savedSearchReceiptId } from "@/lib/saved-search";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 const categories = { "/lediga-bostader": "Hyresbostäder", "/lokaler": "Lokaler", "/lediga-objekt": "Bostäder och lokaler" };
@@ -20,12 +20,17 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
   const [baseline, setBaseline] = useState(() => ({ id: search.id, updatedAt: search.updatedAt, name: search.name, criteria: normalizeSavedSearch(search.criteria) }));
   const [error, setError] = useState("");
   const normalized = normalizeSavedSearch(criteria);
+  const invalidRange = !validSearchRange(criteria);
   const dirty = name !== baseline.name || JSON.stringify(normalized) !== JSON.stringify(baseline.criteria);
   const parking = criteria.basePath === "/parkering";
   const sale = criteria.basePath === "/till-salu";
   const housing = !parking && !["/lokaler", "/lediga-objekt"].includes(criteria.basePath);
   const set = (key: string, value: string) => setCriteria(previous => key === "basePath" ? changeSavedSearchCategory(previous, value) : ({ ...previous, [key]: value }));
   async function save(navigate = true) {
+    if (!validSearchRange(criteria)) {
+      setError("Kontrollera beloppen. Lägsta belopp får inte vara högre än högsta belopp.");
+      return false;
+    }
     if (inFlight.current || !form.current?.reportValidity()) return false;
     inFlight.current = true;
     setPending(true); setError("");
@@ -51,7 +56,9 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
     finally { inFlight.current = false; setPending(false); }
   }
   function input(key: string, label: string, type = "text") {
-    return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? (key === "rooms" ? "0.5" : key === "floorMin" ? "1" : "any") : undefined} min={type === "number" && key !== "floorMin" ? (key === "rooms" ? 1 : 0) : undefined} className="input" /></div>;
+    return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type}
+      aria-invalid={invalidRange && /^(rent|price)(Min|Max)$/.test(key) || undefined}
+      aria-describedby={invalidRange && /^(rent|price)(Min|Max)$/.test(key) ? "saved-range-error" : undefined} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? (key === "rooms" ? "0.5" : key === "floorMin" ? "1" : "any") : undefined} min={type === "number" && key !== "floorMin" ? (key === "rooms" ? 1 : 0) : undefined} className="input" /></div>;
   }
   return <>
     <UnsavedChangesGuard dirty={dirty} busy={pending} save={() => save(false)} />
@@ -66,6 +73,7 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
           {input("q", "Fritext")}{input("city", "Ort")}{input("area", "Område")}
           {input(sale ? "priceMin" : "rentMin", sale ? "Pris från (kr)" : "Hyra från (kr/mån)", "number")}
           {input(sale ? "priceMax" : "rentMax", sale ? "Pris till (kr)" : "Hyra till (kr/mån)", "number")}
+          {invalidRange && <p id="saved-range-error" className="form-error">Kontrollera beloppen. Det lägsta får inte överstiga det högsta.</p>}
           {!parking && input("areaMin", "Minsta yta (m²)", "number")}
           {housing && input("rooms", "Minst antal rum", "number")}{housing && input("floorMin", "Lägsta våning", "number")}
           {input("moveIn", "Tillträde senast", "date")}

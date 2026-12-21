@@ -457,13 +457,24 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     await awaitValue(()=>runFixtureSql('SELECT rent::numeric::text FROM public."Listing" WHERE id='+q(listing)),v=>Number(v)===6250,"Updated rent persisted");
     assert.equal(runFixtureSql('SELECT description FROM public."Listing" WHERE id='+q(listing)),"Updated synthetic description with ten images.");
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    async function approveCover() {
+      const shown = editor.getByRole("img", { name: "Aktuellt omslag för publicering", exact: true });
+      await shown.waitFor();
+      assert.equal(await shown.getAttribute("src"), "/api/media/annons/" + order());
+      const confirm = editor.getByRole("checkbox", {
+        name: "Jag har granskat annonsen och vill publicera den. Jag godkänner bilden ovan som omslag.",
+        exact: true,
+      });
+      assert.equal(await confirm.isChecked(), false);
+      await confirm.check();
+    }
+    await approveCover();
     runFixtureSql('UPDATE public."Listing" SET "contactName"='+q('Samtidig ändring')+' WHERE id='+q(listing));
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await editor.getByRole("alert").filter({hasText:"Uppgifterna har ändrats av någon annan"}).waitFor();
     assert.equal(runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),"DRAFT");
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await approveCover();
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Publication persisted");
     for(const viewport of [390,1280]){
@@ -515,7 +526,7 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     console.log("FAD acceptance unpublication/access PASS: applicant denied staff editor, listing and all 10 images no longer public");
     // Republish the same actual listing and exercise the continuous leasing journey.
     await visit(staff,editPath);
-    await staff.getByLabel("Jag har granskat annonsen och vill publicera den.",{exact:true}).check();
+    await approveCover();
     await staff.getByRole("button",{name:"Publicera annons",exact:true}).click();
     await awaitValue(()=>runFixtureSql('SELECT status FROM public."Listing" WHERE id='+q(listing)),exact("PUBLISHED"),"Republication persisted");
     const {data:person,error:personError}=await admin.from("Person").select("id,organizationId").eq("email",applicant.email).single();
@@ -741,11 +752,12 @@ export async function verifyGuestMaintenanceReceipt({ app, admin, expireBeforeSu
     await page.getByLabel("Telefonnummer *", { exact: true }).fill("0701234567");
     await page.getByLabel("Gatuadress *", { exact: true }).fill("Testgatan 99");
     await page.getByLabel("Ort *", { exact: true }).fill("Teststad");
+    await page.getByRole("radio", { name: "Ja", exact: true }).check();
     await page.getByRole("radio", { name: "Gemensamt utrymme" }).check();
-    await page.getByRole("radio", { name: "Nej", exact: true }).check();
+    assert.equal(await page.locator('input[name="masterKey"]').count(), 0, "Shared spaces must discard prior consent");
     await page.getByLabel("Beskriv vad som är fel *", { exact: true }).fill("Syntetiskt fel för återhämtningsverifiering.");
     const receipt = async () => {
-      const result = await admin.from("PublicIntake").select("maintenanceRequestId").eq("operationId", operationId);
+      const result = await admin.from("PublicIntake").select("maintenanceRequestId,commonArea,requestedMasterKey,masterKeyVerified").eq("operationId", operationId);
       assert.equal(result.error, null);
       return result.data;
     };
@@ -762,6 +774,9 @@ export async function verifyGuestMaintenanceReceipt({ app, admin, expireBeforeSu
         const entries = await receipt();
         assert.equal(entries.length, 1);
         assert.ok(entries[0].maintenanceRequestId);
+        assert.equal(entries[0].commonArea, true);
+        assert.equal(entries[0].requestedMasterKey, false);
+        assert.equal(entries[0].masterKeyVerified, false);
         await route.abort();
         acknowledgeLost(entries[0]);
       } catch (error) {
@@ -783,8 +798,9 @@ export async function verifyGuestMaintenanceReceipt({ app, admin, expireBeforeSu
       assert.notEqual(saved.proof, expiredProof, "The refreshed proof was saved before the lost response");
       assert.ok(Number(saved.proof.split(".")[0]) > Date.now());
     }
-    const request = await admin.from("MaintenanceRequest").select("requestNumber").eq("id", recorded.maintenanceRequestId).single();
+    const request = await admin.from("MaintenanceRequest").select("requestNumber,masterKeyAllowed").eq("id", recorded.maintenanceRequestId).single();
     assert.equal(request.error, null);
+    assert.equal(request.data.masterKeyAllowed, false);
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Din felanmälan är registrerad.", exact: true }).waitFor();
     await page.getByText(`Referens: ${request.data.requestNumber}`, { exact: true }).waitFor();

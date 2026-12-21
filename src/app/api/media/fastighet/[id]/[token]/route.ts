@@ -1,3 +1,4 @@
+import { ListingImageBusyError, publishedPhoto } from "@/lib/listing-image-variants";
 import { getPublicProperty } from "@/lib/repositories/public-catalog";
 import { LISTING_MEDIA_MIME_TYPES } from "@/lib/listing-upload";
 import { PROPERTY_PHOTO_BUCKET, propertyPhotoId, propertyPhotoPath, propertyPhotoStorageKey, propertyPhotoToken } from "@/lib/property-photo";
@@ -26,5 +27,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .from(PROPERTY_PHOTO_BUCKET).download(propertyPhotoStorageKey(id, token));
   if (storageError || !data || !allowedTypes.has(data.type)) return missing();
 
-  return new Response(data, { headers: { ...headers, "Content-Type": data.type } });
+  try {
+    const bytes = await publishedPhoto(Buffer.from(await data.arrayBuffer()), data.type);
+    return new Response(bytes, { headers: { ...headers, "Content-Type": data.type } });
+  } catch (error) {
+    if (error instanceof ListingImageBusyError) return new Response(null, { status: 503, headers: { ...headers, "Retry-After": "1" } });
+    return missing();
+  }
 }

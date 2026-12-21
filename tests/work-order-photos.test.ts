@@ -16,12 +16,13 @@ const tables: Record<string, Record<string, unknown>[]> = {};
 const staging = new Map<string, Blob>();
 const permanent = new Map<string, Blob>();
 const upload = vi.fn(), signedUpload = vi.fn(), signDownload = vi.fn(), rpc = vi.fn();
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/P6cAAAAASUVORK5CYII=", "base64");
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC", "base64");
 
 function query(table: string) {
   const predicates: ((row: Record<string, unknown>) => boolean)[] = [];
   const result = (single: boolean) => { const rows = (tables[table] ?? []).filter(row => predicates.every(predicate => predicate(row))); return { data: single ? rows[0] ?? null : rows, error: null }; };
   const builder = {
+    upsert: async () => ({ error: null }),
     select: () => builder, order: () => builder, limit: () => builder,
     eq: (key: string, value: unknown) => { predicates.push(row => row[key] === value); return builder; },
     is: (key: string, value: unknown) => { predicates.push(row => row[key] === value); return builder; },
@@ -127,6 +128,13 @@ it("allows exact committed replay after approval while blocking new images", asy
   await finalizeWorkOrderPhotosAction({ workOrderId: "order", claims: [prepared.claim] });
   const newGrant = await prepare();
   tables.WorkOrder[0].status = "APPROVED";
+  signedUpload.mockClear();
+  const retry = await prepareWorkOrderPhotosAction({ workOrderId: "order", phase: "BEFORE",
+    files: [metadata(), { ...metadata(), sha256: "f".repeat(64) }] });
+  expect(retry).toMatchObject({ status: "ready", uploads: [{ replay: true }, null] });
+  expect(signedUpload).not.toHaveBeenCalled();
+  if (retry.status !== "ready") throw new Error("missing retry");
+  expect(await finalizeWorkOrderPhotosAction({ workOrderId: "order", claims: [retry.uploads[0]!.claim] })).toMatchObject({ status: "success" });
   expect(await finalizeWorkOrderPhotosAction({ workOrderId: "order", claims: [prepared.claim] })).toMatchObject({ status: "success" });
   tables.Document = [];
   expect(await finalizeWorkOrderPhotosAction({ workOrderId: "order", claims: [newGrant.claim] })).toMatchObject({ status: "error", savedIds: [] });

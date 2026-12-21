@@ -1,3 +1,5 @@
+import { stockholmDay } from "@/lib/stockholm-time";
+import { formatAnswer } from "@/lib/application-answers";
 import { SupplementRequestFields } from "@/components/admin/SupplementRequestFields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,28 +18,6 @@ import { isOpenOffer } from "@/lib/offer-availability";
 import { hasPermission } from "@/lib/permissions";
 
 export const metadata = { title: "Admin – Ansökningsdetaljer" };
-
-const answerLabels: Readonly<Record<string, string>> = {
-  hyresratt: "Hyresrätt",
-  bostadsratt: "Bostadsrätt",
-  villa: "Villa/radhus",
-  inneboende: "Inneboende",
-  hos_foraldrar: "Hos föräldrar",
-  anstalld: "Anställd",
-  egen_foretagare: "Egen företagare",
-  student: "Student",
-  pensionar: "Pensionär",
-  arbetssokande: "Arbetssökande",
-  tillsvidare: "Tillsvidare",
-  visstid: "Visstid",
-  provanstallning: "Provanställning",
-  timanstallning: "Timanställning",
-  annat: "Annat",
-};
-
-function formatAnswer(value: string | null) {
-  return value && Object.hasOwn(answerLabels, value) ? answerLabels[value] : value;
-}
 
 function formatDate(value: string | null) {
   if (!value) return null;
@@ -96,7 +76,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
         <h1 className="text-2xl font-bold text-stone-900">{title}</h1>
         <ApplicationStatusBadge status={application.status as ApplicationStatus} />
         {application.submittedAt && (
-          <p className="text-sm text-stone-600">Inskickad {formatDate(application.submittedAt)}</p>
+          <p className="text-sm text-stone-600">Inskickad {stockholmDay(application.submittedAt)}</p>
         )}
       </header>
 

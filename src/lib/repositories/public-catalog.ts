@@ -107,9 +107,9 @@ function mapListing(row: Record<string, unknown>, cardOnly = false): Record<stri
       unitNumber: row.unitNumber,
       apartmentNumber: row.apartmentNumber,
       type: row.unitType,
-      address: row.address,
+      address: typeof row.address === "string" ? row.address.trim() : row.address,
       postalCode: row.postalCode,
-      city: row.city,
+      city: typeof row.city === "string" ? row.city.trim() : row.city,
       area: row.area,
       floorLevel: row.floorLevel,
       rooms: row.rooms,
@@ -164,7 +164,11 @@ export async function searchPublicListings(params: PublicListingSearchParams) {
   if (params.category) query = query.eq("category", params.category);
   if (params.categories?.length) query = query.in("category", params.categories);
   if (params.type) query = query.eq("unitType", params.type);
-  if (params.city) query = query.ilike("city", escapeLike(params.city));
+  if (params.city?.trim()) {
+    // Match old untrimmed rows before pagination, treating regex characters as literals.
+    const literal = params.city.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    query = query.regexIMatch("city", `^[[:space:]]*${literal}[[:space:]]*$`);
+  }
   if (params.area) query = query.ilike("area", `%${escapeLike(params.area)}%`);
   if (params.rentMin !== undefined) query = query.gte("rent", params.rentMin);
   if (params.rentMax !== undefined) query = query.lte("rent", params.rentMax);
@@ -241,7 +245,12 @@ export async function listPublishedCities(category?: ListingCategory) {
   if (category) query = query.eq("category", category);
   const { data, error } = await query;
   if (error) fail("Publika annonsorter", error);
-  return (data ?? []).map((row) => String(row.city));
+  const cities = new Map<string, string>();
+  for (const row of data ?? []) {
+    const city = String(row.city ?? "").trim();
+    if (city) cities.set(city.toLocaleLowerCase("sv-SE"), city);
+  }
+  return [...cities.values()].sort((a, b) => a.localeCompare(b, "sv-SE"));
 }
 
 export async function listUpcomingUnits(limit = 4) {

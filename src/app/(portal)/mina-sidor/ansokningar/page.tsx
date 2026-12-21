@@ -1,3 +1,4 @@
+import { stockholmDay } from "@/lib/stockholm-time";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -92,7 +93,7 @@ export default async function MyApplicationsPage({
                     </h2>
                     <p className="text-sm text-stone-500">
                       {app.listing.unit.address}, {app.listing.unit.city} · Ansökt{" "}
-                      {app.submittedAt ? new Date(app.submittedAt).toLocaleDateString("sv-SE") : "–"}
+                      {app.submittedAt ? stockholmDay(app.submittedAt) : "–"}
                       {!isMain && " · Medsökande"}
                       {app.isInternalTransfer && " · Intern omflyttning"}
                     </p>
@@ -110,7 +111,7 @@ export default async function MyApplicationsPage({
                             ? "Utgånget"
                             : (offerStatusLabels[offer.status] ?? offer.status)}
                           {" · Svarstid: "}{formatViewingDateTime(offer.expiresAt)}
-                          {offer.respondedAt && ` · Svarat: ${new Date(offer.respondedAt).toLocaleDateString("sv-SE")}`}
+                          {offer.respondedAt && ` · Svarat: ${stockholmDay(offer.respondedAt)}`}
                         </li>
                       ))}
                     </ul>

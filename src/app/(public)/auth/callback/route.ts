@@ -1,6 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { authReturnHref, authReturnPath, signupReturnPath } from "@/lib/auth-return";
+import { failedEmailHref, authReturnPath, signupReturnPath } from "@/lib/auth-return";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 const otpTypes = new Set<EmailOtpType>([
@@ -38,5 +38,5 @@ export async function GET(request: NextRequest) {
     console.error("FaddeBo Supabase token callback failed", error.message);
   }
 
-  return NextResponse.redirect(new URL(authReturnHref("/logga-in?authfel=1", next), url.origin));
+  return NextResponse.redirect(new URL(failedEmailHref(rawType, next, "/logga-in?authfel=1"), url.origin));
 }

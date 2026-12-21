@@ -51,17 +51,18 @@ afterEach(async () => {
   }
 });
 
-async function fixture() {
+// Distinct storage fault cases share one unit. Only the deduplication case should repeat bytes.
+async function fixture(background: string) {
   const admin = createClient(url!, SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
   const id = randomUUID(); staged.push(id);
-  const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background: "blue" } }).png().toBuffer();
+  const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background } }).png().toBuffer();
   expect((await admin.storage.from("listing-media-staging").upload(id, bytes, { contentType: "image/png" })).error).toBeNull();
   const key = `${FAD_MEDIA_ORG}/${FAD_MEDIA_UNIT}/image/${id}.png`;
   return { admin, id, bytes, key, input: { organizationId: FAD_MEDIA_ORG!, unitId: FAD_MEDIA_UNIT!, media: [{ id, name: "fixture.png", kind: "IMAGE" as const, type: "image/png", size: bytes.length }] } };
 }
 
 acceptance("reconciles an actual commit after its response is lost and never acknowledges missing target bytes", async () => {
-  const { admin, id, bytes, key, input } = await fixture();
+  const { admin, id, bytes, key, input } = await fixture("blue");
   state.loseResponse = true;
   expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 1, uploadedIds: [id] });
   const row = await admin.from("UnitMedia").select("id,storageKey").eq("id", id).single();
@@ -75,7 +76,7 @@ acceptance("reconciles an actual commit after its response is lost and never ack
 });
 
 acceptance("preserves retry bytes and a permanent object after an actual rolled-back SQL operation", async () => {
-  const { admin, id, bytes, key, input } = await fixture();
+  const { admin, id, bytes, key, input } = await fixture("orange");
   state.rollback = true;
   expect(await uploadListingMedia(input)).toMatchObject({ uploaded: 0, failedIds: [id] });
   expect((await admin.from("UnitMedia").select("id").eq("id", id).maybeSingle()).data).toBeNull();
@@ -89,7 +90,7 @@ acceptance("preserves retry bytes and a permanent object after an actual rolled-
 
 
 acceptance("returns the committed receipt during a staging remove error and cleans the same file on retry", async () => {
-  const { admin, id, key, input } = await fixture();
+  const { admin, id, key, input } = await fixture("green");
   state.rejectStageCleanup = true;
   const receipt = await uploadListingMedia(input);
   expect(receipt).toMatchObject({ uploaded: 1, uploadedIds: [id] });
@@ -99,4 +100,24 @@ acceptance("returns the committed receipt during a staging remove error and clea
   expect((await admin.storage.from("listing-media-staging").download(id)).error).toBeTruthy();
   expect((await admin.from("UnitMedia").select("id,storageKey").eq("id", id)).data).toEqual([{ id, storageKey: key }]);
   expect((await admin.storage.from("listing-media").download(key)).error).toBeNull();
+});
+
+acceptance("rejects identical bytes under a new ticket without creating another permanent file", async () => {
+  const first = await fixture("purple");
+  const second = await fixture("purple");
+  expect(second.bytes.equals(first.bytes)).toBe(true);
+  expect(await uploadListingMedia(first.input)).toMatchObject({ uploaded: 1, uploadedIds: [first.id] });
+  expect(await uploadListingMedia(second.input)).toMatchObject({
+    uploaded: 0, uploadedIds: [], failedIds: [second.id], duplicateMediaIds: [first.id],
+  });
+  const rows = await first.admin.from("UnitMedia").select("id").in("id", [first.id, second.id]);
+  expect(rows.error).toBeNull();
+  expect(rows.data).toEqual([{ id: first.id }]);
+  const files = first.admin.storage.from("listing-media");
+  const retained = await files.download(first.key);
+  expect(retained.error).toBeNull();
+  expect(Buffer.from(await retained.data!.arrayBuffer()).equals(first.bytes)).toBe(true);
+  const copies = await files.list(first.key.slice(0, first.key.lastIndexOf("/")), { search: second.id });
+  expect(copies.error).toBeNull();
+  expect(copies.data).toEqual([]);
 });

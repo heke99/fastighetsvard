@@ -62,3 +62,8 @@ export function unpaidInvoiceTotals(invoices: Array<{
     return [currency, amount];
   }));
 }
+
+/** Mirrors the hasOpenDebit filter and status scope used before database pagination. */
+export function payableInvoice(status: string, isCreditNote: boolean, remaining: number, statuses: readonly string[]) {
+  return !isCreditNote && statuses.includes(status) && Number.isFinite(remaining) && remaining > 0;
+}

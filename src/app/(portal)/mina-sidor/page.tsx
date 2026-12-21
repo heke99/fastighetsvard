@@ -56,6 +56,7 @@ export default async function PortalOverviewPage() {
     activeRequestCount,
     activeApplicationCount,
     unreadMessages,
+    unreadNotifications,
     notifications,
     favoritesCount,
     savedSearchesCount,
@@ -75,7 +76,12 @@ export default async function PortalOverviewPage() {
       </header>
       {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information från oss</h2><ul className="space-y-2">{[
         ...importantMessages.items.map(item => ({ ...item, kind: "meddelanden" })), ...importantNotifications.items.map(item => ({ ...item, kind: "notiser" })),
-      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul><Link className="btn-secondary" href="/mina-sidor/meddelanden?viktigt=1">Visa viktiga meddelanden</Link></section>}
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1&olasta=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul>
+        <div className="flex flex-wrap gap-2">
+          {importantMessages.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=meddelanden&viktigt=1&olasta=1">Visa viktiga meddelanden</Link>}
+          {importantNotifications.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=notiser&viktigt=1&olasta=1">Visa viktiga notiser</Link>}
+        </div>
+      </section>}
 
       {isTenant && (
         <section aria-label="Vanliga ärenden" className="grid gap-3 sm:grid-cols-3">
@@ -227,9 +233,9 @@ export default async function PortalOverviewPage() {
         <section aria-labelledby="handelser" className="card p-5">
           <div className="flex items-center justify-between">
             <h2 id="handelser" className="font-semibold text-stone-900">
-              Händelser {unreadMessages > 0 && <span className="badge ml-1 bg-brand-700 text-white">{unreadMessages} olästa</span>}
+              Händelser {unreadNotifications > 0 && <span className="badge ml-1 bg-brand-700 text-white">{unreadNotifications} olästa</span>}
             </h2>
-            <Link href="/mina-sidor/meddelanden" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Meddelanden</Link>
+            <Link href="/mina-sidor/meddelanden?typ=notiser&olasta=1" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Olästa notiser</Link>
           </div>
           {notifications.length === 0 ? (
             <p className="mt-3 text-sm text-stone-500">Inga nya händelser.</p>
@@ -237,7 +243,7 @@ export default async function PortalOverviewPage() {
             <ul className="mt-3 divide-y divide-stone-100">
               {notifications.map((n) => (
                 <li key={n.id} className="py-2.5 text-sm">
-                  <Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(n.id)}?typ=notiser`} className="inline-flex min-h-11 items-center font-medium text-brand-800 underline">{n.title}</Link>
+                  <Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(n.id)}?typ=notiser&olasta=1`} className="inline-flex min-h-11 items-center font-medium text-brand-800 underline">{n.title}</Link>
                   <p className="text-stone-500">{n.body}</p>
                 </li>
               ))}

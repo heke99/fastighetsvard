@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { parse, CsvError } from "csv-parse/sync";
 import { hmacSha256, safeEqual, sha256 } from "@/lib/crypto";
 import type { Person } from "@/lib/database-types";
@@ -78,8 +79,12 @@ export async function createInvitation(
   personId: string,
   actorUserId?: string,
   operationId: string = randomUUID(),
+  expectedEmail?: string,
 ) {
   const delivery = await prepareInvitationDelivery({ organizationId, personId, actorUserId, operationId, appOrigin: getAppUrl() });
+  if (expectedEmail && expectedEmail.trim().toLowerCase() !== delivery.email.trim().toLowerCase()) {
+    throw new Error("Adressen har ändrats. Kontrollera personkortet före utskick.");
+  }
   if (delivery.confirmed) return;
   const token = hmacSha256(getSupabaseSecretKey(), JSON.stringify(["tenant-invitation-delivery", delivery.id]));
   const url = `${delivery.appOrigin}/aktivera/${token}`;
@@ -184,6 +189,12 @@ export function parseTenantRent(value: string): number | undefined {
 }
 
 function validateImportRow(row: TenantImportRow) {
+  if (row.externalCustomerId?.trim() && !row.externalSystem?.trim()) {
+    return { status: "error", message: "Ange externt system för kund-ID." } as const;
+  }
+  if (row.email?.trim() && !z.email().safeParse(row.email.trim()).success) {
+    return { status: "error", message: "Ogiltig e-postadress." } as const;
+  }
   if (!row.firstName || !row.lastName) return { status: "error", message: "Namn saknas." } as const;
   const rent = parseTenantRent(row.rent);
   if (rent === undefined) return { status: "error", message: "Ogiltig hyra. Använd exempelvis 8 500,50." } as const;

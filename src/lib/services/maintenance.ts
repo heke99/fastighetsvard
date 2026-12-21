@@ -122,6 +122,7 @@ export async function changeWorkOrderStatus(
     notes?: string;
     scheduledAt?: Date;
     expectedScheduledAt?: string;
+    expectedReviewVersion?: number;
   } = {}
 ) {
   return changeWorkOrderStatusCommand({
@@ -139,5 +140,6 @@ export async function changeWorkOrderStatus(
     notes: opts.notes,
     scheduledAt: opts.scheduledAt,
     expectedScheduledAt: opts.expectedScheduledAt,
+    expectedReviewVersion: opts.expectedReviewVersion,
   });
 }

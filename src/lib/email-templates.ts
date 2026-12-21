@@ -23,7 +23,7 @@ export interface EmailTemplateVariables {
   "signing-code": { code: string };
   "guest-maintenance-received": {reference:string};
   "guest-maintenance-reply": { reference: string; body: string };
-  "guest-maintenance-status": {reference:string;statusLabel:string};
+  "guest-maintenance-status": {reference:string;statusLabel:string;scheduleChange?:string};
   "interest-received": {reference:string};
   "interest-internal": LinkVariables & {reference:string};
   "maintenance-received": MaintenanceVariables;
@@ -33,7 +33,7 @@ export interface EmailTemplateVariables {
     reporterEmail?: string | null;
     reporterPhone?: string | null;
   };
-  "maintenance-status": LinkVariables & { requestNumber: string; statusLabel: string };
+  "maintenance-status": LinkVariables & { requestNumber: string; statusLabel: string; scheduleChange?: string };
   "application-received": LinkVariables;
   "application-status": LinkVariables;
   "application-supplement": LinkVariables;
@@ -197,7 +197,7 @@ export function renderFaddeboEmail<K extends EmailTemplateId>(id: K, variables: 
     }
     case "guest-maintenance-status": {
       const v=variables as EmailTemplateVariables["guest-maintenance-status"];
-      return renderLayout({subject:"Felanmälan #"+v.reference+" har uppdaterats",heading:"Din felanmälan har uppdaterats",preview:"Ny status för ditt ärende.",paragraphs:["Kontakta oss om du har frågor om ärendet."],details:[{label:"Ärendenummer",value:"#"+v.reference},{label:"Status",value:v.statusLabel}]});
+      return renderLayout({subject:"Felanmälan #"+v.reference+" har uppdaterats",heading:"Din felanmälan har uppdaterats",preview:"Ny status för ditt ärende.",paragraphs:[...(v.scheduleChange ? [v.scheduleChange] : []),"Kontakta oss om du har frågor om ärendet."],details:[{label:"Ärendenummer",value:"#"+v.reference},{label:"Status",value:v.statusLabel}]});
     }
     case "interest-received": {
       const v=variables as EmailTemplateVariables["interest-received"];
@@ -224,7 +224,7 @@ export function renderFaddeboEmail<K extends EmailTemplateId>(id: K, variables: 
     case "maintenance-status": {
       const v = variables as EmailTemplateVariables["maintenance-status"];
       return renderLayout({ subject: `Felanmälan #${v.requestNumber} har status ${v.statusLabel}`, heading: "Din felanmälan har uppdaterats", preview: "Se aktuell status och ärendets nästa steg på Mina sidor.",
-        paragraphs: ["Hej!", "Det finns en statusuppdatering för din felanmälan. Du hittar den senaste informationen i ärendet på Mina sidor."],
+        paragraphs: ["Hej!", ...(v.scheduleChange ? [v.scheduleChange] : []), "Det finns en statusuppdatering för din felanmälan. Du hittar den senaste informationen i ärendet på Mina sidor."],
         details: [{ label: "Ärendenummer", value: `#${v.requestNumber}` }, { label: "Status", value: v.statusLabel, emphasize: true }], action: { url: v.actionUrl, label: "Öppna din felanmälan" } });
     }
     default: throw new Error("Okänd e-postmall.");

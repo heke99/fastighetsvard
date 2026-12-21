@@ -1,5 +1,7 @@
 # Current state — 2026-12-01
 
+Local follow-up (2026-12-20) — see [flow remediation](flow-remediation-20261220.md) for branch-only changes, release limitations and next work.
+
 The admin filter and contractor calendar follow-up is tracked in
 [filter-navigation-2026-12-09.md](filter-navigation-2026-12-09.md).
 
@@ -86,3 +88,8 @@ a commit only to record its own SHA, or repeat already applied migrations.
 
 Historical source checkpoints are preserved in
 `archive/current-state-before-completion-20261201.md`.
+
+## 2026-12-20 · Combined A–G checkpoint
+
+Supersedes the interim 33-item checkpoint for this branch. 68 local changes across seven stages, including ten in G. See a-review.md through g-review.md for scope and residual checks. Combined lint and typecheck passed, 1706 tests passed in 178 files. PostgreSQL 17 applied 220 migrations with local Auth and Storage substitutes, 85 SQL suites and two multi-session checks passed. Browser checks cover isolated components with synthetic services. No remote release or live edits.
+Next production build passed with a temporary single CPU, webpack worker, memory optimizations and disabled webpack cache. Used existing assets without prebuild. Original configuration restored.

@@ -41,7 +41,7 @@ export async function runUiuxRootScenarios({ scenario, session, visit, poll, db,
     await page.getByRole('region', { name: 'Redigera annons', exact: true }).waitFor();
     const editor = page.getByRole('region', { name: 'Redigera annons', exact: true });
     assert.equal(await editor.getByRole('button', { name: 'Publicera annons', exact: true }).isDisabled(), true);
-    await editor.getByLabel('Jag har granskat annonsen och vill publicera den.', { exact: true }).check();
+    await editor.getByLabel('Jag har granskat annonsen och vill publicera den. Jag godkänner bilden ovan som omslag.', { exact: true }).check();
     await editor.getByRole('button', { name: 'Publicera annons', exact: true }).click();
     await poll(async () => (await db.query('SELECT status FROM public."Listing" WHERE id=$1', [listing.id])).rows[0].status, value => value === 'PUBLISHED', 'Canonical publishing');
     await page.getByRole('link', { name: 'Öppna den publika annonsen', exact: true }).waitFor();

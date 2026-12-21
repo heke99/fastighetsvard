@@ -21,6 +21,7 @@ describe("portal bounded reads and atomic edits", () => {
     for (const q of [first, second]) {
       expect(q.eq).toHaveBeenCalledWith("personId", "person");
       expect(q.in).toHaveBeenCalledWith("status", UNPAID_INVOICE_STATUSES);
+      expect(q.eq).toHaveBeenCalledWith("hasOpenDebit", true);
       expect(q.gte).toHaveBeenCalledWith("invoiceDate", "2026-12-01");
       expect(q.lt).toHaveBeenCalledWith("invoiceDate", "2027-01-01");
     }

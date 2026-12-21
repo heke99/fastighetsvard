@@ -32,8 +32,9 @@ function MediaPreview({ item }: { item: ListingMediaItem }) {
   return failed ? <div role="alert" className="space-y-3 rounded-lg bg-amber-50 p-4 text-amber-900"><p>Bilden kunde inte visas. Kontrollera anslutningen och försök igen.</p><button type="button" className="btn-secondary" onClick={() => setFailed(false)}>Försök visa bilden igen</button><a href={item.url} target="_blank" rel="noopener noreferrer" className="btn-secondary">Öppna originalbild</a></div> : <img src={item.url} alt={item.caption ?? (item.kind === "FLOORPLAN" ? "Planritning" : "Objektsbild")} className="mx-auto max-h-[75dvh] max-w-full object-contain" onError={() => setFailed(true)} />;
 }
 
-function MediaActions({ media, isCover, ordering, setCover }: {
+function MediaActions({ media, expectedIds, isCover, ordering, setCover }: {
   media: ListingMediaItem;
+  expectedIds: string;
   isCover: boolean;
   ordering: boolean;
   setCover: () => void;
@@ -115,10 +116,10 @@ function MediaActions({ media, isCover, ordering, setCover }: {
             Gör till omslag
           </button>
         )}
-        <DangerActionForm action={deleteListingMediaAction} label="Ta bort"
+        <DangerActionForm key={expectedIds} action={deleteListingMediaAction} label="Ta bort"
           confirmTitle="Ta bort filen permanent?"
           confirmDescription="Filen tillhör objektet och kan användas i flera annonser. Den tas bort från samtliga. Åtgärden går inte att ångra."
-          fields={{ mediaId: media.id, confirmMediaRemoval: "1" }} />
+          fields={{ mediaId: media.id, expectedIds, confirmMediaRemoval: "1" }} />
       </div>
     </div>
   );
@@ -157,10 +158,18 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
     finally { setOrdering(false); }
   }
 
+  function neighbor(index: number, direction: -1 | 1) {
+    for (let i = index + direction; i >= 0 && i < media.length; i += direction) {
+      if (media[i].kind === media[index].kind) return i;
+    }
+    return -1;
+  }
+
   function move(index: number, direction: -1 | 1) {
-    if (index + direction < 0 || index + direction >= media.length) return;
+    const target = neighbor(index, direction);
+    if (target < 0) return;
     const next = media.map(item => item.id);
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
+    [next[index], next[target]] = [next[target], next[index]];
     void saveOrder(next);
   }
 
@@ -172,12 +181,13 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
     return <p className="text-xs text-stone-500">Inga bilder uppladdade ännu.</p>;
   }
 
+  const expectedIds = JSON.stringify(media.map(item => item.id));
   const coverId = media.find((item) => item.kind === "IMAGE")?.id;
   return (
     <div className="space-y-3">
     <UnsavedChangesGuard dirty={false} busy={orderBusy} />
     <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Bilder och planritningar tillhör objektet. Ändringar av omslag, ordning, alternativtext och bilder påverkar även objektets andra annonser, inklusive publicerade annonser.</p>
-    <p className="text-sm text-stone-600">Öppna en bild för att förstora den. Flytta bilder med knapparna för att ändra ordningen. Den första bilden används som omslag.</p>
+    <p className="text-sm text-stone-600">Öppna en bild för att förstora den. Foton och planritningar flyttas inom respektive grupp. Den första bilden används som omslag.</p>
     {orderResult.message && <p ref={orderFeedback} tabIndex={-1} role={orderResult.status === "error" ? "alert" : "status"} className={orderResult.status === "error" ? "text-sm text-red-800" : "text-sm text-brand-800"}>{orderResult.message}</p>}
     {orderResult.status === "error" && <SessionRecoveryNotice message={orderResult.message} />}
     <ul className="grid gap-4 sm:grid-cols-2" aria-busy={orderBusy}>
@@ -197,10 +207,10 @@ export function ListingMediaManager({ media, unitId }: { media: ListingMediaItem
             {item.caption ? ` · ${item.caption}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={orderBusy || index === 0} onClick={() => move(index, -1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} bakåt i ordningen`}>← Flytta bakåt</button>
-            <button type="button" disabled={orderBusy || index === media.length - 1} onClick={() => move(index, 1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} framåt i ordningen`}>Flytta framåt →</button>
+            <button type="button" disabled={orderBusy || neighbor(index, -1) < 0} onClick={() => move(index, -1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} bakåt i ordningen`}>← Flytta bakåt</button>
+            <button type="button" disabled={orderBusy || neighbor(index, 1) < 0} onClick={() => move(index, 1)} className="btn-secondary" aria-label={`Flytta bild ${index + 1} framåt i ordningen`}>Flytta framåt →</button>
           </div>
-          <MediaActions media={item} isCover={item.id === coverId} ordering={orderBusy} setCover={() => setCover(item.id)} />
+          <MediaActions expectedIds={expectedIds} media={item} isCover={item.id === coverId} ordering={orderBusy} setCover={() => setCover(item.id)} />
         </li>
       ))}
     </ul>

@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getCurrentUser.mockResolvedValue(null);
   getPublicProperty.mockResolvedValue(null);
-  download.mockResolvedValue({ data: new Blob(["fixture"], { type: "image/png" }), error: null });
+  download.mockResolvedValue({ data: new Blob([new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC", "base64"))], { type: "image/png" }), error: null });
 });
 
 it("serves only the photo selected by a published property", async () => {
@@ -25,7 +25,7 @@ it("serves only the photo selected by a published property", async () => {
   const params = Promise.resolve({ id, token });
   const request = new Request("https://example.test");
   getPublicProperty.mockResolvedValueOnce(null).mockResolvedValueOnce({ photoUrl: propertyPhotoPath(id, token) });
-  download.mockResolvedValue({ data: new Blob(["fixture"], { type: "image/png" }), error: null });
+  download.mockResolvedValue({ data: new Blob([new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC", "base64"))], { type: "image/png" }), error: null });
 
   expect((await GET(request, { params })).status).toBe(404);
   expect(download).not.toHaveBeenCalled();

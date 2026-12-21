@@ -59,6 +59,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   contract_not_found: "Avtalet hittades inte.",
   contract_not_active: "Endast aktiva avtal kan sägas upp.",
   not_contract_party: "Du är inte part i avtalet.",
+  termination_after_fixed_end: "Uppsägningen ligger efter avtalets fasta slutdatum. Kontakta uthyraren för manuell bedömning.",
   termination_already_open: "Det finns redan en pågående uppsägning.",
   invitation_not_found: "Inbjudan är ogiltig.",
   invitation_already_used: "Inbjudan har redan använts.",

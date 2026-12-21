@@ -21,9 +21,12 @@ export function WorkOrderSummary({ order, contractor = false, canReadMaintenance
       {!contractor && (order.status === "INVOICED" || order.invoiceReference) && <div><dt className="font-semibold">Fakturareferens</dt><dd>{order.invoiceReference?.trim() || "Underlag saknas"}</dd></div>}
       {order.approvedAt && <div><dt className="font-semibold">Godkänd</dt><dd>{formatViewingDateTime(order.approvedAt)}</dd></div>}
       {request?.contactPhone && <div><dt className="font-semibold">Kontakt för tillträde</dt><dd><a className="inline-flex min-h-11 items-center text-brand-700 underline" href={`tel:${request.contactPhone}`}>{request.contactPhone}</a></dd></div>}
+      {request?.propertyId && !request.unitId && <div><dt className="font-semibold">Plats</dt><dd>Gemensamt utrymme</dd></div>}
+      {request?.unit?.unitNumber && <div><dt className="font-semibold">Objektsnummer</dt><dd>{request.unit.unitNumber}</dd></div>}
+      {request?.room && <div><dt className="font-semibold">Rum eller område</dt><dd>{request.room}</dd></div>}
       {request?.preferredTime && <div><dt className="font-semibold">Önskad tid</dt><dd>{request.preferredTime}</dd></div>}
-      {request && <div><dt className="font-semibold">Huvudnyckel</dt><dd>{request.masterKeyAllowed ? "Hyresgästen tillåter huvudnyckel" : "Huvudnyckel är inte tillåten"}</dd></div>}
-      {request && <div><dt className="font-semibold">Husdjur</dt><dd>{request.petsInHome ? "Husdjur finns i bostaden" : "Inga husdjur angivna"}</dd></div>}
+      {request && <div><dt className="font-semibold">Huvudnyckel</dt><dd>{!request.unitId ? "Ej tillämpligt" : request.masterKeyAllowed ? "Hyresgästen tillåter huvudnyckel" : "Huvudnyckel är inte tillåten"}</dd></div>}
+      {request && <div><dt className="font-semibold">Husdjur</dt><dd>{!request.unitId ? "Ej tillämpligt" : request.petsInHome ? "Husdjur finns i bostaden" : "Inga husdjur angivna"}</dd></div>}
       {order.accessInfo && <div className="sm:col-span-2"><dt className="font-semibold">Tillträdesinformation</dt><dd className="break-words whitespace-pre-wrap">{order.accessInfo}</dd></div>}
     </dl>
     {!contractor && canReadMaintenance && request && <Link href={`/admin/felanmalan?arende=${encodeURIComponent(request.id)}`} className="btn-secondary">Öppna felanmälan #{request.requestNumber}</Link>}

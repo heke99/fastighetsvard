@@ -45,6 +45,12 @@ async function submit(kind: IntakeKind, form: FormData): Promise<PublicIntakeSta
       p_request_hash: requestHash,
     });
     if (error || !data?.id || (kind === "maintenance" && data.requestNumber == null)) {
+      if (kind === "interest" && error?.message === "invalid_interest_listing") {
+        return {
+          status: "error", fields: { listingSlug: "Annonsen är inte längre tillgänglig." },
+          message: "Annonsen är inte längre tillgänglig. Ingen intresseanmälan har registrerats. Välj en annan bostad eller lämna en allmän intresseanmälan.",
+        };
+      }
       console.error("Public intake RPC failed", { kind, code: error?.code ?? "missing_receipt" });
       return { status:"error", message: error?.code==="PT409" ? "Detta inskick har redan behandlats med andra uppgifter. Ladda om sidan för en ny anmälan." : "Anmälan kunde inte bekräftas. Försök igen med samma uppgifter eller kontakta oss." };
     }

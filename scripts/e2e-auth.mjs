@@ -273,9 +273,15 @@ await recoveryResponse.body?.cancel();
 const verifiedRecovery = await createCookieAuthClient(recoveryVisitor.cookies).auth.getUser();
 assert.equal(verifiedRecovery.data.user?.id, targetIdentity.data.user.id);
 
-const reusedRecovery = await request(recoveryPath, new Map());
+const replayCookies = new Map();
+const reusedRecovery = await request(recoveryPath, replayCookies);
 assert.equal(reusedRecovery.status, 307);
-assert.equal(new URL(reusedRecovery.headers.get("location"), app).searchParams.get("authfel"), "utgangen_lank");
+const expiredRecovery = new URL(reusedRecovery.headers.get("location"), app);
+assert.equal(expiredRecovery.pathname + expiredRecovery.search, "/glomt-losenord?utgangen=1");
+assert.equal((await createCookieAuthClient(replayCookies).auth.getUser()).data.user, null);
+const retryPage = await request(expiredRecovery.pathname + expiredRecovery.search, replayCookies);
+assert.equal(retryPage.status, 200);
+assert.match(await retryPage.text(), /Återställningslänken saknas eller har gått ut/);
 assert.ok(!reusedRecovery.headers.getSetCookie().some(cookie => cookie.startsWith("faddebo-recovery-account=")));
 await reusedRecovery.body?.cancel();
 console.log("Auth recovery E2E passed: verified target replaces prior session and link reuse is denied");

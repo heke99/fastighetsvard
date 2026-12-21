@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { authReturnHref } from "@/lib/auth-return";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { BoendeMenu } from "./BoendeMenu";
 
@@ -31,6 +32,17 @@ const portalNav = [
   { href: "/mina-sidor/meddelanden", label: "Meddelanden" },
   { href: "/mina-sidor/profil", label: "Profil" },
 ];
+
+function AuthLinks({ close }: { close?: () => void }) {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const next = ["/logga-in", "/skapa-konto", "/glomt-losenord"].includes(pathname)
+    ? search.get("next") : undefined;
+  return <>
+    <Link href={authReturnHref("/logga-in", next)} onClick={close} className={close ? "btn-secondary w-full" : "btn-secondary"}>Logga in</Link>
+    <Link href={authReturnHref("/skapa-konto", next)} onClick={close} className={close ? "btn-primary w-full" : "btn-primary"}>Skapa konto</Link>
+  </>;
+}
 
 export function SiteHeader({ user }: { user: HeaderUser | null }) {
   const pathname = usePathname();
@@ -213,12 +225,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
             </div>
           ) : (
             <>
-              <Link href="/logga-in" className="btn-secondary">
-                Logga in
-              </Link>
-              <Link href="/skapa-konto" className="btn-primary">
-                Skapa konto
-              </Link>
+              <Suspense><AuthLinks /></Suspense>
             </>
           )}
         </div>
@@ -314,12 +321,7 @@ export function SiteHeader({ user }: { user: HeaderUser | null }) {
               </ul>
             ) : (
               <div className="flex flex-col gap-2">
-                <Link href="/logga-in" onClick={closeMobileMenu} className="btn-secondary w-full">
-                  Logga in
-                </Link>
-                <Link href="/skapa-konto" onClick={closeMobileMenu} className="btn-primary w-full">
-                  Skapa konto
-                </Link>
+                <Suspense><AuthLinks close={closeMobileMenu} /></Suspense>
               </div>
             )}
           </div>

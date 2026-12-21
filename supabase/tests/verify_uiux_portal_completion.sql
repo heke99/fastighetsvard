@@ -4,6 +4,7 @@ DECLARE
   prefix text := gen_random_uuid()::text;
   own_auth uuid := gen_random_uuid(); other_auth uuid := gen_random_uuid(); contractor_auth uuid := gen_random_uuid();
   old_id text := repeat('a', 64); next_id text := repeat('b', 64); collision_id text := repeat('c', 64); foreign_id text := repeat('d', 64);
+  original_profile jsonb := '{"firstName":"Test","lastName":"Owner","phone":"","address":"","postalCode":"","city":""}'::jsonb;
   result jsonb; replay jsonb; before_time timestamp; affected integer;
 BEGIN
   INSERT INTO public."Organization" (id,name,"legalName") VALUES (prefix,'Portal completion test','Test AB');
@@ -92,8 +93,25 @@ BEGIN
     PERFORM public.update_my_saved_search(foreign_id,foreign_id,'Foreign edit','{"basePath":"/lediga-bostader","city":"D"}',before_time);
     RAISE EXCEPTION 'foreign_search_was_editable';
   EXCEPTION WHEN no_data_found THEN NULL; END;
-  PERFORM public.set_my_optional_notifications(false);
-  PERFORM public.set_my_optional_notifications(false);
+  result := public.update_my_contact_profile(prefix || '-own', original_profile, '{"phone":"123"}');
+  replay := public.update_my_contact_profile(prefix || '-own', original_profile, '{"phone":"123"}');
+  IF result IS DISTINCT FROM replay OR result->'profile'->>'phone' IS DISTINCT FROM '123' THEN
+    RAISE EXCEPTION 'profile_receipt_incorrect';
+  END IF;
+  result := public.update_my_contact_profile(prefix || '-own', original_profile, '{"city":"Test"}');
+  IF result->>'conflict' IS DISTINCT FROM 'true' OR result->'changed' IS DISTINCT FROM '["phone"]'::jsonb THEN
+    RAISE EXCEPTION 'profile_stale_change_accepted';
+  END IF;
+  BEGIN
+    PERFORM public.update_my_contact_profile(prefix || '-other',original_profile,'{"city":"Test"}');
+    RAISE EXCEPTION 'foreign_person_changed';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM public.set_my_optional_notifications(false,true);
+  PERFORM public.set_my_optional_notifications(false,true);
+  BEGIN
+    PERFORM public.set_my_optional_notifications(true,true);
+    RAISE EXCEPTION 'stale_preference_restored';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   IF NOT EXISTS (SELECT 1 FROM public."Person" WHERE id = prefix || '-own' AND NOT "optionalNotificationsEnabled") THEN RAISE EXCEPTION 'preference_not_saved'; END IF;
 
   result := public.current_person_application_catalog_page(NULL,200,50);
@@ -146,6 +164,7 @@ BEGIN
 
   EXECUTE 'RESET ROLE';
   IF (SELECT count(*) FROM public."AuditEvent" WHERE "organizationId" = prefix AND action = 'saved_search_updated') <> 1
+    OR (SELECT count(*) FROM public."AuditEvent" WHERE "organizationId" = prefix AND action = 'profile_updated') <> 1
     OR (SELECT count(*) FROM public."AuditEvent" WHERE "organizationId" = prefix AND action = 'optional_notifications_updated') <> 1
     OR NOT (SELECT "optionalNotificationsEnabled" FROM public."Person" WHERE id = prefix || '-other') THEN RAISE EXCEPTION 'edit_replay_or_preferences_audit_scope_wrong'; END IF;
   PERFORM set_config('request.jwt.claim.sub',other_auth::text,true);

@@ -39,7 +39,7 @@ export function MoveOutChecklist({ id, version, due, editable, evidence }: {
           </li>;
         })}
       </ul>
-      {editable && (!due ? <p className="mt-2 text-xs text-stone-600">Avflyttningen kan slutföras från slutdatumet.</p>
+      {editable && (!due ? <p className="mt-2 text-xs text-stone-600">Avflyttningen kan slutföras från dagen efter sista hyresdagen.</p>
         : !complete ? <p className="mt-2 text-xs text-stone-600">Registrera alla moment innan du slutför avflyttningen.</p>
         : <ActionForm action={runMoveWorkflowAction} submitLabel="Slutför avflyttning" className="mt-2">
           <input type="hidden" name="id" value={id} />

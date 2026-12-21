@@ -45,7 +45,8 @@ export async function runMoveWorkflowAction(
   });
   if (error) {
     const message =
-      error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast på slutdatumet."
+      error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast dagen efter sista hyresdagen."
+      : error.message.includes("termination_after_fixed_end") ? "Uppsägningen ligger efter avtalets fasta slutdatum. Kontrollera datumen innan du fortsätter."
       : error.message.includes("move_out_checklist_incomplete") ? "Registrera alla moment i avflyttningschecklistan först."
       : error.message.includes("documented_early_move_in_required") ? "Tillträdesdagen har inte nåtts. Ladda om ärendet och dokumentera ett beslut om inflyttningen ska slutföras tidigare."
       : error.message.includes("optimistic_lock_conflict") ? "Ärendet har ändrats. Ladda om sidan och försök igen."

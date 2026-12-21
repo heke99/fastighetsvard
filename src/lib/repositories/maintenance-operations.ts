@@ -11,6 +11,8 @@ const messages: Record<string, string> = {
   maintenance_work_order_exists: "En arbetsorder finns redan för felanmälan. Ladda om för att öppna den.",
   maintenance_guest_location_required: "Bekräfta platsen för felanmälan innan du skapar en arbetsorder.",
   idempotency_key_reused_with_different_request: "Det här försöket har redan skapat en arbetsorder med andra uppgifter. Ladda om ärendet.",
+  maintenance_open_orders: "Avsluta eller avbryt kvarvarande arbetsorder innan ärendet avslutas.",
+  maintenance_reopen_first: "Återöppna först felanmälan och ange varför arbetet ska fortsätta.",
   maintenance_work_order_closed: "En arbetsorder kan inte skapas för ett avslutat eller avvisat ärende.",
   work_order_schedule_required: "Ange datum och tid för bokningen.",
   work_order_supplier_required: "Välj entreprenör innan arbetsordern erbjuds.",
@@ -32,7 +34,7 @@ async function command<T>(name: string, params: Record<string, unknown>): Promis
   if (error) {
     const combined = `${error.message} ${error.details ?? ""} ${error.hint ?? ""}`;
     const key = Object.keys(messages).find((candidate) => combined.includes(candidate));
-    throw new Error(key ? messages[key] : error.message);
+    throw new Error(key ? messages[key] : error.message, { cause: key });
   }
   return data as T;
 }
@@ -189,25 +191,20 @@ export async function changeWorkOrderStatusCommand(input: {
   notes?: string;
   scheduledAt?: Date;
   expectedScheduledAt?: string;
+  expectedReviewVersion?: number;
 }) {
   if (input.toStatus === "BOOKED" && (!input.scheduledAt || !Number.isFinite(input.scheduledAt.getTime()) || input.scheduledAt.getTime() <= Date.now())) {
     throw new Error(messages.work_order_schedule_required);
   }
-  if (input.toStatus === "BOOKED" && !input.expectedStatus) {
+  if (!input.expectedStatus ||
+    (["DONE", "BOOKED"].includes(input.expectedStatus) &&
+      (!Number.isSafeInteger(input.expectedReviewVersion) || Number(input.expectedReviewVersion) < 1)) ||
+    (input.expectedStatus === "BOOKED" && !input.expectedScheduledAt)) {
     throw new Error(messages.optimistic_lock_conflict);
   }
-  let receipt: Record<string, any>;
-  if (input.expectedStatus === "BOOKED" && input.toStatus === "BOOKED") {
-    receipt = await command<Record<string, any>>("rebook_work_order", {
-      p_organization_id: input.organizationId,
-      p_work_order_id: input.workOrderId,
-      p_actor_user_id: input.actorUserId ?? null,
-      p_supplier_id: input.supplierId ?? null,
-      p_expected_scheduled_at: input.expectedScheduledAt || null,
-      p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
-    });
-  } else {
-    receipt = await command<Record<string, any>>("change_work_order_status", {
+  const receipt = await command<Record<string, any>>("change_work_order_status", {
+    p_expected_scheduled_at: input.expectedScheduledAt || null,
+    p_expected_review_version: input.expectedReviewVersion ?? null,
     p_replace_report: input.replaceReport === true,
     p_transactional_notifications: true,
     p_organization_id: input.organizationId,
@@ -222,8 +219,7 @@ export async function changeWorkOrderStatusCommand(input: {
     p_notes: input.notes ?? null,
     p_offered_supplier_id: input.offeredSupplierId ?? null,
     p_scheduled_at: input.scheduledAt?.toISOString() ?? null,
-    });
-  }
+  });
   if (!receipt || receipt.id !== input.workOrderId || receipt.status !== input.toStatus) {
     throw new Error("Arbetsorderns status kunde inte bekräftas. Kontrollera aktuell status innan du försöker igen.");
   }

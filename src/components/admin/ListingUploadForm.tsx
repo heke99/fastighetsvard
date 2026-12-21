@@ -7,7 +7,7 @@ import { LISTING_STAGE_BUCKET, LISTING_MEDIA_MAX_FILES, LISTING_MEDIA_MAX_PIXELS
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ActionForm } from "./ActionForm";
 import { settleWithConcurrency } from "@/lib/settle-with-concurrency";
-import { listingFileAccept, needsListingConversion, prepareListingFiles, type ListingFileRejection } from "@/lib/listing-file-conversion";
+import { listingFileAccept, prepareListingFiles, type ListingFileRejection } from "@/lib/listing-file-conversion";
 
 type UploadGrant = { path: string; token: string; ticket: string; expiresAt: number; upsert: boolean; scope: string };
 type SelectedFile = { file: File; kind: ListingMediaKind; upload?: UploadGrant; staged?: boolean };
@@ -64,6 +64,8 @@ export function ListingUploadForm({ action, submitLabel, children }: {
   const [preparing, setPreparing] = useState(false);
   const preparingRef = useRef(false);
   const [progress, setProgress] = useState<{ completed: number; total: number; phase: string } | null>(null);
+  const [duplicates, setDuplicates] = useState<string[]>([]);
+  const [replacing, setReplacing] = useState(false);
   const [created, setCreated] = useState<{ id: string; message: string } | null>(null);
   const [uncertainCreation, setUncertainCreation] = useState(false);
   const [resetConfirmed, setResetConfirmed] = useState(false);
@@ -88,13 +90,36 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     if (!additions.length || preparingRef.current || progress) return;
     const existing = files.filter(item => item.kind === kind).map(item => item.file);
     preparingRef.current = true;
-    setPreparing(additions.some(needsListingConversion));
+    setPreparing(true);
     setError("");
     setRejectedFiles([]);
     try {
       const selection = await prepareListingFiles(additions, kind, LISTING_MEDIA_MAX_FILES - files.length);
-      if (selection.files.length) replace(kind, [...existing, ...selection.files]);
+      const unique = [...existing];
+      const hashes = new Map<File, string>();
+      async function fingerprint(file: File) {
+        const cached = hashes.get(file);
+        if (cached) return cached;
+        const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+        const value = Array.from(new Uint8Array(hash)).join(",");
+        hashes.set(file, value);
+        return value;
+      }
+      for (const file of selection.files) {
+        let duplicate = false;
+        for (const previous of unique) {
+          if (file.size === previous.size && await fingerprint(file) === await fingerprint(previous)) {
+            duplicate = true;
+            break;
+          }
+        }
+        if (duplicate) selection.rejected.push({ name: file.name, reason: "Filen finns redan i urvalet." });
+        else unique.push(file);
+      }
+      if (unique.length > existing.length) replace(kind, unique);
       setRejectedFiles(selection.rejected);
+    } catch {
+      setError("Urvalet kunde inte kontrolleras. Välj filerna igen.");
     } finally {
       preparingRef.current = false;
       setPreparing(false);
@@ -168,12 +193,16 @@ export function ListingUploadForm({ action, submitLabel, children }: {
       setProgress({ completed: files.length, total: files.length, phase: "Sparar annonsuppgifter …" });
       invokingAction = true;
       const response = await action(state, data);
+      const duplicateIds = response.data?.duplicateMediaIds;
+      setDuplicates(Array.isArray(duplicateIds) ? duplicateIds.filter((id): id is string =>
+        typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id)) : []);
       const uploadedIds = Array.isArray(response.data?.uploadedIds) ? response.data.uploadedIds.filter((id): id is string => typeof id === "string") : [];
       const failedIds = Array.isArray(response.data?.failedIds) ? response.data.failedIds.filter((id): id is string => typeof id === "string") : [];
       const invalidImageIds = Array.isArray(response.data?.invalidImageIds) ? response.data.invalidImageIds : [];
       const remaining = selected.filter(item => !item.upload || !uploadedIds.includes(item.upload.path))
         .map(item => item.upload && failedIds.includes(item.upload.path) ? { ...item, staged: false } : item);
       setFiles(remaining);
+      setReplacing(remaining.length > 0);
       const remainingStates = remaining.map((item): [File, UploadState] => [
         item.file, item.upload && invalidImageIds.includes(item.upload.path) ? "invalid" : item.staged ? "uploaded" : "error",
       ]);
@@ -186,6 +215,9 @@ export function ListingUploadForm({ action, submitLabel, children }: {
         setUncertainCreation(true);
       } else if (creating && !uncertainCreation) {
         creationSnapshot.current = null;
+      }
+      if (Array.isArray(duplicateIds) && duplicateIds.length) {
+        return { ...response, status: "error", message: "Filer som redan finns på objektet har inte lagts till igen. Kontrollera återstående urval." };
       }
       if (invalidImageIds.length) {
         const retryMessage = remainingStates.some(([, status]) => status !== "invalid") ? " Försök sedan igen med de kvarvarande filerna." : "";
@@ -213,9 +245,13 @@ export function ListingUploadForm({ action, submitLabel, children }: {
   }
 
   return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null || preparing, replace, append, clear: () => { setFiles([]); setUploadStates(new Map()); setError(""); setRejectedFiles([]); } }}>
+    {duplicates.length > 0 && <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+      <p>De här filerna finns redan på objektet. Ta bort kopiorna ur urvalet. De befintliga bilderna behålls.</p>
+      {duplicates.map(id => <img key={id} src={`/api/media/annons/${id}?w=320`} alt="Befintlig bild" loading="lazy" className="h-20 w-24 object-contain" />)}
+    </div>}
     {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4"><p className="font-medium text-brand-900">{created.message}</p><Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link></div>}
-    {(!created || files.length > 0) && <ActionForm action={submit} submitDisabled={preparing} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
-      {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är redan sparat. Slutför de kvarvarande filerna här.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>
+    {(!created || replacing || files.length > 0) && <ActionForm action={submit} submitDisabled={preparing || Boolean(created && !files.length)} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
+      {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är sparat. Välj ersättningsbilder här eller fortsätt redigera utan fler bilder. Kontrollera vilket foto som är omslag före publicering.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>
         : <fieldset disabled={progress !== null || uncertainCreation || preparing} className="space-y-4">{children}</fieldset>}
       {uncertainCreation && <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-stone-700"><p role="status">Uppgifterna behålls tills vi fått svar på om annonsen sparades. Försök igen eller öppna objektets annonser. <Link href={`/admin/annonser?objekt=${encodeURIComponent(String(creationSnapshot.current?.get("unitId") ?? ""))}`} className="text-brand-700 underline">Visa objektets annonser</Link></p><p>Om du börjar om tas ett redan sparat utkast inte bort.</p><label className="flex min-h-11 items-start gap-2"><input type="checkbox" checked={resetConfirmed} disabled={progress !== null} onChange={event => setResetConfirmed(event.target.checked)} className="mt-1 h-4 w-4 shrink-0" />Jag har granskat objektets annonser och vill starta ett nytt försök.</label><button type="button" className="btn-secondary" disabled={!resetConfirmed || progress !== null} onClick={restartCreation}>Avsluta försöket och börja om</button></div>}
       {preparing && <p role="status" aria-live="polite" className="text-sm text-brand-800">Förbereder filer och planritningar …</p>}

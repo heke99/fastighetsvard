@@ -23,3 +23,10 @@ export function signupReturnPath(next: unknown, savedNext: unknown): string {
   if (requested && requested !== "/mina-sidor") return requested;
   return authReturnPath(savedNext) ?? "/mina-sidor";
 }
+
+export function failedEmailHref(type: string | null, next: unknown, fallback: string) {
+  const path = type === "recovery" ? "/glomt-losenord?utgangen=1"
+    : type === "email_change" ? "/logga-in?authfel=adressbyte"
+    : fallback;
+  return authReturnHref(path, next);
+}

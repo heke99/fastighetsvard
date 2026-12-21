@@ -9,7 +9,7 @@ vi.mock("@/lib/branding", () => ({ getBranding: () => ({ brandName: "FaddeBo" })
 vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabels: { CONTRACT: "Hyresavtal", OTHER: "Övrigt" }, listMyDocumentPage: mocks.documents }));
 vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), listMyInboxPage: mocks.inbox }));
 vi.mock("@/lib/repositories/invoice-files", () => ({ listAvailableOwnedInvoicePdfIds: mocks.invoicePdfs }));
-vi.mock("@/lib/repositories/portal-records", () => ({ listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
+vi.mock("@/lib/repositories/portal-records", () => ({ listMyContracts: async () => [await mocks.contract()], listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
 vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));
 vi.mock("@/app/(portal)/mina-sidor/avtal/[id]/forms", async importOriginal => ({
   ...await importOriginal<typeof import("@/app/(portal)/mina-sidor/avtal/[id]/forms")>(),
@@ -65,6 +65,20 @@ describe("portal navigation and payment rendering", () => {
     const html = renderToStaticMarkup(await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) }));
     expect(html).not.toContain("Du har signerat avtalet.");
     expect(html).toContain("Ej signerad");
+  });
+  it("F24 explains optional signatures in both contract views", async () => {
+    const { default: Contracts } = await import("@/app/(portal)/mina-sidor/avtal/page");
+    const contract = contractWithParties("PARTIALLY_SIGNED", null);
+    Object.assign(contract.parties[0], { requiredSignature: false });
+    mocks.contract.mockResolvedValue(contract);
+    mocks.signingSource.mockResolvedValue({ versionId: "v1", versionNumber: 1, assets: [], canSign: false });
+    const detail = await ContractDetailPage({ params: Promise.resolve({ id: "contract" }) });
+    for (const view of [detail, await Contracts()]) {
+      const html = renderToStaticMarkup(view);
+      expect(html).toContain("Din underskrift behövs inte.");
+      expect(html).not.toContain("Signering är inte tillgänglig");
+      expect(html).not.toContain("Verifiera och signera");
+    }
   });
   it("renders the signing form without requesting finalized evidence for a pending signature", async () => {
     mocks.contract.mockResolvedValue(contractWithParties("SENT_FOR_SIGNING", null));

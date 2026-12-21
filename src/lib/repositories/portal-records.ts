@@ -25,23 +25,14 @@ export async function getMyProfile(personId: string) {
 
 export async function updateMyProfile(
   personId: string,
-  values: {
-    firstName: string;
-    lastName: string;
-    phone?: string | null;
-    address?: string | null;
-    postalCode?: string | null;
-    city?: string | null;
-  }
-) {
+  expected: Record<string, string>,
+  changes: Record<string, string>
+): Promise<{ conflict: boolean; changed: string[]; profile: Record<string, string> }> {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("Person")
-    .update(values)
-    .eq("id", personId)
-    .select("id,organizationId,firstName,lastName,email,phone,address,postalCode,city")
-    .single();
-  if (error) fail("Profiluppdatering", error);
+  const { data, error } = await supabase.rpc("update_my_contact_profile", {
+    p_person_id: personId, p_expected: expected, p_changes: changes,
+  });
+  if (error || !data?.profile) throw new Error("Profiluppdateringen kunde inte bekräftas.");
   return data;
 }
 
@@ -114,7 +105,7 @@ export const UNPAID_INVOICE_STATUSES = ["SENT", "PARTIALLY_PAID", "OVERDUE", "RE
 export async function listMyInvoices(personId: string, limit = 50, options?: { unpaidOnly: boolean }) {
   const supabase = await createServerSupabaseClient();
   let query = supabase.from("Invoice").select(INVOICE_COLUMNS).eq("personId", personId);
-  if (options?.unpaidOnly) query = query.in("status", UNPAID_INVOICE_STATUSES);
+  if (options?.unpaidOnly) query = query.in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true);
   const { data, error } = await query
     .order(options?.unpaidOnly ? "dueDate" : "invoiceDate", { ascending: Boolean(options?.unpaidOnly) })
     .order("id", { ascending: true })
@@ -130,7 +121,7 @@ export async function listMyInvoiceHistoryPage(personId: string, page: number, f
   const offset = (safePage - 1) * 50;
   function query(head = false) {
     let scoped = supabase.from("Invoice").select(INVOICE_COLUMNS, { count: "exact", head }).eq("personId", personId);
-    if (filters?.status === "unpaid") scoped = scoped.in("status", UNPAID_INVOICE_STATUSES);
+    if (filters?.status === "unpaid") scoped = scoped.in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true);
     if (filters?.status === "paid") scoped = scoped.eq("status", "PAID");
     const dates = filters && invoiceDateRange(filters);
     if (dates) scoped = scoped.gte("invoiceDate", dates.from).lt("invoiceDate", dates.until);
@@ -351,7 +342,7 @@ export async function getMyMaintenanceRequest(
   const supabase = await createServerSupabaseClient();
   const { data: request, error } = await supabase
     .from("MaintenanceRequest")
-    .select("id,organizationId,unitId,propertyId,requestNumber,title,description,category,room,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
+    .select("id,organizationId,unitId,propertyId,requestNumber,title,description,category,subcategory,room,discoveredAt,status,priority,isEmergency,masterKeyAllowed,petsInHome,createdAt")
     .eq("id", requestId)
     .eq("personId", personId)
     .maybeSingle();
@@ -554,13 +545,13 @@ export async function getMyPortalCounts(personId: string) {
       .eq("personId", personId),
     supabase
       .from("Notification")
-      .select("id,title,body,createdAt")
+      .select("id,title,body,createdAt", { count: "exact" })
       .eq("personId", personId)
       .is("readAt", null)
       .order("createdAt", { ascending: false })
       .limit(5),
     supabase.from("Invoice").select("id", { count: "exact", head: true })
-      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES),
+      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true),
     supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
       .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)"),
     supabase.rpc("current_person_active_application_count"),
@@ -577,6 +568,7 @@ export async function getMyPortalCounts(personId: string) {
     activeRequestCount: activeRequests.count ?? 0,
     activeApplicationCount: Number(activeApplications.data ?? 0),
     unreadMessages: messages.count ?? 0,
+    unreadNotifications: notifications.count ?? 0,
     favoritesCount: favorites.count ?? 0,
     savedSearchesCount: searches.count ?? 0,
     notifications: notifications.data ?? [],
