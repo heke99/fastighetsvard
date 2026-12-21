@@ -346,16 +346,22 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     assert.equal(await publicPhoto.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 2400);
     console.log("Property photo PASS: browser reduced a large original and the guest decoded the saved image");
 
-    await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
-    await staff.locator('select[name="propertyId"]').selectOption(property);
-    await staff.locator('input[name="unitNumber"]').fill(token);
-    await staff.locator('input[name="address"]').fill("Testgatan 1");
-    await staff.locator('input[name="city"]').fill("Teststad");
-    await staff.locator('input[name="rent"]').fill("5500");
-    await staff.getByRole("button",{name:"Skapa objekt",exact:true}).click();
-    const unitFilter='"organizationId"='+q(org)+' AND "propertyId"='+q(property)+' AND "unitNumber"='+q(token);
-    const unit=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Unit" WHERE '+unitFilter),v=>Boolean(v),"Unit was persisted by UI");
-    assert.equal(runFixtureSql('SELECT count(*) FROM public."Unit" WHERE '+unitFilter),"1");
+    async function createJourneyUnit(number,address){
+      await visit(staff,"/admin/objekt?vy=ny&fastighet="+encodeURIComponent(property));
+      await staff.locator('select[name="propertyId"]').selectOption(property);
+      await staff.locator('input[name="unitNumber"]').fill(number);
+      await staff.locator('input[name="address"]').fill(address);
+      await staff.locator('input[name="city"]').fill("Teststad");
+      await staff.locator('input[name="rent"]').fill("5500");
+      await staff.getByRole("button",{name:"Skapa objekt",exact:true}).click();
+      const unitFilter='"organizationId"='+q(org)+' AND "propertyId"='+q(property)+' AND "unitNumber"='+q(number);
+      const unit=await awaitValue(()=>runFixtureSql('SELECT id FROM public."Unit" WHERE '+unitFilter),v=>Boolean(v),"Unit was persisted by UI");
+      assert.equal(runFixtureSql('SELECT count(*) FROM public."Unit" WHERE '+unitFilter),"1");
+      return unit;
+    }
+    const unit=await createJourneyUnit(token,"Testgatan 1");
+    const nextNumber="Repeat "+randomUUID();
+    const nextUnit=await createJourneyUnit(nextNumber,"Testgatan 2");
     console.log("FAD acceptance unit PASS: UI created one unit linked to the property");
     await visit(staff,"/admin/annonser?vy=ny&objekt="+encodeURIComponent(unit));
     await staff.locator('select[name="unitId"]').selectOption(unit);
@@ -396,6 +402,41 @@ export async function verifyListingCreationJourney({ app, admin, createAccount, 
     const mediaFilter='"unitId"='+q(unit);
     await awaitValue(()=>runFixtureSql('SELECT count(*) FROM public."UnitMedia" WHERE '+mediaFilter),exact("10"),"All ten images were persisted");
     await staff.getByRole("link",{name:"Fortsätt redigera och publicera",exact:true}).waitFor();
+    const nextDraft=staff.getByRole("button",{name:"Skapa nästa annons",exact:true});
+    const unitChoice=staff.locator('select[name="unitId"]');
+    async function startFresh(){
+      await nextDraft.click();
+      await unitChoice.waitFor();
+      await staff.waitForLoadState("networkidle");
+      assert.equal(await unitChoice.inputValue(),"");
+      assert.equal(await staff.locator('input[name="title"]').inputValue(),"");
+      assert.equal(await staff.locator('img[alt^="Förhandsvisning:"]').count(),0);
+    }
+    await startFresh();
+    const search=staff.locator("#unit-search");
+    for(const text of [nextNumber,token,nextNumber]){
+      const done=staff.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==="/admin/annonser/objektsok" && url.searchParams.get("q")===text;
+      });
+      await search.fill(text);
+      assert.equal((await done).status(),200);
+      const expected=text===token?unit:nextUnit;
+      await unitChoice.locator('option[value="'+expected+'"]').waitFor({state:"attached"});
+      await awaitValue(()=>unitChoice.locator("option").count(),exact(2),"Filter leaves only the placeholder and selected match");
+    }
+    await unitChoice.selectOption(nextUnit);
+    await staff.locator('input[name="title"]').fill(nextNumber);
+    await staff.locator('textarea[name="description"]').fill("Second synthetic listing, private draft only.");
+    await staff.locator('input[name="contactEmail"]').fill("listing-test@example.invalid");
+    await fileInput.setInputFiles(files[0]);
+    await staff.getByRole("img",{name:"Förhandsvisning: "+files[0].name,exact:true}).waitFor();
+    await staff.getByRole("button",{name:"Skapa annons (utkast)",exact:true}).click();
+    await nextDraft.waitFor();
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."Listing" WHERE "unitId"='+q(nextUnit)+' AND status='+q("DRAFT")+' AND title='+q(nextNumber)),"1");
+    assert.equal(runFixtureSql('SELECT count(*) FROM public."UnitMedia" WHERE "unitId"='+q(nextUnit)),"1");
+    await startFresh();
+    console.log("Repeat listing PASS: repeated filters, reused photo on another unit, clean same-URL restart");
     const media=await admin.from("UnitMedia").select("id,url,sortOrder,storageKey").eq("unitId",unit).order("sortOrder").order("id");
     assert.equal(media.error,null);assert.equal(media.data.length,10);
     for (const [index,bytes] of sameNameBytes.entries()) {

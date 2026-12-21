@@ -15,3 +15,9 @@ Local verification: targeted Vitest runs passed (168 across 12 files, then 73 ac
 PR 105 media integration. Use distinct PNGs for response loss, rollback and staging errors on the same unit. A separate two-ticket test uses identical bytes and verifies the retained object, row identity and absence of a second permanent copy.
 PR 105 follow-up. Omit the browser default unnamed empty file before transport when editing metadata. Keep validation for intentionally selected empty files.
 PR 105 publication journey verifies the preview against persisted order and fresh cover approval before each publish attempt, including republication.
+
+## Repeat listing creation
+
+The confirmed receipt offers “Skapa nästa annons” through a native GET only when no selected files are pending. It starts clean even on the same URL. Creation route inputs key the upload wrapper, switching units clears duplicate previews, and aborted unit searches cannot overwrite newer results. Same-unit media deduplication remains in force.
+
+Local checks passed for npm run lint, 162 listing Vitest cases, script syntax and git diff --check. The isolated browser journey in scripts/e2e-operational-recovery.mjs now creates two units via UI, repeats three object searches, reuses a photo on the second unit and verifies a fresh same-URL restart. Run that journey against the disposable stack before treating it as verified.

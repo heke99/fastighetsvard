@@ -10,7 +10,7 @@ describe("flow review: announcement and rental application safeguards", () => {
     expect(choose).toContain("touched.current.clear()");
     expect(choose).toContain("setRent(unit?.rent");
     expect(choose).toContain("setDescription(unit?.description");
-    expect(source("src/components/admin/ListingUploadForm.tsx")).toContain("clear: () => { setFiles([]); setUploadStates(new Map());");
+    expect(source("src/components/admin/ListingUploadForm.tsx")).toContain("clear: () => { setFiles([]); setDuplicates([]); setUploadStates(new Map());");
   });
   it("does not opt existing tenants into termination of their old tenancy by default", () => {
     expect(source("src/app/(public)/annons/[slug]/ansok/ApplicationForm.tsx")).toContain("const [internalTransfer, setInternalTransfer] = useState(false)");

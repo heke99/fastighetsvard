@@ -244,12 +244,22 @@ export function ListingUploadForm({ action, submitLabel, children }: {
     setError("Du kan redigera uppgifterna och börja ett nytt försök. Dina valda filer finns kvar.");
   }
 
-  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null || preparing, replace, append, clear: () => { setFiles([]); setUploadStates(new Map()); setError(""); setRejectedFiles([]); } }}>
+  return <FilesContext.Provider value={{ files, states: uploadStates, busy: progress !== null || preparing, replace, append, clear: () => { setFiles([]); setDuplicates([]); setUploadStates(new Map()); setError(""); setRejectedFiles([]); } }}>
     {duplicates.length > 0 && <div role="alert" className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
       <p>De här filerna finns redan på objektet. Ta bort kopiorna ur urvalet. De befintliga bilderna behålls.</p>
       {duplicates.map(id => <img key={id} src={`/api/media/annons/${id}?w=320`} alt="Befintlig bild" loading="lazy" className="h-20 w-24 object-contain" />)}
     </div>}
-    {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4"><p className="font-medium text-brand-900">{created.message}</p><Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link></div>}
+    {created && <div role="status" className="space-y-3 rounded-lg bg-brand-50 p-4">
+      <p className="font-medium text-brand-900">{created.message}</p>
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/admin/annonser?hantera=${encodeURIComponent(created.id)}`} className="btn-primary">Fortsätt redigera och publicera</Link>
+        {/* Reload even on the same URL to start with a clean form and operation. */}
+        {!files.length && !preparing && progress === null && <form method="get" action="/admin/annonser">
+          <input type="hidden" name="vy" value="ny" />
+          <button type="submit" className="btn-secondary">Skapa nästa annons</button>
+        </form>}
+      </div>
+    </div>}
     {(!created || replacing || files.length > 0) && <ActionForm action={submit} submitDisabled={preparing || Boolean(created && !files.length)} submitLabel={created ? "Slutför kvarvarande filer" : uncertainCreation ? "Kontrollera samma skapandeförsök igen" : submitLabel}>
       {created ? <div className="space-y-3"><p className="text-sm text-stone-600">Utkastet är sparat. Välj ersättningsbilder här eller fortsätt redigera utan fler bilder. Kontrollera vilket foto som är omslag före publicering.</p><ListingFileInput kind="IMAGE" label="Kvarvarande bilder" /><ListingFileInput kind="FLOORPLAN" label="Kvarvarande planritningar" /></div>
         : <fieldset disabled={progress !== null || uncertainCreation || preparing} className="space-y-4">{children}</fieldset>}
