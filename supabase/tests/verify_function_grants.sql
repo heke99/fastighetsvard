@@ -306,6 +306,7 @@ DECLARE
     'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)'::regprocedure::oid,
     'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)'::regprocedure::oid,
     -- Internal helpers have no external caller, including service_role.
+    'public.archive_listing_status_receipt()'::regprocedure::oid,
     'public.guard_rental_application_reentry()'::regprocedure::oid,
     'public.rental_application_blocking_id(text,text,text,text,text)'::regprocedure::oid,
     'public.rental_application_is_pending(public."ApplicationStatus")'::regprocedure::oid,
