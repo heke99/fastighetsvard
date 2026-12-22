@@ -57,6 +57,10 @@ export async function verify({tab,check,app}) {
    await choose(first[0])
    await choose(first[1])
    await p.locator('section[aria-label="Personer för matchning"]').getByRole('link',{name:'Nästa',exact:true}).click()
+   if(await p.getByRole('dialog',{name:'Du har osparade ändringar'}).isVisible()){
+    console.log('QA unsaved selection protected')
+    await p.getByRole('button',{name:'Lämna utan att spara'}).click()
+   }
    await p.getByText(/1 av 51 personer visas/).waitFor()
    const second=await options(p)
    checkIds(second,51,1)
