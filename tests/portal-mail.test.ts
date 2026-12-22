@@ -126,3 +126,22 @@ describe("durable portal email delivery", () => {
     expect(mocks.write).toHaveBeenCalledWith(expect.objectContaining({ status: "DEAD_LETTER", lastError: "retry_window_expired" }));
   });
 });
+
+describe("Resend provider outcomes", () => {
+  it("retains the provider acknowledgement without calling it delivered", async () => {
+    mocks.claim.mockResolvedValue({ data: [makeJob()], error: null });
+    mocks.send.mockResolvedValueOnce("00000000-0000-4000-8000-000000000001");
+    await processPortalMailQueue();
+    expect(mocks.write.mock.calls.at(-1)?.[0].payload).toMatchObject({
+      providerId: "00000000-0000-4000-8000-000000000001", providerStatus: "accepted",
+    });
+  });
+  it.each([
+    ["permanent", "DEAD_LETTER"], ["unknown", "DEAD_LETTER"], ["temporary", "FAILED"],
+  ])("separates %s outcomes", async (failure, status) => {
+    mocks.claim.mockResolvedValue({ data: [makeJob()], error: null });
+    mocks.send.mockRejectedValueOnce(Object.assign(new Error("provider"), { deliveryFailure: failure }));
+    await processPortalMailQueue();
+    expect(mocks.write.mock.calls.at(-1)?.[0]).toMatchObject({ status, lastError: "email_delivery_" + failure });
+  });
+});

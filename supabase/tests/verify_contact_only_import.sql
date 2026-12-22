@@ -1,0 +1,56 @@
+BEGIN;
+DO $test$
+DECLARE
+  v_org text := gen_random_uuid()::text;
+  v_actor text := gen_random_uuid()::text;
+  v_auth uuid := gen_random_uuid();
+  v_rows jsonb;
+  v_preview jsonb;
+  v_job jsonb;
+  v_first text;
+  v_run integer;
+BEGIN
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+  INSERT INTO public."Organization" (id,name,"legalName") VALUES (v_org,'Synthetic import','Synthetic import');
+  INSERT INTO public."Brand" ("organizationId",name,slug,"legalDisplayName","isPrimary") VALUES (v_org,'Synthetic import',v_org,'Synthetic import',true);
+  INSERT INTO auth.users (id,email,raw_user_meta_data) VALUES (v_auth,v_auth::text || '@example.invalid','{"claim_mode":"invitation"}');
+  INSERT INTO public."User" (id,"authUserId","organizationId",email,"emailVerifiedAt") VALUES (v_actor,v_auth,v_org,v_auth::text || '@example.invalid',now());
+  INSERT INTO public."Role" (id,"organizationId",name,slug) VALUES (v_actor || '-role',v_org,'Import operator','import-operator');
+  INSERT INTO public."RolePermission" ("roleId",permission) VALUES (v_actor || '-role','imports:create');
+  INSERT INTO public."UserRole" ("userId","roleId") VALUES (v_actor,v_actor || '-role');
+
+  SELECT jsonb_agg(jsonb_build_object('firstName','Test','lastName','Kontakt','email',v_org||i||'@example.invalid',
+    'externalSystem','test','externalCustomerId',i::text) ORDER BY i) INTO v_rows FROM generate_series(1,10) i;
+  BEGIN
+    PERFORM public.import_contacts_only(v_org,v_actor,v_rows,NULL);
+    RAISE EXCEPTION 'missing_contact_permission';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO public."RolePermission" ("roleId",permission) VALUES (v_actor || '-role','imports:contacts');
+  v_preview := public.import_contacts_only(v_org,v_actor,v_rows,NULL);
+  IF v_preview->>'new' IS DISTINCT FROM '10' OR EXISTS (SELECT FROM public."Person" WHERE "organizationId"=v_org)
+    THEN RAISE EXCEPTION 'contact_preview'; END IF;
+  BEGIN
+    PERFORM public.import_contacts_only(v_org,v_actor,v_rows,repeat('0',64));
+    RAISE EXCEPTION 'changed_approval';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  FOR v_run IN 1..3 LOOP
+    v_job := public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
+    IF v_run=1 THEN v_first:=v_job->>'groupId'; END IF;
+    IF v_first IS NULL OR v_first IS DISTINCT FROM v_job->>'groupId' OR
+      (SELECT count(*) FROM public."Person" WHERE "organizationId"=v_org)<>10 OR
+      (SELECT count(*) FROM public."ImportJob" WHERE "organizationId"=v_org)<>1 THEN RAISE EXCEPTION 'replay_changed_rows'; END IF;
+  END LOOP;
+  IF EXISTS (SELECT FROM public."Contract" WHERE "organizationId"=v_org)
+    OR EXISTS (SELECT FROM public."PersonRole" pr JOIN public."Person" p ON p.id=pr."personId" WHERE p."organizationId"=v_org)
+    OR EXISTS (SELECT FROM public."User" WHERE "organizationId"=v_org AND id<>v_actor)
+    OR EXISTS (SELECT FROM public."Invitation" WHERE "organizationId"=v_org)
+    OR EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org)
+    THEN RAISE EXCEPTION 'unexpected_contact_side_effect'; END IF;
+  v_preview := public.import_contacts_only(v_org,v_actor,jsonb_set(v_rows,'{0,email}',v_rows->1->'email'),NULL);
+  IF v_preview->'conflicts' IS DISTINCT FROM '[1,2]'::jsonb THEN RAISE EXCEPTION 'shared_mail'; END IF;
+  v_preview := public.import_contacts_only(v_org,v_actor,jsonb_set(v_rows,'{0,externalCustomerId}','"other"'),NULL);
+  IF v_preview->'conflicts' IS DISTINCT FROM '[1]'::jsonb THEN RAISE EXCEPTION 'email_only_match'; END IF;
+END;
+$test$;
+ROLLBACK;

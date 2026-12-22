@@ -108,7 +108,7 @@ BEGIN
   END IF;
   terms := public.review_current_rental_offer(legacy_application);
   offer := public.send_reviewed_rental_offer(legacy_application, (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
-    (terms->>'applicationVersion')::integer, (terms->>'rent')::numeric, (terms->>'startsAt')::timestamp);
+    (terms->>'applicationVersion')::integer, (terms->>'rent')::numeric, (terms->>'startsAt')::timestamp, (terms->>'deposit')::numeric, (terms->>'noticePeriodMonths')::integer);
   IF offer->>'status' IS DISTINCT FROM 'SENT' THEN RAISE EXCEPTION 'legacy offer flow was interrupted'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', applicant_auth::text, true);

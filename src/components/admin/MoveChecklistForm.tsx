@@ -13,7 +13,7 @@ export function MoveChecklistForm({ id, intent, version, earlyMoveInDate }: {
   return (
     <details className="mt-2 min-w-0">
       <summary className="min-h-11 cursor-pointer py-3 font-medium text-brand-700">{label}</summary>
-      <ActionForm action={runMoveWorkflowAction} submitLabel={label} className="mt-2 space-y-2">
+      <ActionForm key={`${id}:${version}`} action={runMoveWorkflowAction} submitLabel={label} className="mt-2 space-y-2">
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="intent" value={intent} />
         <input type="hidden" name="version" value={version} />
@@ -26,6 +26,12 @@ export function MoveChecklistForm({ id, intent, version, earlyMoveInDate }: {
             </label>
           ))}
         </fieldset>
+        {intent === "move_in" && !earlyMoveInDate && <details>
+          <summary className="min-h-11 cursor-pointer py-3">Efterregistrera en tidigare inflyttning</summary>
+          <p>För dagens inflyttning lämnar du båda fälten tomma. En tidigare inflyttning måste ligga inom avtalsperioden.</p>
+          <label className="label">Faktisk inflyttningsdag<input type="date" name="actualMoveInDate" className="input" /></label>
+          <label className="label">Orsak till efterregistrering<textarea name="registrationReason" className="input" rows={2} minLength={5} maxLength={500} /></label>
+        </details>}
         {intent === "move_in" && earlyMoveInDate && (
           <label className="block">
             <span className="label">Beslut om tidigare tillträde</span>

@@ -33,3 +33,11 @@ it("retries the same invitation after provider or confirmation uncertainty", asy
   expect(mocks.send).toHaveBeenCalledTimes(3);
   expect(mocks.confirm).toHaveBeenCalledTimes(2);
 });
+
+it("K49 keeps historical acceptance separate from a revoked invitation", async () => {
+  mocks.prepare.mockResolvedValue({id:"old",email:"person@example.invalid",confirmed:true,
+    invitation:{revokedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+60_000).toISOString()}});
+  expect(await createInvitation("org","person","actor","old")).toContain("återkallad");
+  expect(mocks.send).not.toHaveBeenCalled();
+  expect(mocks.confirm).not.toHaveBeenCalled();
+});

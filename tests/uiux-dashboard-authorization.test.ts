@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.clearAllMocks(); queries.length = 0;
   mocks.from.mockImplementation((table: string) => {
     const query: Record<string, any> = {};
-    for (const method of ["select", "eq", "neq", "in", "not", "gte", "lte", "or", "order", "range"]) query[method] = vi.fn(() => query);
+    for (const method of ["select", "lt", "is", "eq", "neq", "in", "not", "gte", "lte", "or", "order", "range"]) query[method] = vi.fn(() => query);
     query.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: null, count: 7, error: null }).then(resolve);
     queries.push({ table, query }); return query;
   });
@@ -33,6 +33,16 @@ describe("visible listing property filters", () => {
   });
 });
 describe("role-relevant dashboard data", () => {
+  it("K95 uses separate organization-scoped counts for dates and missing bookings", async () => {
+    mocks.user.mockResolvedValue({ organizationId: "org-a", permissions: ["contracts:read"] });
+    const metrics = await getAdminDashboardMetrics("org-a");
+    expect(metrics).toMatchObject({ startedMoveIns: 7, missedMoveIns: 7, unbookedMoveIns: 7 });
+    const moves = queries.filter(row => row.query.eq.mock.calls.some(([key]: string[]) => key === "moveInWork.organizationId"));
+    expect(moves).toHaveLength(4);
+    expect(moves[1].query.lt).toHaveBeenCalledWith("startDate", expect.any(String));
+    expect(moves[2].query.lt).toHaveBeenCalledWith("moveInWork.scheduledAt", expect.any(String));
+    expect(moves[3].query.is).toHaveBeenCalledWith("moveInWork.scheduledAt", null);
+  });
   it("reads only maintenance and work orders for the operational reader", async () => {
     mocks.user.mockResolvedValue({ organizationId: "org-a", permissions: ["maintenance:read", "workorders:read"] });
     const metrics = await getAdminDashboardMetrics("org-a");

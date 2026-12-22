@@ -17,7 +17,7 @@ vi.mock("@/lib/repositories/portal-records",()=>({
   listMyActiveMaintenancePreview:async()=>[],
 }));
 vi.mock("@/lib/repositories/portal-inbox",async(importOriginal)=>({
-  ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(),listMyInboxPage:data.inbox
+  ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(),getMyInboxUnreadCounts: async () => ({messages:0, notifications:0}), listMyInboxPage:data.inbox
 }));
 vi.mock("@/components/QueryForm",()=>({QueryForm:"form"}));
 vi.mock("@/components/EmergencyContact",()=>({EmergencyContact:()=>null}));
@@ -71,6 +71,10 @@ it("F18 separata länkar filtrerar båda typerna när fler finns",async()=>{
   }
 });
 it("F19 starts messages on page one without dropping other filters",async()=>{
-  const html=render(await Inbox({searchParams:Promise.resolve({typ:"meddelanden",q:"prov",sida:"2",olasta:"1"})}));
+  const params = {typ:"meddelanden",q:"prov",sida:"2",olasta:"1"};
+  await expect(Inbox({searchParams:Promise.resolve(params)})).rejects.toMatchObject({
+    digest:expect.stringContaining("/mina-sidor/meddelanden?typ=meddelanden&olasta=1&q=prov&sida=1")
+  });
+  const html=render(await Inbox({searchParams:Promise.resolve({...params,sida:"1"})}));
   expect(href(html,"Visa även lästa")).toBe("?typ=meddelanden&q=prov");
 });

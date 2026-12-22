@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getAdminNavigationCounts } from "@/lib/repositories/admin-navigation";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWorkOrderWorkspaceDetail, listWorkOrderWorkspace } from "@/lib/repositories/work-order-workspace";
@@ -122,6 +123,10 @@ describe("work-order workspace authorization and reads", () => {
   it("uses the dashboard's unfinished statuses for an urgent queue while keeping finished reports separately reachable", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue({ ...contractor, permissions: ["workorders:read"], roleSlugs: ["caretaker"], supplierId: null });
     database({ WorkOrder: ["CREATED", "OFFERED", "ACCEPTED", "REJECTED", "BOOKED", "IN_PROGRESS", "DONE", "APPROVED", "INVOICED", "CANCELLED"].map(status => ({ id: status, organizationId: "org-a", priority: "URGENT", status })) });
+    const menu = await getAdminNavigationCounts();
+    const incoming = await listWorkOrderWorkspace(parseWorkOrderFilters({ status: "new" }), 1);
+    expect(incoming.items.map(order => order.status)).toEqual(["CREATED", "OFFERED", "ACCEPTED"]);
+    expect(menu["/admin/arbetsorder"]).toBe(incoming.total);
     const active = await listWorkOrderWorkspace(parseWorkOrderFilters({ status: "active", prio: "URGENT" }), 1);
     expect(active.items.map(order => order.status)).toEqual(["CREATED", "OFFERED", "ACCEPTED", "REJECTED", "BOOKED", "IN_PROGRESS"]);
     const completed = await listWorkOrderWorkspace(parseWorkOrderFilters({ status: "DONE" }), 1);

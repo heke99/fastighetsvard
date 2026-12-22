@@ -1,4 +1,5 @@
 import "server-only";
+import { assertContractImportRunning } from "@/lib/import-switches";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ImportRowResult, TenantImportProgress } from "@/lib/tenant-import-progress";
 
@@ -70,7 +71,7 @@ export async function prepareInvitationDelivery(input: {
       typeof data.appOrigin !== "string" || typeof data.confirmed !== "boolean") {
     throw new Error("Inbjudans utskick kunde inte förberedas.");
   }
-  return data as { id: string; email: string; appOrigin: string; confirmed: boolean };
+  return data as { id: string; email: string; appOrigin: string; confirmed: boolean; invitation?: { acceptedAt?: string; revokedAt?: string; lockedAt?: string; expiresAt?: string } };
 }
 
 export async function confirmInvitationDelivery(input: {
@@ -128,16 +129,18 @@ export async function tenantImportJobCommand(input: {
   command: "prepare" | "batch" | "read" | "cancel";
   jobId?: string;
   rows?: unknown[];
+  decisions?: string[];
   expectedOffset?: number;
   mappedSourceHash?: string;
 }): Promise<TenantImportProgress> {
+  if (input.command === "prepare" || input.command === "batch") assertContractImportRunning();
   const admin = createAdminClient();
   const params = {
     p_organization_id: input.organizationId,
     p_actor_user_id: input.actorUserId,
     p_command: input.command,
     p_job_id: input.jobId ?? null,
-    p_rows: input.rows ?? null,
+    p_rows: input.decisions ? { rows: input.rows, decisions: input.decisions } : input.rows ?? null,
     p_expected_offset: input.expectedOffset ?? 0,
     ...(input.mappedSourceHash ? { p_mapped_source_hash: input.mappedSourceHash } : {}),
   };
@@ -161,6 +164,8 @@ export async function tenantImportJobCommand(input: {
   return validateTenantImportReceipt(data, input.jobId);
 }
 
+export class ImportSourceChangedError extends Error {}
+
 export async function reviewTenantImportSourceRecord(input: {
   organizationId: string;
   actorUserId: string;
@@ -169,17 +174,20 @@ export async function reviewTenantImportSourceRecord(input: {
   mappedSourceHash: string;
   rowNumber?: number;
   attempt?: string;
+  decision?: string;
 }): Promise<TenantImportProgress> {
+  if (input.rowNumber !== undefined) assertContractImportRunning();
   const { data, error } = await createAdminClient().rpc("review_tenant_import_source", {
     p_organization_id: input.organizationId,
     p_actor_user_id: input.actorUserId,
     p_job_id: input.jobId,
-    p_rows: input.rows,
+    p_rows: input.decision ? {rows: input.rows, decision: input.decision} : input.rows,
     p_mapped_source_hash: input.mappedSourceHash,
     p_row_number: input.rowNumber ?? null,
     p_attempt: input.attempt ?? null,
   });
-  if (error?.message.includes("import_source_changed")) throw new Error("Filen eller kolumnkopplingen stämmer inte med det sparade importjobbet.");
+  if (error?.message.includes("import_source_changed")) throw new ImportSourceChangedError("Filen eller kolumnkopplingen stämmer inte med det sparade importjobbet.");
+  if (error?.message.includes("import_group_requires_review")) throw new Error("Granska hela avtalsgruppen i en ny rättningsfil.");
   if (error?.message.includes("import_row_not_reconsiderable")) throw new Error("Raden kan inte omprövas. Läs in det sparade resultatet igen.");
   if (error) fail("Kontrollera importunderlag", error);
   return validateTenantImportReceipt(data, input.jobId);

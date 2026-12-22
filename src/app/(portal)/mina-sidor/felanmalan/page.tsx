@@ -41,7 +41,7 @@ export default async function MyMaintenancePage({ searchParams }: { searchParams
         <ul className="space-y-3">
           {requests.map((r) => (
             <li key={r.id}>
-              <Link href={`/mina-sidor/felanmalan/${r.id}`} className="card flex flex-col gap-2 p-4 transition hover:shadow-md sm:flex-row sm:items-center sm:justify-between">
+              <Link href={`/mina-sidor/felanmalan/${encodeURIComponent(r.id)}${page > 1 ? `?sida=${page}` : ""}`} className="card flex flex-col gap-2 p-4 transition hover:shadow-md sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-semibold text-stone-900">
                     #{r.requestNumber} · {r.title}

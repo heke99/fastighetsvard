@@ -22,17 +22,19 @@ export default async function DocumentsPage({ searchParams }: {
   for (const doc of documents) { const key = doc.contract?.id ?? "personal"; groups.set(key, [...(groups.get(key) ?? []), doc]); }
   const query = { ...(type ? { typ: type } : {}), ...(search ? { q: search } : {}) };
 
+  const lastPage = Math.max(1, Math.ceil(total / 50));
+  if (page > lastPage) redirect(`/mina-sidor/dokument?${new URLSearchParams({ ...query, sida: String(lastPage) })}`);
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Dokument</h1>
         <p className="mt-1 text-stone-600">Avtal, protokoll och andra dokument kopplade till dig.</p>
       </header>
-      <QueryForm className="card flex flex-wrap items-end gap-3 p-4">
+      <QueryForm key={new URLSearchParams(query).toString()} autoComplete="off" className="card flex flex-wrap items-end gap-3 p-4">
         <div className="w-full min-w-0 basis-full sm:flex-1 sm:basis-0"><label htmlFor="document-search" className="label">Sök titel eller avtalsnummer</label><input id="document-search" name="q" type="search" className="input" defaultValue={search} maxLength={120} /></div>
         <div><label htmlFor="document-type" className="label">Dokumenttyp</label><select id="document-type" name="typ" className="input" defaultValue={type}><option value="">Alla typer</option>{Object.entries(documentTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <button type="submit" className="btn-primary">Visa dokument</button>
-        {(type || search) && <Link href="/mina-sidor/dokument" className="btn-secondary">Rensa filter</Link>}
+        {(type || search) && <a href="/mina-sidor/dokument" className="btn-secondary">Rensa filter</a>}
       </QueryForm>
       {documents.length === 0 ? (
         <div className="card space-y-2 p-8 text-stone-600"><p>{type || search ? "Inga dokument matchar ditt urval." : total ? "Inga dokument på den här sidan." : "Inga dokument att visa ännu."}</p><p>Avtal som väntar på signering finns under <Link href="/mina-sidor/avtal" className="text-brand-700 underline">Mina avtal</Link>.</p></div>

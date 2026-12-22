@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { parsePage } from "@/lib/pagination";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -13,13 +14,15 @@ import { AttachmentForm } from "./AttachmentForm";
 export const metadata = { title: "Felanmälan" };
 
 export default async function MaintenanceDetailPage({
-  params,
+  params, searchParams,
 }: {
+  searchParams?: Promise<{ sida?: string | string[] }>;
   params: Promise<{ id: string }>;
 }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
   const { id } = await params;
+  const page = parsePage((await searchParams)?.sida);
 
   const request = await getMyMaintenanceRequest(user.personId, id);
   if (!request) notFound();
@@ -27,7 +30,7 @@ export default async function MaintenanceDetailPage({
   return (
     <div className="space-y-6">
       <nav aria-label="Brödsmulor" className="text-sm text-stone-500">
-        <Link href="/mina-sidor/felanmalan" className="hover:text-brand-700">← Mina felanmälningar</Link>
+        <Link href={page > 1 ? `/mina-sidor/felanmalan?sida=${page}` : "/mina-sidor/felanmalan"} className="hover:text-brand-700">← Mina felanmälningar</Link>
       </nav>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -104,7 +107,8 @@ export default async function MaintenanceDetailPage({
               </li>
             ))}
           </ul>
-          <ReplyForm requestId={request.id} initialOperationId={randomUUID()} />
+          {["CLOSED", "REJECTED"].includes(request.status) && <p className="mt-3 text-sm">Är problemet kvar? Ett vanligt svar öppnar inte ärendet igen. {process.env.MAINTENANCE_FOLLOW_UP_ENABLED !== "true" && <Link className="underline" href="/mina-sidor/felanmalan/ny">Gör en ny felanmälan</Link>}</p>}
+          <ReplyForm key={request.id} canRequestFollowUp={["CLOSED", "REJECTED"].includes(request.status) && process.env.MAINTENANCE_FOLLOW_UP_ENABLED === "true"} requestId={request.id} initialOperationId={randomUUID()} />
       </section>
 
       <section aria-labelledby="historik" className="card p-5">

@@ -3,6 +3,8 @@ export interface StaffMessagePreview {
   propertyName: string;
   buildingName?: string | null;
   recipientCount: number;
+  reachableCount: number;
+  emailCount: number;
   excludedByPreference: number;
   recipientPage: number;
   recipients: { name: string; activeAccount: boolean }[];
@@ -18,6 +20,7 @@ export interface StaffMessageFormState {
 }
 export interface StaffMessageHistoryItem {
   id: string; subject: string; body: string; isImportant: boolean; recipientCount: number;
+  reachableAtSend: number | null; emailAtSend: number | null;
   createdAt: string; propertyName: string; buildingName?: string | null; storedCount: number; readCount: number; reachableCount: number; manualFollowUpCount: number; actorName: string;
 }
 

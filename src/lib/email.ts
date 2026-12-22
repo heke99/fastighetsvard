@@ -40,7 +40,11 @@ export function resolveEmailFrom(): string {
     : "FaddeBo <info@faddebo.se>";
 }
 
-export async function sendEmail(input: SendEmailInput): Promise<void> {
+function providerFailure(deliveryFailure: "permanent" | "temporary" | "unknown", status?: number) {
+  return Object.assign(new Error(`E-postleveransen kunde inte bekräftas.${status ? " HTTP " + status : ""}`), { deliveryFailure });
+}
+
+export async function sendEmail(input: SendEmailInput): Promise<string | undefined> {
   const apiKey = cleanEnvValue(process.env.RESEND_API_KEY);
   const from = input.from ?? resolveEmailFrom();
 
@@ -73,12 +77,19 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
       ...(input.replyTo ? { reply_to: input.replyTo } : {}),
     }),
     signal: AbortSignal.timeout(10_000),
-  });
+  }).catch(() => { throw providerFailure("unknown"); });
 
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`E-post kunde inte skickas (${response.status}): ${body}`);
+    // Only a rate-limit refusal positively excludes a prior acceptance on retry.
+    if (response.status === 429) throw providerFailure("temporary", response.status);
+    if (response.status >= 500 || [408, 409].includes(response.status)) throw providerFailure("unknown", response.status);
+    throw providerFailure("permanent", response.status);
   }
+  const receipt = await response.json().catch(() => null);
+  if (typeof receipt?.id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(receipt.id)) {
+    return receipt.id.toLowerCase();
+  }
+  if (input.requireProvider) throw providerFailure("unknown");
 }
 
 function addressedEmail(to: string, rendered: RenderedEmail, idempotencyKey?: string): SendEmailInput {

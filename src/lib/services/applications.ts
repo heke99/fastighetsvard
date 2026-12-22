@@ -80,7 +80,7 @@ export async function changeApplicationStatus(
 export async function sendOffer(
   _organizationId: string,
   applicationId: string,
-  opts: { expiresInDays?: number; actorUserId?: string; expectedApplicationVersion: number; reviewedTerms: { rent: string; startsAt: string } }
+  opts: { expiresInDays?: number; actorUserId?: string; expectedApplicationVersion: number; reviewedTerms: { rent: string; startsAt: string; deposit: string | null; noticePeriodMonths: number | null } }
 ) {
   const expiresAt = new Date(Date.now() + (opts.expiresInDays ?? 5) * 24 * 60 * 60 * 1000);
   return sendRentalOffer({

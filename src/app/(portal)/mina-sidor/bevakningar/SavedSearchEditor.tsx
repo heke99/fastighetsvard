@@ -58,7 +58,7 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
   function input(key: string, label: string, type = "text") {
     return <div key={key}><label htmlFor={`saved-${key}`} className="label">{label}</label><input id={`saved-${key}`} type={type}
       aria-invalid={invalidRange && /^(rent|price)(Min|Max)$/.test(key) || undefined}
-      aria-describedby={invalidRange && /^(rent|price)(Min|Max)$/.test(key) ? "saved-range-error" : undefined} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? (key === "rooms" ? "0.5" : key === "floorMin" ? "1" : "any") : undefined} min={type === "number" && key !== "floorMin" ? (key === "rooms" ? 1 : 0) : undefined} className="input" /></div>;
+      aria-describedby={invalidRange && /^(rent|price)(Min|Max)$/.test(key) ? "saved-range-error" : undefined} value={criteria[key] ?? ""} onChange={event => set(key, event.target.value)} maxLength={type === "text" ? 200 : undefined} step={type === "number" ? (key === "rooms" ? "0.5" : key === "floorMin" ? "1" : /^(rent|price)(Min|Max)$/.test(key) ? "0.01" : "any") : undefined} min={type === "number" && key !== "floorMin" ? (key === "rooms" ? 1 : 0) : undefined} className="input" /></div>;
   }
   return <>
     <UnsavedChangesGuard dirty={dirty} busy={pending} save={() => save(false)} />
@@ -73,7 +73,7 @@ export function SavedSearchEditor({ search, page }: { search: { id: string; name
           {input("q", "Fritext")}{input("city", "Ort")}{input("area", "Område")}
           {input(sale ? "priceMin" : "rentMin", sale ? "Pris från (kr)" : "Hyra från (kr/mån)", "number")}
           {input(sale ? "priceMax" : "rentMax", sale ? "Pris till (kr)" : "Hyra till (kr/mån)", "number")}
-          {invalidRange && <p id="saved-range-error" className="form-error">Kontrollera beloppen. Det lägsta får inte överstiga det högsta.</p>}
+          {invalidRange && <p id="saved-range-error" className="form-error">Ange högst två decimaler. Det lägsta får inte överstiga det högsta.</p>}
           {!parking && input("areaMin", "Minsta yta (m²)", "number")}
           {housing && input("rooms", "Minst antal rum", "number")}{housing && input("floorMin", "Lägsta våning", "number")}
           {input("moveIn", "Tillträde senast", "date")}

@@ -2,7 +2,8 @@ import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { adminSearchKinds, parseAdminSearchKind } from "@/lib/admin-search";
+import { hasPermission, hasOperationalPermission } from "@/lib/permissions";
+import { searchableKinds, adminSearchKinds, parseAdminSearchKind } from "@/lib/admin-search";
 import { searchAdminRecords } from "@/lib/repositories/admin-search";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 
@@ -16,6 +17,15 @@ export default async function AdminSearchPage({ searchParams }: {
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const kind = parseAdminSearchKind(params.typ);
+  const kinds = searchableKinds(user);
+  if (!kinds.length || (kind && !kinds.includes(kind))) return <div className="space-y-4">
+    <h1 className="text-2xl font-bold">Sök i administrationen</h1>
+    <p>Du har inga sökbara register i detta urval.</p>
+    {kinds.length > 0 && <Link className="btn-secondary" href="/admin/sok">Alla sökbara register</Link>}
+    {hasPermission(user.permissions, "reports", "read") && <Link className="btn-secondary" href="/admin/rapporter">Filtrera rapporter</Link>}
+    {hasOperationalPermission(user, "applications", "read") && <Link className="btn-secondary" href="/admin/ansokningar">Filtrera ansökningar</Link>}
+    <Link className="btn-secondary" href="/admin">Till översikten</Link>
+  </div>;
   const pageSize = parseAdminPageSize(params.sidstorlek);
   const page = parseAdminPage(params.sida, pageSize);
   const sections = await searchAdminRecords(q, kind, page, pageSize);

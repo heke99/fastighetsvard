@@ -16,6 +16,10 @@ export async function replyToMyMaintenanceAction(
   if (!user?.organizationId || !user.personId) {
     return { nextOperationId: _previous.nextOperationId, status: "error", message: "Logga in för att svara." };
   }
+  const requestFollowUp = form.get("followUp") === "1";
+  if (requestFollowUp && process.env.MAINTENANCE_FOLLOW_UP_ENABLED !== "true") {
+    return { nextOperationId: _previous.nextOperationId, status: "error", message: "Det går inte att begära återöppning just nu. Kontakta förvaltaren." };
+  }
   const requestId = z.string().min(1).max(100).safeParse(form.get("requestId"));
   const body = z.string().trim().min(1).max(4000).safeParse(form.get("body"));
   const operation = z.string().uuid().safeParse(form.get("operationId"));
@@ -33,11 +37,12 @@ export async function replyToMyMaintenanceAction(
         : "Hyresgäst",
       body: body.data,
       operationId: operation.data,
+      ...(requestFollowUp ? { requestFollowUp: true } : {}),
     });
   } catch (error) {
     return { nextOperationId: _previous.nextOperationId, status: "error", message: error instanceof Error ? error.message : "Svaret kunde inte sparas." };
   }
   revalidatePath(`/mina-sidor/felanmalan/${encodeURIComponent(requestId.data)}`);
   revalidatePath("/admin/felanmalan");
-  return { status: "success", message: "Meddelandet skickades.", nextOperationId: randomUUID() };
+  return { status: "success", message: requestFollowUp ? "Din begäran om återöppning har registrerats hos förvaltningen." : "Meddelandet skickades.", nextOperationId: randomUUID() };
 }

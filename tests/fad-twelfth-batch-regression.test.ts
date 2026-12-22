@@ -42,14 +42,14 @@ it("FAD-013: missing or malformed queue reservations fail instead of acknowledgi
 });
 it("FAD-016: sending the next offer requires an exact sent receipt and future deadline",async()=>{
  const expiresAt=new Date(Date.now()+3600000);
- const input={applicationId:"application",expiresAt,expectedApplicationVersion:4,reviewedTerms:{rent:"7200",startsAt:"2026-12-01T00:00:00"}};
+ const input={applicationId:"application",expiresAt,expectedApplicationVersion:4,reviewedTerms:{rent:"7200",deposit:"0",noticePeriodMonths:2,startsAt:"2026-12-01T00:00:00"}};
  await expect(sendRentalOffer({...input,expiresAt:new Date(0)})).rejects.toThrow("framtiden");
  expect(mocks.rpc).not.toHaveBeenCalled();
  mocks.rpc.mockResolvedValueOnce(ok({offerId:"offer",applicationId:"other",status:"SENT",expiresAt:expiresAt.toISOString()}))
  .mockResolvedValueOnce(ok({offerId:"offer",applicationId:"application",status:"SENT",expiresAt:expiresAt.toISOString().replace("Z","")}));
  await expect(sendRentalOffer(input)).rejects.toThrow("kunde inte bekräftas");
  await expect(sendRentalOffer(input)).resolves.toMatchObject({offerId:"offer",status:"SENT"});
- expect(mocks.rpc).toHaveBeenLastCalledWith("send_reviewed_rental_offer",expect.objectContaining({p_expected_application_version:4,p_expected_rent:"7200",p_expected_starts_at:"2026-12-01T00:00:00"}));
+ expect(mocks.rpc).toHaveBeenLastCalledWith("send_reviewed_rental_offer",expect.objectContaining({p_expected_application_version:4,p_expected_rent:"7200",p_expected_deposit:"0",p_expected_notice_period_months:2,p_expected_starts_at:"2026-12-01T00:00:00"}));
 });
 it("FAD-043: only an explicit known rejection may trigger account cleanup",async()=>{
  const input={tokenHash:"hash",authUserId:"auth"};
@@ -219,4 +219,16 @@ it("FV-GR-121 does not retry import writes or denied reads", async () => {
   mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "import_permission_denied" }, status: 403 });
   await expect(tenantImportJobCommand({ ...input, command: "read" })).rejects.toThrow("Du saknar behörighet till importen");
   expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
+
+it("K94 requires day and reason together and passes both to the locked workflow",async()=>{
+ const data=form({id:"move",version:"2",intent:"move_in",actualMoveInDate:"2026-03-19",...Object.fromEntries(Object.keys(moveChecklists.move_in).map(key=>[key,"1"]))});
+ expect(await runMoveWorkflowAction({status:"idle"},data)).toMatchObject({status:"error"});
+ expect(mocks.rpc).not.toHaveBeenCalled();
+ data.set("registrationReason","Registrerad efter helg");
+ mocks.rpc.mockResolvedValueOnce(ok({moveInId:"move",status:"COMPLETED"}));
+ expect(await runMoveWorkflowAction({status:"idle"},data)).toMatchObject({status:"success"});
+ expect(mocks.rpc).toHaveBeenLastCalledWith("run_admin_move_workflow",expect.objectContaining({
+   p_checklist:expect.objectContaining({actualMoveInDate:"2026-03-19",registrationReason:"Registrerad efter helg"}),
+ }));
 });

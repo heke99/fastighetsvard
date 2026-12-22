@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { utcTimestampForClient } from "@/lib/utc-timestamp";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
-import { inboxContextLabels, inboxFilters, listMyInboxPage, type InboxItem } from "@/lib/repositories/portal-inbox";
+import { INBOX_PAGE_SIZE, getMyInboxUnreadCounts, inboxContextLabels, inboxFilters, listMyInboxPage, type InboxItem } from "@/lib/repositories/portal-inbox";
 
 export const metadata = { title: "Meddelanden" };
 
@@ -17,7 +17,9 @@ export default async function MessagesPage({ searchParams }: {
   if (!user?.personId) redirect("/logga-in");
   const brand = getBranding();
   const params = await searchParams;
-  const kind = params.typ === "notiser" ? "notification" : "message";
+  const counts = await getMyInboxUnreadCounts();
+  const openNotifications = !params.typ && !params.arende && !params.q && !params.viktigt && counts.messages === 0 && counts.notifications > 0;
+  const kind = params.typ === "notiser" || openNotifications ? "notification" : "message";
   const unreadOnly = params.olasta === "1";
   const page = parseAdminPage(params.sida);
   const filters = inboxFilters(params);
@@ -25,6 +27,8 @@ export default async function MessagesPage({ searchParams }: {
   const query = { typ: kind === "notification" ? "notiser" : "meddelanden", ...(unreadOnly ? { olasta: "1" } : {}),
     ...(filters.search ? { q: filters.search } : {}), ...(filters.importantOnly ? { viktigt: "1" } : {}),
     ...(filters.entityType && filters.entityId ? { arendetyp: filters.entityType, arende: filters.entityId } : {}) };
+  const last = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
+  if (page > last) redirect(`/mina-sidor/meddelanden?${new URLSearchParams({ ...query, sida: String(last) })}`);
   const groups = new Map<string, InboxItem[]>();
   for (const item of items) {
     const key = item.relatedEntityType && item.relatedEntityId ? `${item.relatedEntityType}:${item.relatedEntityId}` : "other";
@@ -41,10 +45,10 @@ export default async function MessagesPage({ searchParams }: {
         <p className="mt-1 text-stone-600">Meddelanden och aviseringar från {brand.brandName}. Öppna ett meddelande för att läsa det.</p>
       </header>
       <nav aria-label="Inkorg" className="flex flex-wrap gap-2">
-        <Link href="?typ=meddelanden" className={kind === "message" ? "btn-primary" : "btn-secondary"} aria-current={kind === "message" ? "page" : undefined}>Meddelanden</Link>
-        <Link href="?typ=notiser" className={kind === "notification" ? "btn-primary" : "btn-secondary"} aria-current={kind === "notification" ? "page" : undefined}>Notiser</Link>
+        <Link href="?typ=meddelanden" className={kind === "message" ? "btn-primary" : "btn-secondary"} aria-current={kind === "message" ? "page" : undefined}>Meddelanden ({counts.messages} olästa)</Link>
+        <Link href="?typ=notiser" className={kind === "notification" ? "btn-primary" : "btn-secondary"} aria-current={kind === "notification" ? "page" : undefined}>Notiser ({counts.notifications} olästa)</Link>
       </nav>
-      <QueryForm className="card flex flex-wrap items-end gap-3 p-4">
+      <QueryForm key={new URLSearchParams(query).toString()} autoComplete="off" className="card flex flex-wrap items-end gap-3 p-4">
         <input type="hidden" name="typ" value={query.typ} />
         {filters.entityType && <input type="hidden" name="arendetyp" value={filters.entityType} />}
         {filters.entityId && <input type="hidden" name="arende" value={filters.entityId} />}

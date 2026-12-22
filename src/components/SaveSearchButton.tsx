@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { normalizeSavedSearch, validSearchRange, savedSearchReceiptId } from "@/lib/saved-search";
 
+import { useChangedFilters, ApplyFilters } from "./GuestSaveSearchLink";
+
 export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
+  const changed = useChangedFilters(criteria);
   const router = useRouter();
   const [saved, setSaved] = useOptimistic(initiallySaved);
   const [refreshing, startTransition] = useTransition();
@@ -62,6 +65,7 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
     }
   }
 
+  if (changed) return <ApplyFilters />;
   return (
     <div className="mt-3">
       <button type="button" onClick={save} disabled={saved || pending || refreshing} className="btn-secondary w-full">

@@ -1,4 +1,5 @@
 import "server-only";
+import { ApiError } from "@/lib/api/auth";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -394,6 +395,9 @@ export async function upsertApiCustomer(input: {
     p_external_system: input.externalSystem ?? null,
     p_external_customer_id: input.externalCustomerId ?? null,
   });
+  if (error?.message === "customer_review_required" || error?.message === "customer_not_available") {
+    throw new ApiError(409, "customer_review_required", "Kundkopplingen kräver manuell granskning. Inga kontaktuppgifter har ändrats.");
+  }
   if (error) databaseError("Skapa eller matcha kund", error);
   const result = data as { personId: string; deduplicated: boolean } | null;
   if (!result || typeof result.personId !== "string" || !result.personId.trim() || typeof result.deduplicated !== "boolean") {

@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { AdminNavIcon } from "./AdminNavIcon";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { hasPermission, type Action, type Resource } from "@/lib/permissions";
+import { searchableKinds } from "@/lib/admin-search";
+import { settingsNavigation } from "@/lib/settings-navigation";
+import { hasOperationalPermission, type PropertyPermissionScope, hasPermission, type Action, type Resource } from "@/lib/permissions";
 import { adminWorkspace } from "@/lib/admin-workspace";
 
 interface NavItem {
@@ -33,6 +36,7 @@ const groups: { title: string; items: NavItem[] }[] = [
       { href: "/admin/ansokningar", label: "Ansökningar", permission: { resource: "applications", action: "read" } },
       { href: "/admin/visningar", label: "Visningar", permission: { resource: "viewings", action: "read" } },
       { href: "/admin/avtal", label: "Avtal", permission: { resource: "contracts", action: "read" } },
+      { href: "/admin/omflyttningar", label: "Interna omflyttningar", permission: { resource: "contracts", action: "read" } },
       { href: "/admin/uppsagningar", label: "Uppsägningar", permission: { resource: "terminations", action: "read" } },
     ],
   },
@@ -52,6 +56,10 @@ const groups: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    title: "Uppföljning",
+    items: [{ href: "/admin/rapporter", label: "Rapporter", permission: { resource: "reports", action: "read" } }],
+  },
+  {
     title: "Systeminställningar",
     items: [
       { href: "/admin/installningar", label: "Inställningsöversikt" },
@@ -59,15 +67,15 @@ const groups: { title: string; items: NavItem[] }[] = [
       { href: "/admin/webhooks", label: "Webhooks", permission: { resource: "webhooks", action: "read" } },
       { href: "/admin/api-nycklar", label: "API-nycklar", permission: { resource: "apikeys", action: "read" } },
       { href: "/admin/anvandare", label: "Användare & roller", permission: { resource: "users", action: "read" } },
-      { href: "/admin/rapporter", label: "Rapporter", permission: { resource: "reports", action: "read" } },
       { href: "/admin/revisionslogg", label: "Revisionslogg", permission: { resource: "audit", action: "read" } },
     ],
   },
 ];
 
-export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permissions: string[]; roleSlugs?: string[]; counts?: Record<string, number> }) {
+export function AdminNav({ permissions, propertyPermissions, roleSlugs = [], counts = {} }: { permissions: string[]; propertyPermissions?: PropertyPermissionScope[]; roleSlugs?: string[]; counts?: Record<string, number> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<{ path: string; title: string }>();
   const [compact, setCompact] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuPanel = useRef<HTMLDivElement>(null);
@@ -85,22 +93,28 @@ export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permiss
     desktop.addEventListener("change", updateViewport);
     return () => desktop.removeEventListener("change", updateViewport);
   }, []);
+  const user = { permissions, propertyPermissions };
   const visibleGroups = groups
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => !item.permission || hasPermission(permissions, item.permission.resource, item.permission.action)
-      ),
+      items: group.items.filter(item => {
+        if (item.href === "/admin/sok") return searchableKinds(user).length > 0;
+        if (item.href === "/admin/installningar") return settingsNavigation(permissions).length > 0;
+        if (item.href === "/admin/intresseanmalningar") return hasPermission(permissions, "applications", "read");
+        return !item.permission || hasOperationalPermission(user, item.permission.resource, item.permission.action);
+      }),
     }))
-    .filter((group) => group.items.length > 0 && (group.title !== "Systeminställningar" || group.items.some(item => item.permission)))
+    .filter((group) => group.items.length > 0)
     .sort((a, b) => {
-      const order = workspace === "operations" ? ["Översikt", "Förvaltning", "Fastigheter", "Uthyrning", "Ekonomi", "Systeminställningar"]
-        : workspace === "finance" ? ["Översikt", "Ekonomi", "Uthyrning", "Fastigheter", "Förvaltning", "Systeminställningar"]
-        : workspace === "leasing" ? ["Översikt", "Uthyrning", "Fastigheter", "Förvaltning", "Ekonomi", "Systeminställningar"]
-        : ["Översikt", "Fastigheter", "Uthyrning", "Förvaltning", "Ekonomi", "Systeminställningar"];
+      const order = workspace === "operations" ? ["Översikt", "Förvaltning", "Fastigheter", "Uthyrning", "Ekonomi", "Uppföljning", "Systeminställningar"]
+        : workspace === "finance" ? ["Översikt", "Ekonomi", "Uthyrning", "Fastigheter", "Förvaltning", "Uppföljning", "Systeminställningar"]
+        : workspace === "leasing" ? ["Översikt", "Uthyrning", "Fastigheter", "Förvaltning", "Ekonomi", "Uppföljning", "Systeminställningar"]
+        : ["Översikt", "Fastigheter", "Uthyrning", "Förvaltning", "Ekonomi", "Uppföljning", "Systeminställningar"];
       return order.indexOf(a.title) - order.indexOf(b.title);
     });
 
+  const isCurrent = (item: NavItem) => item.href === pathname || (item.href !== "/admin" && pathname.startsWith(item.href + "/"));
+  const expandedTitle = expanded?.path === pathname ? expanded.title : visibleGroups.find(group => group.items.some(isCurrent))?.title;
   const nav = (
     <nav aria-label="Adminmeny" className={`w-full space-y-5 p-4 ${compact ? "lg:px-2" : ""}`}>
       {visibleGroups.map((group) => (
@@ -108,14 +122,19 @@ export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permiss
           <h2 className={`mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-stone-600 ${compact ? "lg:sr-only" : ""}`}>
             {group.title}
           </h2>
-          <ul className="space-y-0.5">
+          {compact && group.items.length > 1 && <button type="button" className="hidden min-h-11 w-full rounded-md text-brand-800 hover:bg-brand-50 lg:flex lg:items-center"
+            aria-expanded={group.title === expandedTitle} title={group.title} aria-label={group.title}
+            onClick={() => setExpanded({ path: pathname, title: group.title === expandedTitle ? "" : group.title })}>
+            <AdminNavIcon href={group.items[0].href} />
+            <span aria-hidden="true">{group.title === expandedTitle ? "−" : "+"}</span>
+          </button>}
+          <ul className={compact && group.items.length > 1 && group.title !== expandedTitle ? "space-y-0.5 lg:hidden" : "space-y-0.5"}>
             {group.items.map((item) => {
-              const active =
-                item.href === "/admin" ? pathname === "/admin" : (pathname === item.href || pathname.startsWith(item.href + "/"));
+              const active = isCurrent(item);
               return (
                 <li key={item.href}>
                   <Link
-                    href={item.href}
+                    href={item.href === "/admin/arbetsorder" && counts[item.href] > 0 ? "/admin/arbetsorder?status=new" : item.href}
                     aria-current={active ? "page" : undefined}
                     title={compact ? item.label : undefined}
                     onClick={() => { if (open) menuButton.current?.focus(); setOpen(false); }}
@@ -125,7 +144,7 @@ export function AdminNav({ permissions, roleSlugs = [], counts = {} }: { permiss
                   >
                     <span className={compact ? "lg:sr-only" : undefined}>{item.label}</span>
                     {(counts[item.href] ?? 0) > 0 && <span className={`ml-auto rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-800 ${compact ? "lg:sr-only" : ""}`}><span className="sr-only">Nya: </span>{counts[item.href]}</span>}
-                    {compact && <span aria-hidden="true" className="hidden w-full text-center lg:block">{item.label.slice(0, 2)}</span>}
+                    {compact && <AdminNavIcon href={item.href}/>}
                   </Link>
                 </li>
               );

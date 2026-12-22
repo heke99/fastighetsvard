@@ -8,6 +8,6 @@ import { reportQuery, type ReportFilters, type ReportSnapshot } from "./report-w
 export function reportSelection(filters: ReportFilters, snapshot: ReportSnapshot) {
   return createHash("sha256").update(JSON.stringify([
     reportQuery(filters), snapshot.from, snapshot.to, snapshot.previousFrom, snapshot.previousTo,
-    snapshot.property, snapshot.occupancyReferenceDay, snapshot.total, snapshot.groups,
+    snapshot.property, snapshot.occupancyReferenceDay, snapshot.total, snapshot.groups, snapshot.detailRevision,
   ])).digest("hex");
 }

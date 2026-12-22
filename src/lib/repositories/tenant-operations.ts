@@ -52,6 +52,7 @@ export async function registerExistingTenantCommand(input: {
     const combined = `${error.message} ${error.details ?? ""}`;
     if (combined.includes("tenant_identity_conflict")) throw new TenantIdentityConflictError();
     if (combined.includes("unit_type_not_rentable")) throw new Error("Objektstypen kan inte hyras ut. Välj ett annat objekt.");
+    if (combined.includes("unit_rental_review")) throw new Error("Granska annons, visning, ansökan, erbjudande eller reservation före registrering.");
     if (combined.includes("unit_manual_review")) throw new Error("Objektets status kräver manuell kontroll. Inget avtal skapades.");
     if (combined.includes("unit_not_found")) throw new Error("Objektet hittades inte.");
     if (combined.includes("unit_has_binding_contract")) {

@@ -24,6 +24,7 @@ BEGIN
     (prefix||'-guarantor',prefix,'Guarantor','Fixture',true,false),
     (prefix||'-terminated',prefix,'Moved','Out',true,false),
     (prefix||'-foreign-person',prefix||'-foreign','Foreign','Tenant',true,false);
+  UPDATE public."Person" SET email=prefix||'-tenant@example.invalid' WHERE id=prefix||'-a';
   INSERT INTO auth.users(id,email) VALUES
     (staff_auth,prefix||'-staff@example.invalid'),(reader_auth,prefix||'-reader@example.invalid'),
     (tenant_auth,prefix||'-tenant@example.invalid'),(foreign_auth,prefix||'-foreign@example.invalid');
@@ -85,6 +86,8 @@ DECLARE
   operation_id text := gen_random_uuid()::text;
 BEGIN
   preview := public.preview_current_staff_message(prefix||'-property',false,1,NULL,'Fixture subject','Fixture body');
+  IF preview->>'reachableCount' IS DISTINCT FROM '1' OR preview->>'emailCount' IS DISTINCT FROM '1' THEN
+    RAISE EXCEPTION 'incorrect_staff_review_reach'; END IF;
   IF (preview->>'recipientCount')::integer <> 2 OR (preview->>'excludedByPreference')::integer <> 1 THEN
     RAISE EXCEPTION 'optional_audience_incorrect'; END IF;
   IF preview::text LIKE '%Secret%' OR preview::text LIKE '%Identity%' OR preview::text LIKE '%personId%'
@@ -127,6 +130,29 @@ BEGIN
 END;
 $preview_and_send$;
 RESET ROLE;
+
+DO $queued_recipient$
+DECLARE prefix text := current_setting('ux.message_fixture'); job_id text; address text := prefix||'-tenant@example.invalid';
+BEGIN
+  SELECT j.id INTO job_id FROM public."OutboxEvent" j
+  JOIN public."Message" m ON m.id=j."aggregateId"
+  WHERE m."staffMessageBatchId"=current_setting('ux.message_batch') AND m."recipientPersonId"=prefix||'-a'
+    AND j."eventType"='portal.mail.message';
+  IF NOT public.staff_mail_is_current(prefix,job_id,prefix||'-a',address)
+    OR public.staff_mail_is_current(prefix,job_id,prefix||'-a','changed@example.invalid')
+    OR public.staff_mail_is_current(prefix,job_id,prefix||'-b',address)
+    OR public.staff_mail_is_current(prefix||'-foreign',job_id,prefix||'-a',address)
+    THEN RAISE EXCEPTION 'incorrect_queued_mail_recipient'; END IF;
+  UPDATE public."Person" SET "protectedIdentity"=true WHERE id=prefix||'-a';
+  IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',address) THEN RAISE EXCEPTION 'newly_protected_recipient'; END IF;
+  IF public.preview_current_staff_message(prefix||'-property',false,1,NULL,'Protected','Test')->>'emailCount'
+    IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'protected_mail_preview'; END IF;
+  UPDATE public."Person" SET "protectedIdentity"=false WHERE id=prefix||'-a';
+  UPDATE public."Contract" SET "endDate"=current_date-2 WHERE id IN (prefix||'-contract-1',prefix||'-contract-2');
+  IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',address) THEN RAISE EXCEPTION 'recipient_moved_out'; END IF;
+  UPDATE public."Contract" SET "endDate"=NULL WHERE id IN (prefix||'-contract-1',prefix||'-contract-2');
+END;
+$queued_recipient$;
 
 DO $storage_and_change$
 DECLARE prefix text := current_setting('ux.message_fixture'); batch_id text := current_setting('ux.message_batch');
@@ -204,6 +230,25 @@ END;
 $history_receipt$;
 RESET ROLE;
 
+DO $historical_reach$
+DECLARE prefix text := current_setting('ux.message_fixture'); item jsonb; preview jsonb;
+BEGIN
+  preview := public.preview_current_staff_message(prefix||'-property',true,1,NULL,'Account','Changed');
+  UPDATE public."User" SET "isActive"=false WHERE id=prefix||'-tenant-user';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT value INTO item FROM jsonb_array_elements(public.current_staff_message_history(0,10)->'items')
+    WHERE value->>'id'=current_setting('ux.message_batch');
+  IF item->>'reachableCount' IS DISTINCT FROM '0' OR item->>'reachableAtSend' IS DISTINCT FROM '1'
+    OR item->>'emailAtSend' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'historical_reach_rewritten'; END IF;
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Account','Changed',true,preview->>'snapshot',gen_random_uuid()::text);
+    RAISE EXCEPTION 'account_activation_change_accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  EXECUTE 'RESET ROLE';
+  UPDATE public."User" SET "isActive"=true WHERE id=prefix||'-tenant-user';
+END;
+$historical_reach$;
+
 DO $audience_pages$
 DECLARE
   prefix text := current_setting('ux.message_fixture');
@@ -222,6 +267,8 @@ BEGIN
   IF first_page->>'recipientCount' IS DISTINCT FROM '54'
     OR jsonb_array_length(first_page->'recipients') <> 50
     OR jsonb_array_length(second_page->'recipients') <> 4
+    OR first_page->>'reachableCount' IS DISTINCT FROM '0'
+    OR second_page->>'reachableCount' IS DISTINCT FROM '0'
     OR first_page->>'snapshot' IS DISTINCT FROM second_page->>'snapshot'
     OR first_page->>'snapshot' IS DISTINCT FROM public.preview_current_staff_message(prefix||'-property', false, 1,NULL,'Pagination','Synthetic')->>'snapshot'
     OR EXISTS (SELECT 1 FROM jsonb_array_elements(first_page->'recipients') a
@@ -287,6 +334,14 @@ BEGIN
       AND "recipientPersonId" = prefix||'-a' AND "relatedEntityId" = prefix||'-property') THEN
     RAISE EXCEPTION 'building_delivery_scope_incorrect';
   END IF;
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',current_setting('ux.message_tenant_auth'))::text,true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  IF public.current_person_inbox_context('staff_message',(SELECT id FROM public."Message" WHERE "staffMessageBatchId"=receipt->>'batchId'))->>'href'
+    IS DISTINCT FROM '/mina-sidor/boende#boende-'||prefix||'-unit-2' THEN RAISE EXCEPTION 'wrong_building_context'; END IF;
+  IF jsonb_array_length(public.current_person_inbox_context('staff_message',(SELECT id FROM public."Message"
+    WHERE "staffMessageBatchId"=current_setting('ux.message_batch')))->'choices') IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'dwelling_choice_missing'; END IF;
+  EXECUTE 'RESET ROLE';
 END;
 $building_audience$;
 

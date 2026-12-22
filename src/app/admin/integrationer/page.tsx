@@ -27,10 +27,10 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
 
   const query = await searchParams;
   const pageSize = parseAdminPageSize(query.sidstorlek);
-  const pages = {connections:parseAdminPage(query.connections,pageSize),jobs:parseAdminPage(query.jobs,pageSize),reviews:parseAdminPage(query.reviews,pageSize)};
+  const pages = {persons:parseAdminPage(query.persons,pageSize),connections:parseAdminPage(query.connections,pageSize),jobs:parseAdminPage(query.jobs,pageSize),reviews:parseAdminPage(query.reviews,pageSize)};
   const personSearch = typeof query.person === "string" ? query.person.trim().slice(0,100) : "";
   const failedOnly = query.jobbstatus === "failed";
-  const pageQuery = {sidstorlek:String(pageSize),connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{}),...(failedOnly ? {jobbstatus:"failed"} : {})};
+  const pageQuery = {persons:String(pages.persons),sidstorlek:String(pageSize),connections:String(pages.connections),jobs:String(pages.jobs),reviews:String(pages.reviews),...(personSearch?{person:personSearch}:{}),...(failedOnly ? {jobbstatus:"failed"} : {})};
   const { connections, syncJobs, reviewItems, persons, totals } =
     await listAdminIntegrations(user.organizationId,pages,personSearch,failedOnly,pageSize);
 
@@ -116,10 +116,13 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
         {canUpdate && <QueryForm className="my-3 flex flex-wrap items-end gap-2">
           {failedOnly && <input type="hidden" name="jobbstatus" value="failed" />}
           <input type="hidden" name="sidstorlek" value={pageSize}/><input type="hidden" name="connections" value={pages.connections}/><input type="hidden" name="jobs" value={pages.jobs}/><input type="hidden" name="reviews" value={pages.reviews}/>
-          <div><label htmlFor="person-search" className="label">Sök person för matchning</label><input id="person-search" name="person" defaultValue={personSearch} maxLength={100} placeholder="Efternamn eller exakt e-post" className="input"/></div>
+          <div><label htmlFor="person-search" className="label">Sök person för matchning</label><input id="person-search" name="person" defaultValue={personSearch} maxLength={100} placeholder="Namn, kund-ID, telefon eller e-post" className="input"/></div>
           <button type="submit" className="btn-secondary">Sök</button>
           <p className="w-full text-xs text-stone-600">{persons.length} av {totals.persons} personer visas. Förfina sökningen om rätt person saknas.</p>
         </QueryForm>}
+        {canUpdate && totals.persons > pageSize && <section aria-label="Personer för matchning">
+          <AdminPagination page={pages.persons} total={totals.persons} query={pageQuery} pageSize={pageSize} parameter="persons" />
+        </section>}
         {reviewItems.length === 0 ? (
           <p className="mt-3 text-sm text-stone-500">{totals.reviews === 0 ? "Kön är tom – allt är matchat." : "Inga ärenden att granska på den här sidan."}</p>
         ) : (
@@ -145,6 +148,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
                       <input type="hidden" name="reviewItemId" value={item.id} />
                       <input type="hidden" name="expectedUpdatedAt" value={item.updatedAt} />
                       <ReviewMatchFields
+                        key={JSON.stringify([item.id,item.updatedAt,personSearch,pages.persons,pageSize])}
                         reviewId={item.id}
                         entityType={item.entityType}
                         invoiceId={typeof item.payload?.externalInvoiceId === "string" ? item.payload.externalInvoiceId : undefined}

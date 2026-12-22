@@ -15,7 +15,7 @@ export interface PortalMailJob {
   aggregateId: string;
   eventType: "portal.mail.notification" | "portal.mail.message" | "portal.mail.viewing";
   attemptCount: number;
-  payload: { kind: PortalMailKind; personId: string; bookingStatus?: string; firstAttemptAt?: string; frozenEmail?: string };
+  payload: { kind: PortalMailKind; personId: string; bookingStatus?: string; firstAttemptAt?: string; frozenEmail?: string; providerId?: string };
 }
 
 /** Source IDs remain authoritative; caller-provided text/URLs never become email. */
@@ -27,6 +27,7 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
   let path: string;
   let deliveryKind: PortalMailDeliveryKind = kind;
   let optionalMessage = false;
+  let staffBatch = false;
   if (job.eventType === "portal.mail.notification") {
     const { data, error } = await admin.from("Notification")
       .select("id,eventType,personId,relatedEntityType,relatedEntityId")
@@ -69,10 +70,12 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
     }
   } else if (job.eventType === "portal.mail.message") {
     if (kind !== "message_received") return null;
-    const { data, error } = await admin.from("Message").select("id,isImportant")
+    const { data, error } = await admin.from("Message").select("id,isImportant,staffMessageBatchId,readAt")
       .eq("organizationId", job.organizationId).eq("id", job.aggregateId).eq("recipientPersonId", personId).maybeSingle();
     if (error) throw new Error("portal_mail_source_unavailable");
     if (!data) return null;
+    staffBatch = Boolean(data.staffMessageBatchId);
+    if (staffBatch && data.readAt) return null;
     optionalMessage = !data.isImportant;
     path = "/mina-sidor/meddelanden";
   } else if (job.eventType === "portal.mail.viewing") {
@@ -95,16 +98,24 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
     throw new Error("portal_mail_event_invalid");
   }
 
-  const person = await admin.from("Person").select("id,email,gdprAnonymizedAt,optionalNotificationsEnabled")
+  const person = await admin.from("Person").select("id,email,gdprAnonymizedAt,optionalNotificationsEnabled,protectedIdentity")
     .eq("organizationId", job.organizationId).eq("id", personId).maybeSingle();
   if (person.error) throw new Error("portal_mail_recipient_unavailable");
   const email = person.data?.email?.trim().toLowerCase();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || person.data?.gdprAnonymizedAt
+    || (staffBatch && person.data?.protectedIdentity !== false)
     || (optionalMessage && !person.data?.optionalNotificationsEnabled)) return null;
   const account = await admin.from("User").select("id,email,emailVerifiedAt")
     .eq("organizationId", job.organizationId).eq("personId", personId).eq("isActive", true)
     .eq("email", email).not("emailVerifiedAt", "is", null).maybeSingle();
   if (account.error) throw new Error("portal_mail_recipient_unavailable");
   if (!account.data?.emailVerifiedAt || account.data.email.trim().toLowerCase() !== email) return null;
+  if (staffBatch) {
+    const current = await admin.rpc("staff_mail_is_current", {
+      p_org: job.organizationId, p_job: job.id, p_person: personId, p_mailbox: email,
+    });
+    if (current.error) throw new Error("portal_mail_source_unavailable");
+    if (current.data !== true) return null;
+  }
   return { email, kind: deliveryKind, path };
 }

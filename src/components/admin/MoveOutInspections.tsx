@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ReviewedDraftForm } from "@/components/admin/ReviewedDraftForm";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveOutInspectionSummary } from "@/components/MoveOutInspectionSummary";
 import { scheduleMoveOutInspectionAction } from "@/app/admin/move-workflow-actions";
@@ -20,7 +21,8 @@ export function MoveOutInspections({ terminationId, version, inspections, editab
         return <li key={type} className="space-y-2 py-3">
           {inspection ? <MoveOutInspectionSummary inspection={inspection} /> : <p className="font-medium">{label}</p>}
           {editable && !inspection?.completedAt && <>
-            <ActionForm key={`${type}:${version}`} action={scheduleMoveOutInspectionAction} initialOperationId={randomUUID()}
+            <ReviewedDraftForm key={`${terminationId}:${type}`} revision={inspection?.scheduledAt ?? ""}
+              current={formatStockholmDateTimeInput(inspection?.scheduledAt) ?? "Ej bokad"} action={scheduleMoveOutInspectionAction} initialOperationId={randomUUID()}
               submitLabel={scheduling === "book" ? "Boka besiktning" : "Boka om besiktning"} submitClassName="btn-secondary">
               <input type="hidden" name="terminationId" value={terminationId} />
               <input type="hidden" name="version" value={version} />
@@ -29,8 +31,8 @@ export function MoveOutInspections({ terminationId, version, inspections, editab
               <label className="label">Datum och tid (svensk tid)
                 <input required type="datetime-local" name="scheduledAt" className="input" defaultValue={formatStockholmDateTimeInput(inspection?.scheduledAt)} />
               </label>
-            </ActionForm>
-            {inspection?.scheduledAt && <ActionForm key={`${type}:cancel:${version}`} action={scheduleMoveOutInspectionAction}
+            </ReviewedDraftForm>
+            {inspection?.scheduledAt && <ActionForm key={`${terminationId}:${type}:cancel:${version}`} action={scheduleMoveOutInspectionAction}
               initialOperationId={randomUUID()} submitLabel="Avboka besiktning" submitClassName="btn-secondary">
               <input type="hidden" name="terminationId" value={terminationId} />
               <input type="hidden" name="version" value={version} />

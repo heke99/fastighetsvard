@@ -8,7 +8,7 @@ import { listAdminContracts, listAdminTerminations, listAdminWebhooks, listAdmin
 
 function emptyQuery() {
   const query: Record<string, any> = {};
-  for (const method of ["select", "eq", "neq", "in", "gte", "lte", "lt", "order", "range", "limit"]) query[method] = vi.fn(() => query);
+  for (const method of ["select", "is", "ilike", "eq", "neq", "in", "gte", "lte", "lt", "order", "range", "limit"]) query[method] = vi.fn(() => query);
   query.then = (resolve: (value: object) => unknown) => Promise.resolve({ data: [], error: null, count: 0 }).then(resolve);
   return query;
 }
@@ -63,4 +63,23 @@ describe("dashboard drilldown uses the counted population before pagination", ()
     await listAdminIntegrations("org-a");
     expect(queries.get("IntegrationSyncJob")!.eq.mock.calls).toEqual([["organizationId", "org-a"]]);
   });
+});
+
+it("K95 separates contractual start, missed appointment and missing appointment", async () => {
+  await listAdminContracts("org-a", "move_in_overdue");
+  expect(queries.get("Contract")!.lt).toHaveBeenCalledWith("startDate", "2026-11-29");
+  await listAdminContracts("org-a", "move_in_time_passed");
+  expect(queries.get("Contract")!.lt).toHaveBeenCalledWith("moveInWork.scheduledAt", "2026-11-28T23:30:00.000Z");
+  await listAdminContracts("org-a", "move_in_unbooked");
+  expect(queries.get("Contract")!.is).toHaveBeenCalledWith("moveInWork.scheduledAt", null);
+});
+
+it("K91 pages customer candidates separately from pending reviews", async () => {
+  await listAdminIntegrations("org-a", {connections:1,jobs:1,reviews:3,persons:2}, "Test One");
+  const people = queries.get("Person")!;
+  expect(people.eq).toHaveBeenCalledWith("protectedIdentity", false);
+  expect(people.ilike).toHaveBeenCalledWith("customer_search", "%Test One%");
+  expect(people.order.mock.calls).toEqual([["lastName"],["firstName"],["id"]]);
+  expect(people.range).toHaveBeenCalledWith(50,99);
+  expect(queries.get("SyncReviewItem")!.range).toHaveBeenCalledWith(100,149);
 });

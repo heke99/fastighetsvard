@@ -13,6 +13,13 @@ function calendarDate(value: unknown): string | undefined {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : undefined;
 }
 
+/** Calendar days are inclusive. Confirmed notice can shorten a fixed term. */
+export function contractEffectiveEnd(contract: {endDate?: unknown; confirmedTerminationEndsOn?: unknown}) {
+  const end = calendarDate(contract.endDate);
+  const notice = calendarDate(contract.confirmedTerminationEndsOn);
+  return notice && (!end || notice < end) ? notice : end;
+}
+
 export function contractDateLabel(value: unknown): string {
   return calendarDate(value) ?? "Datum saknas";
 }

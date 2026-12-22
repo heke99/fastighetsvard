@@ -51,6 +51,7 @@ import {
   signTenantImportPreview,
   verifyTenantImportPreview,
 } from "@/lib/services/tenants";
+import { canRunImport } from "@/lib/tenant-import-limits";
 import { tenantImportJobCommand } from "@/lib/repositories/tenant-import-records";
 import { tenantImportMessage } from "@/lib/tenant-import-progress";
 import { changeListingStatus, slugify } from "@/lib/services/listings";
@@ -745,14 +746,15 @@ export async function sendInvitationFormAction(_previous: AdminFormState, formDa
     const personId = z.string().min(1).max(128).parse(formData.get("personId"));
     const detail = await getAdminPersonDetail(personId);
     if (!detail?.person?.email) return { status: "error", message: "Personen kan inte bjudas in eller saknar e-postadress." };
+    let linkStatus;
     try {
       const operationId = z.uuid().optional().parse(formData.get("operationId") ?? undefined);
-      await createInvitation(user.organizationId!, personId, user.id, operationId, detail.person.email);
+      linkStatus = await createInvitation(user.organizationId!, personId, user.id, operationId, detail.person.email);
     } catch {
       return { status: "error", message: "Utskicket kunde inte bekräftas. Försök igen med samma utskick eller kontakta support om det inte går att slutföra." };
     }
     revalidatePath("/admin/hyresgaster");
-    return { status: "success", message: "E-postleverantören har accepterat inbjudan och aktiveringslänken är giltig.", data: { nextOperationId: randomUUID() } };
+    return { status: "success", message: `E-postleverantören har accepterat inbjudan. ${linkStatus}`, data: { nextOperationId: randomUUID() } };
   } catch(error) { return errState(error); }
 }
 export async function sendInvitationAction(formData: FormData): Promise<void> {
@@ -771,10 +773,15 @@ export async function previewImportAction(
     const { rows, errors } = parseTenantCsv(csv);
     if (errors.length) return { status: "error", message: errors.join(" ") };
     const results = await previewTenantImport(user.organizationId!, rows, user.id);
+    const decisions = JSON.stringify(results.map(row => row.status === "created" ? row.decision : row.status));
+    if (results.length !== rows.length || results.some((row,index) => row.row !== index+1 ||
+        (row.status === "created" && !/^[0-9a-f]{64}$/.test(row.decision ?? "")))) {
+      return { status: "error", message: "Matchningsbeslut saknas. Kontrollera databasversionen och granska igen." };
+    }
     return {
       status: "success",
       message: `Förhandsgranskning klar: ${results.length} rader.`,
-      data: { results, csv, previewProof: signTenantImportPreview(user.organizationId!, user.id, csv) },
+      data: { results, csv, decisions, previewProof: canRunImport(results) ? signTenantImportPreview(user.organizationId!, user.id, csv, decisions) : "" },
     };
   } catch (e) {
     return errState(e);
@@ -799,12 +806,13 @@ export async function runImportAction(
       }
     } else {
       const csv = String(formData.get("csv") ?? "");
-      if (!verifyTenantImportPreview(previewProof, user.organizationId!, user.id, csv)) {
+      const decisions = String(formData.get("decisions") ?? "");
+      if (!decisions || !verifyTenantImportPreview(previewProof, user.organizationId!, user.id, csv, decisions)) {
         return { status: "error", message: "Förhandsgranskningen gäller inte längre. Förhandsgranska innehållet igen.", data: { previewProof } };
       }
       const { rows, errors } = parseTenantCsv(csv);
       if (errors.length) return { status: "error", message: errors.join(" "), data: { previewProof } };
-      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv", csv);
+      result = await runTenantImport(user.organizationId!, rows, user.id, "import.csv", csv, JSON.parse(decisions));
     }
     if (result.job.complete) revalidatePath("/admin/hyresgaster");
     return {
@@ -840,13 +848,15 @@ export async function sendOfferAction(_previous: AdminFormState, formData: FormD
     const applicationVersion = z.coerce.number().int().positive().max(2147483647).safeParse(formData.get("applicationVersion"));
     const rent = z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/).safeParse(formData.get("reviewedRent"));
     const startsAt = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/).safeParse(formData.get("reviewedStartsAt"));
-    if (!applicationVersion.success || !rent.success || !startsAt.success) {
-      return { status: "error", message: "Ladda om ansökan och granska hyra och tillträde igen." };
+    const deposit = z.union([z.literal(""), z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/)]).safeParse(formData.get("reviewedDeposit"));
+    const notice = z.union([z.literal(""), z.string().regex(/^\d{1,9}$/)]).safeParse(formData.get("reviewedNotice"));
+    if (!applicationVersion.success || !rent.success || !startsAt.success || !deposit.success || !notice.success) {
+      return { status: "error", message: "Ladda om ansökan och granska alla erbjudandevillkor igen." };
     }
     await sendOffer(user.organizationId!, applicationId, {
       actorUserId: user.id,
       expectedApplicationVersion: applicationVersion.data,
-      reviewedTerms: { rent: rent.data, startsAt: startsAt.data },
+      reviewedTerms: { rent: rent.data, startsAt: startsAt.data, deposit: deposit.data || null, noticePeriodMonths: notice.data ? Number(notice.data) : null },
     });
     revalidatePath("/admin/ansokningar");
     revalidatePath(`/admin/ansokningar/${encodeURIComponent(applicationId)}`);
@@ -1164,6 +1174,9 @@ export async function resolveReviewItemAction(
     const reviewItemId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/).parse(formData.get("reviewItemId"));
     const reject = formData.get("reject") === "1";
     const personId = z.union([z.literal(""),z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/)]).parse(String(formData.get("personId") ?? ""));
+    if (!reject && personId && formData.get("confirmedPersonId") !== personId) {
+      return { status: "error", message: "Bekräfta den valda kundkopplingen." };
+    }
     await resolveReviewItem(user.organizationId!, reviewItemId, {
       personId: personId || undefined,
       actorUserId: user.id,

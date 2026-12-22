@@ -1,0 +1,2 @@
+export const ongoingApplicationStatuses = ["DRAFT", "SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT", "QUALIFIED", "VIEWING_OFFERED", "VIEWING_BOOKED", "OFFER_SENT", "ACCEPTED", "CONTRACT_SENT"];
+export const finishedApplicationStatuses = ["NOT_QUALIFIED", "DECLINED", "CONTRACT_SIGNED", "CLOSED", "WITHDRAWN"];

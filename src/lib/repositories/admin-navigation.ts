@@ -1,4 +1,5 @@
 import "server-only";
+import { NEW_WORK_ORDER_STATUSES } from "@/lib/work-order-workspace";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,7 +17,7 @@ export async function getAdminNavigationCounts(): Promise<Record<string, number>
   const queries = [
     ["/admin/ansokningar", applicationScope?.length === 0 ? null : applications],
     ["/admin/felanmalan", hasPermission(user.permissions, "maintenance", "read") ? admin.from("MaintenanceRequest").select("id", { count: "exact", head: true }).eq("organizationId", organizationId).eq("status", "RECEIVED") : null],
-    ["/admin/arbetsorder", hasPermission(user.permissions, "workorders", "read") ? admin.from("WorkOrder").select("id", { count: "exact", head: true }).eq("organizationId", organizationId).in("status", ["CREATED", "OFFERED"]) : null],
+    ["/admin/arbetsorder", hasPermission(user.permissions, "workorders", "read") ? admin.from("WorkOrder").select("id", { count: "exact", head: true }).eq("organizationId", organizationId).in("status", NEW_WORK_ORDER_STATUSES) : null],
   ] as const;
   const results = await Promise.all(queries.map(async ([href, query]) => {
     if (!query) return [href, 0] as const;

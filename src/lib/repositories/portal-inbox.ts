@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ export interface InboxItem {
   body: string;
   readAt: string | null;
   createdAt: string;
+  staffMessageBatchId?: string | null;
   senderPersonId?: string | null;
   senderName?: string | null;
   relatedEntityType?: string | null;
@@ -31,7 +33,7 @@ export function inboxFilters(params: { q?: string; arendetyp?: string; arende?: 
 function configuration(kind: InboxKind) {
   return kind === "notification"
     ? { table: "Notification", owner: "personId", columns: "id,title,body,readAt,createdAt,relatedEntityType,relatedEntityId,isImportant" }
-    : { table: "Message", owner: "recipientPersonId", columns: "id,title:subject,body,readAt,createdAt,senderPersonId,relatedEntityType,relatedEntityId,isImportant" };
+    : { table: "Message", owner: "recipientPersonId", columns: "id,title:subject,body,readAt,createdAt,staffMessageBatchId,senderPersonId,relatedEntityType,relatedEntityId,isImportant" };
 }
 
 /** Signed-in RLS context plus explicit organization and recipient predicates. */
@@ -51,22 +53,31 @@ export async function listMyInboxPage(kind: InboxKind, page: number, unreadOnly:
   return { items: result?.items ?? [], total: result?.total ?? 0 };
 }
 
-export async function getMyInboxContext(item: InboxItem): Promise<{ label: string; href: string } | null> {
+type InboxLink = { label: string; href: string };
+type InboxContext = InboxLink | { choices: InboxLink[] };
+export async function getMyInboxContext(item: InboxItem): Promise<InboxContext | null> {
   if (!item.relatedEntityType || !item.relatedEntityId) return null;
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("current_person_inbox_context", { p_entity_type: item.relatedEntityType, p_entity_id: item.relatedEntityId });
+  const { data, error } = await client.rpc("current_person_inbox_context", item.staffMessageBatchId
+    ? { p_entity_type: "staff_message", p_entity_id: item.id }
+    : { p_entity_type: item.relatedEntityType, p_entity_id: item.relatedEntityId });
   if (error) throw new Error(`Ärendelänken kunde inte hämtas (${error.code}).`);
-  return data as { label: string; href: string } | null;
+  return data as InboxContext | null;
 }
 
-export async function getMyInboxUnreadCount() {
+export const getMyInboxUnreadCounts = cache(async () => {
   const user = await getCurrentUser();
-  if (!user?.personId || !user.organizationId) return 0;
+  if (!user?.personId || !user.organizationId) return { messages: 0, notifications: 0 };
   const client = await createServerSupabaseClient();
   const results = await Promise.all([client.from("Message").select("id", { count: "exact", head: true }).eq("organizationId", user.organizationId).eq("recipientPersonId", user.personId).is("readAt", null),
     client.from("Notification").select("id", { count: "exact", head: true }).eq("organizationId", user.organizationId).eq("personId", user.personId).is("readAt", null)]);
   if (results.some(result => result.error)) throw new Error("Antalet olästa meddelanden kunde inte hämtas.");
-  return results.reduce((sum, result) => sum + (result.count ?? 0), 0);
+  return { messages: results[0].count ?? 0, notifications: results[1].count ?? 0 };
+});
+
+export async function getMyInboxUnreadCount() {
+  const { messages, notifications } = await getMyInboxUnreadCounts();
+  return messages + notifications;
 }
 
 export async function getMyInboxItem(kind: InboxKind, id: string): Promise<InboxItem | null> {

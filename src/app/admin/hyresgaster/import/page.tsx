@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ContactForm } from "./kontakter/ContactForm";
+import { contactImportAllowed } from "@/lib/import-switches";
+import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
@@ -9,14 +12,20 @@ import { listAdminImportJobs } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Import av hyresgäster" };
 
-export default async function ImportPage({ searchParams }: { searchParams: Promise<{ jobb?: string }> }) {
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ jobb?: string; sida?: string; sidstorlek?: string; status?: string }> }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "imports", "create")) {
     redirect("/admin");
   }
 
-  const recentJobs = await listAdminImportJobs(user.organizationId, "tenants");
-  const selectedId = (await searchParams).jobb;
+  const params = await searchParams;
+  const selectedId = params.jobb;
+  const contacts = contactImportAllowed(user.permissions);
+  const size = parseAdminPageSize(params.sidstorlek);
+  const page = parseAdminPage(params.sida,size);
+  const labels = { RUNNING: "Pågående", COMPLETED: "Slutförda", COMPLETED_WITH_ERRORS: "Slutförda med fel", FAILED: "Avbrutna" };
+  const status = params.status && Object.hasOwn(labels,params.status) ? params.status : "";
+  const {items: recentJobs, total} = await listAdminImportJobs(user.organizationId,"tenants",status,(page-1)*size,size);
   let selectedJob;
   let jobReadFailed = false;
   if (selectedId) {
@@ -43,7 +52,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           <code className="rounded bg-stone-100 px-1">personalNumber</code>,{" "}
           <code className="rounded bg-stone-100 px-1">contractNumber</code>,{" "}
           <code className="rounded bg-stone-100 px-1">externalCustomerId</code>,{" "}
-          <code className="rounded bg-stone-100 px-1">externalSystem</code>.
+          <code className="rounded bg-stone-100 px-1">externalSystem</code>, <code className="rounded bg-stone-100 px-1">propertyId</code>.
         </p>
         <p className="mt-2 text-sm text-stone-500">
           Importen kör alltid dubblettkontroll (e-post och personnummer), hoppar över
@@ -52,6 +61,8 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
         </p>
       </header>
 
+      {contacts && !selectedId && <details className="card p-3"><summary className="cursor-pointer font-semibold">Enbart kontakter</summary><ContactForm /></details>}
+      {process.env.FADDEBO_CONTRACT_IMPORT_PAUSED === "true" && <p role="status">Avtalsimporten är pausad. Sparade jobb kan läsas och avslutas.</p>}
       {jobReadFailed && selectedId ? (
         <div className="space-y-3">
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Det sparade importjobbet kunde inte hämtas. Kontrollera din behörighet och försök igen.</p>
@@ -59,9 +70,19 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
         </div>
       ) : <ImportInteractive selectedJob={selectedJob} />}
 
-      {recentJobs.length > 0 && (
+      {(recentJobs.length > 0 || status || page > 1) && (
         <section aria-labelledby="importlogg" className="card p-5">
           <h2 id="importlogg" className="font-semibold text-stone-900">Importlogg</h2>
+          <form className="my-3 flex flex-wrap items-end gap-2">
+            {selectedId && <input type="hidden" name="jobb" value={selectedId} />}
+            <input type="hidden" name="sidstorlek" value={size} />
+            <label className="label">Jobbstatus<select className="input" name="status" defaultValue={status}>
+              <option value="">Alla jobb</option>
+              {Object.entries(labels).map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+            </select></label>
+            <button type="submit" className="btn-secondary">Filtrera logg</button>
+          </form>
+          {!recentJobs.length && <p>Inga jobb att visa på sidan.</p>}
           <table className="admin-responsive-table mt-3 w-full text-sm">
             <thead>
               <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
@@ -93,6 +114,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
               ))}
             </tbody>
           </table>
+          <AdminPagination page={page} total={total} pageSize={size} query={{status,...(selectedId ? {jobb:selectedId} : {})}} />
         </section>
       )}
     </div>

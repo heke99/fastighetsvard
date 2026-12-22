@@ -33,6 +33,15 @@ export async function runMoveWorkflowAction(
     return { status: "error", message: "Bekräfta alla punkter i checklistan." };
   }
   const checklist: Record<string, boolean | string> = Object.fromEntries(keys.map((key) => [key, true]));
+  if (intent === "move_in" && (form.get("actualMoveInDate") || form.get("registrationReason"))) {
+    const actualDay = z.iso.date().safeParse(form.get("actualMoveInDate"));
+    const reason = z.string().trim().min(5).max(500).safeParse(form.get("registrationReason"));
+    if (!actualDay.success || !reason.success || form.has("earlyMoveInReason")) {
+      return { status: "error", message: "Ange både en giltig inflyttningsdag och orsak till efterregistrering." };
+    }
+    checklist.actualMoveInDate = actualDay.data;
+    checklist.registrationReason = reason.data;
+  }
   if (intent === "move_in" && form.has("earlyMoveInReason")) {
     const reason = z.string().trim().min(5).max(500).safeParse(form.get("earlyMoveInReason"));
     if (!reason.success) return { status: "error", message: "Dokumentera beslutet om tidigare tillträde." };
@@ -45,7 +54,10 @@ export async function runMoveWorkflowAction(
   });
   if (error) {
     const message =
-      error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast dagen efter sista hyresdagen."
+      error.message.includes("invalid_move_in_registration") ? "Ange en tidigare dag inom avtalsperioden och en orsak till efterregistreringen."
+      : error.message.includes("move_in_after_end") ? "Inflyttningen ligger efter sista hyresdagen. Kontrollera avtal och bokning."
+      : error.message.includes("inspection_still_booked") ? "Hantera kvarstående besiktningstider innan du slutför avflyttningen."
+      : error.message.includes("contract_end_date_not_reached") ? "Avflyttningen kan slutföras tidigast dagen efter sista hyresdagen."
       : error.message.includes("termination_after_fixed_end") ? "Uppsägningen ligger efter avtalets fasta slutdatum. Kontrollera datumen innan du fortsätter."
       : error.message.includes("move_out_checklist_incomplete") ? "Registrera alla moment i avflyttningschecklistan först."
       : error.message.includes("documented_early_move_in_required") ? "Tillträdesdagen har inte nåtts. Ladda om ärendet och dokumentera ett beslut om inflyttningen ska slutföras tidigare."
@@ -110,7 +122,7 @@ export async function confirmMoveInPlanAction(_previous: AdminFormState, form: F
       p_scheduled_at: scheduledAt.toISOString(), p_meeting_place: plan.data.meetingPlace, p_next_step: plan.data.nextStep,
     });
     if (error?.code === "PT409") return { status: "error", message: "Inflyttningen har ändrats. Ladda om och granska den nya planen." };
-    if (error?.code === "22023") return { status: "error", message: "Välj en framtida tid på eller efter tillträdesdagen." };
+    if (error?.code === "22023") return { status: "error", message: "Välj en framtida tid inom avtalets giltighetstid." };
     if (error || data?.moveInId !== plan.data.id) return { status: "error", message: "Inflyttningsplanen kunde inte bekräftas." };
     revalidatePath("/admin/avtal");
     revalidatePath("/mina-sidor/avtal", "layout");
@@ -175,13 +187,14 @@ export async function scheduleMoveOutInspectionAction(_previous: AdminFormState,
       p_scheduled_at: scheduledAt?.toISOString() ?? null, p_expected_version: input.version, p_operation_id: input.operationId,
     });
     if (error?.code === "PT409") return { status: "error", message: "Besiktningen eller uppsägningen har ändrats. Ladda om och granska den aktuella tiden." };
+    if (error?.message === "inspection_order_invalid") return { status: "error", message: "Förbesiktningen måste ligga före slutbesiktningen. Kontrollera båda tiderna." };
     if (error?.code === "22023") return { status: "error", message: "Välj en giltig tid i framtiden." };
     if (error || data?.terminationId !== input.terminationId || data.type !== input.type || typeof data.version !== "number") {
       return { status: "error", message: "Bokningen kunde inte bekräftas. Kontrollera om ändringen sparats." };
     }
     revalidatePath("/admin/uppsagningar");
     revalidatePath("/mina-sidor/avtal", "layout");
-    return { status: "success", message: input.intent === "cancel" ? "Besiktningen är avbokad." : "Besiktningstiden är sparad." };
+    return { status: "success", data: { nextOperationId: crypto.randomUUID() }, message: input.intent === "cancel" ? "Besiktningen är avbokad." : "Besiktningstiden är sparad." };
   } catch {
     return { status: "error", message: "Ändringen kunde inte genomföras. Kontrollera din behörighet och försök igen." };
   }

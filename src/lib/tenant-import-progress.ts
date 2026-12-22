@@ -2,6 +2,7 @@ export interface ImportRowResult {
   row: number;
   status: "created" | "skipped" | "error";
   message: string;
+  decision?: string;
   rowId?: string;
   sourceHash?: string;
   contractId?: string;

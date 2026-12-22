@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
-import { invitationPresentation } from "@/lib/invitation-status";
+import { invitationPresentation, portalAccountStatus } from "@/lib/invitation-status";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { listAdminPersons } from "@/lib/repositories/admin-records";
 
@@ -32,6 +32,10 @@ export default async function AdminTenantsPage({
   // Do not render a protected identity outside the explicit protected-person workspace.
   const persons = listedPersons.filter(person => protectedOnly ? person.protectedIdentity === true : person.protectedIdentity !== true);
 
+  const listContext = new URLSearchParams({
+    listsida: String(page), liststorlek: String(pageSize),
+    ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}),
+  });
   const canImport = hasPermission(user.permissions, "imports", "create");
   const canCreateTenant = hasPermission(user.permissions, "contracts", "create");
 
@@ -51,79 +55,68 @@ export default async function AdminTenantsPage({
         </div>
       </header>
 
-      <QueryForm className="flex max-w-md gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
+      <QueryForm key={listContext.toString()} autoComplete="off" className="flex max-w-md gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
         {protectedOnly && <input type="hidden" name="skyddade" value="1" />}
         <label htmlFor="q" className="sr-only">Sök person</label>
-        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Sök namn eller e-post …" className="input" />
+        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Namn, kund-ID, telefon eller e-post …" className="input" />
         <button type="submit" className="btn-secondary">Sök</button>
       </QueryForm>
 
       <div className="card overflow-x-auto">
-        <table className="admin-responsive-table w-full min-w-[860px] text-sm">
+        <table className="admin-responsive-table w-full table-fixed text-sm [overflow-wrap:anywhere]">
           <caption className="sr-only">Personer</caption>
           <thead>
             <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wide text-stone-500">
               <th scope="col" className="px-4 py-3">Namn</th>
-              <th scope="col" className="px-4 py-3">E-post</th>
               <th scope="col" className="px-4 py-3">Personroll</th>
-              <th scope="col" className="px-4 py-3">Personalroll</th>
-              <th scope="col" className="px-4 py-3">Aktivt boende</th>
-              <th scope="col" className="px-4 py-3">Externt kund-ID</th>
               <th scope="col" className="px-4 py-3">Mina sidor</th>
-              <th scope="col" className="px-4 py-3">Anteckningar</th>
+              <th scope="col" className="px-4 py-3">Personkort</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {persons.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-stone-500">
-                Inga personer hittades. Justera sökningen eller lägg till en hyresgäst.
+              <tr><td colSpan={4} className="px-4 py-8 text-center text-stone-500">
+                {protectedOnly ? "Inga skyddade personer hittades. Kontrollera sökningen." : "Inga personer hittades. Justera sökningen."}
               </td></tr>
             )}
-            {persons.map((p) => { const invitation=invitationPresentation(p.invitations[0]); return (
-              <tr key={p.id} className="align-top hover:bg-stone-50">
+            {persons.map((p) => { const invitation=invitationPresentation(p.invitations[0]); const accountStatus=portalAccountStatus(p.user,p.email); return (
+              <tr id={`person-${p.id}`} key={p.id} className="align-top hover:bg-stone-50">
                 <td data-label="Namn" className="px-4 py-3 font-medium text-stone-900">
-                  <Link href={`/admin/hyresgaster/${p.id}`} className="inline-flex min-h-11 w-full items-center text-brand-700 underline">{p.firstName} {p.lastName}</Link>
+                  <Link href={`/admin/hyresgaster/${p.id}?${listContext}`} className="inline-flex min-h-11 w-full items-center text-brand-700 underline">{p.firstName} {p.lastName}</Link>
+                  <p className="text-xs text-stone-600">Kundreferens: {p.externalReferences.map(r => `${r.externalSystem}:${r.externalId}`).join(", ") || p.id}</p>
+                  <p className="text-sm font-normal">{p.email || "E-post saknas"}</p>
                   {p.protectedIdentity && <span className="badge ml-2 bg-red-100 text-red-800">Skyddad</span>}
                 </td>
-                <td data-label="E-post" className="px-4 py-3">{p.email ?? "–"}</td>
                 <td data-label="Personroll" className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {getPersonRoleLabels(p.roles.map((r) => r.role)).map((role) => (
                       <span key={role} className="badge bg-stone-100 text-stone-700">{role}</span>
                     ))}
-                    {p.roles.length === 0 && <span className="text-xs text-stone-600">Ingen registrerad</span>}
-                  </div>
-                </td>
-                <td data-label="Personalroll" className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    {(p.user?.staffRoles ?? []).map((staffRole) => (
+                    {(p.user?.staffRoles ?? []).map(staffRole => (
                       <span key={staffRole.id} className="badge bg-brand-50 text-brand-800">
-                        {staffRole.role?.name ?? "Borttagen roll"}
+                        Personalroll · {staffRole.role?.name ?? "Borttagen roll"}
                       </span>
                     ))}
-                    {(p.user?.staffRoles ?? []).length === 0 && <span className="text-xs text-stone-600">–</span>}
+                    {p.contractParties.length > 0 && <span className="badge bg-brand-50 text-brand-800">Aktivt boende</span>}
+                    {p.roles.length === 0 && <span className="text-xs text-stone-600">Ingen registrerad</span>}
                   </div>
-                </td>
-                <td data-label="Aktivt boende" className="px-4 py-3">
-                  {p.contractParties.map((cp) => cp.contract.unit.address).join(", ") || "–"}
-                </td>
-                <td data-label="Externt kund-ID" className="px-4 py-3">
-                  {p.externalReferences.map((r) => `${r.externalSystem}:${r.externalId}`).join(", ") || "–"}
                 </td>
                 <td data-label="Mina sidor" className="px-4 py-3">
                   {p.user ? (
                     <span className={`badge ${p.user.isActive ? "bg-brand-100 text-brand-800" : "bg-red-100 text-red-800"}`}>
-                      {p.user.isActive ? "Aktivt konto" : "Avstängt konto"}
+                      {p.user.isActive ? accountStatus.label : "Avstängt konto"}
                     </span>
                   ) : (
                     <div className="space-y-2">
+                      <p>{accountStatus.label}</p>
                       {invitation.label && <p className="text-sm text-stone-600">{invitation.label}</p>}
-                      <Link className="btn-secondary" href={`/admin/hyresgaster/${p.id}#konto`}>Hantera konto</Link>
+                      <Link className="btn-secondary" href={`/admin/hyresgaster/${p.id}?${listContext}#konto`}>Hantera konto</Link>
                     </div>
                   )}
+                  <p className="text-sm text-stone-600">{accountStatus.channel}</p>
                 </td>
                 <td data-label="Personkort" className="px-4 py-3">
-                  <Link className="btn-secondary" href={`/admin/hyresgaster/${p.id}#anteckningar`}>Öppna personkort</Link>
+                  <Link className="btn-secondary" href={`/admin/hyresgaster/${p.id}?${listContext}`}>Öppna personkort</Link>
                 </td>
               </tr>
             ); })}

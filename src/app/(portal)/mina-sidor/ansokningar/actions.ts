@@ -9,6 +9,7 @@ import { respondToOffer } from "@/lib/services/applications";
 export interface OfferFormState {
   status: "idle" | "error" | "success";
   message?: string;
+  requestId?: string;
 }
 
 export async function respondToOfferAction(
@@ -86,19 +87,26 @@ export async function submitApplicationSupplementAction(
   if (!user?.personId || !user.organizationId) return { status: "error", message: "Inloggning krävs." };
 
   const applicationId = formData.get("applicationId");
+  const requestId = formData.get("requestId");
+  if (typeof requestId !== "string" || !requestId) return { status: "error", message: "Öppna den aktuella frågan innan du svarar." };
   const answer = formData.get("answer");
   if (typeof applicationId !== "string" || typeof answer !== "string" || !answer.trim() || answer.length > 4000) {
     return { status: "error", message: "Skriv ett svar på högst 4 000 tecken." };
   }
   const client = await createServerSupabaseClient();
-  const { error } = await client.rpc("submit_application_supplement", {
+  const { data, error } = await client.rpc("submit_application_supplement", {
+    p_request_id: requestId,
     p_application_id: applicationId,
     p_answer: answer.trim(),
   });
-  if (error) return { status: "error", message: "Kompletteringen kunde inte sparas. Kontrollera ärendets status och försök igen." };
+  if (error?.code === "PT409") {
+    revalidatePath(`/mina-sidor/ansokningar/${applicationId}`);
+    return { status: "error", message: "Frågan har ändrats. Granska den aktuella frågan innan du svarar." };
+  }
+  if (error || data?.requestId !== requestId || !data?.replyId) return { status: "error", message: "Kompletteringen kunde inte sparas. Kontrollera ärendets status och försök igen." };
 
   revalidatePath("/mina-sidor/ansokningar");
   revalidatePath(`/mina-sidor/ansokningar/${applicationId}`);
   revalidatePath(`/admin/ansokningar/${applicationId}`);
-  return { status: "success", message: "Kompletteringen är inskickad." };
+  return { status: "success", requestId, message: "Kompletteringen är inskickad." };
 }

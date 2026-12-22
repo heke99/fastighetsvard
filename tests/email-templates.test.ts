@@ -185,3 +185,24 @@ describe("existing send paths and immutable provider payloads", () => {
     await expect(sendInvitationEmail("fixture@example.invalid", "https://faddebo.se/aktivera/fixture")).rejects.toThrow("403");
   });
 });
+
+describe("Resend transport receipt", () => {
+  const input = { to: "fixture@example.invalid", subject: "Test", html: "<p>Test</p>", requireProvider: true as const };
+  it("returns the provider ID", async () => {
+    const { fetch } = captureTransport();
+    const id = "00000000-0000-4000-8000-000000000001";
+    fetch.mockResolvedValueOnce(Response.json({ id }));
+    await expect(sendEmail(input)).resolves.toBe(id);
+  });
+  it.each([[422, "permanent"], [429, "temporary"], [503, "unknown"], [200, "unknown"]] as const)("classifies HTTP %s", async (status, deliveryFailure) => {
+    const { fetch } = captureTransport();
+    fetch.mockResolvedValueOnce(new Response(null, { status }));
+    await expect(sendEmail(input)).rejects.toMatchObject({ deliveryFailure });
+  });
+  it("does not automatically resend after a timeout", async () => {
+    const { fetch } = captureTransport();
+    fetch.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    await expect(sendEmail(input)).rejects.toMatchObject({ deliveryFailure: "unknown" });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+});

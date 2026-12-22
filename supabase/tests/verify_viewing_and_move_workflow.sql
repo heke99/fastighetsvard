@@ -142,6 +142,12 @@ BEGIN
     PERFORM public.schedule_current_move_out_inspection(termination_id,'FINAL','reschedule',next_time,1,gen_random_uuid());
     RAISE EXCEPTION 'stale_inspection_reschedule_accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  BEGIN
+    PERFORM public.schedule_current_move_out_inspection(termination_id,'PRE_MOVE_OUT','book',first_time,2,gen_random_uuid());
+    RAISE EXCEPTION 'K97: simultaneous inspections accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'inspection_order_invalid' THEN RAISE; END IF;
+  END;
   PERFORM public.schedule_current_move_out_inspection(termination_id,'FINAL','reschedule',next_time,2,gen_random_uuid());
   IF booking_receipt IS DISTINCT FROM public.schedule_current_move_out_inspection(termination_id,'FINAL','book',first_time,1,booking_operation) THEN
     RAISE EXCEPTION 'inspection_replay_changed_new_schedule';
@@ -194,6 +200,13 @@ BEGIN
   FOREACH step_name IN ARRAY ARRAY['inspectionCompleted','meterReadingRecorded','settlementReviewed'] LOOP
     PERFORM public.record_current_move_out_step(move_out_id, step_name, NULL, NULL);
   END LOOP;
+  BEGIN
+    PERFORM public.schedule_current_move_out_inspection(termination_id,'FINAL','book',next_time,4,gen_random_uuid());
+    PERFORM public.run_admin_move_workflow('move_out', move_out_id, 5, '{}');
+    RAISE EXCEPTION 'K96: completed despite open inspection';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'inspection_still_booked' THEN RAISE; END IF;
+  END;
   receipt := public.run_admin_move_workflow('move_out', move_out_id, 4, '{}');
   IF receipt->>'status' IS DISTINCT FROM 'COMPLETED' OR
     receipt IS DISTINCT FROM public.run_admin_move_workflow('move_out', move_out_id, 4, '{}') THEN

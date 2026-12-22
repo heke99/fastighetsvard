@@ -147,7 +147,7 @@ export async function reconcileUnsignedRentalReservations() {
 
 export async function reviewRentalOffer(applicationId: string) {
   const client = await createServerSupabaseClient();
-  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string } | null>(
+  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string; deposit: number | null; noticePeriodMonths: number | null } | null>(
     client, "review_current_rental_offer", { p_application_id: applicationId },
   );
 }
@@ -156,7 +156,7 @@ export async function sendRentalOffer(input: {
   applicationId: string;
   expiresAt: Date;
   expectedApplicationVersion: number;
-  reviewedTerms: { rent: string; startsAt: string };
+  reviewedTerms: { rent: string; startsAt: string; deposit: string | null; noticePeriodMonths: number | null };
 }) {
   const client = await createServerSupabaseClient();
   if (!Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
@@ -168,6 +168,8 @@ export async function sendRentalOffer(input: {
     p_expected_application_version: input.expectedApplicationVersion,
     p_expected_rent: input.reviewedTerms.rent,
     p_expected_starts_at: input.reviewedTerms.startsAt,
+    p_expected_deposit: input.reviewedTerms.deposit,
+    p_expected_notice_period_months: input.reviewedTerms.noticePeriodMonths,
   });
   const expiresAt = typeof receipt?.expiresAt === "string" ? utcTimestampForClient(receipt.expiresAt) : undefined;
   if (!receipt || receipt.applicationId !== input.applicationId || receipt.status !== "SENT" ||

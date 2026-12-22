@@ -5,8 +5,9 @@ const fixture = vi.hoisted(() => ({
   rows: {} as Record<string, Array<Record<string, unknown>>>,
   reads: [] as Array<{ table: string; columns: string; filters: Array<[string, string, unknown]> }>,
   failures: new Set<string>(),
+  rpc: vi.fn(),
 }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: (table: string) => {
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: fixture.rpc, from: (table: string) => {
   const read = { table, columns: "", filters: [] as Array<[string, string, unknown]> };
   fixture.reads.push(read);
   const query = {
@@ -28,6 +29,7 @@ const messageJob = (): PortalMailJob => ({ id: "job", organizationId: "org", agg
 
 beforeEach(() => {
   fixture.reads.length = 0;
+  fixture.rpc.mockReset();
   fixture.failures.clear();
   fixture.rows = {
     Person: [{ id: "person", organizationId: "org", email: "person@example.invalid", gdprAnonymizedAt: null,
@@ -67,6 +69,31 @@ describe("portal mail recipient and source scope", () => {
     expect(await getPortalMailContext(messageJob())).toBeNull();
     fixture.rows.Message[0].isImportant = true;
     expect(await getPortalMailContext(messageJob())).toMatchObject({ kind: "message_received" });
+  });
+  it("skips a newly protected recipient before accessing their account for staff batch mail", async () => {
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rows.Message[0].isImportant = true;
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    expect(fixture.reads.some(read => read.table === "User")).toBe(false);
+  });
+  it("rechecks staff batch scope before each attempt and skips read copies", async () => {
+    fixture.rows.Person[0].protectedIdentity = false;
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: false });
+    expect(await getPortalMailContext(messageJob())).toMatchObject({ kind: "message_received" });
+    expect(fixture.rpc).toHaveBeenCalledWith("staff_mail_is_current", {
+      p_org: "org", p_job: "job", p_person: "person", p_mailbox: "person@example.invalid",
+    });
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    fixture.rows.Message[0].readAt = new Date().toISOString();
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    expect(fixture.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("keeps database errors distinct from a recipient who moved out", async () => {
+    fixture.rows.Person[0].protectedIdentity = false;
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rpc.mockResolvedValueOnce({ error: "unavailable" });
+    await expect(getPortalMailContext(messageJob())).rejects.toThrow("portal_mail_source_unavailable");
   });
   it("skips an anonymized person", async () => {
     fixture.rows.Person[0].gdprAnonymizedAt = "2026-11-28";

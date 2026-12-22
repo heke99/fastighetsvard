@@ -7,7 +7,7 @@ vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/permissions", () => ({ propertyScopeForPermission: () => null }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({ brandName: "FaddeBo" }) }));
 vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabels: { CONTRACT: "Hyresavtal", OTHER: "Övrigt" }, listMyDocumentPage: mocks.documents }));
-vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), listMyInboxPage: mocks.inbox }));
+vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), getMyInboxUnreadCounts: async () => ({messages:0, notifications:0}), listMyInboxPage: mocks.inbox }));
 vi.mock("@/lib/repositories/invoice-files", () => ({ listAvailableOwnedInvoicePdfIds: mocks.invoicePdfs }));
 vi.mock("@/lib/repositories/portal-records", () => ({ listMyContracts: async () => [await mocks.contract()], listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
 vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));

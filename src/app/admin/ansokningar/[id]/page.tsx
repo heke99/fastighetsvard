@@ -25,7 +25,7 @@ function formatDate(value: string | null) {
   return Number.isFinite(date.getTime()) ? date.toLocaleDateString("sv-SE", { timeZone: "UTC" }) : null;
 }
 
-export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; status?: string; sida?: string; sidstorlek?: string; person?: string }> }) {
+export default async function AdminApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ annons?: string; visning?: string; period?: string; deltagarsida?: string; status?: string; sida?: string; sidstorlek?: string; person?: string }> }) {
   const { id } = await params;
   const [detail, user] = await Promise.all([getAdminApplicationDetail(id), getCurrentUser({ onUnavailable: "throw" })]);
   if (!detail) notFound();
@@ -34,7 +34,13 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const listQuery = await searchParams;
   const backParams = new URLSearchParams();
   for (const key of ["annons","status","sida","sidstorlek","person"] as const) if (typeof listQuery[key] === "string") backParams.set(key, listQuery[key].slice(0, key === "person" ? 128 : 120));
-  const backHref = `/admin/ansokningar?${backParams}`;
+  const fromViewing = typeof listQuery.visning === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(listQuery.visning);
+  if (fromViewing) {
+    for (const key of ["visning", "period", "deltagarsida"] as const) {
+      if (typeof listQuery[key] === "string") backParams.set(key, listQuery[key].slice(0, 128));
+    }
+  }
+  const backHref = fromViewing ? `/admin/visningar?${backParams}` : `/admin/ansokningar?${backParams}`;
   const relation = (value: unknown) => Array.isArray(value) ? value[0] : value;
   const scopedListing = relation(application.scopeListing) as { scopeUnit?: unknown } | undefined;
   const scopedUnit = relation(scopedListing?.scopeUnit) as { propertyId?: string } | undefined;
@@ -47,7 +53,7 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   const canRenewOffer = !!sentOffer && (!sentOffer.offeredStartDate || !isOpenOffer(sentOffer));
   const canSendOffer = canOffer && ((status === "OFFER_SENT" && canRenewOffer) || (["QUALIFIED","UNDER_REVIEW","VIEWING_BOOKED","VIEWING_OFFERED"].includes(status) && !sentOffer));
   const review = canSendOffer ? await reviewRentalOffer(application.id).catch(() => null) : null;
-  const canConfirmOffer = review && Number.isFinite(review.rent) && Number(review.rent) > 0;
+  const canConfirmOffer = review && review.deposit !== undefined && review.noticePeriodMonths !== undefined && Number.isFinite(review.rent) && Number(review.rent) > 0;
   const acceptedCoApplicants = members.filter((member) => member.role === "CO_APPLICANT");
   const canOpenPerson = user && propertyScopeForPermission(user, "persons", "read") === null;
   const fields = [
@@ -72,8 +78,9 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <Link href={backHref} className="btn-secondary">Till ansökningar</Link>
+        <Link href={backHref} className="btn-secondary">{fromViewing ? "Till visningens deltagare" : "Till ansökningar"}</Link>
         <h1 className="text-2xl font-bold text-stone-900">{title}</h1>
+        <p className="break-all text-sm text-stone-600">Ansökningsreferens: {application.id}</p>
         <ApplicationStatusBadge status={application.status as ApplicationStatus} />
         {application.submittedAt && (
           <p className="text-sm text-stone-600">Inskickad {stockholmDay(application.submittedAt)}</p>
@@ -95,13 +102,16 @@ export default async function AdminApplicationDetailPage({ params, searchParams 
           {canSendOffer && !canConfirmOffer && (
             <p className="text-sm text-amber-900">Hyra och tillträde kunde inte bekräftas. Kontrollera annonsen och ladda om ansökan.</p>
           )}
-          {canConfirmOffer && <ActionForm action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary">
+          {canConfirmOffer && <ActionForm key={JSON.stringify(review)} action={sendApplicationOfferFormAction} submitLabel={canRenewOffer ? "Skicka nytt erbjudande" : "Skicka erbjudande"} submitClassName="btn-primary">
             <input type="hidden" name="applicationId" value={application.id} />
             <input type="hidden" name="applicationVersion" value={review.applicationVersion} />
             <input type="hidden" name="reviewedRent" value={String(review.rent)} />
             <input type="hidden" name="reviewedStartsAt" value={review.startsAt} />
+            <input type="hidden" name="reviewedDeposit" value={review.deposit ?? ""} />
+            <input type="hidden" name="reviewedNotice" value={review.noticePeriodMonths ?? ""} />
+            <p className="text-sm text-stone-700">Deposition {review.deposit === null ? "ej angiven" : review.deposit.toLocaleString("sv-SE") + " kr"}. Uppsägningstid {review.noticePeriodMonths === null ? "ej angiven" : review.noticePeriodMonths + " mån"}.</p>
             <p className="text-sm text-stone-700">Hyra {Number(review.rent).toLocaleString("sv-SE")} kr/mån. Tillträde {formatDate(review.startsAt)}.</p>
-            <label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat hyran och tillträdet och vill skicka erbjudandet till sökanden.</span></label>
+            <label className="flex max-w-sm items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har granskat hyran, tillträdet, depositionen och uppsägningstiden och vill skicka erbjudandet till sökanden.</span></label>
           </ActionForm>}
         </div> : <p className="text-sm text-stone-600">Det finns inga åtgärder du kan utföra i ansökans nuvarande läge med dina behörigheter.</p>}
       </section>

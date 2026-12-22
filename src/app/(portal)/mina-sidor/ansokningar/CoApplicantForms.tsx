@@ -11,10 +11,13 @@ const initial: CoApplicantState = { status: "idle" };
 
 export function CreateCoApplicantInviteForm({ applicationId }: { applicationId: string }) {
   const [email, setEmail] = useState("");
-  const [state, action, pending] = useActionState(async (previous: CoApplicantState, form: FormData): Promise<CoApplicantState> => {
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const [receipt, action, pending] = useActionState(async (previous: CoApplicantState, form: FormData): Promise<CoApplicantState> => {
+    setSubmitted(String(form.get("email") ?? ""));
     try { return await createCoApplicantInvite(previous, form); }
     catch { return { status: "error", message: "Inbjudan kunde inte bekräftas. E-postadressen finns kvar så att du kan försöka igen." }; }
   }, initial);
+  const state: CoApplicantState = !pending && submitted === email ? receipt : { status: "idle" };
   return (
     <form ref={preserveControlledForm} action={action} className="card space-y-3 p-5" aria-busy={pending}>
       <UnsavedChangesGuard dirty={Boolean(email) && state.status !== "success"} busy={pending} />
@@ -23,9 +26,10 @@ export function CreateCoApplicantInviteForm({ applicationId }: { applicationId: 
       <h2 className="font-semibold">Bjud in en medsökande</h2>
       <label className="block text-sm">
         Medsökandens e-postadress
-        <input className="input mt-1" type="email" name="email" value={email} onChange={event => setEmail(event.target.value)} disabled={pending} aria-invalid={state.status === "error"} aria-describedby={state.message ? "coapplicant-create-feedback" : undefined} autoComplete="email" maxLength={254} required />
+        <input className="input mt-1" type="email" name="email" value={email} onChange={event => { setSubmitted(null); setEmail(event.target.value); }} disabled={pending} aria-invalid={state.status === "error"} aria-describedby={state.message ? "coapplicant-create-feedback" : undefined} autoComplete="email" maxLength={254} required />
       </label>
       {state.message && <p id="coapplicant-create-feedback" role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "form-error" : "text-sm text-brand-800"}>{state.message}</p>}
+      {!pending && receipt.code && !state.code && <p role="status">Skapa en ny inbjudningskod för den ändrade adressen.</p>}
       {state.code && <CopyValue value={state.code} label="Inbjudningskod" />}
       {state.code && (
         <label className="block text-sm">

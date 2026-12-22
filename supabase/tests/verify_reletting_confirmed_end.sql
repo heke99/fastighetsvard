@@ -79,7 +79,7 @@ BEGIN
   review := public.review_current_rental_offer(application_id);
   BEGIN
     PERFORM public.send_reviewed_rental_offer(application_id, expiry, (review->>'applicationVersion')::integer,
-      (review->>'rent')::numeric, (review->>'startsAt')::timestamp);
+      (review->>'rent')::numeric, (review->>'startsAt')::timestamp, (review->>'deposit')::numeric, (review->>'noticePeriodMonths')::integer);
     RAISE EXCEPTION 'a pending notice permitted a new offer';
   EXCEPTION WHEN exclusion_violation THEN
     IF SQLERRM <> 'unit_not_available' THEN RAISE; END IF;
@@ -88,7 +88,7 @@ BEGIN
     IS DISTINCT FROM 'CONFIRMED' THEN RAISE EXCEPTION 'expected ordinary notice confirmation'; END IF;
   BEGIN
     PERFORM public.send_reviewed_rental_offer(application_id, expiry, (review->>'applicationVersion')::integer,
-      (review->>'rent')::numeric, (review->>'startsAt')::timestamp);
+      (review->>'rent')::numeric, (review->>'startsAt')::timestamp, (review->>'deposit')::numeric, (review->>'noticePeriodMonths')::integer);
     RAISE EXCEPTION 'old offer review bypassed the newly confirmed first day';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN
     IF SQLERRM <> 'optimistic_lock_conflict' THEN RAISE; END IF;
@@ -96,7 +96,7 @@ BEGIN
   review := public.review_current_rental_offer(application_id);
   IF (review->>'startsAt')::date IS DISTINCT FROM first_day THEN RAISE EXCEPTION 'offer start and confirmed rental period overlap'; END IF;
   offer := public.send_reviewed_rental_offer(application_id, expiry, (review->>'applicationVersion')::integer,
-    (review->>'rent')::numeric, (review->>'startsAt')::timestamp);
+    (review->>'rent')::numeric, (review->>'startsAt')::timestamp, (review->>'deposit')::numeric, (review->>'noticePeriodMonths')::integer);
   IF offer->>'status' IS DISTINCT FROM 'SENT' THEN RAISE EXCEPTION 'confirmed notice did not permit a future offer'; END IF;
   RESET ROLE;
 

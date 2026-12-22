@@ -30,7 +30,9 @@ export async function viewingBookingAction(
 
   if (error) return {
     status: "error",
-    message: error.message.includes("viewing_closed")
+    message: error.message.includes("viewing_attendee_overlap")
+      ? "Du har redan en bokning eller köplats för en överlappande visning av samma objekt."
+      : error.message.includes("viewing_closed")
       ? "Tiden kan inte bokas eller avbokas längre."
       : "Bokningen kunde inte uppdateras. Försök igen.",
   };

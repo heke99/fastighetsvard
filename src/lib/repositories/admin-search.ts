@@ -2,7 +2,7 @@ import "server-only";
 import { parsePageSize } from "@/lib/pagination";
 import { getCurrentUser } from "@/lib/auth";
 import { propertyScopeForPermission } from "@/lib/permissions";
-import { adminSearchKinds, adminSearchPattern, type AdminSearchKind } from "@/lib/admin-search";
+import { searchableKinds, adminSearchKinds, adminSearchPattern, type AdminSearchKind } from "@/lib/admin-search";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type SearchRow = Record<string, unknown>;
@@ -25,17 +25,14 @@ export async function searchAdminRecords(input: string, kind?: AdminSearchKind, 
     { kind: "properties", table: "Property", select: "id,name,address,city", fields: ["name", "address", "city", "designation"], title: (r: SearchRow) => r.name, description: (r: SearchRow) => `${r.address ?? ""}, ${r.city ?? ""}`, href: (id: string) => `/admin/fastigheter?fastighet=${id}` },
     { kind: "units", table: "Unit", select: "id,unitNumber,address,city", fields: ["unitNumber", "address", "city"], title: (r: SearchRow) => r.unitNumber, description: (r: SearchRow) => `${r.address ?? ""}, ${r.city ?? ""}`, href: (id: string) => `/admin/objekt?objekt=${id}` },
     { kind: "listings", table: "Listing", select: "id,title,status,scopeUnit:Unit!Listing_unitId_fkey!inner(propertyId)", fields: ["title"], title: (r: SearchRow) => r.title, description: () => "Annons", href: (id: string) => `/admin/annonser?hantera=${id}` },
-    { kind: "persons", table: "Person", select: "id,firstName,lastName,email", fields: ["firstName", "lastName", "email"], title: (r: SearchRow) => `${r.firstName ?? ""} ${r.lastName ?? ""}`, description: (r: SearchRow) => r.email, href: (id: string) => `/admin/hyresgaster/${id}` },
+    { kind: "persons", table: "Person", select: "id,firstName,lastName,email", fields: ["customer_search"], title: (r: SearchRow) => `${r.firstName ?? ""} ${r.lastName ?? ""}`, description: (r: SearchRow) => r.email, href: (id: string) => `/admin/hyresgaster/${id}` },
     { kind: "contracts", table: "Contract", select: "id,contractNumber", fields: ["contractNumber"], title: (r: SearchRow) => r.contractNumber, description: () => "Avtal", href: (id: string) => `/admin/avtal?avtal=${id}` },
     { kind: "invoices", table: "Invoice", select: "id,invoiceNumber", fields: ["invoiceNumber"], title: (r: SearchRow) => r.invoiceNumber, description: () => "Faktura", href: (id: string) => `/admin/fakturor?faktura=${id}` },
     { kind: "maintenance", table: "MaintenanceRequest", select: "id,requestNumber,title", fields: ["title"], title: (r: SearchRow) => r.title, description: (r: SearchRow) => r.requestNumber, href: (id: string) => `/admin/felanmalan?arende=${id}` },
     { kind: "workorders", table: "WorkOrder", select: "id,orderNumber,title", fields: ["title"], title: (r: SearchRow) => r.title, description: (r: SearchRow) => r.orderNumber, href: (id: string) => `/admin/arbetsorder?order=${id}` },
   ] as const;
-  const allowed = definitions.filter(definition => {
-    if (kind && definition.kind !== kind) return false;
-    const scope = propertyScopeForPermission(user, definition.kind, "read");
-    return scope === null || (definition.kind === "listings" && scope.length > 0);
-  });
+  const kinds = searchableKinds(user);
+  const allowed = definitions.filter(definition => (!kind || definition.kind === kind) && kinds.includes(definition.kind));
   return Promise.all(allowed.map(async definition => {
     const limit = kind ? parsePageSize(requestedPageSize) : 5;
     const offset = kind ? (page - 1) * limit : 0;
