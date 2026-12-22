@@ -55,6 +55,10 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           <code className="rounded bg-stone-100 px-1">externalSystem</code>, <code className="rounded bg-stone-100 px-1">propertyId</code>.
         </p>
         <p className="mt-2 text-sm text-stone-500">
+          Om objektsnumret finns på flera fastigheter måste du ange <code>propertyId</code> på varje berörd rad.
+          Kopiera fastighets-ID från rätt objektkort och granska filen igen.
+        </p>
+        <p className="mt-2 text-sm text-stone-500">
           Importen kör alltid dubblettkontroll (e-post och personnummer), hoppar över
           objekt med befintliga avtal och kan köras om säkert – redan importerade
           rader hoppas över.

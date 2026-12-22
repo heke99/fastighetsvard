@@ -89,10 +89,10 @@ BEGIN
   UPDATE public."Contract" SET "startDate"=v_today WHERE id=v_before->1->>'contractId';
   EXECUTE 'SET LOCAL ROLE service_role';
   IF jsonb_array_length(public.read_mail_trial_audience(v_org,v_actor,NULL)) IS DISTINCT FROM 3 THEN RAISE EXCEPTION 'K46 start'; END IF;
-  EXECUTE 'RESET ROLE';
   IF (SELECT count(*) FROM jsonb_array_elements(public.read_mail_trial_audience(v_org,v_actor,NULL)) r
       WHERE r->'imports'=jsonb_build_array(v_job->>'id'))<>3
     THEN RAISE EXCEPTION 'K10 replay membership'; END IF;
+  EXECUTE 'RESET ROLE';
   RAISE NOTICE 'K46 passed, 90 days ahead no signature or activation, no active tenancy in catalog, 2 vs 3 on simulated start day.';
 END;
 $test$;

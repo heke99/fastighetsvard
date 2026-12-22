@@ -160,7 +160,7 @@ export async function createPropertyAction(
 
 const unitSchema = z.object({
   propertyId: z.string().min(1, "Välj fastighet."),
-  unitNumber: z.string().min(1, "Objektsnummer krävs."),
+  unitNumber: z.string().trim().min(1, "Objektsnummer krävs.").max(100, "Ange högst 100 tecken i objektsnumret."),
   apartmentNumber: z.string().optional(),
   type: z.enum(["APARTMENT","STUDENT","SHORT_TERM","COMMERCIAL","OFFICE","RETAIL","WAREHOUSE"]),
   address: z.string().trim().min(1, "Adress krävs."),
@@ -217,7 +217,7 @@ export async function createUnitAction(
       },
     });
     if (result.status === "property_not_found") return { status: "error", message: "Fastigheten hittades inte." };
-    if (result.status === "unit_exists") return { status: "error", message: `Objektsnummer ${data.unitNumber} finns redan.` };
+    if (result.status === "unit_exists") return { status: "error", message: `Objektsnummer ${data.unitNumber} finns redan på den valda fastigheten.` };
     revalidatePath("/admin/objekt");
     return { status: "success", message: `Objekt ${data.unitNumber} skapades.` };
   } catch (e) {

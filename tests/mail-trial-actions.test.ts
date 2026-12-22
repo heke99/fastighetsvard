@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { controlTrial, simulateTrial } from "@/app/admin/meddelanden/prov/actions";
 
@@ -9,6 +10,7 @@ const actor = { id: "staff", organizationId: "org", supplierId: null, roleSlugs:
 const row = { id: "p", name: "Test", email: "one@example.invalid", optional: true, portal: true, homes: [], imports: ["job"] };
 const request = {
   draft: { subject: "Rubrik", body: "Test", channel: "email" as const },
+  audienceKey: createHash("sha256").update(JSON.stringify([row])).digest("hex"),
   person: row.id, ids: [row.id], search: "", filter: "all", snapshot: null,
 };
 beforeEach(() => {
@@ -32,6 +34,11 @@ describe("mail trial server actions", () => {
     expect(await simulateTrial({ ...approval, ids: ["other"] })).toBeNull();
     expect(await simulateTrial({ ...approval, person: null })).toBeNull();
     expect(await simulateTrial({ ...approval, search: "hidden" })).toBeNull();
+  });
+  it("does not review a new address under the identity currently shown on screen", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: [{ ...row, email: "other@example.invalid" }] });
+    expect(await simulateTrial(request)).toBeNull();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
   it("refuses a stale confirmation after a modified mailbox, actor or server stop", async () => {
     const preview = await simulateTrial(request);

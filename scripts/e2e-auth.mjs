@@ -1,3 +1,4 @@
+import { verifyContacts } from "./e2e-contact-import.mjs";
 import assert from "node:assert/strict";
 import { maintenanceFixtureNumber } from "./lib/maintenance-fixtures.mjs";
 import { execFile, execFileSync } from "node:child_process";
@@ -1033,6 +1034,7 @@ await verifySigningPackage({ admin, app, organizationId: signingOrg, tenant: att
 await verifyListingMediaRuntime({ app, admin, runFixtureSql });
 
 await verifyImportBrowser({ app, admin, createAccount, runFixtureSql });
+if (process.env.FADDEBO_CONTACT_IMPORT_ENABLED === "true") await verifyContacts({ app, admin, createAccount });
 await verifySavedStateBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyRentalOccupancyBrowser({ app, admin, createAccount, runFixtureSql });
 await verifyInternalTransferBrowser({ app, admin, createAccount, runFixtureSql });

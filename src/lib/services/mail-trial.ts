@@ -12,6 +12,11 @@ export function trialAccess(actor: Actor, scope: TrialScope) {
     : process.env.FADDEBO_GROUP_MAIL_TRIAL === "true";
 }
 
+/** Reject a review if the audience no longer matches the staff member's displayed list. */
+export function trialAudienceKey(rows: TrialPerson[]) {
+  return createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+}
+
 type Delivery = { personId: string; subject: string; body: string } &
   ({ channel: "email"; to: string } | { channel: "portal" });
 

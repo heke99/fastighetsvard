@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { readAllRelationRows, RELATION_PAGE_SIZE } from "@/lib/repositories/relation-pagination";
 import { parsePageSize } from "@/lib/pagination";
+import { canSendOperationalNotice } from "@/lib/staff-messages";
 import type { StaffMessageDraft, StaffMessageHistoryItem, StaffMessagePreview, StaffMessageReceipt } from "@/lib/staff-messages";
 
 export class StaffMessageError extends Error {
@@ -46,7 +47,10 @@ export async function staffMessagePropertyChoices() {
 }
 
 export async function previewStaffMessage(draft: StaffMessageDraft, recipientPage = 1): Promise<StaffMessagePreview> {
-  await requirePermission("messages", "create");
+  const actor = await requirePermission("messages", "create");
+  if (draft.important && !canSendOperationalNotice(actor.permissions)) {
+    throw new StaffMessageError("Du saknar behörighet för viktiga driftsmeddelanden.", true);
+  }
   const client = await createServerSupabaseClient();
   const result = await client.rpc("preview_current_staff_message", { p_property_id: draft.propertyId, p_important: draft.important, p_page: recipientPage,
     p_building_id: draft.buildingId ?? null, p_subject: draft.subject, p_body: draft.body });
@@ -55,7 +59,10 @@ export async function previewStaffMessage(draft: StaffMessageDraft, recipientPag
 }
 
 export async function sendStaffMessage(draft: StaffMessageDraft, snapshot: string, operationId: string): Promise<StaffMessageReceipt> {
-  await requirePermission("messages", "create");
+  const actor = await requirePermission("messages", "create");
+  if (draft.important && !canSendOperationalNotice(actor.permissions)) {
+    throw new StaffMessageError("Du saknar behörighet för viktiga driftsmeddelanden.", true);
+  }
   const client = await createServerSupabaseClient();
   const result = await client.rpc("send_current_staff_message", {
     p_property_id: draft.propertyId, p_subject: draft.subject, p_body: draft.body, p_important: draft.important,
