@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run vercel-build && node scripts/qa-preview.mjs",
+  "buildCommand": "node scripts/qa-live.mjs && npm run vercel-build",
   "crons": [
     {
       "path": "/api/internal/webhooks/process",
