@@ -28,6 +28,18 @@ Regressionstestet för K133 misslyckades före rättningen och passerade efterå
 
 Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg från 771b5d093dfa4c29ce085298dfd093d6f0f925d7. Publika sidor och bilder, sex skärmbredder samt tolv omdirigeringar till inloggning godkända. Vercels kontroll visade inga körfel under senaste dygnet. Föregående webbversion var dpl_HJjxbACFgADEFKkNAcL1efpQEAhA. Återgång av webbversion återställer inte databasen. Se K133 för separat återgång.
 
+## Uppföljning utan inloggning den 22 december 2026
+
+[Publika kontroller](k-128-proofs/guest-main-133.txt) · [Aggregerade databaskontroller](k-128-proofs/aggregate-133.json)
+
+Båda domänerna kvar på main 771b5d0. Tolv publika sidor och åtta bilder fungerade. Tolv skyddade adresser behöll returvägen till inloggning. Tre söksidor i två bredder behöll filtren genom länkarna mellan kontosidorna. Ingen inloggning genomfördes. Vercel rapporterade inga körfel senaste dygnet.
+
+Två återställda transaktioner i det isolerade testbolaget prövade import och kontaktuppgifter i produktionsdatabasen. Testkontona förblev spärrade i Auth. Den syntetiska administratörens roll och profil användes enbart inom transaktionen. Inga nya kvarvarande objekt, personer, inbjudningar eller avtal från proven. Efterkontroll visade tre spärrade konton, noll sessioner och noll aktiva profiler. Inga nya fakturor eller utskick.
+
+För avtalsimport gör applikationen dubblettkontrollen före databasens delkörningar. Ett lokalt försök med råa rader utan förbehandling gav ett annat resultat. Produktionsprovet använde de 51 rader som applikationens riktiga CSV-tolk och prepareTenantImportRows skapade lokalt. Samtliga 24 lokala CSV-tester godkändes inklusive fixturen. Detta prövar inte ett manuellt anrop som hoppar över förbehandlingen. Vid kundmatchningen stoppade första objektets tre visningar registreringen före identitetskontrollen. Omprovet använde ett ledigt testobjekt.
+
+Dessa kontroller kompletterar tidigare underlag. Fördelningen mellan webbprov, databasdelprov och CI är oförändrad.
+
 ## Samtliga fynd
 
 | ID | Prioritet | Fynd | Produktionsbevis | Avgränsning |
@@ -35,8 +47,8 @@ Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg
 | K01 | Släppkrav | Kontaktimport utan avtal | [Riktat webbprov](k-128-proofs/retained-web.txt) | Tio kontakter. Upprepad fil gav ett jobb, tio externa referenser och inga roller eller avtal. |
 | K02 | Släppkrav | Saknat objekt | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
 | K03 | Släppkrav | Samma objektnummer på två fastigheter | [Webbdelprov](k-128-proofs/extended-web.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
-| K04 | Släppkrav | Flera parter på ett avtal | [Webbdelprov](k-128-proofs/extended-web.txt) | Förhandsgranskning. Sparande och återläsning av avtal saknas. |
-| K05 | Släppkrav | Olika definitioner av boende | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
+| K04 | Släppkrav | Flera parter på ett avtal | [Webbdelprov](k-128-proofs/extended-web.txt) | Databasprov. Två parter med skilda roller på ett avtal. Inloggat helhetsprov återstår. |
+| K05 | Släppkrav | Olika definitioner av boende | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. En pågående huvudhyresgäst och en medhyresgäst för samma person. Ett framtida och ett utgånget avtal räknades bort. Kundregistret visade aktivt boende. Inloggat helhetsprov återstår. |
 | K06 | Släppkrav | Kontakt utan konto | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
 | K07 | Släppkrav | Massmejl med eget innehåll | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
 | K08 | Släppkrav | Behörigheter för utskick | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
@@ -52,13 +64,13 @@ Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg
 | K18 | Förbättring | Tekniska val i huvudmenyn | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K19 | Viktig | Överlastat personregister | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K20 | Viktig | Portalens navigation | [Webbdelprov](k-128-proofs/final-web.txt) | Sökande på aktuell version. Boendestatusar senast på 116c318. |
-| K21 | Släppkrav | Fel person via delad e-post | [Webbdelprov](k-128-proofs/extended-web.txt) | Förhandsgranskning. Sparande och återläsning av avtal saknas. |
-| K22 | Släppkrav | Två personer blir en | [Webbdelprov](k-128-proofs/extended-web.txt) | Förhandsgranskning. Sparande och återläsning av avtal saknas. |
-| K23 | Släppkrav | Ändrad matchning efter granskning | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
+| K21 | Släppkrav | Fel person via delad e-post | [Webbdelprov](k-128-proofs/extended-web.txt) | Databasprov. Kontaktimport stoppade delad adress på rad 1 och 51. Inloggat helhetsprov återstår. |
+| K22 | Släppkrav | Två personer blir en | [Webbdelprov](k-128-proofs/extended-web.txt) | Databasprov. Varken förhandsgranskning eller sparförsök skapade personer vid konflikt. Inloggat helhetsprov återstår. |
+| K23 | Släppkrav | Ändrad matchning efter granskning | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Ändrad identitet efter granskning stoppade berörd rad. Övrig rad sparades. Inloggat helhetsprov återstår. |
 | K24 | Viktig | Oanvända CSV-kolumner | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K25 | Viktig | Mappning försvinner | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K26 | Släppkrav | Skadade svenska tecken | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
-| K27 | Viktig | Kontaktuppgift saknas efter import | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
+| K27 | Viktig | Kontaktuppgift saknas efter import | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Ingen automatisk e-poständring på befintlig huvudhyresgäst. Inloggat helhetsprov återstår. |
 | K28 | Viktig | Ogiltig körning kan startas | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K29 | Viktig | Otydligt importavbrott | [Riktat webbprov](k-128-proofs/retained-web.txt) | Avbröt bekräftelserutan, stoppade sedan jobbet och rensade källan. Inga aktiva jobb kvar. |
 | K30 | Släppkrav | Personlista och utskick räknar olika | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
@@ -70,12 +82,12 @@ Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg
 | K36 | Släppkrav | Driftutskick och skyddade mottagare | [SQL-delprov](k-128-proofs/final-sql.txt) | Verklig leverans, ändrad kö eller extern händelse återstår. Endast simulering tillåten. |
 | K37 | Förbättring | Många sidoflikar | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K38 | Viktig | Portalmenyn på mobil | [Webbdelprov](k-128-proofs/final-web.txt) | Sökande på aktuell version. Boendestatusar senast på 116c318. |
-| K39 | Släppkrav | Import blockerar lämnat erbjudande | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
-| K40 | Släppkrav | Annons och ansökan efter import | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
+| K39 | Släppkrav | Import blockerar lämnat erbjudande | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Ett aktivt erbjudande bevarades och blockerade registreringen. Inloggat helhetsprov återstår. |
+| K40 | Släppkrav | Annons och ansökan efter import | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Två ansökningar och två annonsutkast låg kvar. Bara det lediga kontrollobjektet fick avtal. Inloggat helhetsprov återstår. |
 | K41 | Släppkrav | Olika avtalsvillkor | [Webbdelprov](k-128-proofs/extended-web.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
 | K42 | Släppkrav | Avtalsnummer fastnar | [SQL-delprov](k-128-proofs/final-sql.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
-| K43 | Släppkrav | Återimport efter rättning | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
-| K44 | Släppkrav | Dubbelt externt kund-ID | [Webbdelprov](k-128-proofs/extended-web.txt) | Förhandsgranskning. Sparande och återläsning av avtal saknas. |
+| K43 | Släppkrav | Återimport efter rättning | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Omprövning och upprepning gav samma kvitto och bevarade redan lyckad rad. Inloggat helhetsprov återstår. |
+| K44 | Släppkrav | Dubbelt externt kund-ID | [Webbdelprov](k-128-proofs/extended-web.txt) | Databasprov. Rad 1 och 51 stoppades i kontaktimport och förbehandlad avtalsimport. Inloggat helhetsprov återstår. |
 | K45 | Släppkrav | Bekräftat slutdatum ignoreras | [SQL-delprov](k-128-proofs/final-sql.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
 | K46 | Viktig | Framtida start ser signerad ut | [SQL-delprov](k-128-proofs/final-sql.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
 | K47 | Viktig | Äldre importjobb försvinner | [Riktat webbprov](k-128-proofs/retained-web.txt) | Elva pausade jobb. Återupptog jobb på sida två och läste om slutresultatet. Samtliga elva källor rensades. |
@@ -84,10 +96,10 @@ Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg
 | K50 | Viktig | Motsägande kontostatus | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
 | K51 | Viktig | Gammal bekräftelse vid mejlbyte | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
 | K52 | Släppkrav | Villkor ändras i kön | [SQL-delprov](k-128-proofs/final-sql.txt) | Verklig leverans, ändrad kö eller extern händelse återstår. Endast simulering tillåten. |
-| K53 | Släppkrav | Kund-API och CSV ger olika identitet | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
+| K53 | Släppkrav | Kund-API och CSV ger olika identitet | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Samma osäkra identitet krävde granskning både i upsert_external_customer och förhandsgranskning. Inloggat helhetsprov återstår. |
 | K54 | Släppkrav | Skyddade personer ger falskt tomt resultat | [Riktat webbprov](k-128-proofs/retained-web.txt) | Skyddad post visades efter slutförd navigering. Revisionsloggen bekräftade åtkomst. |
-| K55 | Viktig | Medhyresgästens e-post | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
-| K56 | Viktig | Återkallad inbjudan blockerar adress | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
+| K55 | Viktig | Medhyresgästens e-post | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Medhyresgästens e-post kunde bekräftas utan extra roll, konto eller inbjudan. Inloggat helhetsprov återstår. |
+| K56 | Viktig | Återkallad inbjudan blockerar adress | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Återkallad länk hindrade inte bekräftad ny adress. Befintliga länkar förblev inaktiva. Inloggat helhetsprov återstår. |
 | K57 | Släppkrav | Länk öppnar fel boende | [SQL-delprov](k-128-proofs/final-sql.txt) | Verklig leverans, ändrad kö eller extern händelse återstår. Endast simulering tillåten. |
 | K58 | Viktig | Fel tomtext efter läsning | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
 | K59 | Viktig | Olästräknare öppnar fel flik | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
@@ -151,10 +163,10 @@ Båda domänerna pekade vid efterkontrollen på dpl_5z92S5MubL4xGtJ171XRL6XHPvLg
 | K117 | Viktig | Kod visas vid annan mejladress | [Riktat webbprov](k-128-proofs/retained-web.txt) | Byte av adress dolde den tidigare koden. Ingen inbjudan skickades. |
 | K118 | Förbättring | Förlorad väg till ansökan | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
 | K119 | Förbättring | Dagsuppdrag långt ned på mobil | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
-| K120 | Släppkrav | Avtal på skyddad eller anonymiserad kund | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver avtals- eller boendehistorik med bestående poster för hela kedjan. |
+| K120 | Släppkrav | Avtal på skyddad eller anonymiserad kund | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Inget avtal för skyddad eller anonymiserad kund. En giltig kontrollrad sparades. Inloggat helhetsprov återstår. |
 | K121 | Viktig | Otydligt besked vid utebliven ZIP-fil | [Riktat webbprov](k-128-proofs/final-web.txt) | Riktad kontroll av fyndet. |
 | K122 | Släppkrav | Ekonomisynk kopplar kund via enbart mejl | [SQL-delprov](k-128-proofs/final-sql.txt) | Externt synkflöde med isolerad kundkälla saknas. |
-| K123 | Viktig | Omprövning och slutresultat visas samtidigt | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
+| K123 | Viktig | Omprövning och slutresultat visas samtidigt | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Omprövning av en felrad gav två lyckade rader. Visning av slutresultatet prövad lokalt. Inloggat helhetsprov återstår. |
 | K124 | Släppkrav | Bortval missas efter köanspråk | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
 | K125 | Viktig | Ändrad adress vid granskning | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |
 | K126 | Viktig | Kollision mellan fastighets- och byggnadsfilter | [SQL-delprov](k-128-proofs/final-sql.txt) | Provutskickens gränssnitt spärras i produktion. Simulering i SQL eller isolerad miljö. |

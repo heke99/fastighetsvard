@@ -1,0 +1,46 @@
+{
+  "main": "771b5d093dfa4c29ce085298dfd093d6f0f925d7",
+  "imports_in_rollback": [
+    {
+      "live_offers_expected_1": 1,
+      "preserved_applications_expected_2": 2,
+      "draft_listings_expected_2": 2,
+      "conflicting_contracts_expected_0": 0,
+      "control_expected_1": 1,
+      "partial_people_expected_0": 0,
+      "notifications_expected_0": 0,
+      "invoices_org": 3,
+      "outbox_org": 6,
+      "k04": true,
+      "k27_no_auto_email": true,
+      "k55_email_without_role": true,
+      "reconsidered_jobs": 1,
+      "k44_k120": true,
+      "accounts_on_contracts": 0,
+      "invitations_org": 0
+    }
+  ],
+  "people_in_rollback": [
+    {
+      "saved": 1,
+      "old_links": 2,
+      "total_links": 2,
+      "read_messages": 0,
+      "read_notice": 0,
+      "outbound": 0,
+      "references_added": 0,
+      "accounts_added": 0
+    }
+  ],
+  "tenancy_after_rollback": [
+    {
+      "leases": 4,
+      "current_main": 1,
+      "current_co": 1,
+      "future": 1,
+      "expired": 1,
+      "catalog_active": 1,
+      "new_invoices": 0
+    }
+  ]
+}
