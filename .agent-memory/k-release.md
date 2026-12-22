@@ -4,6 +4,15 @@
 
 119 ursprungliga fynd i 23 paket och nio följdfynd har kodändringar eller korrigerade kontroller med lokala prov. De 17 tidigare ofullständiga punkterna finns beskrivna under PR 112. Kontaktimportens aktivering och prov av inloggade flöden är fortfarande öppna. Följdfyndet K128 rättar brödsmulorna för kontaktimport och utskick. Ansvarig för denna verifiering är Codex.
 
+## Aktiveringskontroll för K01 och K100 den 22 december 2026
+
+[Kontroll av bemanning och importbehörighet](k-128-proofs/activation-readiness.sql) för 116c318. Ingen av de två aktiveringsflaggorna fanns i Vercels projektvariabler. Oförändrad drift och inga nya rolltilldelningar. Inga väntande begäranden om återöppning eller kvarvarande kontaktgrupper efter proven. De 24 fynden utan egna driftprov är oförändrade.
+
+- Kontaktimport. [Hela SQL-sviten](../supabase/tests/verify_contact_only_import.sql) passerade nu både i staging och i produktion inom var sin återställd transaktion. Detta ersätter tidigare avgränsning efter timeout. Enbart avtalsimport nekades. Enbart kontakträtt gav tre lyckade försök med samma tio poster och en grupp. Felaktig bekräftelse, delad adress och osäker koppling hanterades. Inga avtal, personroller, nya konton, inbjudningar eller utkorgsposter från importen. Två aktiva användare i produktion uppfyller databasens behörighetsvillkor genom full rätt. I staging är antalet noll. Ingen har den separata kontakträtten uttryckligen.
+- Återöppning. [Hela SQL-sviten](../supabase/tests/verify_maintenance_staff_state.sql) passerade i staging och produktion med återställning, inklusive avvisad obemannad kö, separat behörighet per fastighet, omförsök och hantering av begäran. Noll mottagare i båda miljöerna enligt databasens egen funktion maintenance_follow_up_managers. Den tidigare kontrollen som jämförde rollens organisations-ID med användarens missade globala systemroller. Den här kontrollen använder samma urval som tjänsten.
+- Bemanning. Beställaren tilldelar själv organisationsrollen Fastighetsvärd / förvaltare under Användare, Hantera åtkomst. Granska före och efter eftersom ett rollbyte kan ta bort befintlig åtkomst. Kontrollera bemanningen igen innan ny begäran tillåts.
+- Nästa steg enligt G4. Använd separata inloggade testroller på staginggrenen release-verification-20261127 med spärrade utskick. Prova kontaktfilen med och utan kontakträtt, kontrollera grupp och sidoeffekter. Prova avslutat ärende som boende, handläggare och förvaltare, inklusive avvisning, dubbelt klick och uppdaterad kö. Vid godkända prov aktiveras en funktion åt gången. FADDEBO_CONTACT_IMPORT_ENABLED styr kontaktimport och MAINTENANCE_FOLLOW_UP_ENABLED styr nya begäranden. Vid återgång stäng av respektive flagga och driftsätt igen. Bevara importgrupper och hantera redan inkomna begäranden.
+
 ## Senaste kontrollen av K122 den 22 december 2026
 
 101 av 128 fynd har nu avgränsade databasprov i produktion. Två har publika gästprov, ett gäller CI och 24 saknar eget produktionsprov. Tidigare siffror nedan är historik. Inga ytterligare användarresor är verifierade från början till slut i produktion.

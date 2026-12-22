@@ -43,7 +43,7 @@
 | K28 | C1 | Viktig | Ogiltig körning kan startas | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
 | K60 | C1 | Viktig | Rättningsfil för stor | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
 | K61 | C1 | Viktig | Apostrof i telefonnummer | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
-| K01 | C2 | Släppkrav | Kontaktimport utan avtal | [Lokalt prov](k-open.md) | SQL | #110 + #112 | [Avgränsat SQL-prov](k-release.md) |
+| K01 | C2 | Släppkrav | Kontaktimport utan avtal | [Lokalt prov](k-open.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_contact_only_import.sql) |
 | K43 | C2 | Släppkrav | Återimport efter rättning | [Lokalt prov](k-123.md) | SQL | #110 + #111 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
 | K29 | C2 | Viktig | Otydligt importavbrott | [Lokalt prov](k-import.md) | SQL | #110 | [Avgränsat SQL-prov](k-release.md) |
 | K47 | C2 | Viktig | Äldre importjobb försvinner | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_import_page.sql) |
