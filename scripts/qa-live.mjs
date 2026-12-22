@@ -25,20 +25,16 @@ try{
  const warm=await browser.newPage()
  assert.equal((await warm.goto(app+'/logga-in')).status(),200)
  await warm.close()
- step='create'
+ step='profiles'
  for(const name of ['staff','owner','tenant']){
   const email=org+'-'+name+'@example.invalid',password='Aa9!'+randomUUID()
-  const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{claim_mode:'invitation',first_name:'Synthetic',last_name:'QA'}})
-  if(error)throw Error('fixture '+error.code)
-  accounts[name]={email,password,id:data.user.id}
-  assert.ok(!await profile(accounts[name]))
- }
- console.log('QA accounts ready')
- step='profiles'
- for(let i=0;i<120&&!await profile(accounts.owner);i++)await delay(4000)
- for(const [name,a] of Object.entries(accounts)){
-  const u=await profile(a)
-  assert.ok(u?.organizationId===org&&u.id===org+'-u-'+name&&u.isActive)
+  const {data:u,error}=await admin.from('User').select('authUserId,isActive').eq('organizationId',org).eq('id',org+'-u-'+name).eq('email',email).single()
+  assert.ok(!error&&u?.isActive)
+  const {data}=await admin.auth.admin.getUserById(u.authUserId)
+  assert.ok(data.user?.email===email&&data.user.user_metadata.claim_mode==='invitation'&&Date.parse(data.user.banned_until)>Date.now())
+  accounts[name]={id:u.authUserId,email,password}
+  const res=await admin.auth.admin.updateUserById(u.authUserId,{password,ban_duration:'none'})
+  assert.ok(!res.error)
  }
  step='signin'
  for(const a of Object.values(accounts)){
