@@ -1,0 +1,74 @@
+# FaddeBo · K01–K127
+
+[Status per fynd](k-register.md) · [PR 112](https://github.com/heke99/fastighetsvard/pull/112) · [CI för grenen](https://github.com/heke99/fastighetsvard/actions/runs/51041723939) · [CI på main](https://github.com/heke99/fastighetsvard/actions/runs/51047073384)
+
+119 ursprungliga fynd och åtta följdfynd. Det senaste uppdraget avsåg 17 delvis genomförda fynd och verifiering av de första 123. De fyra nya K124–K127 gäller bortval, ändrad testadress, filter som sammanfaller och en växande mottagarlista som hindrade paus. De ingår i denna leverans. Tidigare leveransanteckningar är historiska.
+
+## Så läses registret
+
+Status för de första 123 är 56 med riktade SQL-delprov i produktion, två med publika webbläsarprov (K74 och K76), en kontroll av testkörningen i CI (K78) och 64 med driftsatt kod där särskilt produktionsprov saknas. K124 har ett avgränsat produktionsprov. K125–K127 är provade utanför den skarpa webbkanalen. Ett SQL-delprov kan visa att lagringen fungerar utan att bekräfta formulär, navigation och rollens hela arbetsflöde. Inga av dessa delprov räknas automatiskt som fullständig produktionsverifiering.
+
+Bekräftade verksamhetsutfall i produktion omfattar bland annat att felaktig fastighetskoppling stoppades, nya kundträffar krävde ny granskning, ett avtal med start om 90 dagar saknade signering och aktivering, återpublicering flyttade fram rätt köande exakt en gång och att olika svar på en återkallad ansökan gav olika bokningsutfall. Inget skarpt mejl skickades. Kontaktimportens produktionsflagga aktiverades inte i avsaknad av hela den inloggade provkedjan.
+
+## De 17 fynden
+
+- K01 och K03. [Kontaktimport med separat behörighet](k-open.md) och [objektnummer per fastighet](k-03.md). K01 har separat aktivering. Välj propertyId när numret förekommer på flera fastigheter.
+- K08, K36 och K57. [Personalutskick](k-staff-delivery.md) skiljer viktig drift från vanliga portalmeddelanden. Kontrollen avser också avsändarens fortsatta rättighet, exakt bostad och avtal. Inga nya rättigheter har tilldelats automatiskt.
+- K06, K07, K09, K10, K11, K12, K15, K33, K35 och K52. [Simulering](k-124.md) med separata kanaler, provurval, importgrupp, sidval, omförsök och kontroll av bortval. Den omfattar 2 000 testleveranser i lokal miljö och staging. Den mäter inte Resends kapacitet. Provkanalen ska vara avstängd på Vercel i produktion.
+- K13 och K34. [Leveranshistorik](k-open.md) för portalmejl och prov med simulerade leverantörshändelser. Domänen är verifierad hos Resend. Beställaren har valt enbart simulering. Ingen kontogemensam webhook konfigurerades. Verklig leverans och mottagande i inkorg har inte verifierats.
+
+## Provgränser
+
+Inloggade prov med verklig Supabase Auth och Chromium genomfördes lokalt och i GitHub CI, inklusive två kontaktimporter och leveranshistorik. Fjärrstaging och produktionsdatabas använder syntetiska roller i återställda SQL-transaktioner. Inga lösenord eller användarsessioner skapades genom databasproven. Inloggning i fjärrmiljö med testkonto saknas. Supabase-anslutningen tillhandahåller inte administration av Auth-konton. Självregistrering med bekräftelsemejl användes inte. K100 kräver fortfarande en aktiv förvaltare. Inga skarpa direkt- eller massmejl har aktiverats eller skickats.
+
+I staging passerade 29 fullständiga SQL-sviter och ett fristående prov av kontaktimport. Hela verify_contact_only_import.sql passerade lokalt och i CI. Två försök i staging fick utgången bekräftelse. Där kördes i stället tre identiska importer i en transaktion med endast kontakträtt, utan att ta bort en behörighet under provet. Tio kontakter, en importgrupp och inga tillkommande avtal, roller, konton, inbjudningar eller utkorgsposter.
+
+## Publicering och produktionsbevis
+
+Den 22 december 2026 kl. 12.03 UTC var b373c42d47edaf21fd86836738a1173ba5e023ba på main och Vercel dpl_677DnUhBZBGWdhNuXuBgNdx7tXEb READY för både faddebo.se och www.faddebo.se. Samma filträd som 7ee9f27. Alla fyra jobb godkända för båda varianterna. Tio Node-prov och 1 853 Vitest-prov passerade. Åtta miljöberoende prov som hoppades över i verify passerade i två grupper om fyra i e2e. 100 SQL-sviter i CI. Inga tester togs bort. De fem nya migreringarnas lagrade SQL jämfördes med Git med SHA-256 före villkorad synkning av versionsnumren i staging och produktion. verify-release-candidate godkände 255 av 255 utan luckor.
+
+Båda domänerna gav HTTP 200 efter omdirigering till www. 12 sidor och åtta bildvarianter passerade scripts/e2e-smoke.mjs. Chromium mot produktion kontrollerade ändra och återställa sökningen vid 320, 375, 768, 1024, 1280 och 1440 px. Gästens granskning krävde att filtret tillämpades först. 6800.123 stoppades och 6800.12 tilläts. Returvägen för Vadstena, hiss och hyrestak 6800 fanns i både inloggningsadressen och formuläret. Ingen inloggning genomfördes där.
+
+30 avgränsade kontroller med syntetiska data i produktionsdatabasen genomfördes i transaktioner med rollback. Först 20 sviter på den föregående versionen under förkontrollen. Efter schema- och appbytet provades de ändrade funktionerna med sju fullständiga sviter samt tre mindre prov. Alla 20 tidigare sviter passerade också i omprov på slutversionen. Bekräftelsen för contractual_occupancy löpte först ut. En ny körning passerade. Därmed har 27 kompletta SQL-sviter och tre avgränsade kontroller passerat på slutversionen. Följande namn anger filer under supabase/tests med prefixet verify_ och filändelsen .sql.
+
+- Förkontroll. k_tenancy, k_customer_match, k_inspections, k66_offer_handoff, withdrawal_viewing_choices, viewing_schedule_changes, viewing_waitlist_reopen, maintenance_staff_state, report_workspace, admin_overdue_invoices, maintenance_search_and_paging, portal_document_paging, viewing_and_move_workflow, upcoming_rental_date, contractual_occupancy, reletting_confirmed_end, operational_property_scope, admin_current_unit_contracts, application_offer_lifecycle och tenant_import_identity.
+- Efter bytet. k_property_match, k_registration, k_contract_group, reviewed_import_decisions, k_import_replay, delivery_history och staff_communications.
+- Mindre prov efter bytet. Kontaktimport med enbart kontakträtt gav samma tio personer och samma grupp över tre försök utan sidoeffekter. mail_trial kördes fram till den stora lastdelen, inklusive bortval, skydd och ändrad adressdelning efter köanspråk. import_controls kördes genom paus, återupptagning, avslut och separat källradering på syntetiskt jobb. Ingen generell rensning kördes i produktion.
+
+Kontrollen efteråt gav oförändrade antal i 18 tabeller och lagringsytor, samma kontrollsummor för kunder, avtal, annonser, ansökningar, erbjudanden och fakturor samt inga nya portalmejl. Inga köposter väntade, behandlades eller hade fel. Vercels första logguttag visade en informationspost och inga fel. Efter omproven visade logguttaget sex informationsposter och inga fel. Stickprov visar inte hur alla roller upplever webbplatsen.
+
+G7 följer nu det senaste släppet efter en timme, 24 timmar och sju dagar. Återgångspunkt för webbappen är b0d0bec på dpl_6pEofdGEiCV6Ek7rfh3ZUi2kiDEi. Stoppa berörd import, objektregistrering och utskick före återgång. Kontrollera om samma nummer redan finns på flera fastigheter och granska gamla jobb innan de återupptas. Använd inte ett äldre globalt unikt index om nya dubletter mellan fastigheter finns. Behåll schema, kundposter och leveranskvittenser. Ingen rullning bakåt i drift har provats.
+
+---
+## Historik före PR 112
+
+[Registret](k-register.md) omfattar 119 ursprungliga fynd i 23 paket och fyra följdfynd. 102 ursprungliga och fyra nya har en riktad lokal rättning med prov. 17 ursprungliga är delvis genomförda. En version på domänerna bevisar inte alla verksamhetsutfall. Ingen komplett inloggad produktionsresa har körts. Spårens tidigare journaler beskriver läget vid delproven. Denna journal anger aktuellt släppläge.
+
+## Kod och kontroller
+
+- [#108](https://github.com/heke99/fastighetsvard/pull/108) huvudversion 36f3f9d och [#109](https://github.com/heke99/fastighetsvard/pull/109) 4f83eaa passerade alla fyra jobb på main. Den senare omfattar fakturor, rapporter och K121. K82 kompletterades i #110.
+- [#110](https://github.com/heke99/fastighetsvard/pull/110) gav f8a9ceffecbf4bf4448f666183aecedbd5641e4b med identiskt filträd som 3ef95de. [Huvudkörning](https://github.com/heke99/fastighetsvard/actions/runs/51029365783) och scripts/verify-release-candidate.mjs godkände verify, database, security och e2e samt 250 av 250 migreringar. Vercel dpl_GTKhMG28pw1K5nXL6kuDaChMKNaS verifierades på båda domänerna kl. 10.23 UTC.
+- [#111](https://github.com/heke99/fastighetsvard/pull/111) gav b0d0bec335c483d84a19fafca8aaba7d4e5384e0 med identiskt filträd som 0bdd5ab. [PR-körning](https://github.com/heke99/fastighetsvard/actions/runs/51031034585) godkänd. Se [direktlänkar](k-77.md) och [återimport](k-123.md). Ingen ny migrering.
+
+## Lokalt och staging
+
+Node 22.16.0 och npm 10.9.2. På den integrerade versionen före #111 passerade 1 832 Vitest-prov, tio Node-prov och 97 SQL-sviter på en tom lokal databas. Åtta miljöberoende prov kördes separat enligt [QA-journalen](k-qa.md). De inloggade lokala proven omfattade 13 standardroller, import, bilduppladdning, ansökan, godkännande, signering med simulerad leverans och avflyttning. Tre bildomgångar och 2 000 simulerade leveranser genomfördes. #111 tillför ett SQL-prov. K77 provades dessutom med en och fyra roller. 18 av 18 direktöppningar fungerade i en lokal utvecklingskopia efter rättning.
+
+release-verification-20261127 uppgraderades på plats från 221 till 250 migreringar. Samtliga 29 nytillkomna SQL-texter stämdes av mot Git med SHA-256 i staging och produktion före villkorad synkning av versionsnumren. Namn och versioner kontrollerades därefter för hela kedjan. Inget tidigare schema återställdes. 14 SQL-sviter med syntetiska data och rollback i staging omfattade rapporter, kontaktimport, kundmatchning, registrering, importkontroller, besiktningar, visningsval, överlämning, mejlsimulering, avtalsgrupper, omprövning, erbjudanden, personalmeddelanden och återimport. Detta är databasprov. Fullständig webbinloggning i fjärrstaging återstår.
+
+## Driftvillkor och återgång
+
+- [K65](k-65.md) gäller tilldelade besiktningar. [K66](k-66.md) överlåter erbjudanden till uthyrare. [K105](k-105.md) ger sökanden val om visningen. [K100](k-100.md) ligger hos förvaltare. Ingen aktiv bolagsövergripande förvaltare identifierades. Aktivera inte nya begäranden förrän mottagaren finns och rollen har provats.
+- [K112](k-112.md) kräver bekräftad avisering före neutralt besked. Ingen verklig Resend-leverans, inkorg eller webhookkedja har verifierats. Direkt- och gruppmejl är simulerade. Automatiska driftmejl och provutskick är skilda flöden. Inga nya utskick aktiverades.
+- Delvis genomförda är K01 och K03 samt K06–K13, K15, K33–K36, K52 och K57. Kontaktimport och avtalsgrupper har inte aktiverats i produktion. Objektnummer är fortfarande unika inom bolaget. Verkligt urval, samtycke, leverans, kapacitet och kvittenser återstår för mejl. Se [import](k-import.md), [databas](k-db.md) och [mejl](k-email.md).
+- Vid fel i #111 kan f8a9cef återställas på Vercel med samma schema. Det återinför bristerna i K77 och K123. Vid importproblem använd FADDEBO_CONTRACT_IMPORT_PAUSED. Pausa berörd kö, stäm av kvittenser, skicka aldrig om okända utfall och behåll befintliga jobb och kundposter. Före #110 låg 3b5f2ae på dpl_EypT962wVsj6WXQPv6F3KJXYQH8Y. Äldre anrop för erbjudanden, kompletteringar och återkallelser kan nekas efter migreringarna. Kontrollera kompatibiliteten och gör rättning framåt vid databasfel. Ingen skarp återställning provades.
+
+## Produktion efter #111
+
+[CI på main](https://github.com/heke99/fastighetsvard/actions/runs/51033617915) godkändes för b0d0bec335c483d84a19fafca8aaba7d4e5384e0. verify-release-candidate godkände samtliga fyra jobb och 250 migreringar med noll väntande. Vercel dpl_6pEofdGEiCV6Ek7rfh3ZUi2kiDEi var READY på faddebo.se och www.faddebo.se kl. 10.38 UTC. Båda adresserna gav HTTP 200 efter omdirigering till www. scripts/e2e-smoke.mjs passerade på både #110 och #111 med 12 publika sidor och åtta bildvarianter.
+
+Chromium mot den publicerade webbplatsen med enbart GET kontrollerade gästens sökformulär i 320, 375, 768, 1024, 1280 och 1440 px. Inget horisontellt överflöde, ändrade och återställda filter visade rätt åtgärd. Hyrestak 6800.123 stoppades av fältet, 6800.12 godkändes. 6800, Vadstena och hiss fanns kvar i inloggningens returadress och formulär. Delbevis för K74 och K76. Ingen inloggning med befintliga konton, sparad sökning efter inloggning eller autentiserad produktionsåtgärd provades. Noll fullständigt produktionsverifierade K-flöden av 123 enligt hela kontrollistan. Kod levererad är inte lika med aktiverad funktion.
+
+Vid avstämningen efter båda släppen var kontrollsummorna för Person, Contract, Listing, Application, Offer och Invoice oförändrade mot före migreringarna. Antalet lagrade filer var oförändrat. Inga importjobb, inga väntande, pågående eller felande utkorgsposter, inga nya portalmejl under släppet. Vercels loggfråga gav inga grupper för de kontrollerade versionerna. Det bevisar inte felfri drift. GitHub varnar om utfasad Node 20 i externa Actions. Projektet testas med Node 22.16.0.
+
+G7 är schemalagd för skrivskyddad uppföljning efter en timme, ett dygn och sju dagar. Resultat återstår. Ansvarig för kod, prov och släpp i registret är huvudagenten tillsammans med respektive specialist. Verksamhetsbeslut och godkända mottagare följer beställarens besked. Ingen verklig massleverans ingick.
