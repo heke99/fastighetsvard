@@ -42,7 +42,7 @@ jobs:
       - run: npm run verify:login-dashboard
       - run: npm run verify:consistency
       - run: npm run typecheck
-      - run: npm run test:unit
+      - run: npm test
       - run: npm run test:concurrency
       - run: npm run build
 
