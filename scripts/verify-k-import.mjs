@@ -34,9 +34,21 @@ const bundle = await build({
       export async function createCoApplicantInvite(){return {status:"success",code:"only-for-A",message:"Skapad"}}
       export async function acceptCoApplicantInvite(){throw Error("unexpected")}
       export async function requestEmailChange(){return {status:"success",message:"Bekräfta adressen"}}
-      export async function previewImportAction(prev,form){return {status:"success",data:{csv:form.get("csv"),previewProof:"x",results:[{row:1,status:"error",message:"Fel"}]}}}
+      export async function previewImportAction(prev,form){
+        if(form.get("csv").includes("X999")) return {status:"success", data:{
+          csv:form.get("csv"),previewProof:"replay",results:[{row:1,status:"created",message:"OK – ny person skapas."},{row:2,status:"skipped",message:"Redan registrerad."}]
+        }};
+        return {status:"success",data:{csv:form.get("csv"),previewProof:"x",results:[{row:1,status:"error",message:"Fel"}]}}}
       export async function reviewImportSourceAction(){throw Error("unexpected")}
       export async function runImportAction(previous,form) {
+        if(form.get("previewProof")==="replay") return {status:"success",data:{
+          previewProof:"replay",previouslyCompleted:true,job:{
+            id:"same-source",status:"COMPLETED_WITH_ERRORS",complete:true,totalRows:2,processedRows:2,
+            successRows:1,errorRows:1,skippedRows:0,rowResults:[
+              {row:1,status:"error",message:"Objektet finns inte."},
+              {row:2,status:"created",message:"Avtal skapat. E-post behöver bekräftas.",personId:"synthetic-A"}
+            ]}
+        }};
         const job={...previous.data.job};
         const command=form.get("command");
         window.controls.push([command,form.get("expectedOffset")]);
@@ -107,6 +119,14 @@ try {
   await button("Bekräfta radering av underlaget").click();
   await page.getByText(/Det sparade underlaget har raderats/).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.controls),[["pause","50"],["stop","50"],["delete_source","50"]]);
+  await page.locator("#csv").fill("Förnamn;Efternamn;Objekt;Start;Hyra\nTest;Namn;X999;2027-01-01;8000\nTest;Annan;A;2027-01-01;8000");
+  await button("2. Förhandsgranska").click();
+  await page.getByText("OK – ny person skapas.",{exact:true}).waitFor();
+  await button("3. Kör import").click();
+  await page.getByText("Objektet finns inte.",{exact:true}).waitFor();
+  assert.equal(await page.getByText("OK – ny person skapas.",{exact:true}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"Kontrollera kontaktadress"}).getAttribute("href"),"/admin/hyresgaster/synthetic-A#konto");
+  assert.equal(await page.getByRole("link",{name:"Granska felrader igen"}).getAttribute("href"),"/admin/hyresgaster/import?jobb=same-source");
   assert.deepEqual(errors,[]);
-  console.log("K24–26, K28–29, K48, K51, K117 passed in isolated Chromium.");
+  console.log("K24–29, K43, K48, K51, K117 passed in isolated Chromium.");
 } finally { await browser.close(); }
