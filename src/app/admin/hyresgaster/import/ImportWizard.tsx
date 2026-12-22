@@ -193,7 +193,7 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
             Innehållet har ändrats. Förhandsgranska igen innan du kör importen.
           </p>
         )}
-        {previewOk && (
+        {previewOk && currentRunStatus !== "success" && (
           <>
             <p className="text-sm font-medium text-stone-700">{previewState.message}</p>
             <p>{previewResults.filter(row => row.status === "created").length} körbara, {previewResults.filter(row => row.status === "skipped").length} överhoppade, {previewResults.filter(row => row.status === "error").length} fel.</p>
@@ -223,7 +223,18 @@ export function ImportWizard({ reviewJob }: { reviewJob?: TenantImportProgress }
           </button>
         </form>
       )}
-      {previewOk && currentRunStatus === "success" && runJob && <ImportJobProgress key={runJob.id} initialJob={runJob} autoStart sourceCsv={previewCsv} />}
+      {previewOk && currentRunStatus === "success" && runJob && <>
+        {runState.data?.previouslyCompleted === true && <div role="status" className="card space-y-3 p-5">
+          <p>Filen har redan behandlats. Här visas det sparade resultatet. Inga nya avtal har skapats vid detta försök.</p>
+          {(runJob.errorRows > 0 || runJob.skippedRows > 0) && <>
+            <p>Har du rättat grunduppgifterna? Öppna jobbet och välj originalfilen för att ompröva en rad.</p>
+            <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(runJob.id)}`}>
+              {runJob.errorRows > 0 ? "Granska felrader igen" : "Granska överhoppade rader igen"}
+            </a>
+          </>}
+        </div>}
+        <ImportJobProgress key={runJob.id} initialJob={runJob} autoStart sourceCsv={previewCsv} />
+      </>}
     </div>
   );
 }

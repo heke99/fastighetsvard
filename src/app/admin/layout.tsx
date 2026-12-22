@@ -31,7 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#huvudinnehall" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-brand-700 focus:px-4 focus:py-3 focus:text-white">Hoppa till huvudinnehåll</a>
-      <header className="lg:sticky top-0 z-40 border-b border-stone-200 bg-white">
+      <header id="admin-header" className="lg:sticky top-0 z-40 border-b border-stone-200 bg-white">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Logo />

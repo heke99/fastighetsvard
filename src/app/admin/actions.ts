@@ -820,7 +820,7 @@ export async function runImportAction(
     if (result.job.complete) revalidatePath("/admin/hyresgaster");
     return {
       status: "success", message: tenantImportMessage(result.job),
-      data: { results: result.results, job: result.job, previewProof },
+      data: { results: result.results, job: result.job, previewProof, previouslyCompleted: "previouslyCompleted" in result && result.previouslyCompleted === true },
     };
   } catch (e) {
     return { ...errState(e), data: { ...previous.data, previewProof } };

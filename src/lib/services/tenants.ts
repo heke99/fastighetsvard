@@ -315,7 +315,7 @@ export async function runTenantImport(
   const job = prepared.processedRows > 0 || prepared.complete || prepared.pausedAt ? prepared : await tenantImportJobCommand({
     organizationId, actorUserId, command: "batch", jobId: prepared.id, expectedOffset: 0,
   });
-  return { job, results: job.rowResults };
+  return { job, results: job.rowResults, previouslyCompleted: prepared.complete };
 }
 
 export async function continueTenantImport(
