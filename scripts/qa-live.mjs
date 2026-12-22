@@ -26,7 +26,7 @@ try{
  assert.equal((await warm.goto(app+'/logga-in')).status(),200)
  await warm.close()
  step='profiles'
- for(const name of ['owner']){
+ for(const name of ['owner','tenant']){
   const email=org+'-'+name+'@example.invalid',password='Aa9!'+randomUUID()
   const {data:u,error}=await admin.from('User').select('authUserId,isActive').eq('organizationId',org).eq('id',org+'-u-'+name).eq('email',email).single()
   assert.ok(!error&&u?.isActive)
@@ -45,7 +45,7 @@ try{
   a.cookies=cookies
   a.client=client
  }
- console.log('QA authenticated 1')
+ console.log('QA authenticated 2')
  const tab=async name=>{
   const c=await browser.newContext({serviceWorkers:'block'})
   if(name)await c.addCookies([...accounts[name].cookies].map(([name,value])=>({name,value:encodeURIComponent(value),url:app})))
@@ -69,65 +69,44 @@ try{
   finally{for(const c of browser.contexts())await c.close().catch(()=>{})}
  }
 
- await check('K29-K47',async()=>{
-  const ids=[]
-  const command=async(key,id,rows)=>{
-   const {data,error}=await admin.rpc('tenant_import_job_command',{p_organization_id:org,p_actor_user_id:org+'-u-owner',p_command:key,p_job_id:id,p_rows:rows,p_expected_offset:0})
-   if(error)throw Error('DB '+error.code)
-   return data
+ await check('K108-K109',async()=>{
+  const id=org+'-supp'
+  const staff=await tab('owner'), first=await tab('tenant'),second=await tab('tenant')
+  const ask=async n=>{
+   await staff.goto(app+'/admin/ansokningar/'+id,{waitUntil:'networkidle'})
+   await staff.getByLabel('Vilka uppgifter behöver kompletteras?').fill('QA fråga '+n)
+   await staff.getByRole('button',{name:'Begär komplettering',exact:true}).click()
+   await staff.getByText('Ansökan har uppdaterats.',{exact:true}).waitFor()
+   console.log('QA asked '+n)
   }
-  try{
-  for(let i=0;i<11;i++){
-   const job=await command('prepare',null,[{firstName:'QA',lastName:'Kontroll',unitNumber:'QA-missing-'+i,contractStartDate:'2027-01-01',rent:5000}])
-   assert.equal(job.status,'RUNNING')
-   ids.push(job.id)
-   const paused=await command('pause',job.id,null)
-   assert.ok(paused.pausedAt)
+  const open=async(p,n)=>{
+   await p.goto(app+'/mina-sidor/ansokningar/'+id,{waitUntil:'networkidle'})
+   await p.getByText('QA fråga '+n,{exact:true}).waitFor()
   }
-  console.log('QA 11 paused jobs')
-  const p=await tab('owner')
-  const base=app+'/admin/hyresgaster/import'
-  const list=base+'?status=PAUSED&sidstorlek=10'
-  await p.goto(list,{waitUntil:'networkidle'})
-  const link=p.getByRole('link',{name:'Fortsätt importen',exact:true})
-  assert.equal(await link.count(),10)
-  const first=new URL(await link.first().getAttribute('href'),app).searchParams.get('jobb')
-  await p.getByRole('link',{name:'Sida 2',exact:true}).click()
-  await p.getByText('Visar 11–11 av 11 · Sida 2 av 2').waitFor()
-  assert.equal(await link.count(),1)
-  await link.click()
-  await p.getByText(/Pausad. 0 av 1 rader klara/).waitFor()
-  const last=new URL(p.url()).searchParams.get('jobb')
-  assert.ok(ids.includes(last)&&last!==first)
-  const button=name=>p.getByRole('button',{name,exact:true})
-  await button('Fortsätt importen').click()
-  await p.getByText(/Import klar: 0 skapade, 0 överhoppade, 1 fel/).waitFor()
-  await p.reload({waitUntil:'networkidle'})
-  await p.getByText(/Import klar: 0 skapade, 0 överhoppade, 1 fel/).waitFor()
-  console.log('QA K47 resumed on page 2 and result reloaded')
-  await p.goto(base+'?jobb='+first,{waitUntil:'networkidle'})
-  await button('Avsluta importen').click()
-  await button('Tillbaka').click()
-  await button('Avsluta importen').click()
-  await button('Bekräfta avslut').click()
-  await p.getByText(/Avbruten av förvaltaren.*Underlaget finns kvar till/).waitFor()
-  await button('Radera källunderlaget').click()
-  await button('Bekräfta radering av underlaget').click()
-  await p.getByText(/Avbruten av förvaltaren.*Det sparade underlaget har raderats/).waitFor()
-  await p.reload({waitUntil:'networkidle'})
-  await p.getByText(/Avbruten av förvaltaren.*Det sparade underlaget har raderats/).waitFor()
-  assert.equal(await button('Fortsätt importen').count(),0)
-  }finally{
-   let cleared=0
-   for(const id of ids){
-    let j=await command('read',id,null)
-    if(j.status==='RUNNING')j=await command('stop',id,null)
-    if(j.status==='FAILED'&&j.retainedUntil)j=await command('delete_source',id,null)
-    if(!j.retainedUntil&&j.complete)cleared++
-   }
-   console.log('QA retained sources removed '+cleared+'/'+ids.length)
-   assert.equal(cleared,ids.length)
+  const submit=p=>p.getByRole('button',{name:'Skicka komplettering',exact:true}).click()
+  const send=async n=>{
+   await first.getByLabel('Ditt svar').fill('QA svar '+n)
+   await submit(first)
+   await first.getByText(new RegExp('Besvarad .*QA svar '+n)).waitFor()
+   await first.reload({waitUntil:'networkidle'})
+   await first.getByText(new RegExp('Besvarad .*QA svar '+n)).waitFor()
+   assert.equal(await first.getByLabel('Ditt svar').count(),0)
+   console.log('QA answered '+n)
   }
+  await ask(1)
+  await open(first,1)
+  await open(second,1)
+  await second.getByLabel('Ditt svar').fill('QA inaktuellt svar')
+  await send(1)
+  await ask(2)
+  await submit(second)
+  await second.getByText(/Frågan har ändrats/).first().waitFor()
+  await open(first,2)
+  assert.equal(await first.getByText(/QA inaktuellt svar/).count(),0)
+  await send(2)
+  await staff.reload({waitUntil:'networkidle'})
+  for(const n of [1,2])await staff.getByText('QA svar '+n,{exact:true}).waitFor()
+  assert.equal(await staff.getByText(/QA inaktuellt svar/).count(),0)
  })
 } catch(e){fail(step,e)}
 finally{
