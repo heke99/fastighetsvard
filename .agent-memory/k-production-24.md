@@ -1,4 +1,4 @@
-# FaddeBo · 23 godkända produktionsprov och K20 provat i två delar
+# FaddeBo · 24 av 24 produktionsprov godkända
 
 ## Aktivering
 
@@ -6,9 +6,10 @@ Båda domänerna pekar på Vercel `dpl_FeaR2qtvgxhMRujb8mCCDg2BZJWK` med [main 1
 
 - Kontaktimport. En operatör med kontakträtt kunde granska tio nya kontakter i produktion. I staging gav två försök med samma fil en grupp, tio personer och inga avtal.
 - Återöppning. På en stängd felanmälan i produktion visades Begär återöppning efter att Problemet kvarstår valts. I staging skapade dubbelklick en begäran och den boende såg förvaltarens svar. Inga skarpa utskick eller sparade importer och inga skickade återöppningsbegäranden i produktionsprovet.
-- Slutkontroll. Ett ordinarie bolag, en förvaltare, två behöriga kontaktoperatörer och noll väntande återöppningar. Produktionsproven använde ett separat tillfälligt testbolag. Samtliga 8 + 3 Auth-konton raderades. Noll testbolag, profiler, utskickshändelser eller revisionshändelser kvar i produktion för testet. Staging behåller anonymiserade kontoreferenser och revisionshistorik.
+- Första körningen före det sammanhängande K20-provet. Ett ordinarie bolag, en förvaltare, två behöriga kontaktoperatörer och noll väntande återöppningar. Produktionsproven använde ett separat tillfälligt testbolag. Samtliga 8 + 3 Auth-konton raderades. Noll testbolag, profiler, utskickshändelser eller revisionshändelser kvar i produktion för testet. Staging behåller anonymiserade kontoreferenser och revisionshistorik.
 - Första provet läste arbetsorderns adress innan listvyn var klar. Efter väntan på listan passerade K103 inklusive sida två, samtliga filter och kalenderdatum. K38 passerade med sökandekonto. Det första försöket för K20 och K38 saknade avslutat avtal och kunde inte visa Boendehistorik.
-- K20. [Provlogg och slutkontroll](k-128-proofs/k20-result.txt). Produktionens current_active_tenancy_summary och current_person_contract_catalog gav rätt avtal för tre isolerade syntetiska roller. Transaktionen återställdes. Med dessa resultat beräknades menyvalen från samma layoutkod som på main. Den publicerade menyn på www.faddebo.se provades sedan med ett tillfälligt sökandekonto. För tre boendefall ersatte [webbläsarprovet](https://github.com/heke99/fastighetsvard/blob/8de47b3/scripts/qa-live.mjs) endast menykomponentens tre visningsvärden lokalt. Sökandevyn kördes oförändrad. Alla fyra vyer passerade vid 320, 375, 768, 1024, 1280 och 1440 px. Rubriker, ordning, boendelänk, bredd, mobilmeny, Escape, fokus och snabblänkar kontrollerades. Testkontot och testbolaget raderades. Inga testavtal sparades. Testet täcker inte serverns överföring av boendestatus till en verklig boendes webbläsare eller åtkomst till avtalsinnehåll.
+- K20. [Sammanhängande produktionsprov](k-128-proofs/k20-live.txt) med [tre syntetiska inloggningar](https://github.com/heke99/fastighetsvard/blob/47c5da4b65f1fcedc31f84d242ee0eef7e2c007f/scripts/qa-live.mjs) på www.faddebo.se. Servern läste sparade avtal och levererade oförändrade svar. Nuvarande, kommande och tidigare boende såg rätt rubrik, rätt länkar och sitt eget avtalsnummer. Inget av de andra två testavtalsnumren visades. Samtliga tre lägen passerade vid 320, 375, 768, 1024, 1280 och 1440 px, inklusive Escape och fokus på mobil. Sökandevyn hade redan passerat med verklig inloggning i [föregående prov](k-128-proofs/k20-result.txt).
+- Efter K20. Alla tre inloggningar och användarprofiler togs bort. Enligt ägarens godkända undantag ligger testbolaget qa20-e9478ba2 och dess syntetiska historik kvar på grund av raderingsskyddet. Två avtal är avslutade och ett återkallat. Testpersonerna saknar mejladresser och telefonnummer. Noll fakturor, annonser och utskickshändelser för testbolaget. Räkna bort detta bolag vid bolagsövergripande statistik.
 
 ## Inloggade prov
 
@@ -35,7 +36,7 @@ Båda domänerna pekar på Vercel `dpl_FeaR2qtvgxhMRujb8mCCDg2BZJWK` med [main 1
 | K19 | Överlastat personregister | Kontrollera personregistrets läsbarhet med långa namn och adresser. | Godkänt på faddebo.se |
 | K63 | Personkort tappar lista | Öppna personkort på sida två och återgå till rätt filter, sida och rad. | Godkänt på faddebo.se |
 | K64 | Personlista kräver sidledsrullning | Kontrollera sidledsrullning från 320 till 1440 pixlar. | Godkänt på faddebo.se |
-| K20 | Portalens navigation | Kontrollera portalens navigering med olika boendestatus. | Separata databas- och menyprov godkända. Sammanhängande boendeprov i produktion återstår. |
+| K20 | Portalens navigation | Kontrollera portalens navigering med olika boendestatus. | Godkänt på faddebo.se |
 | K38 | Portalmenyn på mobil | Öppna mobilmenyn med tangentbord och kontrollera fokus efter Escape. | Godkänt på faddebo.se med sökandekonto |
 | K77 | Sidhuvudet täcker direktlänkar | Följ ankarlänkar och kontrollera att sidhuvudet inte täcker målet. | Godkänt på faddebo.se |
 
