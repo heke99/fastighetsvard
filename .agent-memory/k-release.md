@@ -1,6 +1,6 @@
 # FaddeBo · K01–K128
 
-**Aktuell status** finns i [slutgranskningen av K01–K132](k-final-result.md) för 569d60e. Nedan följer tidigare underlag.
+[Senaste produktionskontroll av K01–K133](k-133-production.md)
 
 [Register för alla 128 fynd](k-register.md) · [K128 med lokal genomgång F1–F5](k-128.md) · [PR 113](https://github.com/heke99/fastighetsvard/pull/113) · [CI för grenen](https://github.com/heke99/fastighetsvard/actions/runs/51067723788) · [CI på main](https://github.com/heke99/fastighetsvard/actions/runs/51071179375)
 

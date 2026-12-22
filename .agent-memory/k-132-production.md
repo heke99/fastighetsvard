@@ -1,5 +1,8 @@
 # FaddeBo · Utökad produktionsverifiering 22 december 2026
 
+
+[Senaste produktionskontroll av K01–K133](k-133-production.md)
+
 **Gul status.** De riktade kontrollerna har gett mer underlag. Fullständiga produktionsprov för samtliga 132 fynd återstår. En rad med webbprov avser den prövade funktionen, inte automatiskt alla möjliga roller, följdjobb och externa system. Prioriteten följer fyndregistret.
 
 [Första slutgranskningen](k-final-result.md) · [Källkod och underlag K01–K128](k-matrix.md) · [K129–K132](k-final-review.md) · [Utökade webbloggar](k-128-proofs/extended-web.txt)

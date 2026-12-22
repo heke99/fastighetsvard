@@ -1,0 +1,35 @@
+PASS guest layout and edit/revert 6 widths
+PASS guest query, decimals and next /lediga-bostader
+PASS login URL and form
+admin/hyresgaster/import/kontakter 307 /logga-in True
+admin/hyresgaster/import 307 /logga-in True
+admin/hyresgaster?q=Test 307 /logga-in True
+admin/ansokningar?status=SUBMITTED 307 /logga-in True
+admin/intresseanmalningar 307 /logga-in True
+admin/arbetsorder 307 /logga-in True
+admin/installningar 307 /logga-in True
+admin/annonser 307 /logga-in True
+admin/felanmalan 307 /logga-in True
+mina-sidor/felanmalan 307 /logga-in True
+mina-sidor/fakturor 307 /logga-in True
+entreprenor/kalender 307 /logga-in True
+/: 200
+/lediga-bostader: 200
+/lokaler: 200
+/lediga-objekt: 200
+/felanmalan: 200
+/kontakt: 200
+/bildkallor: 200
+/vanliga-fragor: 200
+/boenderegler: 200
+/intresseanmalan: 200
+/logga-in: 200
+/skapa-konto: 200
+Hero photo OK: vadstena-vattern-800
+Hero photo OK: vadstena-vattern-1600
+Hero photo OK: skanninge-skenaan-800
+Hero photo OK: skanninge-skenaan-1600
+Hero photo OK: skanninge-gamla-staden-800
+Hero photo OK: skanninge-gamla-staden-1600
+Hero photo OK: sommen-800
+Hero photo OK: sommen-1600

@@ -1,0 +1,74 @@
+dpl_GhbAg5ccUduKRajVDZCNS8EFemTo
+QA authenticated 3
+QA start K74
+QA PASS K74
+QA start K01
+QA K01 saved
+QA K01 replayed
+QA PASS K01
+QA start K100
+QA K100 requested
+QA K100 non-manager restricted
+QA PASS K100
+QA start K82
+QA PASS K82
+QA start K54
+QA FAIL K54 TimeoutError qa-live.mjs:172 qa-live.mjs:61 qa-live.mjs:165
+QA path /admin/hyresgaster error 1
+QA start K13-history
+QA PASS K13-history
+QA Auth banned 3/3
+
+dpl_EexSfmkC63wW2pBsJDSjYxX81TkK
+QA authenticated 3
+QA start K54
+QA PASS K54
+QA start K107
+QA PASS K107
+QA start K106
+QA PASS K106
+QA start K117
+QA PASS K117
+QA start K105
+QA PASS K105
+QA Auth banned 3/3
+
+dpl_7G9Dr8FoPkBfAJnU5jVxDQxnqRu1
+QA authenticated 1
+QA start K29-K47
+QA 11 paused jobs
+QA K47 resumed on page 2 and result reloaded
+QA retained sources removed 11/11
+QA PASS K29-K47
+QA Auth banned 1/1
+
+dpl_DiZ681x86dCyurioP4QKtDBVNRak
+QA authenticated 2
+QA start K108-K109
+QA FAIL K108-K109 TimeoutError qa-live.mjs:79 qa-live.mjs:96 qa-live.mjs:61
+QA Auth banned 2/2
+
+dpl_4fSovys5r5X4Kt6QmtfraXxR2H3L
+QA authenticated 2
+QA start K108-K109
+QA answered 1
+QA asked 2
+QA FAIL K108-K109 TimeoutError qa-live.mjs:92 qa-live.mjs:107 qa-live.mjs:61
+QA start K90-K91
+QA unsaved selection protected
+QA PASS K90-K91
+QA Auth banned 2/2
+
+dpl_AjgDbAiqWH3mYpkWS5SQepJEuBpz
+QA authenticated 2
+QA start K14
+QA PASS K14
+QA start K108-K109-readback
+QA history both answers tenant 0
+QA history both answers tenant 1
+QA history both answers owner 0
+QA history both answers owner 1
+QA PASS K108-K109-readback
+QA start K13-status
+QA PASS K13-status
+QA Auth banned 2/2

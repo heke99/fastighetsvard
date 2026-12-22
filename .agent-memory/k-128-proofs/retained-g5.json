@@ -1,0 +1,28 @@
+{
+  "candidate": "771b5d093dfa4c29ce085298dfd093d6f0f925d7",
+  "phase": "production",
+  "run": 51163638025,
+  "checks": [
+    {
+      "name": "verify",
+      "id": 158015079622
+    },
+    {
+      "name": "database",
+      "id": 158015079653
+    },
+    {
+      "name": "security",
+      "id": 158015078932
+    },
+    {
+      "name": "e2e",
+      "id": 158018843357
+    }
+  ],
+  "migrations": {
+    "applied": 256,
+    "candidate": 256,
+    "pending": []
+  }
+}

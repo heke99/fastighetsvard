@@ -1,6 +1,6 @@
 # FaddeBo · Oberoende slutgranskning 22 december 2026
 
-[Senare produktionsprov och aktuell fördelning av underlag för alla 132 fynd](k-132-production.md)
+[Senaste produktionskontroll av K01–K133](k-133-production.md)
 
 [Granskningsmatris K01–K128](k-matrix.md) · [Grundorsaker, reproduktion och regressionstester K129–K132](k-final-review.md) · [SQL-protokoll](k-128-proofs/final-sql.txt)
 
