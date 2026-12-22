@@ -1,5 +1,7 @@
 # FaddeBo · Oberoende slutgranskning 22 december 2026
 
+[Senare produktionsprov och aktuell fördelning av underlag för alla 132 fynd](k-132-production.md)
+
 [Granskningsmatris K01–K128](k-matrix.md) · [Grundorsaker, reproduktion och regressionstester K129–K132](k-final-review.md) · [SQL-protokoll](k-128-proofs/final-sql.txt)
 
 Tre separata granskningar täckte 119 ursprungliga fynd och nio tidigare följdfynd. Fyra ytterligare fel bekräftades. [PR 114](https://github.com/heke99/fastighetsvard/pull/114) rättar samtliga fyra. [CI för PR](https://github.com/heke99/fastighetsvard/actions/runs/51130525510) och [CI för main](https://github.com/heke99/fastighetsvard/actions/runs/51134387995) avser samma filträd.
