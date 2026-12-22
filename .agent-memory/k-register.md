@@ -125,7 +125,7 @@
 | K119 | F5 | Förbättring | Dagsuppdrag långt ned på mobil | [Lokalt prov](k-media.md) | – | #110 | [Kod](k-release.md) |
 | K120 | B1 | Släppkrav | Avtal på skyddad eller anonymiserad kund | [Lokalt prov](k-db.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_registration.sql) |
 | K121 | F3 | Viktig | Otydligt besked vid utebliven ZIP-fil | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
-| K122 | B1 | Släppkrav | Ekonomisynk kopplar kund via enbart mejl | [Lokalt prov](k-qa.md) | – | #110 | [Kod](k-release.md) |
+| K122 | B1 | Släppkrav | Ekonomisynk kopplar kund via enbart mejl | [Lokalt prov](k-qa.md) | SQL | #110 | [SQL-delprov](k-128-proofs/sync.sql) |
 | K123 | C2 | Viktig | Omprövning och slutresultat visas samtidigt | [Lokalt prov](k-123.md) | SQL | #111 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
 | K124 | D1 | Släppkrav | Bortval missas efter köanspråk | [Lokalt prov](k-124.md) | SQL | #112 | [Avgränsat SQL-prov](k-release.md) |
 | K125 | D2 | Viktig | Ändrad adress vid granskning | [Lokalt prov](k-124.md) | SQL · simulering | #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |

@@ -4,7 +4,25 @@
 
 119 ursprungliga fynd i 23 paket och nio följdfynd har kodändringar eller korrigerade kontroller med lokala prov. De 17 tidigare ofullständiga punkterna finns beskrivna under PR 112. Kontaktimportens aktivering och prov av inloggade flöden är fortfarande öppna. Följdfyndet K128 rättar brödsmulorna för kontaktimport och utskick. Ansvarig för denna verifiering är Codex.
 
-## Senaste omprov utan inloggning den 22 december 2026
+## Senaste kontrollen av K122 den 22 december 2026
+
+101 av 128 fynd har nu avgränsade databasprov i produktion. Två har publika gästprov, ett gäller CI och 24 saknar eget produktionsprov. Tidigare siffror nedan är historik. Inga ytterligare användarresor är verifierade från början till slut i produktion.
+
+[Lokalt integrationsprov](k-128-proofs/sync-local.test.ts.txt) på 116c318 med isolerad Supabase och 255 migreringar körde syncCustomerRecord två gånger genom appens klient och PostgREST med en ny extern referens och exakt en mejlträff. Båda anropen gav review. En enda PENDING-post sparades och ingen extern kundkoppling skapades. Lokal körning kräver den angivna engångsmiljön, med provet som scripts/sync-local.test.ts i en separat kopia av koden. Testorganisationen togs bort och instansen stängdes utan säkerhetskopia.
+
+[Databasprovet](k-128-proofs/sync.sql) kördes lokalt, i staging och i produktion med separata tillfälliga organisationer. Vid två anrop med samma underlag gav queue_sync_review samma kvittens, en granskningspost och inga kundkopplingar eller utkorgsposter. Alla tre transaktioner återställdes. Antal och kontrollsummor för kontrollerade data var oförändrade, inga nya portalmejl och inga väntande eller fallerade utkorgsposter. Detta testar lagringen av ett redan fattat granskningsbeslut. Produktionsversionens synkjobb och externa ekonomileverantör kördes aldrig.
+
+Som gäst på www.faddebo.se ledde /admin/hyresgaster/import, /mina-sidor/fakturor och /entreprenor/kalender till inloggning med rätt next-värde. Båda domänerna körde fortfarande 116c318. Återstående 24 kräver följande inloggade kontroller.
+
+- K25 och K60. Mappning, rättningsfil och återinläsning i importguiden.
+- K16, K18, K37, K67–69, K92 och K128. Menyer, länkar och behörigheter för respektive roll.
+- K73, K81, K103 och K119. Filter, återgång till order och fokus på dagens uppdrag.
+- K85 ingår i tidigare delprov. K121 kräver ett fel vid hämtning av en vald fil och kontroll av ZIP-beskedet.
+- K113–115. Urval, sidbyte och jämförelse mellan namnar.
+- K19, K63, K64. Personregistrets layout och återgång till vald rad.
+- K20, K38 och K77. Portalmeny, tangentbord och ankarlänkar.
+
+## Föregående omprov utan inloggning den 22 december 2026
 
 Fördelningen i registret är 100 fynd med SQL-delprov, två publika gästprov, en CI-kontroll och 25 fynd utan eget produktionsprov. Ingen ny inloggad användarresa har slutverifierats. Samtliga 37 från föregående omgång behöver ytterligare kontroll för att bekräfta hela flödet. De 12 nya delproven beskriver enbart följande delar.
 
