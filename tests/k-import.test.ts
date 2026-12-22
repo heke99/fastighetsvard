@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { decodeImportFile, importErrorCsvParts, importErrorCsv, parseImportSource, suggestImportMapping, mapImportSource, MAX_IMPORT_BYTES } from "@/lib/tenant-csv-ui";
+import { importCorrectionPlan, decodeImportFile, importErrorCsvParts, importErrorCsv, parseImportSource, suggestImportMapping, mapImportSource, MAX_IMPORT_BYTES } from "@/lib/tenant-csv-ui";
 import { prepareTenantImportRows, parseTenantCsv } from "@/lib/services/tenants";
 
 const header = "firstName;lastName;unitNumber;contractStartDate;rent;phone";
@@ -99,4 +99,32 @@ it("K29 distinguishes pause, operator stop and source erasure",()=>{
  const stopped={...checkpoint,status:"FAILED",complete:true,finishReason:"operator" as const};
  expect(tenantImportMessage(stopped)).toContain("47 skapade, 20 obehandlade. Underlaget finns kvar");
  expect(tenantImportMessage({...stopped,retainedUntil:null})).toContain("har raderats");
+});
+
+it("K129 keeps a 750000 byte single-row correction importable without losing data", () => {
+  const csv = '"firstName";"lastName";"unitNumber";"contractStartDate";"rent"\r\n"A";"' +
+    "B".repeat(749907) + '";"C";"2026-01-01";"fel"';
+  const errors = [{row:1,status:"error",message:"Ogiltig hyra. Använd exempelvis 8 500,50."}];
+  expect(new TextEncoder().encode(csv).length).toBe(MAX_IMPORT_BYTES);
+  const parts=importErrorCsvParts(csv,errors);
+  expect(parts).toHaveLength(1);
+  expect(new TextEncoder().encode(parts[0]).length).toBeLessThanOrEqual(MAX_IMPORT_BYTES);
+  const source=parseImportSource(parts[0]);
+  expect(source.error).toBeUndefined();
+  expect(mapImportSource(source,suggestImportMapping(source.headers)).csv===csv).toBe(true);
+});
+
+it("K129 refuses unsafe compact files and never offers partial downloads", () => {
+  const csv = header + "\nA;B;C;2026-01-01;fel;+4670\nA;" + "B".repeat(749850) + ";C;2026-01-01;fel;+4670";
+  const errors = [1,2].map(row=>({row,status:"error",message:"Ö".repeat(100)}));
+  expect(parseImportSource(csv).error).toBeUndefined();
+  const plan=importCorrectionPlan(csv,errors);
+  expect(plan.parts).toEqual([]);
+  expect(plan.error).toContain("datarad 2");
+});
+
+it("K132 restores quoted whitespace in correction rows and escaped phone fields", () => {
+  const csv = header + '\r\n" Åsa ";"Öberg ";1;2027-01-01;fel;" +4670 "';
+  const [part]=importErrorCsvParts(csv,[{row:1,status:"error",message:"Ogiltig hyra"}]);
+  expect(parseImportSource(part).rows[0].slice(2)).toEqual(parseImportSource(csv).rows[0]);
 });

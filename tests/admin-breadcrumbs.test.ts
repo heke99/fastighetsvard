@@ -19,7 +19,12 @@ describe("canonical administration breadcrumb routes", () => {
     expect(adminBreadcrumbEntries("/admin/hyresgaster/person-a")[2]).toEqual({ label: "Personkort", href: "/admin/hyresgaster/person-a" });
     expect(adminBreadcrumbEntries("/admin/ansokningar/application-a")[2].href).toBe("/admin/ansokningar/application-a");
     expect(adminBreadcrumbEntries("/admin/hyresgaster/ny")[2].href).toBe("/admin/hyresgaster/ny");
-    expect(adminBreadcrumbEntries("/admin/hyresgaster/import")[2].label).toBe("Import");
+    expect(adminBreadcrumbEntries("/admin/hyresgaster/import", "", ["persons:read","imports:create"])[2].label).toBe("Import");
+  });
+  it("K130 keeps imports usable without person register rights", () => {
+    const path = "/admin/hyresgaster/import";
+    expect(adminBreadcrumbEntries(path, "", ["imports:create"]).map(item => item.href)).toEqual(["/admin", path]);
+    expect(adminBreadcrumbEntries(path, "", ["imports:*", "persons:read"]).map(item => item.href)).toEqual(["/admin","/admin/hyresgaster",path]);
   });
   it("K92 uses the contact import route and only links to permitted parent pages", () => {
     const path = "/admin/hyresgaster/import/kontakter";

@@ -10,7 +10,7 @@ const bundle = await build({
     import {CreateCoApplicantInviteForm} from "./src/app/(portal)/mina-sidor/ansokningar/CoApplicantForms";
     import {EmailChangeForm} from "./src/app/(portal)/mina-sidor/profil/EmailChangeForm";
     import {ImportWizard} from "./src/app/admin/hyresgaster/import/ImportWizard";
-    import {ImportJobProgress} from "./src/app/admin/hyresgaster/import/ImportJobProgress";
+    import {ImportJobProgress, ImportPersonAccess, ImportResultTable} from "./src/app/admin/hyresgaster/import/ImportJobProgress";
     import {ActionForm} from "./src/components/admin/ActionForm";
     window.attempts = [];
     window.controls = [];
@@ -23,8 +23,11 @@ const bundle = await build({
       <ActionForm initialOperationId="A" submitLabel="Bjud in" action={send}><input type="hidden" name="personId" value="one"/></ActionForm>
       <CreateCoApplicantInviteForm applicationId="synthetic"/>
       <EmailChangeForm currentEmail="local@example.invalid"/>
+      <section id="no-person-access"><ImportResultTable results={[{row:1,status:"created",personId:"hidden",message:"E-post behöver bekräftas"}]}/></section>
+      <ImportPersonAccess.Provider value={true}>
       <ImportWizard/>
       <ImportJobProgress initialJob={{id:"synthetic",status:"RUNNING",totalRows:70,processedRows:50,successRows:47,errorRows:3,skippedRows:0,complete:false,rowResults:[],retainedUntil:"2030-01-01T10:00:00Z"}}/>
+      </ImportPersonAccess.Provider>
     </>);
   `},
   plugins:[{name:"isolated-forms",setup(builder){
@@ -125,6 +128,7 @@ try {
   await button("3. Kör import").click();
   await page.getByText("Objektet finns inte.",{exact:true}).waitFor();
   assert.equal(await page.getByText("OK – ny person skapas.",{exact:true}).count(),0);
+  assert.equal(await page.locator("#no-person-access a").count(),0);
   assert.equal(await page.getByRole("link",{name:"Kontrollera kontaktadress"}).getAttribute("href"),"/admin/hyresgaster/synthetic-A#konto");
   assert.equal(await page.getByRole("link",{name:"Granska felrader igen"}).getAttribute("href"),"/admin/hyresgaster/import?jobb=same-source");
   assert.deepEqual(errors,[]);
