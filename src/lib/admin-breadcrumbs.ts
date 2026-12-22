@@ -28,9 +28,9 @@ export function adminBreadcrumbEntries(pathname: string, search = "", permission
   segments.slice(1).forEach((segment, index) => {
     const href = `/${segments.slice(0, index + 2).join("/")}`;
     // Contact import and tenant import have independent permissions.
-    if (pathname === "/admin/hyresgaster/import/kontakter") {
+    if (pathname === "/admin/hyresgaster/import" || pathname === "/admin/hyresgaster/import/kontakter") {
       if (href === "/admin/hyresgaster" && !hasPermission(permissions, "persons", "read")) return;
-      if (href === "/admin/hyresgaster/import" && !hasPermission(permissions, "imports", "create")) return;
+      if (href !== pathname && href === "/admin/hyresgaster/import" && !hasPermission(permissions, "imports", "create")) return;
     }
     const isQueryDetail = index === 1 && detailKey && !names[segment];
     entries.push({
