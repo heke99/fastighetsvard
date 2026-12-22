@@ -168,3 +168,7 @@ Chromium mot den publicerade webbplatsen med enbart GET kontrollerade gästens s
 Vid avstämningen efter båda släppen var kontrollsummorna för Person, Contract, Listing, Application, Offer och Invoice oförändrade mot före migreringarna. Antalet lagrade filer var oförändrat. Inga importjobb, inga väntande, pågående eller felande utkorgsposter, inga nya portalmejl under släppet. Vercels loggfråga gav inga grupper för de kontrollerade versionerna. Det bevisar inte felfri drift. GitHub varnar om utfasad Node 20 i externa Actions. Projektet testas med Node 22.16.0.
 
 G7 är schemalagd för skrivskyddad uppföljning efter en timme, ett dygn och sju dagar. Resultat återstår. Ansvarig för kod, prov och släpp i registret är huvudagenten tillsammans med respektive specialist. Verksamhetsbeslut och godkända mottagare följer beställarens besked. Ingen verklig massleverans ingick.
+
+## Senaste kontroll av de 24 inloggade proven
+
+[Båda funktionerna är aktiverade i produktion. Se resultat och återgång](k-production-24.md) samt [provlogg](k-128-proofs/production-browser.log). Den tidigare G7-schemaläggningen är avbruten.
