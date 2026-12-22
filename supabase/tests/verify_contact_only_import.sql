@@ -27,6 +27,7 @@ BEGIN
     RAISE EXCEPTION 'missing_contact_permission';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   INSERT INTO public."RolePermission" ("roleId",permission) VALUES (v_actor || '-role','imports:contacts');
+  DELETE FROM public."RolePermission" WHERE "roleId"=v_actor||'-role' AND permission='imports:create';
   v_preview := public.import_contacts_only(v_org,v_actor,v_rows,NULL);
   IF v_preview->>'new' IS DISTINCT FROM '10' OR EXISTS (SELECT FROM public."Person" WHERE "organizationId"=v_org)
     THEN RAISE EXCEPTION 'contact_preview'; END IF;

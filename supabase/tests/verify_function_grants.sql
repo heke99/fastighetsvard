@@ -318,11 +318,13 @@ DECLARE
     'public.change_listing_viewing_schedule(text,text,integer,text,text,text,timestamp without time zone,timestamp without time zone,text)'::regprocedure::oid,
     'public.create_current_maintenance_work_order(text,text,text,text,public."MaintenancePriority",text,timestamp,uuid)'::regprocedure::oid,
     -- Internal helpers have no external caller, including service_role.
+    'public.serialize_unit_number_change()'::regprocedure::oid,
     'public.same_import_contract(jsonb,jsonb)'::regprocedure::oid,
     'public.apply_contract_group(text,text,jsonb)'::regprocedure::oid,
     'public.registration_identity(text,text,text,text,text)'::regprocedure::oid,
     'public.allocate_contract_number(text,text)'::regprocedure::oid,
     'public.staff_message_review_rows(text,boolean,text)'::regprocedure::oid,
+    'public.review_staff_dwellings(text,boolean,text)'::regprocedure::oid,
     'public.archive_listing_status_receipt()'::regprocedure::oid,
     'public.clear_maintenance_follow_up()'::regprocedure::oid,
     'public.maintenance_follow_up_managers(text)'::regprocedure::oid,
