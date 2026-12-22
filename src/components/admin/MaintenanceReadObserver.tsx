@@ -22,7 +22,7 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
     if (initialSnapshot) allowed.add("initial");
     const visible = new Map<string, HTMLElement>();
     const since = new Map<string, number>();
-    const header = document.querySelector<HTMLElement>("header.sticky");
+    const header = document.querySelector<HTMLElement>("#admin-header, header.sticky");
     let disposed = false;
     let timer: number | undefined;
     function schedule() {

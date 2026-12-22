@@ -20,6 +20,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
 
   const params = await searchParams;
   const selectedId = params.jobb;
+  const canReadPersons = hasPermission(user.permissions, "persons", "read");
   const contacts = contactImportAllowed(user.permissions);
   const size = parseAdminPageSize(params.sidstorlek);
   const page = parseAdminPage(params.sida,size);
@@ -36,7 +37,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   return (
     <div className="max-w-4xl space-y-6">
       <nav aria-label="Brödsmulor" className="text-sm text-stone-500">
-        <Link href="/admin/hyresgaster" className="hover:text-brand-700">← Hyresgäster</Link>
+        <Link href={canReadPersons ? "/admin/hyresgaster" : "/admin"} className="hover:text-brand-700">← {canReadPersons ? "Hyresgäster" : "Översikt"}</Link>
       </nav>
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Importera befintliga hyresgäster</h1>
@@ -72,7 +73,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Det sparade importjobbet kunde inte hämtas. Kontrollera din behörighet och försök igen.</p>
           <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(selectedId)}`}>Läs in importjobbet igen</a>
         </div>
-      ) : <ImportInteractive selectedJob={selectedJob} />}
+      ) : <ImportInteractive canReadPersons={canReadPersons} selectedJob={selectedJob} />}
 
       {(recentJobs.length > 0 || status || page > 1) && (
         <section aria-labelledby="importlogg" className="card p-5">

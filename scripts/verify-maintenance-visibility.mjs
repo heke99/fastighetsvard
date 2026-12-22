@@ -67,6 +67,23 @@ try {
     assert.deepEqual(await calls(), [['test', ['other'], null], ['test', [], 'ok']], "resized header");
     console.log("K101 passed at", width);
     await page.close();
+    if (width >= 1024) {
+      const partial = await browser.newPage({ viewport: { width, height: 800 } });
+      await partial.setContent(`
+        <header id="admin-header" class="lg:sticky" style="position:sticky;top:0;height:173px;z-index:40;background:white">Header</header>
+        <main></main><div id="maintenance-case-test">
+          <p data-maintenance-read="initial" style="position:absolute;top:155px;height:40px">Initial</p>
+        </div>`);
+      await partial.addScriptTag({ content: bundle.outputFiles[0].text });
+      await partial.waitForSelector("main p");
+      await partial.waitForTimeout(500);
+      assert.deepEqual(await partial.evaluate(() => window.called), [], "short reply partially obscured by admin header");
+      await partial.evaluate(() => { document.querySelector("#admin-header").style.height = "8px"; });
+      await partial.waitForFunction(() => window.called.length > 0);
+      assert.deepEqual(await partial.evaluate(() => window.called), [["test", [], "ok"]]);
+      await partial.close();
+      console.log("K131 passed at", width);
+    }
   }
 } finally {
   await browser.close();

@@ -99,32 +99,60 @@ export function importErrorCsv(csv: string, results: Array<{row: number; status:
     })]);
 }
 
-/** Bound both the downloaded report and its quoted remapping. */
-export function importErrorCsvParts(csv: string, results: Array<{row: number; status: string; message: string}>): string[] {
+type ErrorRow = {row: number; status: string; message: string};
+type CorrectionPlan = {parts: string[]; compact: boolean; error?: string};
+
+/** Keep rows atomic. Never offer an incomplete set or a file the wizard refuses. */
+export function importCorrectionPlan(csv: string, results: ErrorRow[]): CorrectionPlan {
   const source = parseImportSource(csv);
   const errors = results.filter(result => result.status === "error");
-  if (source.error || !errors.length) return [];
+  if (source.error || !errors.length) return {parts: [], compact: false, error: source.error};
   const report = importErrorCsv(csv, errors);
-  if (new TextEncoder().encode(report).length <= MAX_IMPORT_BYTES) return [report];
   const records = parse(report, { delimiter: ";", bom: true }) as string[][];
   const header = reportCsv([records[0]]);
   const encoder = new TextEncoder();
   const size = (text: string) => encoder.encode(text).length;
   const quotedSize = (row: string[]) => size(row.map(value => '"' + value.replaceAll('"','""') + '"').join(";"));
   const parts: string[] = [];
-  let lines = [header], bytes = size(header), mapped = quotedSize(source.headers);
+  let compact = false;
+  const headerBytes = size(header), mappedHeaderBytes = quotedSize(source.headers);
+  let lines = [header], bytes = headerBytes, mapped = mappedHeaderBytes;
+  function flush() {
+    if (lines.length > 1) parts.push(lines.join("\r\n"));
+    lines = [header]; bytes = headerBytes; mapped = mappedHeaderBytes;
+  }
   for (const [index, result] of errors.entries()) {
-    const line = reportCsv([records[index + 1]]).slice(1);
+    const row = source.rows[result.row - 1];
+    const unavailable = {
+      parts: [], compact: false,
+      error: `Rättningsfilen kan inte skapas utan dataförlust. Rätta datarad ${result.row} i originalfilen och granska igen.`,
+    };
+    if (!row) return unavailable;
+    const record = records[index + 1];
+    const line = reportCsv([record]).slice(1);
     const extra = size(line) + 2;
-    const mappedExtra = quotedSize(source.rows[result.row - 1]) + 2;
-    if (lines.length > 1 && (bytes + extra > MAX_IMPORT_BYTES || mapped + mappedExtra > MAX_IMPORT_BYTES || lines.length > MAX_IMPORT_ROWS)) {
-      parts.push(lines.join("\r\n"));
-      lines = [header]; bytes = size(header); mapped = quotedSize(source.headers);
+    const mappedExtra = quotedSize(row) + 2;
+    if (bytes + extra > MAX_IMPORT_BYTES || mapped + mappedExtra > MAX_IMPORT_BYTES || lines.length > MAX_IMPORT_ROWS) flush();
+    if (mapped + mappedExtra > MAX_IMPORT_BYTES) return unavailable;
+    if (bytes + extra > MAX_IMPORT_BYTES) {
+      // A single row cannot be split. Drop report metadata only if the
+      // spreadsheet-safe serialization still round-trips every original value.
+      const minimal = reportCsv([source.headers, row]);
+      const parsed = parseImportSource(minimal);
+      if (parsed.error || parsed.rows.length !== 1 || parsed.headers.length !== source.headers.length ||
+          source.headers.some((field,i) => field !== parsed.headers[i] || row[i] !== parsed.rows[0][i])) return unavailable;
+      parts.push(minimal);
+      compact = true;
+      continue;
     }
     lines.push(line);
     bytes += extra;
     mapped += mappedExtra;
   }
-  parts.push(lines.join("\r\n"));
-  return parts;
+  flush();
+  return {parts, compact};
+}
+
+export function importErrorCsvParts(csv: string, results: ErrorRow[]): string[] {
+  return importCorrectionPlan(csv, results).parts;
 }
