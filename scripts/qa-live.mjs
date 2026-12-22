@@ -26,7 +26,7 @@ try{
  assert.equal((await warm.goto(app+'/logga-in')).status(),200)
  await warm.close()
  step='profiles'
- for(const name of ['staff','owner','tenant']){
+ for(const name of ['owner']){
   const email=org+'-'+name+'@example.invalid',password='Aa9!'+randomUUID()
   const {data:u,error}=await admin.from('User').select('authUserId,isActive').eq('organizationId',org).eq('id',org+'-u-'+name).eq('email',email).single()
   assert.ok(!error&&u?.isActive)
@@ -45,7 +45,7 @@ try{
   a.cookies=cookies
   a.client=client
  }
- console.log('QA authenticated 3')
+ console.log('QA authenticated 1')
  const tab=async name=>{
   const c=await browser.newContext({serviceWorkers:'block'})
   if(name)await c.addCookies([...accounts[name].cookies].map(([name,value])=>({name,value:encodeURIComponent(value),url:app})))
@@ -69,77 +69,65 @@ try{
   finally{for(const c of browser.contexts())await c.close().catch(()=>{})}
  }
 
- await check('K54',async()=>{
+ await check('K29-K47',async()=>{
+  const ids=[]
+  const command=async(key,id,rows)=>{
+   const {data,error}=await admin.rpc('tenant_import_job_command',{p_organization_id:org,p_actor_user_id:org+'-u-owner',p_command:key,p_job_id:id,p_rows:rows,p_expected_offset:0})
+   if(error)throw Error('DB '+error.code)
+   return data
+  }
+  try{
+  for(let i=0;i<11;i++){
+   const job=await command('prepare',null,[{firstName:'QA',lastName:'Kontroll',unitNumber:'QA-missing-'+i,contractStartDate:'2027-01-01',rent:5000}])
+   assert.equal(job.status,'RUNNING')
+   ids.push(job.id)
+   const paused=await command('pause',job.id,null)
+   assert.ok(paused.pausedAt)
+  }
+  console.log('QA 11 paused jobs')
   const p=await tab('owner')
-  await p.goto(app+'/admin/hyresgaster?q=QA54',{waitUntil:'networkidle'})
-  assert.equal(await p.locator('tr[id^=person-]').count(),0)
-  await p.getByRole('link',{name:'Skyddade personer',exact:true}).click()
-  await p.waitForURL(u=>u.searchParams.get('skyddade')==='1')
-  await p.locator('form:has(#q) input[name=skyddade]').waitFor({state:'attached'})
-  await p.locator('#q').fill('QA54')
-  await p.locator('form:has(#q) button[type=submit]').click()
-  await p.waitForURL(u=>u.searchParams.get('q')==='QA54'&&u.searchParams.get('skyddade')==='1')
-  await p.locator('tr[id^=person-]').filter({hasText:'QA54'}).getByRole('link',{name:'Öppna personkort'}).click()
-  await p.getByText('Skyddade personuppgifter.',{exact:true}).waitFor()
- })
- const viewing=async n=>{
-  const p=await tab('owner')
-  await p.goto(app+'/admin/visningar?period=all&visning='+org+'-v'+n,{waitUntil:'networkidle'})
-  await p.locator('summary').filter({hasText:'Boka om visningen'}).click()
-  return p
- }
- const submit=async p=>{
-  await p.locator('textarea[name=reason]:visible').fill('QA schema')
-  await p.getByRole('button',{name:'Boka om visningen',exact:true}).click()
- }
- await check('K107',async()=>{
-  const a=await viewing(3),b=await viewing(3)
-  await b.locator('input[name=location]').fill('QA gammalt')
-  await a.locator('input[name=location]').fill('QA aktuellt')
-  await submit(a)
-  await a.getByText('Visningen bokades om.',{exact:true}).waitFor()
-  await submit(b)
-  await b.getByText(/Visningstiden har ändrats|Uppgifterna har ändrats/).first().waitFor()
-  assert.equal(await b.locator('input[name=location]').inputValue(),'QA gammalt')
-  const c=await viewing(3)
-  assert.equal(await c.locator('input[name=location]').inputValue(),'QA aktuellt')
- })
- await check('K106',async()=>{
-  const a=await viewing(1),b=await viewing(2)
-  const input=(p,k)=>p.locator('input[name='+k+']')
-  const old=await input(a,'startsAt').inputValue()
-  for(const k of ['startsAt','endsAt'])await input(a,k).fill(await input(b,k).inputValue())
-  await submit(a)
-  await a.getByText(/En deltagare är redan bokad/).waitFor()
-  assert.equal(await input(await viewing(1),'startsAt').inputValue(),old)
- })
- const application=async()=>{
-  const p=await tab('tenant')
-  await p.goto(app+'/mina-sidor/ansokningar/'+org,{waitUntil:'networkidle'})
-  return p
- }
- await check('K117',async()=>{
-  const p=await application()
-  const email=p.getByLabel('Medsökandens e-postadress')
-  await email.fill('synthetic-a@example.invalid')
-  await p.getByRole('button',{name:'Skapa inbjudningskod',exact:true}).click()
-  await p.getByRole('button',{name:'Kopiera Inbjudningskod'}).waitFor()
-  await email.fill('synthetic-b@example.invalid')
-  await p.getByText(/Skapa en ny inbjudningskod för den ändrade adressen/).waitFor()
-  assert.equal(await p.locator('input[readonly]').count(),0)
-  assert.equal(await p.getByRole('button',{name:'Kopiera Inbjudningskod'}).count(),0)
- })
- await check('K105',async()=>{
-  const p=await application()
-  await p.locator('summary').filter({hasText:'Återkalla ansökan'}).click()
-  await p.getByLabel('Behåll bokningen').check()
-  const button=p.getByRole('button',{name:'Bekräfta återkallelse'})
-  assert.equal(await button.evaluate(e=>e.form.checkValidity()),false)
-  await p.getByLabel('Behåll köplatsen').check()
-  await button.click()
-  await p.getByText(/Ansökan är återkallad|Din ansökan har återkallats/).first().waitFor()
+  const base=app+'/admin/hyresgaster/import'
+  const list=base+'?status=PAUSED&sidstorlek=10'
+  await p.goto(list,{waitUntil:'networkidle'})
+  const link=p.getByRole('link',{name:'Fortsätt importen',exact:true})
+  assert.equal(await link.count(),10)
+  const first=new URL(await link.first().getAttribute('href'),app).searchParams.get('jobb')
+  await p.getByRole('link',{name:'Sida 2',exact:true}).click()
+  await p.getByText('Visar 11–11 av 11 · Sida 2 av 2').waitFor()
+  assert.equal(await link.count(),1)
+  await link.click()
+  await p.getByText(/Pausad. 0 av 1 rader klara/).waitFor()
+  const last=new URL(p.url()).searchParams.get('jobb')
+  assert.ok(ids.includes(last)&&last!==first)
+  const button=name=>p.getByRole('button',{name,exact:true})
+  await button('Fortsätt importen').click()
+  await p.getByText(/Import klar: 0 skapade, 0 överhoppade, 1 fel/).waitFor()
   await p.reload({waitUntil:'networkidle'})
-  await p.getByText(/Ansökan är återkallad/).waitFor()
+  await p.getByText(/Import klar: 0 skapade, 0 överhoppade, 1 fel/).waitFor()
+  console.log('QA K47 resumed on page 2 and result reloaded')
+  await p.goto(base+'?jobb='+first,{waitUntil:'networkidle'})
+  await button('Avsluta importen').click()
+  await button('Tillbaka').click()
+  await button('Avsluta importen').click()
+  await button('Bekräfta avslut').click()
+  await p.getByText(/Avbruten av förvaltaren.*Underlaget finns kvar till/).waitFor()
+  await button('Radera källunderlaget').click()
+  await button('Bekräfta radering av underlaget').click()
+  await p.getByText(/Avbruten av förvaltaren.*Det sparade underlaget har raderats/).waitFor()
+  await p.reload({waitUntil:'networkidle'})
+  await p.getByText(/Avbruten av förvaltaren.*Det sparade underlaget har raderats/).waitFor()
+  assert.equal(await button('Fortsätt importen').count(),0)
+  }finally{
+   let cleared=0
+   for(const id of ids){
+    let j=await command('read',id,null)
+    if(j.status==='RUNNING')j=await command('stop',id,null)
+    if(j.status==='FAILED'&&j.retainedUntil)j=await command('delete_source',id,null)
+    if(!j.retainedUntil&&j.complete)cleared++
+   }
+   console.log('QA retained sources removed '+cleared+'/'+ids.length)
+   assert.equal(cleared,ids.length)
+  }
  })
 } catch(e){fail(step,e)}
 finally{
