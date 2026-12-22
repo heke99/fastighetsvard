@@ -151,3 +151,48 @@ describe("viewing mail current state", () => {
     expect(await getPortalMailContext(viewingJob())).toBeNull();
   });
 });
+
+describe("K112 · neutral offer updates", () => {
+  const job = (): PortalMailJob => ({ ...messageJob(), eventType: "portal.mail.notification", aggregateId: "withdrawal",
+    payload: { personId: "person", kind: "offer_withdrawn", originalJobId: "original" } });
+  beforeEach(() => {
+    vi.stubEnv("FADDEBO_OFFER_WITHDRAWAL_MAIL_ENABLED", "true");
+    fixture.rows.Notification = [
+      { id: "withdrawal", organizationId: "org", personId: "person", eventType: "offer_withdrawn",
+        offerId: "offer", relatedEntityType: "application", relatedEntityId: "application" },
+      { id: "notice", organizationId: "org", personId: "person", eventType: "offer_sent",
+        offerId: "offer", relatedEntityType: "application", relatedEntityId: "application" },
+    ];
+    fixture.rows.Offer = [{ id: "offer", organizationId: "org", personId: "person", applicationId: "application", status: "WITHDRAWN" }];
+    fixture.rows.OutboxEvent = [{ id: "original", organizationId: "org", aggregateId: "notice",
+      eventType: "portal.mail.notification", status: "COMPLETED", payload: {
+        kind: "offer_sent", personId: "person", deliveryOutcome: "sent", providerStatus: "delivered",
+        providerEvents: { delivered: { id: "event" } }, offerMailbox: "4cab0ffacb89cfb48246aa60de609ebca47b0b238e379fb243c9119d7bdd8539" } }];
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  it("only sends neutral content and a link to the matching application", async () => {
+    expect(await getPortalMailContext(job())).toEqual({ email: "person@example.invalid", kind: "notification_received",
+      path: "/mina-sidor/ansokningar/application" });
+  });
+  it("blocks an already claimed original after withdrawal", async () => {
+    const original: PortalMailJob = { ...job(), id: "original", aggregateId: "notice", payload: { kind: "offer_sent", personId: "person" } };
+    expect(await getPortalMailContext(original)).toBeNull();
+    fixture.rows.Offer[0].status = "SENT";
+    fixture.rows.Offer[0].expiresAt = "2099-01-01T10:00:00Z";
+    expect(await getPortalMailContext(original)).toMatchObject({ kind: "notification_received", path: "/mina-sidor/ansokningar/application" });
+  });
+  it.each(["accepted", "bounced", "complained", "failed"])("requires current delivery proof, excluding %s", async status => {
+    (fixture.rows.OutboxEvent[0].payload as Record<string, unknown>).providerStatus = status;
+    expect(await getPortalMailContext(job())).toBeNull();
+  });
+  it("ignores changed addresses, other offer versions and a disabled worker switch", async () => {
+    fixture.rows.Person[0].email = fixture.rows.User[0].email = "new@example.invalid";
+    expect(await getPortalMailContext(job())).toBeNull();
+    fixture.rows.Person[0].email = fixture.rows.User[0].email = "person@example.invalid";
+    fixture.rows.Notification[1].offerId = "other";
+    expect(await getPortalMailContext(job())).toBeNull();
+    fixture.rows.Notification[1].offerId = "offer";
+    vi.stubEnv("FADDEBO_OFFER_WITHDRAWAL_MAIL_ENABLED", "false");
+    expect(await getPortalMailContext(job())).toBeNull();
+  });
+});

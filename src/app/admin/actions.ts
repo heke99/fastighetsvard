@@ -798,11 +798,14 @@ export async function runImportAction(
     const jobId = String(formData.get("jobId") ?? "");
     let result;
     if (jobId) {
-      if (String(formData.get("command") ?? "") === "cancel") {
-        const job = await tenantImportJobCommand({ organizationId: user.organizationId!, actorUserId: user.id, jobId, command: "cancel" });
+      const command = z.enum(["batch","pause","resume","stop","delete_source"]).parse(formData.get("command") ?? "batch");
+      const expectedOffset = z.coerce.number().int().min(0).max(2000).parse(formData.get("expectedOffset") ?? -1);
+      if (command !== "batch") {
+        const pausedAt = command === "resume" ? z.string().min(1).max(64).parse(formData.get("pausedAt")) : undefined;
+        const job = await tenantImportJobCommand({ organizationId: user.organizationId!, actorUserId: user.id, jobId, command, expectedOffset, pausedAt });
         result = { job, results: job.rowResults };
       } else {
-        result = await continueTenantImport(user.organizationId!, user.id, jobId, Number(formData.get("expectedOffset")));
+        result = await continueTenantImport(user.organizationId!, user.id, jobId, expectedOffset);
       }
     } else {
       const csv = String(formData.get("csv") ?? "");

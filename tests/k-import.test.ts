@@ -89,3 +89,12 @@ it.each(["personalNumber","externalCustomerId","email"])("K44 holds even an iden
   expect(rows).toHaveLength(2);
   expect(rows.every(row=>row.inputError?.includes("1, 2"))).toBe(true);
 });
+
+import {tenantImportMessage} from "@/lib/tenant-import-progress";
+it("K29 distinguishes pause, operator stop and source erasure",()=>{
+ const checkpoint={id:"test",processedRows:50,totalRows:70,successRows:47,errorRows:3,skippedRows:0,rowResults:[],retainedUntil:"2030-01-01T10:00:00Z"};
+ expect(tenantImportMessage({...checkpoint,complete:false,status:"RUNNING",pausedAt:"2029-12-30T10:00:00Z"})).toContain("Pausad. 50 av 70 rader klara. 20 obehandlade.");
+ const stopped={...checkpoint,status:"FAILED",complete:true,finishReason:"operator" as const};
+ expect(tenantImportMessage(stopped)).toContain("47 skapade, 20 obehandlade. Underlaget finns kvar");
+ expect(tenantImportMessage({...stopped,retainedUntil:null})).toContain("har raderats");
+});

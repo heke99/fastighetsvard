@@ -18,6 +18,8 @@ export interface TenantImportProgress {
   errorRows: number;
   skippedRows: number;
   complete: boolean;
+  pausedAt?: string | null;
+  retainedUntil?: string | null;
   mappedSourceHash?: string | null;
   finishReason?: "operator" | "source_expired" | null;
   rowResults: ImportRowResult[];
@@ -26,8 +28,12 @@ export interface TenantImportProgress {
 export function tenantImportMessage(job: TenantImportProgress): string {
   if (job.status === "FAILED") {
     const reason = tenantImportFinishLabel(job.finishReason);
-    return `${reason}. ${job.successRows} skapade, ${job.totalRows - job.processedRows} obehandlade. Det sparade underlaget har raderats.`;
+    const retention = job.retainedUntil
+      ? `Underlaget finns kvar till ${new Date(job.retainedUntil).toLocaleString("sv-SE",{timeZone:"Europe/Stockholm"})} svensk tid.`
+      : "Det sparade underlaget har raderats.";
+    return `${reason}. ${job.successRows} skapade, ${job.totalRows - job.processedRows} obehandlade. ${retention}`;
   }
+  if (!job.complete && job.pausedAt) return `Pausad. ${job.processedRows} av ${job.totalRows} rader klara. ${job.totalRows-job.processedRows} obehandlade.`;
   if (!job.complete) return `${job.processedRows} av ${job.totalRows} rader klara. Bekräftade rader är sparade och importen kan fortsätta efter ett avbrott.`;
   return `Import klar: ${job.successRows} skapade, ${job.skippedRows} överhoppade, ${job.errorRows} fel.`;
 }

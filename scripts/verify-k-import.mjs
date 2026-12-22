@@ -10,8 +10,10 @@ const bundle = await build({
     import {CreateCoApplicantInviteForm} from "./src/app/(portal)/mina-sidor/ansokningar/CoApplicantForms";
     import {EmailChangeForm} from "./src/app/(portal)/mina-sidor/profil/EmailChangeForm";
     import {ImportWizard} from "./src/app/admin/hyresgaster/import/ImportWizard";
+    import {ImportJobProgress} from "./src/app/admin/hyresgaster/import/ImportJobProgress";
     import {ActionForm} from "./src/components/admin/ActionForm";
     window.attempts = [];
+    window.controls = [];
     async function send(prev,form) {
       window.attempts.push(form.get("operationId"));
       if(window.attempts.length===2) throw Error("offline");
@@ -22,6 +24,7 @@ const bundle = await build({
       <CreateCoApplicantInviteForm applicationId="synthetic"/>
       <EmailChangeForm currentEmail="local@example.invalid"/>
       <ImportWizard/>
+      <ImportJobProgress initialJob={{id:"synthetic",status:"RUNNING",totalRows:70,processedRows:50,successRows:47,errorRows:3,skippedRows:0,complete:false,rowResults:[],retainedUntil:"2030-01-01T10:00:00Z"}}/>
     </>);
   `},
   plugins:[{name:"isolated-forms",setup(builder){
@@ -33,7 +36,16 @@ const bundle = await build({
       export async function requestEmailChange(){return {status:"success",message:"Bekräfta adressen"}}
       export async function previewImportAction(prev,form){return {status:"success",data:{csv:form.get("csv"),previewProof:"x",results:[{row:1,status:"error",message:"Fel"}]}}}
       export async function reviewImportSourceAction(){throw Error("unexpected")}
-      export async function runImportAction(){throw Error("unexpected")}
+      export async function runImportAction(previous,form) {
+        const job={...previous.data.job};
+        const command=form.get("command");
+        window.controls.push([command,form.get("expectedOffset")]);
+        if(command==="pause") job.pausedAt="2029-12-30T10:00:00Z";
+        else if(command==="stop") Object.assign(job,{status:"FAILED",complete:true,pausedAt:null,finishReason:"operator"});
+        else if(command==="delete_source") job.retainedUntil=null;
+        else throw Error("unexpected");
+        return {status:"success", data:{job}};
+      }
     `}));
   }}],
 });
@@ -82,6 +94,19 @@ try {
   await page.locator("#csv").fill(raw.replace("8000","9000"));
   await page.getByText(/Innehållet har ändrats/).waitFor();
   assert.equal(await page.locator("#map-email").inputValue(),"Adresskolumn");
+  await button("Pausa efter pågående del").click();
+  await page.getByText(/Pausad. 50 av 70/).waitFor();
+  await button("Avsluta importen").click();
+  await button("Tillbaka").click();
+  assert.equal(await button("Fortsätt importen").count(),1);
+  await button("Avsluta importen").click();
+  await button("Bekräfta avslut").click();
+  await page.getByText(/Underlaget finns kvar till/).waitFor();
+  assert.equal(await button("Fortsätt importen").count(),0);
+  await button("Radera källunderlaget").click();
+  await button("Bekräfta radering av underlaget").click();
+  await page.getByText(/Det sparade underlaget har raderats/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.controls),[["pause","50"],["stop","50"],["delete_source","50"]]);
   assert.deepEqual(errors,[]);
-  console.log("K24–26, K28, K48, K51, K117 passed in isolated Chromium.");
+  console.log("K24–26, K28–29, K48, K51, K117 passed in isolated Chromium.");
 } finally { await browser.close(); }

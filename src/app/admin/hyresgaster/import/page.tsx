@@ -23,7 +23,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const contacts = contactImportAllowed(user.permissions);
   const size = parseAdminPageSize(params.sidstorlek);
   const page = parseAdminPage(params.sida,size);
-  const labels = { RUNNING: "Pågående", COMPLETED: "Slutförda", COMPLETED_WITH_ERRORS: "Slutförda med fel", FAILED: "Avbrutna" };
+  const labels = { RUNNING: "Pågående inklusive pausade", PAUSED: "Pausade", COMPLETED: "Slutförda", COMPLETED_WITH_ERRORS: "Slutförda med fel", FAILED: "Avbrutna" };
   const status = params.status && Object.hasOwn(labels,params.status) ? params.status : "";
   const {items: recentJobs, total} = await listAdminImportJobs(user.organizationId,"tenants",status,(page-1)*size,size);
   let selectedJob;
@@ -101,9 +101,9 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
                   <td data-label="Datum" className="py-2 pr-4">{new Date(job.createdAt).toLocaleString("sv-SE")}</td>
                   <td data-label="Status" className="py-2 pr-4">
                     <span className={`badge ${job.status === "COMPLETED" ? "bg-brand-100 text-brand-800" : job.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-accent-500/20 text-accent-600"}`}>
-                      {({ COMPLETED: "Slutförd", COMPLETED_WITH_ERRORS: "Slutförd med fel", FAILED: tenantImportFinishLabel(job.finishReason), RUNNING: "Kan fortsättas", PREVIEW: "Förhandsgranskning", ROLLED_BACK: "Återställd" } as Record<string,string>)[job.status] ?? "Okänd status"}
+                      {({ COMPLETED: "Slutförd", COMPLETED_WITH_ERRORS: "Slutförd med fel", FAILED: tenantImportFinishLabel(job.finishReason), RUNNING: job.pausedAt ? "Pausad" : "Kan fortsättas", PREVIEW: "Förhandsgranskning", ROLLED_BACK: "Återställd" } as Record<string,string>)[job.status] ?? "Okänd status"}
                     </span>
-                    {job.sourceHash && <Link className="ml-2 underline" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>{job.status === "RUNNING" ? "Fortsätt importen" : "Visa resultat"}</Link>}
+                    {job.sourceHash && <Link className="ml-2 underline" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}&status=${status}&sida=${page}&sidstorlek=${size}`}>{job.status === "RUNNING" ? "Fortsätt importen" : "Visa resultat"}</Link>}
                   </td>
                   <td data-label="Rader" className="py-2 pr-4 text-right">{job.totalRows}</td>
                   <td data-label="Skapade" className="py-2 pr-4 text-right">{job.successRows}</td>

@@ -126,21 +126,22 @@ export async function previewImportRowsRecord(organizationId: string, actorUserI
 export async function tenantImportJobCommand(input: {
   organizationId: string;
   actorUserId: string;
-  command: "prepare" | "batch" | "read" | "cancel";
+  command: "prepare" | "batch" | "read" | "cancel" | "pause" | "resume" | "stop" | "delete_source";
+  pausedAt?: string;
   jobId?: string;
   rows?: unknown[];
   decisions?: string[];
   expectedOffset?: number;
   mappedSourceHash?: string;
 }): Promise<TenantImportProgress> {
-  if (input.command === "prepare" || input.command === "batch") assertContractImportRunning();
+  if (input.command === "prepare" || input.command === "batch" || input.command === "resume") assertContractImportRunning();
   const admin = createAdminClient();
   const params = {
     p_organization_id: input.organizationId,
     p_actor_user_id: input.actorUserId,
     p_command: input.command,
     p_job_id: input.jobId ?? null,
-    p_rows: input.decisions ? { rows: input.rows, decisions: input.decisions } : input.rows ?? null,
+    p_rows: input.command === "resume" ? {pausedAt:input.pausedAt} : input.decisions ? { rows: input.rows, decisions: input.decisions } : input.rows ?? null,
     p_expected_offset: input.expectedOffset ?? 0,
     ...(input.mappedSourceHash ? { p_mapped_source_hash: input.mappedSourceHash } : {}),
   };

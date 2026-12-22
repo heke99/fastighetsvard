@@ -20,3 +20,23 @@ export type MoveOutInspection = {
     changedAt: string;
   }[];
 };
+
+export type InspectionAssignments = {
+  inspectors: { id: string; email: string }[];
+  assignments: {
+    terminationId: string;
+    type: MoveOutInspection["type"];
+    inspectorUserId: string | null;
+    protocolText: string | null;
+  }[];
+};
+
+export type AssignedInspection = {
+  terminationId: string;
+  version: number;
+  address: string;
+  city: string;
+  unitNumber: string;
+  inspection: MoveOutInspection;
+  protocolText: string | null;
+};

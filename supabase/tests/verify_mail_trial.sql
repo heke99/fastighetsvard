@@ -5,6 +5,7 @@ DECLARE
   v_actor text := gen_random_uuid()::text;
   v_auth uuid := gen_random_uuid();
   v_rows jsonb;
+  v_batch jsonb; v_claim jsonb; v_plan jsonb; v_request jsonb; outcome text;
 BEGIN
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -41,6 +42,112 @@ BEGIN
   IF public.read_mail_trial_audience(v_org,v_actor,v_org||'-b') IS DISTINCT FROM '[]'::jsonb
     OR EXISTS(SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org)
     OR EXISTS(SELECT FROM public."Message" WHERE "organizationId"=v_org) THEN RAISE EXCEPTION 'unsafe_trial'; END IF;
+
+  IF has_table_privilege('authenticated','public."MailTrialDelivery"','SELECT')
+    OR has_function_privilege('authenticated','public.mail_trial_command(text,text,text,text,jsonb)','execute')
+    THEN RAISE EXCEPTION 'trial_scope_leak'; END IF;
+  v_plan:=jsonb_build_object('snapshot',repeat('1',64),'copies',jsonb_build_array(
+    jsonb_build_object('person',v_rows->0,'channel','email')));
+  v_batch:=public.mail_trial_command(v_org,v_actor,NULL,'enqueue',v_plan);
+  IF v_batch->>'pending' IS DISTINCT FROM '1'
+    OR public.mail_trial_command(v_org,v_actor,NULL,'enqueue',v_plan)->>'id' IS DISTINCT FROM v_batch->>'id'
+    THEN RAISE EXCEPTION 'trial_duplicate_batch'; END IF;
+  v_request:=jsonb_build_object('id',v_batch->>'id');
+  PERFORM public.mail_trial_command(v_org,v_actor,NULL,'pause',v_request);
+  IF public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request)->>'claimed' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'trial_pause_failed'; END IF;
+  PERFORM public.mail_trial_command(v_org,v_actor,NULL,'resume',v_request);
+  v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+  IF v_claim->>'claimed' IS DISTINCT FROM '1'
+    OR public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request)->>'claimed' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'trial_double_claim'; END IF;
+  v_request:=v_request||jsonb_build_object('lease',v_claim->>'lease');
+  PERFORM public.mail_trial_command(v_org,v_actor,NULL,'receipt',v_request||'{"result":"temporary"}');
+  IF public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request)->>'claimed' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'trial_retry_throttling'; END IF;
+  EXECUTE 'RESET ROLE';
+  UPDATE public."MailTrialDelivery" SET "notBefore"=now()-interval '10 seconds' WHERE "batchId"=(v_batch->>'id')::uuid;
+  EXECUTE 'SET LOCAL ROLE service_role';
+  v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+  IF v_claim->>'claimed' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'trial_retry_missing'; END IF;
+  IF public.mail_trial_command(v_org,v_actor,NULL,'receipt',v_request||'{"result":"delivered"}')->>'delivered' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'trial_replaced_lease'; END IF;
+  v_request:=v_request||jsonb_build_object('lease',v_claim->>'lease');
+  PERFORM public.mail_trial_command(v_org,v_actor,NULL,'receipt',v_request||'{"result":"delivered"}');
+  IF public.mail_trial_command(v_org,v_actor,NULL,'receipt',v_request||'{"result":"delivered"}')->>'delivered' IS DISTINCT FROM '1'
+    OR (SELECT jsonb_array_length(history) FROM public."MailTrialDelivery" WHERE "batchId"=(v_batch->>'id')::uuid)<>4
+    THEN RAISE EXCEPTION 'trial_duplicate_receipt'; END IF;
+  FOREACH outcome IN ARRAY ARRAY['unknown','permanent','bounced','changed','expired'] LOOP
+    v_batch:=public.mail_trial_command(v_org,v_actor,NULL,'enqueue',
+      v_plan||jsonb_build_object('snapshot',encode(extensions.digest(outcome,'sha256'),'hex')));
+    v_request:=jsonb_build_object('id',v_batch->>'id');
+    IF outcome='changed' THEN
+      EXECUTE 'RESET ROLE';
+      UPDATE public."Person" SET "optionalNotificationsEnabled"=false WHERE id=v_org||'-a';
+      EXECUTE 'SET LOCAL ROLE service_role';
+    END IF;
+    v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+    IF outcome='expired' THEN
+      EXECUTE 'RESET ROLE';
+      UPDATE public."MailTrialDelivery" SET "leaseUntil"=now()-interval '10 seconds' WHERE "batchId"=(v_batch->>'id')::uuid;
+      EXECUTE 'SET LOCAL ROLE service_role';
+    ELSIF outcome='changed' THEN
+      EXECUTE 'RESET ROLE';
+      UPDATE public."Person" SET "optionalNotificationsEnabled"=true WHERE id=v_org||'-a';
+      EXECUTE 'SET LOCAL ROLE service_role';
+    ELSE
+      PERFORM public.mail_trial_command(v_org,v_actor,NULL,'receipt',
+        v_request||jsonb_build_object('lease',v_claim->>'lease','result',outcome));
+    END IF;
+    v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+    IF v_claim->>'claimed' IS DISTINCT FROM '0'
+      OR v_claim->>(CASE outcome WHEN 'expired' THEN 'unknown' WHEN 'changed' THEN 'skipped' ELSE outcome END) IS DISTINCT FROM '1'
+      THEN RAISE EXCEPTION 'trial_terminal_status: %',outcome; END IF;
+  END LOOP;
+  IF EXISTS(SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org)
+    OR EXISTS(SELECT FROM public."Message" WHERE "organizationId"=v_org) THEN RAISE EXCEPTION 'trial_wrote_live_rows'; END IF;
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public."Person"(id,"organizationId","firstName","lastName",email)
+    SELECT v_org||'-bulk-'||n,v_org,'Test','Contact','bulk-'||n||'@example.invalid' FROM generate_series(1,1999) n;
+  INSERT INTO public."ImportJob"(id,"organizationId","importType",status,"createdByUserId","sourceHash","totalRows",
+    "successRows","skippedRows","rowResults","startedAt","finishedAt")
+    SELECT v_org||'-bulk',v_org,'contacts','COMPLETED',v_actor,repeat('b',64),1999,1999,0,
+      jsonb_agg(jsonb_build_object('personId',v_org||'-bulk-'||n)),now(),now() FROM generate_series(1,1999) n;
+  -- Move the test's previous lease stamps outside the independent 1s budget.
+  UPDATE public."MailTrialDelivery" SET "claimedAt"=now()-interval '10 seconds'
+    WHERE "batchId" IN (SELECT id FROM public."MailTrialBatch" WHERE "organizationId"=v_org);
+  EXECUTE 'SET LOCAL ROLE service_role';
+  v_rows:=public.read_mail_trial_audience(v_org,v_actor,NULL);
+  IF jsonb_array_length(v_rows) IS DISTINCT FROM 2000 THEN RAISE EXCEPTION 'trial_scope_lost'; END IF;
+  SELECT jsonb_build_object('snapshot',repeat('3',64),'copies',
+    jsonb_agg(jsonb_build_object('person',r,'channel','email'))) INTO v_plan FROM jsonb_array_elements(v_rows) r;
+  v_batch:=public.mail_trial_command(v_org,v_actor,NULL,'enqueue',v_plan);
+  IF v_batch->>'pending' IS DISTINCT FROM '2000' THEN RAISE EXCEPTION 'trial_bulk_size'; END IF;
+  v_request:=jsonb_build_object('id',v_batch->>'id');
+  v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+  IF v_claim->>'claimed' IS DISTINCT FROM '20' OR v_claim->>'pending' IS DISTINCT FROM '1980'
+    THEN RAISE EXCEPTION 'trial_rate_cap'; END IF;
+  v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'receipt',
+    v_request||jsonb_build_object('lease',v_claim->>'lease','result','delivered'));
+  IF v_claim->>'delivered' IS DISTINCT FROM '20' OR v_claim->>'processing' IS DISTINCT FROM '0'
+    OR EXISTS(SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org)
+    THEN RAISE EXCEPTION 'trial_bulk_receipt'; END IF;
+  -- Advance the synthetic claim history one window per iteration. This
+  -- proves cardinality and deduplication, not real provider throughput.
+  FOR step IN 1..99 LOOP
+    EXECUTE 'RESET ROLE';
+    UPDATE public."MailTrialDelivery" SET "claimedAt"=now()-interval '10 seconds'
+      WHERE "batchId"=(v_batch->>'id')::uuid AND "claimedAt">clock_timestamp()-interval '1 second';
+    EXECUTE 'SET LOCAL ROLE service_role';
+    v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'claim',v_request);
+    IF v_claim->>'claimed' IS DISTINCT FROM '20' THEN RAISE EXCEPTION 'trial_claim_missing'; END IF;
+    v_claim:=public.mail_trial_command(v_org,v_actor,NULL,'receipt',
+      v_request||jsonb_build_object('lease',v_claim->>'lease','result','delivered'));
+  END LOOP;
+  IF v_claim->>'delivered' IS DISTINCT FROM '2000' OR v_claim->>'pending' IS DISTINCT FROM '0'
+    OR EXISTS(SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org)
+    THEN RAISE EXCEPTION 'trial_bulk_incomplete'; END IF;
+  RAISE NOTICE 'drained % deliveries over 100 simulated ticks',v_claim->>'delivered';
 END;
 $test$;
 ROLLBACK;

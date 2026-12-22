@@ -6,7 +6,7 @@ import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { ATTENDEE_STATUS_LABELS, VIEWING_KIND_LABELS, listAdminViewingAttendees, listAdminViewings } from "@/lib/repositories/admin-viewings";
 import { formatViewingDateTime } from "@/lib/viewing-time";
@@ -31,9 +31,19 @@ export default async function AdminViewingsPage({ searchParams }: { searchParams
   const selected = viewingId ? result.items[0] : undefined;
   const attendees = selected ? await listAdminViewingAttendees(selected, { page: attendeePage, pageSize, status }) : null;
   const filters = { period, ...(listingId ? { annons: listingId } : {}) };
+  const canHandleOffers = (["applications", "offers"] as const).every(resource => {
+    const scope = propertyScopeForPermission(user, resource, resource === "applications" ? "read" : "create");
+    return propertyScopeIncludes(scope, selected?.listing.unit.propertyId);
+  });
   const backQuery = new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) });
   return <div className="space-y-6">
     <header className="space-y-2"><h1 className="text-2xl font-bold text-stone-900">Visningar och deltagare</h1><p className="text-sm text-stone-600">Visningstider, bokade platser och deltagarstatus samlade per annons.</p></header>
+    {user.roleSlugs?.includes("sales-manager") && !canHandleOffers && (
+      <aside className="card space-y-1 p-4" aria-label="Överlämning">
+        <h2 className="font-semibold">Lämna över till en uthyrare</h2>
+        <p>Uthyraren granskar ansökan och skickar hyreserbjudandet. Dela länken till visningens deltagarlista med ansvarig uthyrare i er interna kanal.</p>
+      </aside>
+    )}
     {selected ? <Link href={`/admin/visningar?${backQuery}`} className="btn-secondary">Till visningarna</Link> : <form action="/admin/visningar" method="get" key={new URLSearchParams(filters).toString()} autoComplete="off" className="flex flex-wrap items-end gap-3"><input type="hidden" name="sidstorlek" value={pageSize} />{listingId && <input type="hidden" name="annons" value={listingId} />}<label className="block"><span className="label">Period</span><select name="period" className="input" defaultValue={period}><option value="upcoming">Kommande och pågående</option><option value="past">Tidigare</option><option value="all">Alla tider</option></select></label><button type="submit" className="btn-secondary">Visa visningar</button>{listingId && <a href="/admin/visningar" className="btn-secondary">Visa alla annonser</a>}</form>}
     {!result.items.length && <div className="card space-y-3 p-6"><p>Inga visningar i det här urvalet.</p><a href={`/admin/visningar?${new URLSearchParams({ ...(listingId ? { annons: listingId } : {}), period: "all" })}`} className="btn-secondary">Visa alla tider</a></div>}
     <ul className="space-y-4">{result.items.map(viewing => <li key={viewing.id} className="card min-w-0 space-y-3 p-5 [overflow-wrap:anywhere]"><div className="flex flex-wrap justify-between gap-3"><h2 className="font-semibold">{viewing.listing.title}</h2>

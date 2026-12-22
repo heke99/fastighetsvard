@@ -9,7 +9,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ApplicationOffer } from "../ApplicationOffer";
 import { CreateCoApplicantInviteForm } from "../CoApplicantForms";
 import { ApplicationSupplementForm } from "./ApplicationSupplementForm";
-import { WithdrawApplicationForm } from "./WithdrawApplicationForm";
+import { randomUUID } from "node:crypto";
+import { WithdrawApplicationForm, type WithdrawalViewing } from "./WithdrawApplicationForm";
 
 export const metadata = { title: "Ansökningsdetaljer" };
 
@@ -37,6 +38,7 @@ type ApplicationDetail = {
   city: string;
   submittedAt: string | null;
   canWithdraw: boolean;
+  withdrawalViewings?: WithdrawalViewing[] | null;
   isMainApplicant: boolean;
   supplementRequest: string | null;
   supplementRequestId: string | null;
@@ -144,7 +146,9 @@ export default async function ApplicationDetailPage({ params, searchParams }: { 
       {detail.isMainApplicant && detail.status === "OFFER_SENT" && !offer &&
         <p role="status">Det finns inget öppet erbjudande att besvara. Svarstiden kan ha gått ut.</p>}
       {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}
-      {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
+      {detail.canWithdraw && <WithdrawApplicationForm key={JSON.stringify([detail.id,detail.withdrawalViewings])}
+        applicationId={detail.id} viewings={detail.withdrawalViewings ?? []} initialOperationId={randomUUID()} />}
+      {detail.status === "WITHDRAWN" && <p role="status">Ansökan är återkallad. Du hittar eventuella kvarvarande bokningar och köplatser under <Link className="text-brand-700 underline" href="/mina-sidor/visningar">Mina visningar</Link>.</p>}
     </div>
   );
 }

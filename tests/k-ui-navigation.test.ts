@@ -1,3 +1,4 @@
+import { SYSTEM_ROLE_BY_SLUG, hasPermission } from "@/lib/permissions";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
@@ -37,4 +38,24 @@ it("K17 K92 show the active transfer link and name both routes", () => {
 it("K76 validates money precision before saving", () => {
   expect(validSearchRange({rentMax:"7200.125"})).toBe(false);
   expect(validSearchRange({rentMin:"7200.12", rentMax:"8200"})).toBe(true);
+});
+
+
+it("K65 provides a separate inspection workspace to inspectors without expanding termination access", () => {
+  const inspector = menu(SYSTEM_ROLE_BY_SLUG.get("inspector")!.permissions);
+  expect(inspector).toContain("/admin/besiktningar");
+  expect(inspector).not.toContain("/admin/uppsagningar");
+  expect(menu(["contracts:read"])).not.toContain("/admin/besiktningar");
+  expect(menu(["*"])).toContain("/admin/besiktningar");
+  expect(adminBreadcrumbEntries("/admin/besiktningar").at(-1)?.label).toBe("Mina besiktningar");
+});
+it("K66 leaves viewings with sales and applications and offers with leasing", () => {
+  const sales = SYSTEM_ROLE_BY_SLUG.get("sales-manager")!.permissions;
+  const leasing = SYSTEM_ROLE_BY_SLUG.get("leasing-agent")!.permissions;
+  expect(menu(sales)).toContain("/admin/visningar");
+  expect(menu(sales)).not.toContain("/admin/ansokningar");
+  expect(hasPermission(sales, "offers", "create")).toBe(false);
+  expect(menu(leasing)).toContain("/admin/ansokningar");
+  expect(hasPermission(leasing, "offers", "create")).toBe(true);
+  expect(hasPermission([...sales,...leasing], "offers", "create")).toBe(true);
 });

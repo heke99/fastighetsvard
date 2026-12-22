@@ -17,6 +17,8 @@ DECLARE
   v_other_app text;
   v_offer text;
   v_second_offer text;
+  origin_id text;
+  provider_id uuid := gen_random_uuid();
   v_contract text;
   v_replacement_contract text;
   v_move_in text;
@@ -119,6 +121,38 @@ BEGIN
   END IF;
 
   v_second_offer := public.send_rental_offer(v_other_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
+  -- K112: exercise both orders of the provider receipt and withdrawal. Each
+  -- subtransaction rolls back before the real competing-acceptance case.
+  FOR delivery_order IN 1..3 LOOP
+    BEGIN
+      SELECT j.id INTO origin_id FROM public."OutboxEvent" j
+      JOIN public."Notification" n ON n.id=j."aggregateId" AND n."organizationId"=v_org
+      WHERE j."organizationId"=v_org AND j."eventType"='portal.mail.notification'
+        AND n."eventType"='offer_sent' AND n."personId"=v_other_person;
+      IF origin_id IS NULL THEN RAISE EXCEPTION 'K112: original job missing'; END IF;
+      UPDATE public."OutboxEvent" SET status='COMPLETED', "completedAt"=now(), payload=payload ||
+        jsonb_build_object('providerId',provider_id,'deliveryOutcome','sent','providerStatus','accepted',
+          'offerMailbox',repeat('1',64)) WHERE id=origin_id;
+      IF delivery_order=1 THEN
+        PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      END IF;
+      UPDATE public."Offer" SET status='WITHDRAWN' WHERE id=v_second_offer;
+      IF delivery_order<>1 AND EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org
+          AND payload->>'kind'='offer_withdrawn') THEN RAISE EXCEPTION 'K112: unconfirmed withdrawal'; END IF;
+      IF delivery_order=3 THEN
+        PERFORM public.record_portal_mail_event(provider_id,'bounced',now(),'bounce');
+      END IF;
+      PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      IF (SELECT count(*) FROM public."OutboxEvent" WHERE "organizationId"=v_org
+          AND "eventType"='portal.mail.notification' AND payload->>'kind'='offer_withdrawn'
+          AND payload->>'personId'=v_other_person AND payload->>'originalJobId'=origin_id
+          AND NOT "webhookEligible") <> (CASE WHEN delivery_order=3 THEN 0 ELSE 1 END)
+        THEN RAISE EXCEPTION 'K112: missing or duplicate withdrawal receipt'; END IF;
+      RAISE EXCEPTION USING ERRCODE='P0011', MESSAGE='rollback provider simulation';
+    EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
+    END;
+  END LOOP;
   -- K39: a conflicting import must neither create a tenant nor invalidate the offer.
   IF public.apply_tenant_import_row(v_org,NULL,jsonb_build_object('unitNumber','1','firstName','Test','lastName','Import',
       'contractStartDate',CURRENT_DATE::text,'rent',5400))->>'status' IS DISTINCT FROM 'error'
@@ -139,6 +173,10 @@ BEGIN
     SELECT 1 FROM public."Contract" WHERE id = v_contract AND rent = 5500 AND deposit = 1000
       AND "startDate" = v_start AND type = 'COMMERCIAL'
   ) THEN RAISE EXCEPTION 'contract_does_not_use_frozen_offer_terms'; END IF;
+  IF EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org AND payload->>'kind'='offer_withdrawn')
+    OR NOT EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org AND id=origin_id
+      AND status='COMPLETED' AND payload->>'deliveryOutcome'='skipped' AND "lastError"='offer_withdrawn_before_delivery')
+    THEN RAISE EXCEPTION 'K112: competing accept left stale or extra mail'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public."Offer" WHERE id = v_second_offer AND status = 'WITHDRAWN') THEN
     RAISE EXCEPTION 'competing_unit_offer_not_withdrawn';
   END IF;

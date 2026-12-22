@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -53,6 +54,16 @@ export async function respondToOfferAction(
 }
 
 
+function parseViewing(raw: string): unknown {
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+const reviewedViewing = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  status: z.enum(["BOOKED","WAITLISTED"]),
+  version: z.number().int().nonnegative(),
+}).strict();
+
 export async function withdrawApplicationAction(
   _prev: OfferFormState,
   formData: FormData
@@ -66,8 +77,25 @@ export async function withdrawApplicationAction(
     return { status: "error", message: "Ansökan saknas." };
   }
 
+  const operation = z.uuid().safeParse(formData.get("operationId"));
+  if (!operation.success) return { status: "error", message: "Öppna ansökan igen och bekräfta återkallelsen." };
+  const decisions: Parameters<typeof withdrawRentalApplication>[3] = [];
+  for (const raw of formData.getAll("viewing")) {
+    const meta = reviewedViewing.safeParse(typeof raw === "string" ? parseViewing(raw) : null);
+    if (!meta.success) return { status: "error", message: "Ladda om ansökan och granska visningarna igen." };
+    const choices = formData.getAll(`choice-${meta.data.id}`);
+    const value = z.enum(["keep","cancel"]).safeParse(choices[0]);
+    if (choices.length !== 1 || !value.success) return { status: "error", message: "Välj om du vill behålla eller lämna varje plats." };
+    decisions.push({ ...meta.data, choice: value.data });
+  }
+
   try {
-    await withdrawRentalApplication(applicationId, user.personId);
+    await withdrawRentalApplication(applicationId, user.personId, operation.data, decisions);
+    revalidatePath("/mina-sidor/visningar");
+    revalidatePath("/mina-sidor");
+    revalidatePath("/annons/[slug]", "page");
+    revalidatePath("/admin/visningar");
+    revalidatePath("/admin/ansokningar", "layout");
     revalidatePath("/mina-sidor/ansokningar");
     revalidatePath(`/mina-sidor/ansokningar/${applicationId}`);
     return { status: "success", message: "Din ansökan har återkallats." };

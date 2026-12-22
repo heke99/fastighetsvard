@@ -164,7 +164,7 @@ export async function recordMoveOutStepAction(_previous: AdminFormState, form: F
 export async function scheduleMoveOutInspectionAction(_previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   try {
     await requireStaff();
-    await requirePermission("contracts", "update");
+    await requirePermission(form.get("assigned") === "1" ? "inspections" : "contracts", "update");
     const values = z.object({
       terminationId: z.string().min(1).max(100),
       version: z.coerce.number().int().min(0),
@@ -192,6 +192,7 @@ export async function scheduleMoveOutInspectionAction(_previous: AdminFormState,
     if (error || data?.terminationId !== input.terminationId || data.type !== input.type || typeof data.version !== "number") {
       return { status: "error", message: "Bokningen kunde inte bekräftas. Kontrollera om ändringen sparats." };
     }
+    revalidatePath("/admin/besiktningar");
     revalidatePath("/admin/uppsagningar");
     revalidatePath("/mina-sidor/avtal", "layout");
     return { status: "success", data: { nextOperationId: crypto.randomUUID() }, message: input.intent === "cancel" ? "Besiktningen är avbokad." : "Besiktningstiden är sparad." };

@@ -18,7 +18,7 @@ export function ImportResultTable({ results }: { results: ImportRowResult[] }) {
 
 async function recover(previous: AdminFormState, form: FormData): Promise<AdminFormState> {
   try { return await runImportAction(previous, form); }
-  catch { return { status: "error", message: "Svaret kunde inte bekräftas. Fortsätt för att hämta det sparade resultatet och återuppta importen.", data: previous.data }; }
+  catch { return { status: "error", message: "Svaret kunde inte bekräftas. Öppna det sparade resultatet för att kontrollera status innan du försöker igen.", data: previous.data }; }
 }
 
 export function CorrectionFiles({csv, results, label}: {csv: string; results: ImportRowResult[]; label: string}) {
@@ -46,7 +46,7 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
   } satisfies AdminFormState);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [confirmation,setConfirmation] = useState<"stop" | "delete_source" | null>(null);
   const [automatic, setAutomatic] = useState(autoStart);
   const job = state.data?.job as TenantImportProgress ?? initialJob;
 
@@ -55,11 +55,12 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
     form.set("jobId", job.id);
     form.set("expectedOffset", String(job.processedRows));
     form.set("command", operation);
+    if (operation === "resume" && job.pausedAt) form.set("pausedAt",job.pausedAt);
     startTransition(() => dispatch(form));
   }
 
   useEffect(() => {
-    if (!hydrated || !automatic || pending || job.complete || state.status === "error") return;
+    if (!hydrated || !automatic || pending || job.complete || job.pausedAt || state.status === "error") return;
     const timer = window.setTimeout(() => {
       const form = new FormData();
       form.set("jobId", job.id);
@@ -67,7 +68,7 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
       startTransition(() => dispatch(form));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [hydrated, automatic, pending, job.id, job.processedRows, job.complete, state.status, dispatch]);
+  }, [hydrated, automatic, pending, job.id, job.processedRows, job.complete, job.pausedAt, state.status, dispatch]);
 
   return <section className="card space-y-4 p-5" aria-label="Importens förlopp" data-import-progress-hydrated={hydrated ? "true" : "false"} aria-busy={pending}>
     <h2 className="text-lg font-semibold">Importens förlopp</h2>
@@ -76,17 +77,33 @@ export function ImportJobProgress({ initialJob, autoStart = false, sourceCsv = "
     {state.status === "error" && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">{state.message}</p>}
     <ImportResultTable results={job.rowResults} />
     <div className="flex flex-wrap gap-3">
-      {!job.complete && !confirmEnd && (!automatic || state.status === "error") && <button type="button" disabled={!hydrated || pending} className="btn-primary" onClick={() => { setAutomatic(true); command(); }}>Fortsätt importen</button>}
-      {!job.complete && automatic && state.status !== "error" && <button type="button" className="btn-secondary" onClick={() => setAutomatic(false)}>Pausa efter pågående del</button>}
-      {!job.complete && <button type="button" disabled={!hydrated || pending} className="btn-secondary" onClick={() => { setAutomatic(false); setConfirmEnd(true); }}>Avsluta och radera underlaget</button>}
-      {!job.complete && confirmEnd && <div className="w-full space-y-2">
-        <p role="status">{job.successRows} skapade avtal finns kvar. {job.totalRows-job.processedRows} obehandlade rader tas bort. Du kan inte fortsätta efter radering.</p>
-        <button type="button" disabled={pending} className="btn-secondary" onClick={() => { setConfirmEnd(false); command("cancel"); }}>Bekräfta radering av underlaget</button>
-        <button type="button" disabled={pending} className="btn-secondary" onClick={() => setConfirmEnd(false)}>Behåll pausad</button>
+      {!job.complete && !confirmation && (!automatic || job.pausedAt || state.status === "error") &&
+        <button type="button" disabled={!hydrated || pending} className="btn-primary" onClick={() => {
+          setAutomatic(true);
+          command(job.pausedAt ? "resume" : "batch");
+        }}>Fortsätt importen</button>}
+      {!job.complete && !job.pausedAt && !confirmation &&
+        <button type="button" disabled={!hydrated} className="btn-secondary" onClick={() => {
+          setAutomatic(false);
+          command("pause");
+        }}>Pausa efter pågående del</button>}
+      {!job.complete && !confirmation && <button type="button" disabled={!hydrated || pending} className="btn-secondary"
+        onClick={() => { setAutomatic(false); setConfirmation("stop"); }}>Avsluta importen</button>}
+      {job.complete && job.retainedUntil && !confirmation &&
+        <button type="button" disabled={!hydrated || pending} className="btn-secondary" onClick={() => setConfirmation("delete_source")}>Radera källunderlaget</button>}
+      {confirmation && <div className="w-full space-y-2">
+        <p role="status">{job.successRows} skapade rader finns kvar. {job.totalRows-job.processedRows} rader är obehandlade.
+          {confirmation === "stop" ? " Jobbet kan inte återupptas efter avslut. Underlaget raderas separat eller vid den ursprungliga tidsgränsen." :
+            " Källunderlaget raderas permanent. Sparade avtal och radkvittenser påverkas inte."}</p>
+        <button type="button" disabled={pending} className="btn-secondary" onClick={() => {
+          command(confirmation);
+          setConfirmation(null);
+        }}>{confirmation === "stop" ? "Bekräfta avslut" : "Bekräfta radering av underlaget"}</button>
+        <button type="button" disabled={pending} className="btn-secondary" onClick={() => setConfirmation(null)}>Tillbaka</button>
       </div>}
       {sourceCsv && job.errorRows > 0 && <CorrectionFiles csv={sourceCsv} results={job.rowResults} label="Ladda ner felrapport" />}
       <a className="btn-secondary" href={`/admin/hyresgaster/import?jobb=${encodeURIComponent(job.id)}`}>Visa sparat resultat</a>
     </div>
-    {!job.complete && <p className="text-sm text-stone-600">Du kan lämna sidan och fortsätta från importloggen. Källunderlaget sparas i högst sju dagar och raderas när importen avslutas. Redan skapade avtal finns kvar.</p>}
+    {!job.complete && <p className="text-sm text-stone-600">Du kan lämna sidan och fortsätta från importloggen. Källunderlaget sparas i högst sju dagar och raderas automatiskt efter slutförd import. Paus förlänger inte tidsgränsen. Redan skapade avtal finns kvar.</p>}
   </section>;
 }

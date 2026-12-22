@@ -31,3 +31,18 @@ export function trialSelection(current: string[], ids: string[], include: boolea
   }
   return [...selected];
 }
+
+export type TrialSummary = {
+  id: string; paused: boolean; claimed: number; pending: number; processing: number;
+  delivered: number; skipped: number; permanent: number; bounced: number; unknown: number; ageSeconds: number;
+};
+export type TrialControl = "status" | "pause" | "resume" | "delivered" | "temporary" | "permanent" | "bounced" | "unknown";
+
+export type TrialReceipt = {
+  id: string;
+  personId: string;
+  channel: "email" | "portal";
+  status: string;
+  attempts: number;
+  history: { event: string; time: string; providerId?: string }[];
+};

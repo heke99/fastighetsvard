@@ -54,6 +54,8 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   }
 
   const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person, meddelandesida, historiksida, lage, anteckningssida, olasta, frist } = await searchParams;
+  const ownsFollowUp = user.roleSlugs.includes("property-manager") && hasPermission(user.permissions, "maintenance", "update");
+  if (filter === "follow_up" && !ownsFollowUp) notFound();
   const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
   const unreadOnly = olasta === "1";
   const dueFilter = parseMaintenanceDueFilter(frist);
@@ -110,10 +112,11 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
       {!detailId && <>
       <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
-        {([{ value: "open", label: "Öppna" }, { value: "follow_up", label: "Begärd återöppning" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
+        {([{ value: "open", label: "Öppna" }, { value: "follow_up", label: "Begärd återöppning" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).filter(item => item.value !== "follow_up" || ownsFollowUp).map(item => (
           <a key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value, lage: "" })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</a>
         ))}
       </nav>
+      {status === "follow_up" && <p className="text-sm text-stone-700">Förvaltaren ansvarar för dessa begäranden. Läs den boendes svar och återöppna ärendet för fortsatt handläggning. En läsmarkering tar inte bort uppgiften.</p>}
       <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         <input type="hidden" name="status" value={status} />{propertyId && !propertyChoices.length && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärende, adress eller hyresgäst</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
@@ -186,8 +189,8 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
               {r.guest && canUpdate && !r.workOrders.length && !["CLOSED", "REJECTED"].includes(r.status) && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4"><h3 className="font-semibold">Koppla eller verifiera gästärendet</h3><ActionForm action={resolveGuestLocation} submitLabel="Spara koppling"><input type="hidden" name="requestId" value={r.id}/><input type="hidden" name="expectedUpdatedAt" value={r.updatedAt}/><GuestLocationFields requestId={r.id} guestAddress={r.guest.address} guestCity={r.guest.city} initialProperty={r.propertyId ? { id: r.propertyId, label: [r.property?.name, r.property?.address, r.property?.city].filter(Boolean).join(" · ") || "Tidigare vald fastighet" } : null} initialUnit={r.unitId ? { id: r.unitId, label: [r.unit?.address, r.unit?.city, r.unit?.apartmentNumber || r.unit?.unitNumber].filter(Boolean).join(" · ") || "Tidigare valt objekt" } : null} commonArea={Boolean(r.guest.commonArea)} requestedKey={Boolean(r.guest.requestedMasterKey)} verifiedKey={Boolean(r.masterKeyAllowed)}/></ActionForm></section>}
               <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`due-heading-${r.id}`}><h3 id={`due-heading-${r.id}`} className="font-semibold">Servicefrist</h3>{canUpdate ? <MaintenanceServiceDueForm requestId={r.id} dueDate={r.serviceDueDate ?? null} dueState={r.serviceDueState} version={r.serviceDueVersion ?? 0} closed={r.status === "CLOSED" || r.status === "REJECTED"} /> : <p className={`text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-700"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p>}</section>
 
-              {r.followUpRequestedAt && <p className="mt-4 rounded-lg bg-amber-50 p-3">Den boende begärde återöppning {formatViewingDateTime(r.followUpRequestedAt)}. Begäran ligger kvar tills ärendet återöppnas.</p>}
-              {canUpdate && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
+              {r.followUpRequestedAt && <p className="mt-4 rounded-lg bg-amber-50 p-3">Den boende begärde återöppning {formatViewingDateTime(r.followUpRequestedAt)}. Förvaltaren ansvarar för att återöppna ärendet.</p>}
+              {canUpdate && (!r.followUpRequestedAt || ownsFollowUp) && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
 
               <details className="mt-3" open>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">

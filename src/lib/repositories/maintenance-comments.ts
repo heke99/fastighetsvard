@@ -21,6 +21,7 @@ export async function addSharedMaintenanceReply(input: {
     p_operation_id: input.operationId,
     ...(input.requestFollowUp ? { p_request_follow_up: true } : {}),
   });
+  if (error?.message.includes("maintenance_follow_up_unstaffed")) throw new Error("Det saknas en ansvarig förvaltare. Din begäran har inte skickats. Kontakta oss direkt.");
   if (error?.message.includes("maintenance_request_open")) throw new Error("Ärendet är redan öppet. Ladda om för att se aktuell status.");
   if (error) throw new Error(error.message.includes("maintenance_request_not_found")
     ? "Felanmälan hittades inte."

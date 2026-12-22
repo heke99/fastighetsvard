@@ -346,8 +346,25 @@ RESET ROLE;
 -- K100. These cases are extra fixtures inside the same rollback boundary.
 UPDATE public."MaintenanceRequest" SET "personId"=current_setting('ux.staff_state.prefix')||'-resident'
   WHERE id IN (current_setting('ux.staff_state.prefix')||'-due-closed', current_setting('ux.staff_state.prefix')||'-due-rejected');
+-- A property-only assignment never confers organization-wide maintenance rights.
+INSERT INTO public."UserRole" ("userId","roleId","propertyId")
+  SELECT current_setting('ux.staff_state.prefix')||'-b',id,current_setting('ux.staff_state.prefix')||'-property'
+  FROM public."Role" WHERE slug='property-manager' AND "organizationId" IS NULL AND "isSystem";
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true),set_config('request.jwt.claims','{"role":"service_role"}',true);
+DO $unstaffed$
+DECLARE prefix text := current_setting('ux.staff_state.prefix');
+BEGIN
+  PERFORM pg_temp.expect_staff_state_error(format('SELECT public.add_shared_maintenance_reply_once(%L,%L,%L,%L,%L,%L,%L,true)',
+    prefix,prefix||'-due-closed',prefix||'-tenant',prefix||'-resident','Fixture','No manager',gen_random_uuid()::text),'PT409');
+  IF EXISTS(SELECT 1 FROM public."MaintenanceComment" WHERE "requestId"=prefix||'-due-closed') THEN RAISE EXCEPTION 'partial_unstaffed_request'; END IF;
+END;
+$unstaffed$;
+RESET ROLE;
+INSERT INTO public."UserRole" ("userId","roleId")
+  SELECT current_setting('ux.staff_state.prefix')||'-a',id
+  FROM public."Role" WHERE slug='property-manager' AND "organizationId" IS NULL AND "isSystem";
+SET LOCAL ROLE service_role;
 DO $follow_up$
 DECLARE
   prefix text := current_setting('ux.staff_state.prefix');
@@ -373,6 +390,8 @@ END;
 $follow_up$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
+SELECT pg_temp.staff_state_sign_in('b');
+SELECT pg_temp.expect_staff_state_error('SELECT public.current_staff_maintenance_queue(''{"status":"follow_up"}'')','42501');
 SELECT pg_temp.staff_state_sign_in('a');
 DO $queue$
 DECLARE
@@ -385,8 +404,19 @@ BEGIN
 END;
 $queue$;
 RESET ROLE;
-UPDATE public."MaintenanceRequest" SET status='REOPENED' WHERE id=current_setting('ux.staff_state.prefix')||'-due-closed';
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true),set_config('request.jwt.claims','{"role":"service_role"}',true);
+DO $ownership$
+DECLARE prefix text := current_setting('ux.staff_state.prefix');
+BEGIN
+  PERFORM pg_temp.expect_staff_state_error(format('SELECT public.change_maintenance_status(%L,%L,''CLOSED'',''REOPENED'',''Review'',%L,true)',
+    prefix,prefix||'-due-closed',prefix||'-b'),'42501');
+  PERFORM public.change_maintenance_status(prefix,prefix||'-due-closed','CLOSED','REOPENED','Review',prefix||'-a',true);
+END;
+$ownership$;
+RESET ROLE;
 SET LOCAL ROLE authenticated;
+SELECT pg_temp.staff_state_sign_in('a');
 DO $handled$
 BEGIN
   IF public.current_staff_maintenance_queue('{"status":"follow_up"}')->>'total' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'stale_follow_up'; END IF;

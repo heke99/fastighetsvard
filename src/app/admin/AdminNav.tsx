@@ -49,6 +49,7 @@ const groups: { title: string; items: NavItem[] }[] = [
   {
     title: "Förvaltning",
     items: [
+      { href: "/admin/besiktningar", label: "Mina besiktningar", permission: { resource: "inspections", action: "read" } },
       { href: "/admin/felanmalan", label: "Felanmälningar", permission: { resource: "maintenance", action: "read" } },
       { href: "/admin/arbetsorder", label: "Arbetsorder", permission: { resource: "workorders", action: "read" } },
       { href: "/admin/meddelanden", label: "Meddelanden", permission: { resource: "messages", action: "read" } },

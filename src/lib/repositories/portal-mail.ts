@@ -1,13 +1,14 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const PORTAL_MAIL_KINDS = [
-  "application_received", "application_supplement_requested", "offer_sent",
+  "application_received", "application_supplement_requested", "offer_sent", "offer_withdrawn",
   "contract_sent", "maintenance_reply", "viewing_waitlist_promoted",
   "message_received", "viewing_booked", "viewing_waitlisted", "viewing_cancelled", "viewing_updated",
 ] as const;
 export type PortalMailKind = typeof PORTAL_MAIL_KINDS[number];
-export type PortalMailDeliveryKind = PortalMailKind | "notification_received";
+export type PortalMailDeliveryKind = Exclude<PortalMailKind, "offer_withdrawn"> | "notification_received";
 
 export interface PortalMailJob {
   id: string;
@@ -15,7 +16,7 @@ export interface PortalMailJob {
   aggregateId: string;
   eventType: "portal.mail.notification" | "portal.mail.message" | "portal.mail.viewing";
   attemptCount: number;
-  payload: { kind: PortalMailKind; personId: string; bookingStatus?: string; firstAttemptAt?: string; frozenEmail?: string; providerId?: string };
+  payload: { kind: PortalMailKind; personId: string; bookingStatus?: string; firstAttemptAt?: string; frozenEmail?: string; providerId?: string; originalJobId?: string; offerMailbox?: string };
 }
 
 /** Source IDs remain authoritative; caller-provided text/URLs never become email. */
@@ -25,25 +26,58 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
   const personId = job.payload?.personId;
   if (!PORTAL_MAIL_KINDS.includes(kind) || !personId) throw new Error("portal_mail_payload_invalid");
   let path: string;
-  let deliveryKind: PortalMailDeliveryKind = kind;
+  let deliveryKind: PortalMailDeliveryKind = kind === "offer_withdrawn" ? "notification_received" : kind;
+  let originalMailbox: { jobId: string; digest: string } | undefined;
   let optionalMessage = false;
   let staffBatch = false;
   if (job.eventType === "portal.mail.notification") {
     const { data, error } = await admin.from("Notification")
-      .select("id,eventType,personId,relatedEntityType,relatedEntityId")
+      .select("id,eventType,personId,relatedEntityType,relatedEntityId,offerId")
       .eq("organizationId", job.organizationId).eq("id", job.aggregateId).eq("personId", personId).maybeSingle();
     if (error) throw new Error("portal_mail_source_unavailable");
     if (!data || data.eventType !== kind) return null;
     const paths: Partial<Record<PortalMailKind, string>> = {
       application_received: "/mina-sidor/ansokningar", application_supplement_requested: "/mina-sidor/ansokningar",
-      offer_sent: "/mina-sidor/ansokningar", contract_sent: "/mina-sidor/avtal",
+      offer_sent: "/mina-sidor/ansokningar", offer_withdrawn: "/mina-sidor/ansokningar", contract_sent: "/mina-sidor/avtal",
       maintenance_reply: "/mina-sidor/felanmalan", viewing_waitlist_promoted: "/mina-sidor/visningar",
       viewing_updated: "/mina-sidor/visningar",
     };
     const destination = paths[kind];
     if (!destination) return null;
     path = destination;
-    // These canonical notifications do not carry a stable action source ID.
+    if (kind === "offer_withdrawn" && process.env.FADDEBO_OFFER_WITHDRAWAL_MAIL_ENABLED !== "true") return null;
+    if (kind === "offer_withdrawn" || (kind === "offer_sent" && (data.offerId || data.relatedEntityType === "application"))) {
+      if (!data.offerId || data.relatedEntityType !== "application" || !data.relatedEntityId) return null;
+      const offer = await admin.from("Offer").select("id,status,expiresAt")
+        .eq("organizationId", job.organizationId).eq("personId", personId)
+        .eq("id", data.offerId).eq("applicationId", data.relatedEntityId).maybeSingle();
+      if (offer.error) throw new Error("portal_mail_source_unavailable");
+      if (kind === "offer_sent") {
+        if (offer.data?.status !== "SENT") return null;
+        const value = offer.data.expiresAt;
+        const expiry = Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : value + "Z");
+        if (!Number.isFinite(expiry) || expiry <= Date.now()) return null;
+      } else {
+        const originalId = job.payload.originalJobId;
+        if (offer.data?.status !== "WITHDRAWN" || !originalId) return null;
+        const original = await admin.from("OutboxEvent").select("aggregateId,payload")
+          .eq("organizationId", job.organizationId).eq("id", originalId)
+          .eq("eventType", "portal.mail.notification").eq("status", "COMPLETED").maybeSingle();
+        if (original.error) throw new Error("portal_mail_source_unavailable");
+        const proof = original.data?.payload;
+        if (proof?.personId !== personId || proof?.kind !== "offer_sent" || proof?.deliveryOutcome !== "sent"
+          || proof?.providerStatus !== "delivered" || !proof?.providerEvents?.delivered || !proof?.offerMailbox) return null;
+        const notice = await admin.from("Notification").select("id")
+          .eq("organizationId", job.organizationId).eq("personId", personId).eq("id", original.data!.aggregateId)
+          .eq("eventType", "offer_sent").eq("offerId", data.offerId)
+          .eq("relatedEntityType", "application").eq("relatedEntityId", data.relatedEntityId).maybeSingle();
+        if (notice.error) throw new Error("portal_mail_source_unavailable");
+        if (!notice.data) return null;
+        originalMailbox = { jobId: originalId, digest: proof.offerMailbox };
+      }
+      path += `/${encodeURIComponent(data.relatedEntityId)}`;
+    }
+    // Older notifications do not carry a stable action source ID.
     // A delayed queue must not claim an offer, signature, supplement or viewing
     // is still pending, or infer it from another current record for this person.
     if (["application_supplement_requested", "offer_sent", "contract_sent", "viewing_waitlist_promoted"].includes(kind)) {
@@ -105,6 +139,7 @@ export async function getPortalMailContext(job: PortalMailJob): Promise<{ email:
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || person.data?.gdprAnonymizedAt
     || (staffBatch && person.data?.protectedIdentity !== false)
     || (optionalMessage && !person.data?.optionalNotificationsEnabled)) return null;
+  if (originalMailbox && originalMailbox.digest !== createHash("sha256").update(originalMailbox.jobId + ":" + email).digest("hex")) return null;
   const account = await admin.from("User").select("id,email,emailVerifiedAt")
     .eq("organizationId", job.organizationId).eq("personId", personId).eq("isActive", true)
     .eq("email", email).not("emailVerifiedAt", "is", null).maybeSingle();

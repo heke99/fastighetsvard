@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { filterTrial, trialSelection, type TrialDraft, type TrialPerson } from "@/lib/mail-trial";
 import { simulateTrial } from "./actions";
 
-export function MailTrialForm({ rows, person }: { rows: TrialPerson[]; person: string | null }) {
+export function MailTrialForm({ rows, person, queueEnabled }: { queueEnabled: boolean; rows: TrialPerson[]; person: string | null }) {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -32,9 +33,9 @@ export function MailTrialForm({ rows, person }: { rows: TrialPerson[]; person: s
     setIds(trialSelection(ids, people.map(row => row.id), include));
     setResult(undefined);
   }
-  async function review(snapshot: string | null) {
+  async function review(snapshot: string | null, persist = false) {
     setBusy(true);
-    try { setResult(await simulateTrial({ person, ids, search, filter, draft, snapshot })); }
+    try { setResult(await simulateTrial({ person, ids, search, filter, draft, snapshot, persist })); }
     catch { setResult(null); }
     finally { setBusy(false); }
   }
@@ -74,6 +75,9 @@ export function MailTrialForm({ rows, person }: { rows: TrialPerson[]; person: s
       <p>{ids.length} personer · {result.email} enskilda mejl · {result.portal} portalmeddelanden</p>
       <p>{result.optedOut} bortval · {result.shared} delade adresser undantagna · {result.missingAccount} utan aktivt portalkonto för vald kanal</p>
       {!result.confirmed && result.email + result.portal > 0 && <button className="btn-primary" onClick={() => review(result.snapshot)}>Bekräfta simulering</button>}
+      {result.confirmed && queueEnabled && (result.queueId
+        ? <Link className="btn-primary" href={"/admin/meddelanden/prov?" + new URLSearchParams({ jobb: result.queueId, ...(person ? { person } : {}) })}>Öppna provkön</Link>
+        : <button className="btn-secondary" onClick={() => review(result.snapshot, true)}>Spara provet i separat testkö</button>)}
     </section>}
   </fieldset>;
 }

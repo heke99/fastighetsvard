@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getAppUrl } from "@/lib/app-url";
 import { cleanEnvValue } from "@/lib/env-value";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
@@ -46,6 +46,9 @@ export async function deliverPortalMail(job: PortalMailJob, workerId: string): P
     .select("id").maybeSingle();
   if (renewed.error || !renewed.data) throw new Error("portal_mail_lease_lost");
   job.payload.providerId = await sendEmail({ ...email, requireProvider: true });
+  if (job.payload.kind === "offer_sent") {
+    job.payload.offerMailbox = createHash("sha256").update(job.id + ":" + context.email).digest("hex");
+  }
   return "sent";
 }
 
@@ -86,6 +89,8 @@ export async function processPortalMailQueue() {
       status, lastError,
       ...(status === "COMPLETED" ? { payload: { kind: job.payload.kind, personId: job.payload.personId,
         firstAttemptAt: job.payload.firstAttemptAt ?? null, deliveryOutcome: outcome,
+        ...(job.payload.offerMailbox ? { offerMailbox: job.payload.offerMailbox } : {}),
+        ...(job.payload.originalJobId ? { originalJobId: job.payload.originalJobId } : {}),
         ...(job.payload.providerId ? { providerId: job.payload.providerId, providerStatus: "accepted" } : {}) } } : {}),
       claimedAt: null, claimedBy: null, leaseExpiresAt: null,
       completedAt: status === "COMPLETED" ? new Date().toISOString() : null,

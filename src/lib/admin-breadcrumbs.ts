@@ -1,4 +1,5 @@
 const names: Record<string, string> = {
+  besiktningar: "Mina besiktningar",
   intresseanmalningar: "Intresseanmälningar", omflyttningar: "Interna omflyttningar",
   fastigheter: "Fastigheter", objekt: "Objekt", annonser: "Annonser", hyresgaster: "Hyresgäster och personer",
   ansokningar: "Ansökningar", visningar: "Visningar", avtal: "Avtal", uppsagningar: "Uppsägningar", fakturor: "Fakturor",

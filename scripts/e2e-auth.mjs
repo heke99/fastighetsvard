@@ -1082,6 +1082,19 @@ async function verifyRoleWorkspaces() {
           await page.getByRole("searchbox", { name: "Sök annons", exact: true }).waitFor();
           assert.equal(await page.getByRole("link", { name: "Ny annons", exact: true }).count(), editors.includes(slug) ? 1 : 0, slug);
         }
+        if (slug === "sales-manager" || slug === "leasing-agent") {
+          const menu = page.getByRole("navigation", { name: "Adminmeny", exact: true });
+          const applications = menu.locator('a[href="/admin/ansokningar"]');
+          assert.equal(await applications.count(), slug === "leasing-agent" ? 1 : 0, slug + " applications");
+          await menu.getByRole("link", { name: "Visningar", exact: true }).click();
+          await page.getByRole("heading", { name: "Visningar och deltagare", exact: true }).waitFor();
+          const handoff = page.getByRole("heading", { name: "Lämna över till en uthyrare", exact: true });
+          assert.equal(await handoff.count(), slug === "sales-manager" ? 1 : 0, slug + " offer handoff");
+          if (slug === "leasing-agent") {
+            await applications.click();
+            await page.getByRole("heading", { name: "Ansökningar", exact: true }).waitFor();
+          }
+        }
         console.log("Role workspace passed", slug);
       } finally {
         runFixtureSql(`DELETE FROM public."UserRole" WHERE id=${quoteSql(assignment)} AND "userId"=${userId}`);

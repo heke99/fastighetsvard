@@ -12,6 +12,7 @@ const paths: Record<string, string> = {
   omflyttningar: "M3 7H21L17 3 M21 17H3L7 21",
   uppsagningar: "M5 3H19V21H5Z M9 9L15 15 M9 15L15 9",
   fakturor: "M5 21V3H19V21L15 18L12 21L9 18Z M9 8H15 M9 12H13",
+  besiktningar: "M8 5H4V21H20V5H16 M8 3H16V7H8Z M8 14L11 17L16 11",
   felanmalan: "M2 21L12 3L22 21Z M12 10V14 M12 17V18",
   arbetsorder: "M3 8H21V21H3Z M8 8V4H16V8 M3 13H21 M12 12V15",
   meddelanden: "M3 5H21V19H3Z M3 5L12 13L21 5",

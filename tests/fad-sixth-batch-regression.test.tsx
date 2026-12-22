@@ -56,7 +56,7 @@ it("FAD-077: portal invitation is tied to an existing active supplier and accoun
   expect(page).toContain("action={addSupplierPortalAccountAction}");
 });
 it("FAD-084: withdrawal binds exact application ID and explicitly confirms the operation",()=>{
-  const html=render(React.createElement(WithdrawApplicationForm,{applicationId:"application-a"}));
+  const html=render(React.createElement(WithdrawApplicationForm,{applicationId:"application-a",initialOperationId:"911ca320-2eb8-44c1-8c56-b09e0fc27411"}));
   expect(html).toContain('name="applicationId" value="application-a"');expect(html).toContain("Bekräfta återkallelse");
 });
 it("FAD-089: subtracts cents exactly across fractional values",()=>{

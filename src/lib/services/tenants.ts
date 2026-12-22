@@ -312,7 +312,7 @@ export async function runTenantImport(
   });
   // Do not silently advance after a lost initial response: the existing durable
   // offset is returned first, and the next confirmed request continues from it.
-  const job = prepared.processedRows > 0 || prepared.complete ? prepared : await tenantImportJobCommand({
+  const job = prepared.processedRows > 0 || prepared.complete || prepared.pausedAt ? prepared : await tenantImportJobCommand({
     organizationId, actorUserId, command: "batch", jobId: prepared.id, expectedOffset: 0,
   });
   return { job, results: job.rowResults };

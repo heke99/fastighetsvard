@@ -145,3 +145,15 @@ describe("Resend provider outcomes", () => {
     expect(mocks.write.mock.calls.at(-1)?.[0]).toMatchObject({ status, lastError: "email_delivery_" + failure });
   });
 });
+
+it("binds the original offer acknowledgement to its normalized mailbox without retaining the address", async () => {
+  const job = makeJob();
+  job.eventType = "portal.mail.notification";
+  job.payload.kind = "offer_sent";
+  mocks.claim.mockResolvedValue({ data: [job], error: null });
+  mocks.send.mockResolvedValueOnce("00000000-0000-4000-8000-000000000001");
+  await processPortalMailQueue();
+  const receipt = mocks.write.mock.calls.at(-1)?.[0].payload;
+  expect(receipt.offerMailbox).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(receipt)).not.toContain("recipient@example.invalid");
+});

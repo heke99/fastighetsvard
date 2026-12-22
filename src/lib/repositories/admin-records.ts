@@ -72,12 +72,14 @@ export async function listAdminApiKeys(organizationId: string) {
 export async function listAdminImportJobs(organizationId: string, importType: string, status: string, offset: number, limit: number) {
   let query = createAdminClient()
     .from("ImportJob")
-    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash,finishReason", { count: "exact" })
+    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash,finishReason,pausedAt", { count: "exact" })
     .eq("organizationId", organizationId)
     .eq("importType", importType);
-  if (status) query = query.eq("status", status);
-  // Running jobs retain a source deadline. Surface the soonest expiry first.
-  const { data, error, count } = await query.order("sourceExpiresAt", { ascending: true, nullsFirst: false })
+  if (status === "PAUSED") query = query.eq("status","RUNNING").not("pausedAt","is",null);
+  else if (status) query = query.eq("status", status);
+  // Running jobs have no finish date. Among them surface the soonest expiry first.
+  const { data, error, count } = await query.order("finishedAt",{ascending:false,nullsFirst:true})
+    .order("sourceExpiresAt", { ascending: true, nullsFirst: false })
     .order("createdAt", { ascending: false }).order("id").range(offset,offset+limit-1);
   if (error) fail("Importjobb", error);
   return { items: (data ?? []) as unknown as Row[], total: count ?? 0 };

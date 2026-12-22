@@ -44,5 +44,5 @@ export async function replyToMyMaintenanceAction(
   }
   revalidatePath(`/mina-sidor/felanmalan/${encodeURIComponent(requestId.data)}`);
   revalidatePath("/admin/felanmalan");
-  return { status: "success", message: requestFollowUp ? "Din begäran om återöppning har registrerats hos förvaltningen." : "Meddelandet skickades.", nextOperationId: randomUUID() };
+  return { status: "success", message: requestFollowUp ? "Din begäran om återöppning har registrerats i förvaltarens kö." : "Meddelandet skickades.", nextOperationId: randomUUID() };
 }
