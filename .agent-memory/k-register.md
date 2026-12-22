@@ -1,5 +1,7 @@
 # FaddeBo · K01–K128
 
+**Aktuell status** finns i [slutgranskningen av K01–K132](k-final-result.md) för 569d60e. Nedan följer tidigare underlag.
+
 [Leverans och avgränsningar](k-release.md) för 116c318 den 22 december 2026. Kod avser publicerad kod utan eget produktionsprov. SQL avser prov i produktionsdatabasen med isolerade data och återställd transaktion. Delprov saknar delar av hela användarresan. Simulering avser enbart testleveranser. CI avser GitHub, inte ett inloggat produktionsprov.
 
 | ID | Paket | Prioritet | Fynd | Lokalt | Staging | CI / PR | Produktion / tid |

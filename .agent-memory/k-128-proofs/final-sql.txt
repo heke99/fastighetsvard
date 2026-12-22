@@ -1,0 +1,47 @@
+Production, synthetic data, transaction rollback. Names refer to source files at 905394c or docs/k-128-production d2514cd.
+PASS supabase/tests/verify_admin_overdue_invoices.sql
+PASS supabase/tests/verify_application_offer_lifecycle.sql
+PASS supabase/tests/verify_contact_only_import.sql
+PASS supabase/tests/verify_delivery_history.sql
+PASS supabase/tests/verify_k66_offer_handoff.sql
+PASS supabase/tests/verify_k_contract_group.sql
+PASS supabase/tests/verify_k_cross_batch_identity.sql
+PASS supabase/tests/verify_k_customer_match.sql
+PASS supabase/tests/verify_k_customer_page.sql
+PASS supabase/tests/verify_k_import_page.sql
+PASS supabase/tests/verify_k_import_replay.sql
+PASS supabase/tests/verify_k_inspections.sql
+PASS supabase/tests/verify_k_portal_channel.sql
+PASS supabase/tests/verify_k_proof_catalog.sql
+PASS supabase/tests/verify_k_proof_inbox.sql
+PASS supabase/tests/verify_k_proof_move.sql
+PASS supabase/tests/verify_k_proof_offer.sql
+PASS supabase/tests/verify_k_property_match.sql
+PASS supabase/tests/verify_k_receipt_replay.sql
+PASS supabase/tests/verify_k_registration.sql
+PASS supabase/tests/verify_k_tenancy.sql
+PASS supabase/tests/verify_maintenance_search_and_paging.sql
+PASS supabase/tests/verify_maintenance_staff_state.sql
+PASS supabase/tests/verify_operational_property_scope.sql
+PASS supabase/tests/verify_portal_document_paging.sql
+PARTIAL supabase/tests/verify_reletting_confirmed_end.sql lines 1-113 only. Unscoped reconciliation excluded. Full suite passed locally.
+PASS supabase/tests/verify_report_workspace.sql
+PASS supabase/tests/verify_reviewed_import_decisions.sql
+PASS supabase/tests/verify_staff_communications.sql
+PASS supabase/tests/verify_tenant_import_identity.sql
+PASS supabase/tests/verify_viewing_and_move_workflow.sql
+PASS supabase/tests/verify_viewing_schedule_changes.sql
+PASS supabase/tests/verify_viewing_waitlist_reopen.sql
+PASS supabase/tests/verify_withdrawal_viewing_choices.sql
+PASS .agent-memory/k-128-proofs/csv.sql
+PASS .agent-memory/k-128-proofs/finance.sql
+PASS .agent-memory/k-128-proofs/inspection.sql
+PASS .agent-memory/k-128-proofs/interest.sql
+PASS .agent-memory/k-128-proofs/mail.sql
+PASS .agent-memory/k-128-proofs/queues.sql
+PASS .agent-memory/k-128-proofs/search_calendar.sql
+PASS .agent-memory/k-128-proofs/sync.sql
+PASS .agent-memory/k-128-proofs/verify_k_invitation_address.sql
+PASS .agent-memory/k-128-proofs/verify_k_mail_trial_selection.sql
+PARTIAL supabase/tests/verify_import_controls.sql through source_delete_failed (before global purge)
+PARTIAL supabase/tests/verify_mail_trial.sql through trial_wrote_live_rows (simulation only, excludes bulk)
