@@ -67,7 +67,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminNav permissions={user.permissions} propertyPermissions={user.propertyPermissions} roleSlugs={user.roleSlugs} counts={counts} />
         <main id="huvudinnehall" className="min-w-0 flex-1 bg-stone-50 p-4 sm:p-6">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-stone-500">{workspaceLabels[adminWorkspace(user.roleSlugs)]}</p>
-          <AdminBreadcrumbs/>
+          <AdminBreadcrumbs permissions={user.permissions} />
           {children}
         </main>
       </div>

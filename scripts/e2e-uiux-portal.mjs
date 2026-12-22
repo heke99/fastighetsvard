@@ -69,7 +69,7 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
       assert.equal(changed.smsAlerts, original.smsAlerts);
       assert.match(await page.locator('main').innerText(), /Boxholm/);
       assert.match(await page.locator('main').innerText(), /12[\s\u00a0]?000/);
-      assert.match(await page.locator('main').innerText(), /Automatiska e-postutskick är inte aktiverade/i);
+      assert.match(await page.locator('main').innerText(), /Sparade sökningar skickar inga automatiska mejl eller SMS/i);
       const replay = await context.request.patch('/api/auth/saved-searches', { data: { id, expectedUpdatedAt: stamp(renamed.updatedAt), name: changed.name, criteria: changed.criteria } });
       assert.equal(replay.status(), 200); assert.equal((await replay.json()).data.id, changed.id);
       const other = await session('otherTenant');

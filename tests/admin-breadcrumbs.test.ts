@@ -21,6 +21,16 @@ describe("canonical administration breadcrumb routes", () => {
     expect(adminBreadcrumbEntries("/admin/hyresgaster/ny")[2].href).toBe("/admin/hyresgaster/ny");
     expect(adminBreadcrumbEntries("/admin/hyresgaster/import")[2].label).toBe("Import");
   });
+  it("K92 uses the contact import route and only links to permitted parent pages", () => {
+    const path = "/admin/hyresgaster/import/kontakter";
+    const trail = (permissions: string[]) => adminBreadcrumbEntries(path, "", permissions).map(entry => entry.label);
+    expect(trail(["imports:contacts"])).toEqual(["Översikt", "Kontaktimport"]);
+    expect(trail(["persons:read", "imports:contacts"])).toEqual(["Översikt", "Hyresgäster och personer", "Kontaktimport"]);
+    expect(trail(["*"])).toEqual(["Översikt", "Hyresgäster och personer", "Import", "Kontaktimport"]);
+    expect(adminBreadcrumbEntries("/admin/meddelanden/leveranser").at(-1)?.label).toBe("Leveranshistorik för portalmejl");
+    expect(adminBreadcrumbEntries("/admin/meddelanden/prov").at(-1)?.label).toBe("Prova ett utskick");
+    expect(adminBreadcrumbEntries("/admin/hyresgaster/kontakter").at(-1)?.label).toBe("Personkort");
+  });
   it("labels copied drafts and removes only creation state from their back link", () => {
     const entries = adminBreadcrumbEntries("/admin/annonser", "vy=ny&kopiera=a&status=DRAFT&sida=2");
     expect(entries[1].href).toBe("/admin/annonser?status=DRAFT&sida=2");
