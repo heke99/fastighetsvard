@@ -40,6 +40,17 @@ För avtalsimport gör applikationen dubblettkontrollen före databasens delkör
 
 Dessa kontroller kompletterar tidigare underlag. Fördelningen mellan webbprov, databasdelprov och CI är oförändrad.
 
+## Simulerad kö och inbjudningshistorik utan inloggning
+
+[Aggregerade resultat](k-128-proofs/no-login-trials.json) från återställda transaktioner i testbolaget på 771b5d0. Inga anrop till Resend. Inga inloggningar, nya permanenta testposter eller ändringar av webbversionen.
+
+- K06, K10–K12, K15, K35, K124, K125 och K127. Kontaktimport skapade 24 syntetiska mottagare utan portalkonto. Återspelning gav samma grupp. Direkturvalet gav rätt person trots lika namn. Ändrad adress stoppade ett gammalt urval. Kön innehöll 23 valda personer. Under paus gick ingen att hämta. Efter återupptagning hämtades först 20 och sedan tre. Ett sent bortval respekterades. Tre tillfälliga fel följdes av tre återförsök. Föråldrade och dubbla kvittenser gav inga extra resultat. Totalt 22 simulerade leveranser och ett bortval. Testet flyttade tidsgränser på egna simulerade rader. Faktisk genomströmning har inte mätts.
+- K08, K09, K30, K31, K36 och K126. Databasen nekade testprofilen utan behörighet. Två aktuella boenden med olika fastighets- och byggnadspar stämde mellan personlista och mottagarurval. I en separat grupp om fem ändrades fyra mottagare efter att kön hämtats. Skyddad identitet, delad adress, bortval och ändrad adress ledde till fyra separata undantag utan leverantörs-ID. En oförändrad mottagare fick simulerad kvittens.
+- K07, K09, K11, K31, K33 och K126. Fjorton lokala tester godkändes. Ett använde det syntetiska produktionsurvalet med ordinarie filter och meddelandelogik. Ett ändrat meddelande krävde ny granskning. För 23 valda kontakter utan konto planerades 23 mejlkopior och inga portalkopior. Spärren för provutskick i produktion kvarstår.
+- K48 och K49. Inbjudning A följdes av upprepad begäran och bekräftelse för B. A återkallades först när B bekräftades. Två kvittenser, en gällande länk och en återkallad länk inom transaktionen. Efter återställning noll länkar, kvittenser, provköer och nya testkontakter.
+
+Proven stärker databasunderlaget. Inloggade webbflöden och extern leverans är fortsatt avgränsade.
+
 ## Samtliga fynd
 
 | ID | Prioritet | Fynd | Produktionsbevis | Avgränsning |
@@ -91,10 +102,10 @@ Dessa kontroller kompletterar tidigare underlag. Fördelningen mellan webbprov, 
 | K45 | Släppkrav | Bekräftat slutdatum ignoreras | [SQL-delprov](k-128-proofs/final-sql.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
 | K46 | Viktig | Framtida start ser signerad ut | [SQL-delprov](k-128-proofs/final-sql.txt) | Produktionsdatabas med återställning och lokalt webbprov. Sammanhängande webbprov i produktion återstår. |
 | K47 | Viktig | Äldre importjobb försvinner | [Riktat webbprov](k-128-proofs/retained-web.txt) | Elva pausade jobb. Återupptog jobb på sida två och läste om slutresultatet. Samtliga elva källor rensades. |
-| K48 | Viktig | Fel kvittens vid nytt försök | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
-| K49 | Viktig | Inaktuell inbjudningsstatus | [Webbdelprov](k-128-proofs/extended-web.txt) | Historiska länkar. Ingen aktiv inbjudan eller verklig leverans. |
+| K48 | Viktig | Fel kvittens vid nytt försök | [SQL-delprov](k-128-proofs/final-sql.txt) | Se respektive delprov. Inloggat webbprov med sparad historik återstår. |
+| K49 | Viktig | Inaktuell inbjudningsstatus | [Webbdelprov](k-128-proofs/extended-web.txt) | Historik i webbprov. Gällande och återkallad länk i återställd databastransaktion. Ingen extern leverans. |
 | K50 | Viktig | Motsägande kontostatus | [Riktat webbprov](k-128-proofs/extended-web.txt) | Riktad kontroll av fyndet. |
-| K51 | Viktig | Gammal bekräftelse vid mejlbyte | [SQL-delprov](k-128-proofs/final-sql.txt) | Kräver sparat import-, inbjudnings- eller identitetsflöde med revisionshistorik. |
+| K51 | Viktig | Gammal bekräftelse vid mejlbyte | [SQL-delprov](k-128-proofs/final-sql.txt) | Se respektive delprov. Inloggat webbprov med sparad historik återstår. |
 | K52 | Släppkrav | Villkor ändras i kön | [SQL-delprov](k-128-proofs/final-sql.txt) | Verklig leverans, ändrad kö eller extern händelse återstår. Endast simulering tillåten. |
 | K53 | Släppkrav | Kund-API och CSV ger olika identitet | [SQL-delprov](k-128-proofs/final-sql.txt) | Databasprov. Samma osäkra identitet krävde granskning både i upsert_external_customer och förhandsgranskning. Inloggat helhetsprov återstår. |
 | K54 | Släppkrav | Skyddade personer ger falskt tomt resultat | [Riktat webbprov](k-128-proofs/retained-web.txt) | Skyddad post visades efter slutförd navigering. Revisionsloggen bekräftade åtkomst. |

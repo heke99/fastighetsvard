@@ -1,0 +1,57 @@
+{
+  "main": "771b5d093dfa4c29ce085298dfd093d6f0f925d7",
+  "simulationOnly": true,
+  "rolledBack": true,
+  "queue": [
+    {
+      "simulated": 23,
+      "recipients": 23,
+      "simulated_success": 22,
+      "skipped": 1,
+      "retried": 3
+    }
+  ],
+  "changesAfterClaim": [
+    {
+      "status": "delivered",
+      "reason": "delivered",
+      "n": 1
+    },
+    {
+      "status": "skipped",
+      "reason": "address_shared",
+      "n": 1
+    },
+    {
+      "status": "skipped",
+      "reason": "not_eligible",
+      "n": 1
+    },
+    {
+      "status": "skipped",
+      "reason": "opted_out",
+      "n": 1
+    },
+    {
+      "status": "skipped",
+      "reason": "scope_changed",
+      "n": 1
+    }
+  ],
+  "invitationReplay": [
+    {
+      "invitations": 2,
+      "revoked": 1,
+      "current_links": 1
+    }
+  ],
+  "afterRollback": {
+    "trials": 0,
+    "newPeople": 0,
+    "sent": 0,
+    "pending": 0,
+    "invitations": 0,
+    "invitationReceipts": 0
+  },
+  "localTests": 14
+}
