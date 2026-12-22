@@ -36,6 +36,12 @@ Varje körning använde ett tillfälligt isolerat bolag, tio syntetiska inloggni
 
 Testgrenen qa/extended-132 återställdes till samma filträd som main i 808cb98. Inga nya driftfel rapporterades av Vercel. Inga importjobb, köhändelser som väntar eller permanent misslyckade utskick återstod. Antalet avslutade köhändelser var oförändrat på tio. Ingen belastningsmätning eller verklig leveranskontroll ingick.
 
+## Utökat gästprov för K74
+
+[Sex godkända prov av returadressen](k-128-proofs/guest-return.txt) på www.faddebo.se med skärmbredderna 375 och 1 280 pixlar. Chromium följde länkarna i sidans huvudinnehåll från /lediga-bostader, /lokaler och /lediga-objekt via inloggning, registrering, tillbaka till inloggning och vidare till glömt lösenord. Sökväg, ort och hyresgräns med decimaler bevarades i både URL och dolda formulärfält. Endast GET-anrop till webbplatsen tilläts. Inga formulär skickades.
+
+En separat läskontroll av produktionsfunktionen record_current_login visar att lyckad formulärinloggning också skapar en revisionspost kopplad till användaren. K74 kvarstår som delprov tills den sista omdirigeringen har kunnat verifieras med ett konto vars historik får bevaras. För K01 och K100 fanns inga revisionskvittenser för sparad kontaktimport respektive begärd återöppning vid kontrollen. Den ordinarie funktionen för köansvar gav minst en aktiv förvaltare i en organisation.
+
 ## Återstående begränsningar
 
 K01 och K100 skriver revisionsposter vid sparande eller inskick. AuditEvent tillåter varken radering eller uppdatering. Radering av kopplad användare kräver en uppdatering av den posten. Testkontots och bolagets fullständiga städning kan därför inte garanteras. Provutskick blockeras uttryckligen i produktion av trialAccess. Externa utskick är inte godkända. Databasdelproven och tidigare isolerade tester kvarstår som underlag för dessa delar.
