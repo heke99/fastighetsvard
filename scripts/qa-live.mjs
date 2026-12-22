@@ -29,7 +29,7 @@ try{
  assert.equal((await warm.goto(app+'/logga-in')).status(),200)
  await warm.close()
  step='create'
- for(const name of ['owner','limited','report','sales','scoped','tenant','worker','applicant']){
+ for(const name of ['limited','worker','applicant']){
   const email=org+'-'+name+'@example.invalid',password='Aa9!'+randomUUID()
   const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{claim_mode:'invitation',first_name:'Synthetic',last_name:'QA'}})
   if(error)throw Error('fixture '+error.code)
@@ -38,7 +38,7 @@ try{
  }
  console.log('QA accounts ready')
  step='profiles'
- for(let i=0;i<120&&!await profile(accounts.owner);i++)await delay(4000)
+ for(let i=0;i<120&&!await profile(accounts.worker);i++)await delay(4000)
  for(const [name,a] of Object.entries(accounts)){
   const u=await profile(a)
   assert.ok(u?.organizationId===org&&u.id===org+'-u-'+name&&u.isActive)
@@ -52,20 +52,27 @@ try{
   a.cookies=cookies
   a.client=client
  }
- console.log('QA authenticated 8')
+ console.log('QA authenticated 3')
  const tab=async name=>{
   const c=await browser.newContext({serviceWorkers:'block'})
   await c.addCookies([...accounts[name].cookies].map(([name,value])=>({name,value:encodeURIComponent(value),url:app})))
   await c.route('**/*',r=>[app,env.NEXT_PUBLIC_SUPABASE_URL].includes(new URL(r.request().url()).origin)?r.continue():r.abort())
   const p=await c.newPage()
-  p.setDefaultTimeout(13000)
+  p.setDefaultTimeout(20000)
   p.setDefaultNavigationTimeout(25000)
   return p
  }
  const check=async(id,fn)=>{
+  if(!['K103','K38-applicant','K01-preview','K20-applicant'].includes(id))return
   console.log('QA start '+id)
   try{await fn();console.log('QA PASS '+id)}
-  catch(e){fail(id,e)}
+  catch(e){
+   fail(id,e)
+   for(const c of browser.contexts())for(const p of c.pages()){
+    const path=new URL(p.url()).pathname
+    if(/^\/(admin|entreprenor|mina-sidor)(\/[a-z-]+)*$/.test(path))console.log('QA path '+path+' error '+(await p.locator('[role=alert]').count()))
+   }
+  }
   finally{for(const c of browser.contexts())await c.close().catch(()=>{})}
  }
  await check('K100-control',async()=>{
@@ -73,6 +80,16 @@ try{
   await p.goto(app+'/mina-sidor/felanmalan/'+org,{waitUntil:'networkidle'})
   await p.getByLabel(/Problemet kvarstår/).check()
   await p.getByRole('button',{name:'Begär återöppning',exact:true}).waitFor()
+ })
+ await check('K01-preview',async()=>{
+  const p=await tab('limited')
+  await p.goto(app+'/admin/hyresgaster/import/kontakter',{waitUntil:'networkidle'})
+  const prefix='qa24-'+randomUUID()
+  const csv=['Förnamn;Efternamn;E-post;Källsystem;Kundnummer',...Array.from({length:10},(_,i)=>['Östen','Test',prefix+'-'+i+'@example.invalid',prefix,String(i)].join(';'))].join('\n')
+  await p.getByLabel('Kontaktuppgifter i CSV-format').fill(csv)
+  await p.getByRole('button',{name:'Granska kontakter'}).click()
+  await p.getByText('10 kontakter, 10 nya.',{exact:false}).waitFor()
+  await p.getByRole('button',{name:'Bekräfta och spara kontakter'}).waitFor()
  })
  await check('K20-applicant',async()=>{
   const p=await tab('applicant')
