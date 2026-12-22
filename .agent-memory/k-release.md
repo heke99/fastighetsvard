@@ -4,7 +4,21 @@
 
 119 ursprungliga fynd i 23 paket och nio följdfynd har kodändringar eller korrigerade kontroller med lokala prov. De 17 tidigare ofullständiga punkterna finns beskrivna under PR 112. Kontaktimportens aktivering och prov av inloggade flöden är fortfarande öppna. Följdfyndet K128 rättar brödsmulorna för kontaktimport och utskick. Ansvarig för denna verifiering är Codex.
 
-## Komplettering efter PR 113
+## Senaste omprov utan inloggning den 22 december 2026
+
+Fördelningen i registret är 100 fynd med SQL-delprov, två publika gästprov, en CI-kontroll och 25 fynd utan eget produktionsprov. Ingen ny inloggad användarresa har slutverifierats. Samtliga 37 från föregående omgång behöver ytterligare kontroll för att bekräfta hela flödet. De 12 nya delproven beskriver enbart följande delar.
+
+- K24, K26, K28 och K61. [Lokal CSV-körning](k-128-proofs/parse.cjs) med samma kod som 116c318 gav två rader för [databasprovet](k-128-proofs/csv.sql). Lokalt lästes UTF-8 och Windows-1252 med svenska rubriker. Skadad UTF-8 avvisades. Två rättningsfiler med totalt 2 000 rader lästes tillbaka. Det första telefonnumret från återläsningen gav identiska indata. I databasen bevarades Åsa Öberg, +46, e-post, inledande nollor i kundnummer och källsystem. Förhandsgranskning tillät 2 000 rader och stoppade 0 och 2 001. Endast två kontakter skrevs inom transaktionen. Importguiden och filavkodningen kördes inte på produktionswebben. Kontaktimportens aktivering är oförändrad.
+- K83–K86. [Fakturor](k-128-proofs/finance.sql) för två syntetiska boende kontrollerades med separata behörigheter. Betalda och öppna fakturor gav skilda resultat. Decemberurvalet hade inga träffar i januari, och kredit och original pekade rätt. Bakåtknapp, månadsväljare, PDF-knapp och returlänkar kräver webbprov. Filuppgifter räcker inte för att bekräfta K121.
+- K07, K12, K15 och K33. [Simulering](k-128-proofs/mail.sql) med 20 enskilda mejlkvittenser och en portalkvittens. En direktleverans skilde mellan namnar. Kögränsen provades med 20 och sedan en i två simulerade tidsfönster. Inga verkliga mejl eller portalmeddelanden. Varken innehåll, 2 000 samtidiga leveranser med kontomejl eller leverantörens kapacitet verifierades i produktion.
+
+Alla tre SQL-filer godkändes i den lokala engångsmiljön, i staging och i produktionsdatabasen med ROLLBACK. Efterkontrollen gav oförändrade antal och kontrollsummor samt noll nya portalmejl och noll väntande, pågående eller felaktiga utkorgsposter. Den lokala miljön stängdes utan säkerhetskopia. Båda domänerna visade 116c318. Ingen ny driftsättning.
+
+Oberoende lokalt omprov på 116c318 gav 245 godkända prov i 29 filer och tre godkända Chromium-sviter för import, användargränssnitt och mejlsimulering. För att reproducera CSV-underlaget körs `NODE_PATH="$PWD/node_modules" node .agent-memory/k-128-proofs/parse.cjs` från projektroten med installerade beroenden. Utdata ska motsvara v_rows i csv.sql.
+
+Återstående 25 utan särskilt produktionsprov består av K25 och K60 i importguiden, K122 i ekonomisynken och 22 fynd i rollernas webbgränssnitt. Ekonomisynken kräver en isolerad provkörning av synktjänsten. Importens konfliktkontroll är en annan kodväg och räknas inte som verifiering av K122.
+
+## Tidigare komplettering efter PR 113
 
 12 av de 49 fynden utan riktat driftprov har nu ett avgränsat databasprov i produktion. För alla 128 är fördelningen 88 med SQL-delprov, två med publika prov, ett med CI och 37 med kod utan eget driftprov. Inga nya inloggade webbflöden är slutverifierade. De tidigare siffrorna nedan avser publiceringstillfället.
 

@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict');
+const {buildSync} = require('esbuild');
+const lib = buildSync({stdin:{contents:'export * from "./src/lib/tenant-csv-ui"; export * from "./src/lib/contact-import";',resolveDir:process.cwd()},bundle:true,platform:'node',write:false,tsconfig:'tsconfig.json'}).outputFiles[0].text;
+const mod = {exports:{}};
+new Function('module','exports','require',lib)(mod,mod.exports,require);
+const {decodeImportFile,parseContacts,importErrorCsvParts,parseImportSource,suggestImportMapping,mapImportSource,MAX_IMPORT_BYTES}=mod.exports;
+const header='Förnamn;Efternamn;E-post;Telefon;Kundnummer;Källsystem';
+const records=['Åsa;Öberg;qa1@example.invalid;+46700000001;001;Källa','Åsa;Öberg;qa2@example.invalid;+46700000002;002;Källa'];
+const rows=records.map((s,i)=>{
+ const text=header+'\n'+s;
+ const bytes=i?Uint8Array.from(text,c=>c.charCodeAt(0)):new TextEncoder().encode(text);
+ if(i)assert.throws(()=>decodeImportFile(bytes.buffer,'utf-8'));
+ const row=parseContacts(decodeImportFile(bytes.buffer,i?'windows-1252':'utf-8'))[0];
+ assert.equal(row.firstName,'Åsa'); assert.equal(row.externalCustomerId,'00'+(i+1));assert.equal(row.phone,'+4670000000'+(i+1));
+ return row;
+});
+const longRows=Array.from({length:2000},(_,i)=>'Åsa;Öberg;'+(i+1)+';2027-01-01;8000;+46700000001;'+'Z'.repeat(300));
+const csv=['firstName;lastName;unitNumber;contractStartDate;rent;phone;contractNumber',...longRows].join('\n');
+const parts=importErrorCsvParts(csv,longRows.map((_,i)=>({row:i+1,status:'error',message:'Ö'.repeat(120)})));
+assert(parts.length>1);
+const result=parts.flatMap(part=>{
+ assert(Buffer.byteLength(part)<=MAX_IMPORT_BYTES);
+ const source=parseImportSource(part);
+ assert.equal(source.error,undefined);
+ assert.equal(mapImportSource(source,suggestImportMapping(source.headers)).error,undefined);
+ return source.rows;
+});
+assert.equal(result.length,2000);
+result.forEach((row,i)=>{assert.equal(+row[0],i+1);assert.equal(row.at(-2),rows[0].phone)});
+assert(parseImportSource(parts[0].replace(/;FaddeBoEscapedV1|;v1:5/g,'')).error);
+rows[0].phone=result[0].at(-2);
+console.error('CSV OK',parts.length,result.length);
+console.log(JSON.stringify(rows));

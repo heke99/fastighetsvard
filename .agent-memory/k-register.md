@@ -37,12 +37,12 @@
 | K55 | B4 | Viktig | Medhyresgästens e-post | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_reviewed_import_decisions.sql) |
 | K56 | B4 | Viktig | Återkallad inbjudan blockerar adress | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_reviewed_import_decisions.sql) |
 | K117 | B4 | Viktig | Kod visas vid annan mejladress | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/verify_k_invitation_address.sql) |
-| K26 | C1 | Släppkrav | Skadade svenska tecken | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
-| K24 | C1 | Viktig | Oanvända CSV-kolumner | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
+| K26 | C1 | Släppkrav | Skadade svenska tecken | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
+| K24 | C1 | Viktig | Oanvända CSV-kolumner | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
 | K25 | C1 | Viktig | Mappning försvinner | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
-| K28 | C1 | Viktig | Ogiltig körning kan startas | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
+| K28 | C1 | Viktig | Ogiltig körning kan startas | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
 | K60 | C1 | Viktig | Rättningsfil för stor | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
-| K61 | C1 | Viktig | Apostrof i telefonnummer | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
+| K61 | C1 | Viktig | Apostrof i telefonnummer | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/csv.sql) |
 | K01 | C2 | Släppkrav | Kontaktimport utan avtal | [Lokalt prov](k-open.md) | SQL | #110 + #112 | [Avgränsat SQL-prov](k-release.md) |
 | K43 | C2 | Släppkrav | Återimport efter rättning | [Lokalt prov](k-123.md) | SQL | #110 + #111 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
 | K29 | C2 | Viktig | Otydligt importavbrott | [Lokalt prov](k-import.md) | SQL | #110 | [Avgränsat SQL-prov](k-release.md) |
@@ -61,11 +61,11 @@
 | K52 | D1 | Släppkrav | Villkor ändras i kön | [Simulering](k-124.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_staff_communications.sql) |
 | K10 | D1 | Viktig | Urval från en import | [Simulering](k-124.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
 | K11 | D1 | Viktig | Markera flera kunder | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |
-| K07 | D2 | Släppkrav | Massmejl med eget innehåll | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
-| K33 | D2 | Släppkrav | Portalavisering ersätter direktmejl | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
+| K07 | D2 | Släppkrav | Massmejl med eget innehåll | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/mail.sql) |
+| K33 | D2 | Släppkrav | Portalavisering ersätter direktmejl | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/mail.sql) |
 | K57 | D2 | Släppkrav | Länk öppnar fel boende | [Lokalt prov](k-staff-delivery.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_staff_communications.sql) |
-| K12 | D2 | Viktig | E-postknapp på personkortet | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
-| K15 | D3 | Släppkrav | Kapacitet för mejl | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
+| K12 | D2 | Viktig | E-postknapp på personkortet | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/mail.sql) |
+| K15 | D3 | Släppkrav | Kapacitet för mejl | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/mail.sql) |
 | K35 | D3 | Släppkrav | Långsam kö och oklara leveransförsök | [Simulering](k-124.md) | SQL | #110 + #112 | [Avgränsat SQL-prov](k-release.md) |
 | K13 | D4 | Släppkrav | Leveranshistorik | [Lokalt prov](k-open.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_delivery_history.sql) |
 | K34 | D4 | Släppkrav | Resend-ID och leveranshändelser | [Simulering](k-open.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_delivery_history.sql) |
@@ -99,20 +99,20 @@
 | K74 | F2 | Viktig | Gästens filter försvinner vid inloggning | [Lokalt prov](k-ui.md) | – | #110 | [Gästprov](k-release.md) |
 | K75 | F2 | Viktig | Ändrad sökning visas som sparad | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](k-128-proofs/search_calendar.sql) |
 | K81 | F2 | Viktig | Objektfilter ligger kvar | [Lokalt prov](k-77.md) | – | #110 | [Kod](k-release.md) |
-| K83 | F2 | Viktig | Fakturastatus efter bakåtknapp | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
-| K84 | F2 | Viktig | Månad kvar utan år | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
+| K83 | F2 | Viktig | Fakturastatus efter bakåtknapp | [Lokalt prov](k-finance.md) | SQL | #109 | [SQL-delprov](k-128-proofs/finance.sql) |
+| K84 | F2 | Viktig | Månad kvar utan år | [Lokalt prov](k-finance.md) | SQL | #109 | [SQL-delprov](k-128-proofs/finance.sql) |
 | K87 | F2 | Viktig | Dokumenttyp kvar efter rensning | [Lokalt prov](k-77.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_portal_document_paging.sql) |
 | K89 | F2 | Viktig | Entreprenörens månadsväljare | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](k-128-proofs/search_calendar.sql) |
 | K76 | F2 | Förbättring | Hyresbelopp med tre decimaler | [Lokalt prov](k-ui.md) | – | #110 | [Gästprov](k-release.md) |
 | K113 | F3 | Släppkrav | Nästa sida låses i jämförelsen | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
-| K85 | F3 | Viktig | PDF-knapp räknar dolda val | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
+| K85 | F3 | Viktig | PDF-knapp räknar dolda val | [Lokalt prov](k-finance.md) | SQL | #109 | [SQL-delprov](k-128-proofs/finance.sql) |
 | K114 | F3 | Viktig | Jämförelse visar fel personer | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
 | K115 | F3 | Viktig | Identiska ansökningsalternativ | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
 | K58 | F4 | Viktig | Fel tomtext efter läsning | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K59 | F4 | Viktig | Olästräknare öppnar fel flik | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K63 | F4 | Viktig | Personkort tappar lista | [Lokalt prov](k-77.md) | – | #110 | [Kod](k-release.md) |
 | K71 | F4 | Viktig | Förlorat utkast vid konflikt | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](k-128-proofs/interest.sql) |
-| K86 | F4 | Viktig | Tillbaka från faktura | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
+| K86 | F4 | Viktig | Tillbaka från faktura | [Lokalt prov](k-finance.md) | SQL | #109 | [SQL-delprov](k-128-proofs/finance.sql) |
 | K88 | F4 | Viktig | Två motstridiga tomtexter | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K102 | F4 | Förbättring | Tappad sida i felanmälningar | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_maintenance_search_and_paging.sql) |
 | K103 | F4 | Förbättring | Dagens uppdrag tappar urval | [Lokalt prov](k-media.md) | – | #110 | [Kod](k-release.md) |
