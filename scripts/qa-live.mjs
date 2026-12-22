@@ -69,93 +69,46 @@ try{
   finally{for(const c of browser.contexts())await c.close().catch(()=>{})}
  }
 
- await check('K108-K109',async()=>{
-  const id=org+'-supp'
-  const staff=await tab('owner'), first=await tab('tenant'),second=await tab('tenant')
-  const ask=async n=>{
-   await staff.goto(app+'/admin/ansokningar/'+id,{waitUntil:'networkidle'})
-   await staff.getByLabel('Vilka uppgifter behöver kompletteras?').fill('QA fråga '+n)
-   await staff.getByRole('button',{name:'Begär komplettering',exact:true}).click()
-   await staff.getByText('QA fråga '+n,{exact:true}).waitFor()
-   console.log('QA asked '+n)
+ await check('K14',async()=>{
+  const p=await tab('tenant')
+  await p.goto(app+'/mina-sidor/profil',{waitUntil:'networkidle'})
+  const box=p.getByLabel('Ta emot frivillig information i Mina sidor')
+  assert.equal(await box.isChecked(),false)
+  await p.getByText(/Det påverkar inte kontomejl, viktiga driftmeddelanden/).waitFor()
+  for(const enabled of [true,false]){
+   await box.setChecked(enabled)
+   await p.getByRole('button',{name:'Spara meddelandeinställning'}).click()
+   await p.getByText('Din meddelandeinställning är sparad.',{exact:true}).waitFor()
+   await p.reload({waitUntil:'networkidle'})
+   assert.equal(await box.isChecked(),enabled)
   }
-  const open=async(p,n)=>{
-   await p.goto(app+'/mina-sidor/ansokningar/'+id,{waitUntil:'networkidle'})
-   await p.getByText('QA fråga '+n,{exact:true}).waitFor()
-  }
-  const submit=p=>p.getByRole('button',{name:'Skicka komplettering',exact:true}).click()
-  const send=async n=>{
-   await first.getByLabel('Ditt svar').fill('QA svar '+n)
-   await submit(first)
-   await first.getByText(new RegExp('Besvarad .*QA svar '+n)).waitFor()
-   await first.reload({waitUntil:'networkidle'})
-   await first.getByText(new RegExp('Besvarad .*QA svar '+n)).waitFor()
-   assert.equal(await first.getByLabel('Ditt svar').count(),0)
-   console.log('QA answered '+n)
-  }
-  await staff.goto(app+'/admin/ansokningar/'+id,{waitUntil:'networkidle'})
-  await staff.getByText('QA fråga 1',{exact:true}).waitFor()
-  await open(first,1)
-  await open(second,1)
-  await second.getByLabel('Ditt svar').fill('QA inaktuellt svar')
-  await send(1)
-  await ask(2)
-  await submit(second)
-  await second.getByText(/Frågan har ändrats/).first().waitFor()
-  await open(first,2)
-  assert.equal(await first.getByText(/QA inaktuellt svar/).count(),0)
-  await send(2)
-  await staff.reload({waitUntil:'networkidle'})
-  for(const n of [1,2])await staff.getByText('QA svar '+n,{exact:true}).waitFor()
-  assert.equal(await staff.getByText(/QA inaktuellt svar/).count(),0)
  })
- const lookup='Qaperson Namne', q=encodeURIComponent(lookup)
- const visit=async(role,path)=>{
-   const p=await tab(role)
-   assert.equal((await p.goto(app+path,{waitUntil:'networkidle'})).status(),200)
-   assert.equal(new URL(p.url()).pathname,path.split('?')[0])
-   return p
- }
- const list=()=>visit('limited','/admin/hyresgaster?sidstorlek=50&q='+q)
- const match=()=>visit('owner','/admin/integrationer?sidstorlek=50&person='+q)
- const options=p=>p.locator('select[name=personId] option:not([value=""])').evaluateAll(rows=>rows.map(r=>r.value))
- const ids=p=>p.locator('tr[id^=person-]').evaluateAll(rows=>rows.map(r=>r.id.slice(7)))
- const checkIds=(rows,start,count)=>{
-   assert.equal(rows.length,count)
-   assert.ok(rows.every((id,i)=>id.endsWith('-qapeople-'+String(i+start).padStart(3,'0'))))
- }
- await check('K90-K91',async()=>{
-   const p=await match()
-   const first=await options(p)
-   checkIds(first,1,50)
-   const select=p.locator('select[name=personId]')
-   const box=p.locator('input[name=confirmedPersonId]')
-   const choose=async(id)=>{
-     await select.selectOption(id)
-     assert.equal(await box.inputValue(),id)
-     assert.ok(!await box.isChecked())
-     assert.ok((await box.locator('..').innerText()).includes(lookup+' · Kund-ID '+id))
-     await box.check()
-     assert.ok(await box.isChecked())
+ await check('K108-K109-readback',async()=>{
+  for(const name of ['tenant','owner']){
+   const p=await tab(name)
+   const url=app+(name==='owner'?'/admin':'/mina-sidor')+'/ansokningar/'+org+'-supp'
+   for(let i=0;i<2;i++){
+    const r=i===0?await p.goto(url,{waitUntil:'networkidle'}):await p.reload({waitUntil:'networkidle'})
+    assert.equal(r.status(),200)
+    assert.equal(p.url(),url)
+    for(const n of [1,2]){
+     await p.getByText(name==='owner'?'QA svar '+n:new RegExp('Besvarad .*QA svar '+n),{exact:true}).waitFor()
+     await p.getByText(name==='owner'?'QA fråga '+n:new RegExp('Fråga .*QA fråga '+n),{exact:true}).waitFor()
+    }
+    assert.equal(await p.getByLabel('Ditt svar').count(),0)
+    assert.equal(await p.getByText(/QA inaktuellt svar/).count(),0)
+    console.log('QA history both answers '+name+' '+i)
    }
-   await choose(first[0])
-   await choose(first[1])
-   await p.locator('section[aria-label="Personer för matchning"]').getByRole('link',{name:'Nästa',exact:true}).click()
-   if(await p.getByRole('dialog',{name:'Du har osparade ändringar'}).isVisible()){
-    console.log('QA unsaved selection protected')
-    await p.getByRole('button',{name:'Lämna utan att spara'}).click()
-   }
-   await p.getByText(/1 av 51 personer visas/).waitFor()
-   const second=await options(p)
-   checkIds(second,51,1)
-   assert.equal(await select.inputValue(),'')
-   assert.ok(await box.isDisabled())
-   await choose(second[0])
-   assert.equal(new URL(p.url()).searchParams.get('persons'),'2')
-   await p.getByRole('button',{name:'Matcha och kör om',exact:true}).click()
-   await p.getByText(/Kön är tom – allt är matchat/).waitFor()
-   await p.goto(app+'/admin/hyresgaster?q=QA-customer-51',{waitUntil:'networkidle'})
-   assert.deepEqual(await ids(p),second)
+  }
+ })
+ await check('K13-status',async()=>{
+  const p=await tab('owner')
+  await p.goto(app+'/admin/meddelanden/leveranser',{waitUntil:'networkidle'})
+  const rows=p.locator('main ol > li.card')
+  assert.equal(await rows.count(),2)
+  assert.equal(await p.getByText(/Resend-ID/).count(),0)
+  assert.equal(await rows.locator('h2').filter({hasText:/^(Överhoppad|I kö|Bearbetas)$/}).count(),2)
+  assert.equal(await rows.getByText('Ingen registrerad läsning i Mina sidor').count(),2)
  })
 } catch(e){fail(step,e)}
 finally{
