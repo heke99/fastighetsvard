@@ -4,7 +4,22 @@
 
 119 ursprungliga fynd i 23 paket och nio följdfynd har kodändringar eller korrigerade kontroller med lokala prov. De 17 tidigare ofullständiga punkterna finns beskrivna under PR 112. Kontaktimportens aktivering och prov av inloggade flöden är fortfarande öppna. Följdfyndet K128 rättar brödsmulorna för kontaktimport och utskick. Ansvarig för denna verifiering är Codex.
 
-## Bevis per fynd den 22 december 2026
+## Komplettering efter PR 113
+
+12 av de 49 fynden utan riktat driftprov har nu ett avgränsat databasprov i produktion. För alla 128 är fördelningen 88 med SQL-delprov, två med publika prov, ett med CI och 37 med kod utan eget driftprov. Inga nya inloggade webbflöden är slutverifierade. De tidigare siffrorna nedan avser publiceringstillfället.
+
+Sex ytterligare prov klarade lokal körning på 255 migreringar med ROLLBACK och den lokala testmiljön stängdes utan säkerhetskopia. Produktionsprov med godkänt resultat i både staging och produktion anges i [registret](k-register.md). Filerna i [provkatalogen](k-128-proofs) är underlag för manuell omkörning med isolerade data och hela transaktioner. Inga nya appändringar. Inga utskick. Testkonton i återställda transaktioner kan inte användas för webbinloggning.
+
+- K11 och K125–127. Två namngivna testkontakter ur ett urval, omförsök, ändrad adress, två olika fastighets- och byggnadspar samt paus och återupptagning efter ökning till fyra. Provkanalen i webbappen förblir avstängd. Formulär, kodning av fält och lastgräns ingår inte.
+- K51 och K117. En historisk kvittens behåller den gamla adressen, ett pågående försök förfaller och en ny adress får nytt försöks-ID. Knappar och klientens tillstånd ingår inte.
+- K71. Två utkast med samma version. Den andra skrivningen påverkar noll rader och kan göras om efter återläsning.
+- K72 och K95. SQL-motsvarigheter till appens urval för nya arbetsorder samt avtalsstart och bokning. Varken appens filtreringskod eller visade räknare körs av SQL-provet.
+- K75 och K89. Sparad sökning 8 000 till 6 800 och åter till 8 000, bevarad ort och hiss, kalender oktober till december med avgränsning per entreprenör. Inga kontroller av visade etiketter ingår i SQL.
+- K99. Tilldelad besiktningsman, två typer, versionskonflikt, nytt försök och omspelning. Utkastet i webbläsaren kräver inloggat prov.
+
+Efter de sex proven var kontrollsummorna och de kontrollerade antalen oförändrade. Inga nya portalmejl och inga väntande, pågående eller fallerade utkorgsposter. Båda domänerna visade fortfarande 116c318.
+
+## Bevis vid publicering per fynd den 22 december 2026
 
 För K01–K123 finns 75 SQL-delprov räknat i antal fynd, två gästprov, en CI-kontroll och 45 fynd med kod utan eget driftprov. Inräknat K124–K128 har 76 fynd stöd i produktionsdatabasen, två har publika prov (K74 och K76), ett gäller CI (K78) och 49 saknar eget produktionsprov. Totalt 50 utan eget produktionsprov när CI räknas med. Gästprovet för K74 slutar vid inloggningsformuläret. SQL-delprov kan avse en underliggande fråga, exempelvis när felet syns i en vy. Ett delprov bekräftar inte hela användarflödet. Inga inloggade flöden är slutverifierade i skarp webbmiljö.
 

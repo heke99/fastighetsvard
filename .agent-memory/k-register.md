@@ -33,10 +33,10 @@
 | K48 | B4 | Viktig | Fel kvittens vid nytt försök | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_receipt_replay.sql) |
 | K49 | B4 | Viktig | Inaktuell inbjudningsstatus | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_receipt_replay.sql) |
 | K50 | B4 | Viktig | Motsägande kontostatus | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_portal_channel.sql) |
-| K51 | B4 | Viktig | Gammal bekräftelse vid mejlbyte | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
+| K51 | B4 | Viktig | Gammal bekräftelse vid mejlbyte | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/verify_k_invitation_address.sql) |
 | K55 | B4 | Viktig | Medhyresgästens e-post | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_reviewed_import_decisions.sql) |
 | K56 | B4 | Viktig | Återkallad inbjudan blockerar adress | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_reviewed_import_decisions.sql) |
-| K117 | B4 | Viktig | Kod visas vid annan mejladress | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
+| K117 | B4 | Viktig | Kod visas vid annan mejladress | [Lokalt prov](k-import.md) | SQL | #110 | [SQL-delprov](k-128-proofs/verify_k_invitation_address.sql) |
 | K26 | C1 | Släppkrav | Skadade svenska tecken | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
 | K24 | C1 | Viktig | Oanvända CSV-kolumner | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
 | K25 | C1 | Viktig | Mappning försvinner | [Lokalt prov](k-import.md) | – | #110 | [Kod](k-release.md) |
@@ -60,7 +60,7 @@
 | K31 | D1 | Släppkrav | Överskattad räckvidd | [Lokalt prov](k-email.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_portal_channel.sql) |
 | K52 | D1 | Släppkrav | Villkor ändras i kön | [Simulering](k-124.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_staff_communications.sql) |
 | K10 | D1 | Viktig | Urval från en import | [Simulering](k-124.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
-| K11 | D1 | Viktig | Markera flera kunder | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
+| K11 | D1 | Viktig | Markera flera kunder | [Simulering](k-124.md) | SQL · simulering | #110 + #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |
 | K07 | D2 | Släppkrav | Massmejl med eget innehåll | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
 | K33 | D2 | Släppkrav | Portalavisering ersätter direktmejl | [Simulering](k-124.md) | SQL · Mejlsimulering | #110 + #112 | [Kod](k-release.md) |
 | K57 | D2 | Släppkrav | Länk öppnar fel boende | [Lokalt prov](k-staff-delivery.md) | SQL | #110 + #112 | [SQL-delprov](../supabase/tests/verify_staff_communications.sql) |
@@ -80,12 +80,12 @@
 | K94 | E3 | Släppkrav | Inflyttning efter utgånget avtal | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_application_offer_lifecycle.sql) |
 | K96 | E3 | Släppkrav | Bokad besiktning efter avflyttning | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_viewing_and_move_workflow.sql) |
 | K65 | E3 | Viktig | Besiktningsmannen saknar arbetsväg | [Lokalt prov](k-65.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_inspections.sql) |
-| K95 | E3 | Viktig | Försenad enligt fel datum | [Lokalt prov](k-rental.md) | – | #110 | [Kod](k-release.md) |
+| K95 | E3 | Viktig | Försenad enligt fel datum | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](k-128-proofs/queues.sql) |
 | K97 | E3 | Viktig | Besiktningar i fel ordning | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_viewing_and_move_workflow.sql) |
-| K99 | E3 | Viktig | Osparad besiktningstid försvinner | [Lokalt prov](k-rental.md) | – | #110 | [Kod](k-release.md) |
+| K99 | E3 | Viktig | Osparad besiktningstid försvinner | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](k-128-proofs/inspection.sql) |
 | K116 | E3 | Viktig | Fel minsta slutdag vid omflyttning | [Lokalt prov](k-rental.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_move.sql) |
 | K100 | E4 | Släppkrav | Svar på avslutat ärende missas | [Lokalt prov](k-100.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_maintenance_staff_state.sql) |
-| K72 | E4 | Viktig | Arbetsorder räknas olika | [Lokalt prov](k-media.md) | – | #110 | [Kod](k-release.md) |
+| K72 | E4 | Viktig | Arbetsorder räknas olika | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](k-128-proofs/queues.sql) |
 | K101 | E4 | Viktig | För tidig läsmarkering | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_maintenance_staff_state.sql) |
 | K17 | F1 | Viktig | Hitta omflyttningar | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_move.sql) |
 | K67 | F1 | Viktig | Intresseanmälningar leder fel | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
@@ -97,12 +97,12 @@
 | K92 | F1 | Förbättring | Otydlig sökväg i menyn | [Omprov](k-128.md) | – | #110 + #113 | [Kod](k-release.md) |
 | K73 | F2 | Viktig | Statusbyte rensar andra filter | [Lokalt prov](k-media.md) | – | #110 | [Kod](k-release.md) |
 | K74 | F2 | Viktig | Gästens filter försvinner vid inloggning | [Lokalt prov](k-ui.md) | – | #110 | [Gästprov](k-release.md) |
-| K75 | F2 | Viktig | Ändrad sökning visas som sparad | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
+| K75 | F2 | Viktig | Ändrad sökning visas som sparad | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](k-128-proofs/search_calendar.sql) |
 | K81 | F2 | Viktig | Objektfilter ligger kvar | [Lokalt prov](k-77.md) | – | #110 | [Kod](k-release.md) |
 | K83 | F2 | Viktig | Fakturastatus efter bakåtknapp | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
 | K84 | F2 | Viktig | Månad kvar utan år | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
 | K87 | F2 | Viktig | Dokumenttyp kvar efter rensning | [Lokalt prov](k-77.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_portal_document_paging.sql) |
-| K89 | F2 | Viktig | Entreprenörens månadsväljare | [Lokalt prov](k-media.md) | – | #110 | [Kod](k-release.md) |
+| K89 | F2 | Viktig | Entreprenörens månadsväljare | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](k-128-proofs/search_calendar.sql) |
 | K76 | F2 | Förbättring | Hyresbelopp med tre decimaler | [Lokalt prov](k-ui.md) | – | #110 | [Gästprov](k-release.md) |
 | K113 | F3 | Släppkrav | Nästa sida låses i jämförelsen | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
 | K85 | F3 | Viktig | PDF-knapp räknar dolda val | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
@@ -111,7 +111,7 @@
 | K58 | F4 | Viktig | Fel tomtext efter läsning | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K59 | F4 | Viktig | Olästräknare öppnar fel flik | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K63 | F4 | Viktig | Personkort tappar lista | [Lokalt prov](k-77.md) | – | #110 | [Kod](k-release.md) |
-| K71 | F4 | Viktig | Förlorat utkast vid konflikt | [Lokalt prov](k-ui.md) | – | #110 | [Kod](k-release.md) |
+| K71 | F4 | Viktig | Förlorat utkast vid konflikt | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](k-128-proofs/interest.sql) |
 | K86 | F4 | Viktig | Tillbaka från faktura | [Lokalt prov](k-finance.md) | – | #109 | [Kod](k-release.md) |
 | K88 | F4 | Viktig | Två motstridiga tomtexter | [Lokalt prov](k-ui.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_k_proof_inbox.sql) |
 | K102 | F4 | Förbättring | Tappad sida i felanmälningar | [Lokalt prov](k-media.md) | SQL | #110 | [SQL-delprov](../supabase/tests/verify_maintenance_search_and_paging.sql) |
@@ -128,7 +128,7 @@
 | K122 | B1 | Släppkrav | Ekonomisynk kopplar kund via enbart mejl | [Lokalt prov](k-qa.md) | – | #110 | [Kod](k-release.md) |
 | K123 | C2 | Viktig | Omprövning och slutresultat visas samtidigt | [Lokalt prov](k-123.md) | SQL | #111 | [SQL-delprov](../supabase/tests/verify_k_import_replay.sql) |
 | K124 | D1 | Släppkrav | Bortval missas efter köanspråk | [Lokalt prov](k-124.md) | SQL | #112 | [Avgränsat SQL-prov](k-release.md) |
-| K125 | D2 | Viktig | Ändrad adress vid granskning | [Lokalt prov](k-124.md) | – | #112 | Kod, provkanal avstängd |
-| K126 | D1 | Viktig | Kollision mellan fastighets- och byggnadsfilter | [Lokalt prov](k-124.md) | – | #112 | Kod, provkanal avstängd |
-| K127 | D3 | Viktig | Köstatus och paus vid utökat urval | [Lokalt prov](k-124.md) | SQL · simulering | #112 | Kod, provkanal avstängd |
+| K125 | D2 | Viktig | Ändrad adress vid granskning | [Lokalt prov](k-124.md) | SQL · simulering | #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |
+| K126 | D1 | Viktig | Kollision mellan fastighets- och byggnadsfilter | [Lokalt prov](k-124.md) | SQL · simulering | #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |
+| K127 | D3 | Viktig | Köstatus och paus vid utökat urval | [Lokalt prov](k-124.md) | SQL · simulering | #112 | [SQL-delprov](k-128-proofs/verify_k_mail_trial_selection.sql) |
 | K128 | F1 | Viktig | Kontaktimport visas som personkort och länkar till otillgänglig import | [Omprov](k-128.md) | – | #113 | [Kod](k-release.md) |
