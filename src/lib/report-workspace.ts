@@ -20,6 +20,8 @@ const validDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.
 
 export function parseReportFilters(params: Record<string, string | string[] | undefined>, now = new Date()) {
   const today = reportDay(now), errors: string[] = [];
+  if (Object.values(params).some(Array.isArray)) errors.push("Välj ett värde per filter.");
+  if (params.jamfor && !["ingen", "foregaende"].includes(single(params.jamfor))) errors.push("Jämförelsevalet är ogiltigt.");
   const from = single(params.fran) || shiftReportDay(today, -89), to = single(params.till) || today;
   if (!validDay(from) || !validDay(to)) errors.push("Ange giltiga datum för från och till.");
   else if (from > to) errors.push("Från-datum får inte vara senare än till-datum.");

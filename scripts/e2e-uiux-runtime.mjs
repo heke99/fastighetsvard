@@ -148,6 +148,16 @@ export async function runUiuxRuntimeScenarios({scenario,session,visit,poll,db,fi
   await page.getByRole('link',{name:'Till rapportöversikten',exact:true}).click();await page.getByRole('link',{name:/^Visa underlag: Totalt antal objekt, 1$/}).click();await page.getByRole('heading',{name:'Underlag: Objekt',exact:true}).waitFor();
   const unitsCsv=await context.request.get(await page.getByRole('link',{name:'Exportera hela underlaget CSV',exact:true}).getAttribute('href'));const unitsText=await unitsCsv.text();assert.equal(unitsCsv.status(),200);assert.ok(unitsText.includes('Skyddad person'));assert.ok(!unitsText.includes('PRIVATE-REPORT-IDENTITY'));assert.ok(!unitsText.includes(parkingId));
   await page.screenshot({path:`${evidence}/uiux-report-filtered-mobile.png`,fullPage:true});
+  await page.getByRole('link',{name:'Återställ filter'}).click();
+  await page.waitForURL(url=>url.pathname==='/admin/rapporter' && !url.search);
+  await poll(()=>page.locator('#report-unit-type').inputValue(),value=>value==='', 'K82 clear unit type');
+  assert.equal(await page.locator('#report-compare').inputValue(), 'foregaende');
+  const resetLink=await page.getByRole('link',{name:'Exportera rapportöversikt CSV'}).getAttribute('href');
+  const resetQuery=new URL(resetLink,page.url()).searchParams;
+  assert.equal(resetQuery.has('typ'),false);
+  assert.equal(resetQuery.has('fastighet'),false);
+  assert.equal(resetQuery.get('jamfor'),'foregaende');
+  assert.ok(resetQuery.has('urval'));
   const tenant=await session('tenant');const denied=await tenant.context.request.get(`/admin/rapporter/export?fran=2026-03-29&till=2026-03-29&fastighet=${propertyId}&matt=units`);assert.equal(denied.status(),403);
   return{originalIds:['UX-245','UX-246','UX-247','UX-248','UX-249','UX-127','UX-148','UX-150'],propertyKeyboardChoice:true,dates:'2026-03-29',previousDates:'2026-03-28',unitsFiltered:1,invoiceDetailRows:2,sekNet:800,eurNet:500,summaryDetailCsvAgree:true,protectedIdentityMasked:true,tenantExportDenied:true,mobileNoOverflow:true};
  });

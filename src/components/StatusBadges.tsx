@@ -59,7 +59,7 @@ export function ApplicationStatusBadge({ status }: { status: ApplicationStatus }
 
 const invoiceLabels: Record<InvoiceStatus, [string, string]> = {
   DRAFT: ["Utkast", "bg-stone-100 text-stone-700"],
-  SENT: ["Att betala", "bg-brand-50 text-brand-800"],
+  SENT: ["Skickad", "bg-brand-50 text-brand-800"],
   PARTIALLY_PAID: ["Delbetald", "bg-accent-500/20 text-amber-900"],
   PAID: ["Betald", "bg-brand-100 text-brand-800"],
   OVERDUE: ["Förfallen", "bg-red-100 text-red-800"],
@@ -72,7 +72,15 @@ const invoiceLabels: Record<InvoiceStatus, [string, string]> = {
 
 export const invoiceStatusText = (status: string) => invoiceLabels[status as InvoiceStatus]?.[0] ?? status;
 
-export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
+export function InvoiceStatusBadge({ status, credit, payable, remaining }: { status: InvoiceStatus; credit?: boolean; payable?: boolean; remaining?: number }) {
+  if (credit) return <span className="badge bg-stone-100 text-stone-700">Kreditfaktura{status === "CANCELLED" ? " · Makulerad" : ""}</span>;
+  if (payable === false && remaining !== undefined && !Number.isFinite(remaining)) {
+    return <span className="badge bg-stone-100 text-stone-700">Saldo saknas</span>;
+  }
+  if (payable === false && remaining !== undefined && remaining <= 0 && !["PAID", "CANCELLED", "CREDITED", "DISPUTED", "DRAFT"].includes(status)) {
+    return <span className="badge bg-stone-100 text-stone-700">Inget kvar att betala</span>;
+  }
+  if (payable && status === "SENT") return <span className="badge bg-brand-50 text-brand-800">Att betala</span>;
   const [label, cls] = invoiceLabels[status];
   return <span className={`badge ${cls}`}>{label}</span>;
 }

@@ -227,6 +227,11 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     assert.equal((await failureResponse).status(), 502, 'Local non-HTTPS URL must fail without weakening the server boundary');
     await page.getByRole('alert').filter({ hasText: 'Inget ofullständigt paket' }).waitFor();
     assert.equal(await selection.isChecked(), true); assert.equal(await selection.isEnabled(), true);
+    await page.getByRole('link', {name:'Alla år', exact:true}).click();
+    await page.waitForURL(url => !url.searchParams.has('ar'));
+    await poll(() => page.getByLabel('Fakturamånad', {exact:true}).inputValue(), v => v === '', 'K84 clear month');
+    assert.equal(await page.getByRole('button',{name:'Ladda ner valda (0)',exact:true}).isDisabled(), true);
+    assert.equal(await page.locator('input[name="invoiceId"]:checked').count(), 0);
     const mixed = await context.request.post('/api/auth/invoices/download', { data: { ids: [unpaid.id, fixtures.foreignInvoiceId] } });
     assert.equal(mixed.status(), 404, 'Ownership is checked for the complete batch before PDF fetch');
     const duplicate = await context.request.post('/api/auth/invoices/download', { data: { ids: [unpaid.id, unpaid.id] } });
@@ -237,7 +242,7 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     assert.equal((await row('Invoice', unpaid.id)).pdfUrl, unpaid.pdfUrl);
     await page.screenshot({ path: resolve(evidence, 'portal-invoice-download-recoverable-error.png'), fullPage: true });
 
-    await visit(page, `/mina-sidor/fakturor/${unpaid.id}`);
+    await visit(page, `/mina-sidor/fakturor/${unpaid.id}?status=unpaid&ar=2033&manad=11&sida=2`);
     assert.match(await page.locator('main').innerText(), /Ingen separat uppgift om betalning har registrerats/);
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
     for (const [label, expected] of [['OCR-nummer', unpaid.ocr], ['Bankgiro', unpaid.bankgiro], ['Återstående belopp i SEK', '875,00']]) {
@@ -249,17 +254,20 @@ export async function runUiuxPortalScenarios({ scenario, session, visit, poll, d
     const registeredAt = '2033-11-15T23:30:00Z';
     await insert('InvoiceStatusEvent', { invoiceId: unpaid.id, fromStatus: 'DRAFT', toStatus: 'SENT', source: 'uiux-local-acceptance', createdAt: registeredAt });
     const credit = await invoiceFixture(`${label}-credit`, { isCreditNote: true, creditsInvoiceId: unpaid.id, totalAmount: -125 });
-    await visit(page, `/mina-sidor/fakturor/${unpaid.id}`);
+    await visit(page, `/mina-sidor/fakturor/${unpaid.id}?status=unpaid&ar=2033&manad=11&sida=2`);
     const expectedUpdate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Stockholm' }).format(new Date(registeredAt));
     const body = await page.locator('main').innerText();
-    assert.ok(body.includes(`Senast registrerade betalning eller ändring av betalningsstatus: ${expectedUpdate}`));
-    assert.ok(!body.includes('Ingen separat uppgift om betalning har registrerats'));
+    assert.ok(body.includes(`Senaste statusändring: ${expectedUpdate}`));
+    assert.ok(body.includes('Ingen separat uppgift om betalning har registrerats'));
+    assert.ok(!body.includes('Senaste betalningsuppgift'));
     const creditLink = page.getByRole('link', { name: credit.invoiceNumber, exact: true });
-    assert.equal(await creditLink.getAttribute('href'), `/mina-sidor/fakturor/${credit.id}`);
+    assert.equal(await creditLink.getAttribute('href'), `/mina-sidor/fakturor/${credit.id}?status=unpaid&ar=2033&manad=11&sida=2`);
     await creditLink.click();
     await page.getByRole('heading', { name: `Kreditfaktura ${credit.invoiceNumber}`, exact: true }).waitFor();
+    assert.ok(!(await page.locator('main').innerText()).includes('Att betala'));
+    assert.equal(await page.getByText('OCR-nummer', {exact:true}).count(), 0);
     const originalLink = page.getByRole('link', { name: 'ursprungsfakturan', exact: true });
-    assert.equal(await originalLink.getAttribute('href'), `/mina-sidor/fakturor/${unpaid.id}`);
+    assert.equal(await originalLink.getAttribute('href'), `/mina-sidor/fakturor/${unpaid.id}?status=unpaid&ar=2033&manad=11&sida=2`);
     await originalLink.click();
     await page.getByRole('heading', { name: `Faktura ${unpaid.invoiceNumber}`, exact: true }).waitFor();
     await page.screenshot({ path: resolve(evidence, 'portal-invoice-copy-history-credit-links.png'), fullPage: true });

@@ -39,7 +39,7 @@ export default async function AdminInvoicesPage({
             Här visas registrerade fakturor från ekonomisystemet. Automatisk synk kräver en verifierad integration. Status ändras i källsystemet eller via granskningskön.
           </p>
         </div>
-        <QueryForm className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
+        <QueryForm key={JSON.stringify([status, personId, detailId, pageSize, page])} className="flex flex-wrap items-center gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
           {personId && <input type="hidden" name="person" value={personId} />}
           <label htmlFor="status" className="text-sm text-stone-600">Status:</label>
           <select id="status" name="status" defaultValue={status ?? ""} className="input w-auto py-1.5">

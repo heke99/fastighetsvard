@@ -42,3 +42,30 @@ it("F02 keeps different currencies separate and excludes closed balances", async
   expect(visible).toHaveLength(2);
   expect([...unpaidInvoiceTotals(visible)]).toEqual([["SEK", 1000], ["EUR", 100]]);
 });
+
+it.each([
+  ["SENT", true, 0, "Kreditfaktura"],
+  ["CANCELLED", false, 0, "Makulerad"],
+  ["CREDITED", false, 0, "Krediterad"],
+  ["OVERDUE", false, 500, "Inget kvar att betala"],
+  ["SENT", false, 0, "Att betala"],
+])("K79/K80/K86 – %s, kredit %s, betalt %s", async (status, isCreditNote, paidAmount, label) => {
+  vi.stubGlobal("React", React);
+  const item = { id: "one", invoiceNumber: "A", status, isCreditNote, paidAmount, totalAmount: 500,
+    currency: "SEK", invoiceDate: "2026-11-01", dueDate: "2026-12-01", ocr: "12345", bankgiro: "123-456",
+    paymentAllocations: [], lines: [], creditNotes: [], statusHistory: [{createdAt:"2026-11-02T00:00:00Z"}] };
+  mocks.one.mockResolvedValue(item);
+  mocks.history.mockResolvedValue({ items: [item], total: 51 });
+  const searchParams = Promise.resolve({ status: "unpaid", ar: "2026", manad: "11", sida: "2" });
+  const list = renderToStaticMarkup(await InvoiceHistoryPage({ searchParams }));
+  const detail = renderToStaticMarkup(await InvoicePage({ params: Promise.resolve({ id: "one" }), searchParams }));
+  for (const html of [list, detail]) {
+    expect(html).toContain(label);
+    expect(html).toContain("status=unpaid&amp;ar=2026&amp;manad=11&amp;sida=2");
+    expect(html.includes("Att betala")).toBe(label === "Att betala");
+  }
+  expect(detail.includes("OCR-nummer")).toBe(label === "Att betala");
+  expect(detail.includes("Bankgiro")).toBe(label === "Att betala");
+  expect(detail).not.toContain("Senaste betalningsuppgift");
+  expect(detail).toContain("Senaste statusändring");
+});

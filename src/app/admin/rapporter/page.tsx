@@ -1,3 +1,4 @@
+import { reportSelection } from "@/lib/report-selection";
 import { RENTAL_OCCUPANCY_DEFINITION } from "@/lib/rental-occupancy";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
@@ -40,9 +41,9 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
   const selectedPeriod = filters.period === "previous" && snapshot ? `${snapshot.previousFrom}–${snapshot.previousTo}` : `${filters.from}–${filters.to}`;
   return <div className="space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Rapporter</h1>
-      {snapshot && hasPermission(user.permissions, "reports", "export") && <a href={`/admin/rapporter/export?${new URLSearchParams(reportQuery(filters))}`} className="btn-secondary" download>{filters.metric ? "Exportera hela underlaget CSV" : "Exportera rapportöversikt CSV"}</a>}
+      {snapshot && hasPermission(user.permissions, "reports", "export") && <a href={`/admin/rapporter/export?${new URLSearchParams({ ...reportQuery(filters), urval: reportSelection(filters, snapshot) })}`} className="btn-secondary" download>{filters.metric ? "Exportera hela underlaget CSV" : "Exportera rapportöversikt CSV"}</a>}
     </header>
-    <QueryForm className="card space-y-4 p-5" aria-label="Rapportfilter">
+    <QueryForm key={JSON.stringify(filters)} className="card space-y-4 p-5" aria-label="Rapportfilter">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><div><label htmlFor="report-from" className="label">Från och med</label><input id="report-from" name="fran" type="date" required min="1970-01-01" max="2200-12-31" defaultValue={filters.from} className="input" /></div><div><label htmlFor="report-to" className="label">Till och med</label><input id="report-to" name="till" type="date" required min="1970-01-01" max="2200-12-31" defaultValue={filters.to} className="input" /></div>
         <ReportPropertyPicker key={filters.propertyId} initial={snapshot?.property ?? (filters.propertyId ? { id: filters.propertyId, name: "Vald fastighet" } : null)} />
         <div><label htmlFor="report-unit-type" className="label">Objektstyp</label><select id="report-unit-type" name="typ" defaultValue={filters.unitType} className="input"><option value="">Alla objektstyper</option>{Object.entries(REPORT_UNIT_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
