@@ -1,0 +1,96 @@
+Production www.faddebo.se 569d60e479101394523ce92453f8f8cafa98df04
+dpl_HJjxbACFgADEFKkNAcL1efpQEAhA
+Separate runner dpl_Gu3M9eU9QFN9hic3GxqmMaE9pU2d 0f6801c
+QA accounts ready
+QA authenticated 10
+QA start K101-K131
+QA FAIL K101-K131 Error qa-live.mjs:104 qa-live.mjs:68 qa-live.mjs:79
+QA path /admin/felanmalan error 1
+QA start K58
+QA PASS K58
+QA start K59
+QA PASS K59
+QA start K75
+QA PASS K75
+QA start K102
+QA PASS K102
+QA start K79
+QA PASS K79
+QA start K80
+QA PASS K80
+QA start K86
+QA PASS K86
+QA start K88
+QA PASS K88
+QA start K72
+QA PASS K72
+QA start K82-link
+QA PASS K82-link
+QA start K62
+QA PASS K62
+QA start K90-K91-selection
+QA FAIL K90-K91-selection TimeoutError extra-person.mjs:60 qa-live.mjs:68 extra-person.mjs:43
+QA path /admin/integrationer error 1
+QA start K49-history
+QA PASS K49-history
+QA start K50
+QA PASS K50
+QA start K02
+QA PASS K02
+QA start K03-preview
+QA PASS K03-preview
+QA start K21-preview
+QA PASS K21-preview
+QA start K04-K41-preview
+QA PASS K04-K41-preview
+QA start K22-K44-preview
+QA PASS K22-K44-preview
+QA start K61-roundtrip
+QA PASS K61-roundtrip
+QA Auth removed 10/10
+After cleanup: auth 0, organization 0, profiles 0, scoped records 0
+
+Separate runner dpl_79faqna7ckCH9MJcnNL1wSSVkNrA 3006b15
+QA accounts ready
+QA authenticated 10
+QA start K101-K131
+QA FAIL K101-K131 AssertionError qa-live.mjs:112 qa-live.mjs:70 qa-live.mjs:81
+QA path /admin/felanmalan error 1
+QA start K66-handoff
+QA PASS K66-handoff
+QA start K118
+QA PASS K118
+QA start K70
+QA PASS K70
+QA start K90-K91-selection
+QA unsaved selection protected
+QA PASS K90-K91-selection
+QA Auth removed 10/10
+After cleanup: auth 0, organization 0, profiles 0, scoped records 0
+
+Separate runner dpl_C93gzKn93trFLpdAFyEMyvefbj6F e3cff88
+QA accounts ready
+QA authenticated 10
+QA start K101-K131
+QA waiting independent SQL count
+QA receipt partly covered 0 fully visible 1
+QA PASS K101-K131
+QA start K71
+QA PASS K71
+QA start K109-history
+QA PASS K109-history
+QA start K111
+QA PASS K111
+QA start K29-history-K47
+QA FAIL K29-history-K47 TimeoutError extra-history.mjs:55 qa-live.mjs:65 extra-history.mjs:45
+QA path /admin/hyresgaster/import error 2
+QA Auth removed 10/10
+After cleanup: auth 0, organization 0, profiles 0, scoped records 0
+
+Separate runner dpl_21of7ZGUjtvuUc3snQ73AQPLeyup cd2282d
+QA accounts ready
+QA authenticated 10
+QA start K29-history-K47
+QA PASS K29-history-K47
+QA Auth removed 10/10
+After cleanup: auth 0, organization 0, profiles 0, scoped records 0

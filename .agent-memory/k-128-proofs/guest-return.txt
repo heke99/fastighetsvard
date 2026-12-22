@@ -1,0 +1,6 @@
+PASS /lediga-bostader 375 login + register + login + password reset, hidden fields and URLs
+PASS /lediga-bostader 1280 login + register + login + password reset, hidden fields and URLs
+PASS /lokaler 375 login + register + login + password reset, hidden fields and URLs
+PASS /lokaler 1280 login + register + login + password reset, hidden fields and URLs
+PASS /lediga-objekt 375 login + register + login + password reset, hidden fields and URLs
+PASS /lediga-objekt 1280 login + register + login + password reset, hidden fields and URLs

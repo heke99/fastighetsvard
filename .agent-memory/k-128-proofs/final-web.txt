@@ -1,0 +1,118 @@
+Production www.faddebo.se 569d60e479101394523ce92453f8f8cafa98df04
+Production deployment dpl_HJjxbACFgADEFKkNAcL1efpQEAhA
+Separate test runner dpl_4D57pjzM4qggzawvuiimUhZTyxq8
+QA accounts ready
+QA authenticated 10
+QA start K130
+QA PASS K130
+QA start K129
+QA CSV exact round trip 749983
+QA PASS K129
+QA start K132
+QA CSV exact round trip 188
+QA PASS K132
+QA start K131
+QA receipt partly covered 0 fully visible 1
+QA PASS K131
+QA start K100-control
+QA PASS K100-control
+QA start K01-preview
+QA PASS K01-preview
+QA start K20-applicant
+QA PASS K20-applicant
+QA start K17
+QA PASS K17
+QA start K24-K26-K28
+QA PASS K24-K26-K28
+QA start K83-K85
+QA PASS K83-K85
+QA start K84
+QA PASS K84
+QA start K87
+QA PASS K87
+QA start K89
+QA PASS K89
+QA start K16
+QA PASS K16
+QA start K18
+QA PASS K18
+QA start K37
+QA PASS K37
+QA start K67
+QA PASS K67
+QA start K68
+QA PASS K68
+QA start K69
+QA PASS K69
+QA start K92
+QA PASS K92
+QA start K128
+QA PASS K128
+QA start K19
+QA PASS K19
+QA start K63
+QA PASS K63
+QA start K64
+QA PASS K64
+QA start K77
+QA PASS K77
+QA start K73
+QA PASS K73
+QA start K103
+QA PASS K103
+QA start K119
+QA PASS K119
+QA start K81
+QA PASS K81
+QA start K38-applicant
+QA PASS K38-applicant
+QA start K121
+QA PASS K121
+QA start K25
+QA PASS K25
+QA start K60
+QA PASS K60
+QA start K113
+QA PASS K113
+QA start K114
+QA PASS K114
+QA start K115
+QA PASS K115
+QA Auth removed 10/10
+Scoped cleanup
+[{"auth":0,"org":0,"User":0,"Brand":0,"Person":0,"Contract":0,"Property":0,"MaintenanceRequest":0,"MaintenanceCommunicationRead":0,"ImportJob":0,"AuditEvent":0,"OutboxEvent":0,"Invoice":0,"Unit":0,"Supplier":0,"Application":0,"Listing":0,"WorkOrder":0,"Role":0,"roles":0}]
+PASS guest layout and edit/revert 6 widths
+PASS guest query, decimals and next /lediga-bostader
+PASS login URL and form
+/: 200
+/lediga-bostader: 200
+/lokaler: 200
+/lediga-objekt: 200
+/felanmalan: 200
+/kontakt: 200
+/bildkallor: 200
+/vanliga-fragor: 200
+/boenderegler: 200
+/intresseanmalan: 200
+/logga-in: 200
+/skapa-konto: 200
+Hero photo OK: vadstena-vattern-800
+Hero photo OK: vadstena-vattern-1600
+Hero photo OK: skanninge-skenaan-800
+Hero photo OK: skanninge-skenaan-1600
+Hero photo OK: skanninge-gamla-staden-800
+Hero photo OK: skanninge-gamla-staden-1600
+Hero photo OK: sommen-800
+Hero photo OK: sommen-1600
+admin/hyresgaster/import/kontakter 307 /logga-in True
+admin/hyresgaster/import 307 /logga-in True
+admin/hyresgaster?q=Test 307 /logga-in True
+admin/ansokningar?status=SUBMITTED 307 /logga-in True
+admin/intresseanmalningar 307 /logga-in True
+admin/arbetsorder 307 /logga-in True
+admin/installningar 307 /logga-in True
+admin/annonser 307 /logga-in True
+admin/felanmalan 307 /logga-in True
+mina-sidor/felanmalan 307 /logga-in True
+mina-sidor/fakturor 307 /logga-in True
+entreprenor/kalender 307 /logga-in True

@@ -1,0 +1,39 @@
+Production https://www.faddebo.se/mina-sidor
+Both domains before and after dpl_FeaR2qtvgxhMRujb8mCCDg2BZJWK
+main 116c318f003b645415fe0559a37a32064a8ab199
+Separate test runner dpl_28JVyyGB4LV47Gjr8k1mnVBwrxtV at 47c5da4b65f1fcedc31f84d242ee0eef7e2c007f
+Runner retired at 5c662ce
+Production test organization qa20-e9478ba2
+During
+[{"auth":3,"profiles":3,"events":0,"listings":0,"invoices":0,"contacts":0,"contracts":"{SIGNED,ACTIVE,ENDED}"}]
+QA accounts ready
+QA authenticated 3
+QA start K20-current
+QA K20 current 1280 OK
+QA K20 current 320 OK
+QA K20 current 375 OK
+QA K20 current 768 OK
+QA K20 current 1024 OK
+QA K20 current 1440 OK
+QA PASS K20-current
+QA start K20-future
+QA K20 future 1280 OK
+QA K20 future 320 OK
+QA K20 future 375 OK
+QA K20 future 768 OK
+QA K20 future 1024 OK
+QA K20 future 1440 OK
+QA PASS K20-future
+QA start K20-former
+QA K20 former 1280 OK
+QA K20 former 320 OK
+QA K20 former 375 OK
+QA K20 former 768 OK
+QA K20 former 1024 OK
+QA K20 former 1440 OK
+QA PASS K20-former
+QA Auth removed 3/3
+After
+[{"auth":0,"profiles":0,"events":0,"listings":0,"invoices":0,"contacts":0,"contracts":"{ENDED,ENDED,RESCINDED}"}]
+Retained
+[{"org":1,"Brand":1,"Person":3,"Contract":3,"Property":1,"Unit":3,"AuditEvent":0,"OutboxEvent":0,"parties":3}]

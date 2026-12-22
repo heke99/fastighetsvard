@@ -1,6 +1,6 @@
 # Slutgranskning efter 116c318
 
-Granskning av K01–K128. Fyra nya reproducerade fynd under rättning. GitHub och produktion redovisas efter publicering i granskningsrapporten på docs/k-128-production.
+Granskning av K01–K128. Fyra nya reproducerade fynd rättades i PR 114 och verifierades på 569d60e. Se [slutrapport](k-final-result.md).
 
 ## K129 · Viktig · rättningsfil över gränsen
 
@@ -18,4 +18,4 @@ En handläggare ser bara en del av en kort text i en felanmälan. Komponenten s�
 
 Citerade fält med inledande eller avslutande blanksteg förlorade tecken efter export och återimport eftersom exporten tog bort citattecknen och läsaren trimmade ociterade fält. src/lib/report-csv.ts citerar nu även dessa värden för importörer och rapportanvändare. tests/k-import.test.ts provar exakt återläsning av namn och ett telefonfält med kalkylbladsskydd.
 
-Samtliga fyra rättningar gäller klient eller rendering. Inga databasändringar, utökade rättigheter eller ändrade utskick. Nästa kontroll är GitHub CI och driftprov av berörda flöden.
+Samtliga fyra rättningar gäller klient eller rendering. Inga databasändringar, utökade rättigheter eller ändrade utskick. GitHub CI och riktade driftprov passerade.

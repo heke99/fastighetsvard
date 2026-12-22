@@ -1,0 +1,69 @@
+dpl_DfJTLtZemcjEhsCMYqu6zRiYj39y
+QA accounts ready
+QA authenticated 8
+QA start K100-control
+QA PASS K100-control
+QA start K20-applicant
+QA PASS K20-applicant
+QA start K16
+QA PASS K16
+QA start K18
+QA PASS K18
+QA start K37
+QA PASS K37
+QA start K67
+QA PASS K67
+QA start K68
+QA PASS K68
+QA start K69
+QA PASS K69
+QA start K92
+QA PASS K92
+QA start K128
+QA PASS K128
+QA start K19
+QA PASS K19
+QA start K63
+QA PASS K63
+QA start K64
+QA PASS K64
+QA start K77
+QA PASS K77
+QA start K73
+QA PASS K73
+QA start K103
+QA FAIL K103 AssertionError p24ops.mjs:40 p24ops.mjs:10 qa-live.mjs:67
+QA start K119
+QA PASS K119
+QA start K81
+QA PASS K81
+QA start K20
+QA FAIL K20 TimeoutError p24ops.mjs:75 p24ops.mjs:10 qa-live.mjs:67
+QA start K38
+QA FAIL K38 TimeoutError p24ops.mjs:83 p24ops.mjs:10 qa-live.mjs:67
+QA start K121
+QA PASS K121
+QA start K25
+QA PASS K25
+QA start K60
+QA PASS K60
+QA start K113
+QA PASS K113
+QA start K114
+QA PASS K114
+QA start K115
+QA PASS K115
+QA Auth removed 8/8
+
+dpl_FFJvCfZY2yZdxZou77T6fWEa1JNP
+QA accounts ready
+QA authenticated 3
+QA start K01-preview
+QA PASS K01-preview
+QA start K20-applicant
+QA PASS K20-applicant
+QA start K103
+QA PASS K103
+QA start K38-applicant
+QA PASS K38-applicant
+QA Auth removed 3/3

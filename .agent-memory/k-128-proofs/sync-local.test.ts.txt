@@ -1,0 +1,27 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { expect, it } from 'vitest';
+import { syncCustomerRecord } from '@/lib/integrations/sync';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+// Only for the disposable local CLI project. Never point at a remote database.
+it('K122 routes two real submissions to a single review without an external reference', async () => {
+  expect(process.env.NEXT_PUBLIC_SUPABASE_URL).toBe('http://127.0.0.1:47865');
+  const sql=(input:string)=>execFileSync('docker',['exec','-i','supabase_db_faddebo-ci-122-1-e2e','psql','-U','postgres','-v','ON_ERROR_STOP=1','-Atq'],{input,encoding:'utf8'}).trim();
+  const org=randomUUID(), email=org+'@example.invalid';
+  const record={externalId:'unrelated',name:'Synthetic',email};
+  sql(`BEGIN; INSERT INTO public."Organization"(id,name,"legalName") VALUES('${org}','QA sync','QA sync');
+    INSERT INTO public."Person"(id,"organizationId","firstName","lastName",email)
+    VALUES('${org}','${org}','Test','Contact','${email}'); COMMIT;`);
+  try {
+    const client=createAdminClient();
+    for(let i=0;i<2;i++) expect(await syncCustomerRecord(org,'mock',record)).toBe('review');
+    const review=await client.from('SyncReviewItem').select('externalId,status,reason,payload').eq('organizationId',org);
+    expect(review.error).toBeNull();
+    expect(review.data).toEqual([{externalId:'unrelated',status:'PENDING',reason:'Enbart e-post räcker inte för att koppla kunden. Granska identiteten.',payload:record}]);
+    expect(sql(`SELECT count(*) FROM public."ExternalReference" WHERE "organizationId"='${org}'`)).toBe('0');
+  } finally {
+    sql(`DELETE FROM public."Organization" WHERE id='${org}' AND name='QA sync';`);
+    expect(sql(`SELECT count(*) FROM public."Person" WHERE "organizationId"='${org}'`)).toBe('0');
+  }
+});

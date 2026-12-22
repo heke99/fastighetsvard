@@ -1,0 +1,50 @@
+www.faddebo.se + faddebo.se (before + after) dpl_FeaR2qtvgxhMRujb8mCCDg2BZJWK 116c318f003b645415fe0559a37a32064a8ab199
+Production RPCs in transaction with ROLLBACK
+[{"scenario":"current","occupied":true,"contracts":[{"status":"ACTIVE","startDate":"2026-12-18T00:00:00"}]},{"scenario":"former","occupied":false,"contracts":[{"status":"ENDED","startDate":"2026-12-10T00:00:00"}]},{"scenario":"future","occupied":false,"contracts":[{"status":"SIGNED","startDate":"2026-12-27T00:00:00"}]}]
+Layout selection from main, with recorded RPC inputs
+$(cat ../states20.json)
+
+Browser runner dpl_FaMFrQCeLdM3BFCj3e2sDRiqcs3h 8de47b3
+Authenticated applicant. For current, future and former, only PortalNav props replaced locally in the browser response. No tenancy privileges or server-side tenant session.
+QA accounts ready
+QA authenticated 1
+QA start K20-applicant
+QA K20 applicant 1280 OK
+QA K20 applicant 320 OK
+QA K20 applicant 375 OK
+QA K20 applicant 768 OK
+QA K20 applicant 1024 OK
+QA K20 applicant 1440 OK
+QA K20 quick link ansokningar OK
+QA PASS K20-applicant
+QA start K20-current
+QA K20 current 1280 OK
+QA K20 current 320 OK
+QA K20 current 375 OK
+QA K20 current 768 OK
+QA K20 current 1024 OK
+QA K20 current 1440 OK
+QA K20 quick link felanmalan OK
+QA PASS K20-current
+QA start K20-future
+QA K20 future 1280 OK
+QA K20 future 320 OK
+QA K20 future 375 OK
+QA K20 future 768 OK
+QA K20 future 1024 OK
+QA K20 future 1440 OK
+QA K20 quick link avtal OK
+QA PASS K20-future
+QA start K20-former
+QA K20 former 1280 OK
+QA K20 former 320 OK
+QA K20 former 375 OK
+QA K20 former 768 OK
+QA K20 former 1024 OK
+QA K20 former 1440 OK
+QA K20 quick link avtal OK
+QA PASS K20-former
+QA Auth removed 1/1
+
+Production cleanup counts
+[{"auth":0,"org":0,"Brand":0,"Person":0,"User":0,"Contract":0,"Property":0,"Unit":0,"AuditEvent":0,"OutboxEvent":0,"parties":0}]
