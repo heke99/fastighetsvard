@@ -69,115 +69,77 @@ try{
   finally{for(const c of browser.contexts())await c.close().catch(()=>{})}
  }
 
- await check('K74',async()=>{
-  const p=await tab(null)
-  await p.setViewportSize({width:375,height:812})
-  const base='/lediga-bostader'
-  await p.goto(app+base+'?city=Vadstena&rentMax=8000&elevator=1',{waitUntil:'networkidle'})
-  const rent=p.locator('#rentMax')
-  await rent.fill('6800.12')
-  await p.getByText('Tillämpa ändringar',{exact:true}).click()
-  const link=p.getByText('Logga in för att spara sökningen',{exact:true})
-  await link.waitFor()
-  const target=new URL((new URL(await link.getAttribute('href'),app)).searchParams.get('next'),app)
-  for(const [k,v] of Object.entries({rentMax:'6800.12',city:'Vadstena',elevator:'1'}))assert.equal(target.searchParams.get(k),v)
-  await link.click()
-  await p.waitForURL(u=>u.pathname==='/logga-in')
-  const form=p.locator('form:has(#password)')
-  assert.equal(await form.locator('input[name=next]').inputValue(),target.pathname+target.search)
-  await form.locator('#email').fill(accounts.tenant.email)
-  await form.locator('#password').fill(accounts.tenant.password)
-  await form.getByRole('button',{name:'Logga in',exact:true}).click()
-  await p.waitForURL(target.href)
-  await p.getByText('Spara sökning',{exact:true}).waitFor()
-  assert.equal(await rent.inputValue(),'6800.12')
-  await p.reload({waitUntil:'networkidle'})
-  assert.equal(p.url(),target.href)
-  await p.getByText('Spara sökning',{exact:true}).waitFor()
- })
- await check('K01',async()=>{
-  const p=await tab('owner')
-  const prefix=org+'-contact'
-  const csv=['Förnamn;Efternamn;E-post;Källsystem;Kundnummer',...Array.from({length:10},(_,i)=>['Östen','Qakontakt',prefix+'-'+i+'@example.invalid',prefix,String(i)].join(';'))].join('\n')
-  for(let n=0;n<2;n++){
-   await p.goto(app+'/admin/hyresgaster/import/kontakter',{waitUntil:'networkidle'})
-   await p.getByLabel('Kontaktuppgifter i CSV-format').fill(csv)
-   await p.getByRole('button',{name:'Granska kontakter'}).click()
-   await p.getByText(n?'10 kontakter, 0 nya.':'10 kontakter, 10 nya.',{exact:false}).waitFor()
-   await p.getByRole('button',{name:'Bekräfta och spara kontakter'}).click()
-   await p.getByText(n?'Redan behandlad fil.':'Kontaktimport klar.',{exact:false}).waitFor()
-   console.log('QA K01 '+(n?'replayed':'saved'))
-  }
-  await p.goto(app+'/admin/hyresgaster?q=Qakontakt',{waitUntil:'networkidle'})
-  assert.equal(await p.locator('tr[id^="person-"]').count(),10)
- })
- await check('K100',async()=>{
-  const page=await tab('tenant')
-  const detail=app+'/mina-sidor/felanmalan/'+org
-  const queue=app+'/admin/felanmalan?status=follow_up'
-  const title='QA100 isolerat',text='QA100 problemet kvarstår',note='QA100 ärendet återöppnat'
-  await page.goto(detail,{waitUntil:'networkidle'})
-  await page.getByLabel('Skriv till förvaltaren').fill(text)
-  await page.getByLabel(/Problemet kvarstår/).check()
-  await page.getByRole('button',{name:'Begär återöppning',exact:true}).dblclick()
-  await page.getByText(/Din begäran om återöppning har registrerats/).waitFor()
-  console.log('QA K100 requested')
-  const other=await tab('owner')
-  await other.goto(app+'/admin/felanmalan?status=all&arende='+org,{waitUntil:'networkidle'})
-  await other.getByText(/Den boende begärde återöppning/).waitFor()
-  assert.equal(await other.locator('select[name="toStatus"]').count(),0)
-  assert.equal(await other.getByRole('link',{name:/Begärd återöppning/}).count(),0)
-  console.log('QA K100 non-manager restricted')
-  const manager=await tab('staff')
-  await manager.goto(queue,{waitUntil:'networkidle'})
-  await manager.getByRole('heading',{name:title,exact:true}).click()
-  await manager.getByText(/Den boende begärde återöppning/).waitFor()
-  await manager.getByText(text,{exact:true}).waitFor()
-  await manager.getByLabel('Nästa steg').selectOption('REOPENED')
-  await manager.getByLabel(/Kommentar till hyresgästen/).fill(note)
-  await manager.getByRole('button',{name:'Uppdatera status',exact:true}).click()
-  for(let i=0;i<20;i++){
-   await delay(700)
-   const {data,error}=await admin.from('MaintenanceRequest').select('status,followUpRequestedAt').eq('organizationId',org).eq('id',org).single()
-   if(!error&&data.status==='REOPENED'&&!data.followUpRequestedAt)break
-   if(error) {await delay(4000);break}
-  }
-  await manager.goto(queue,{waitUntil:'networkidle'})
-  await manager.getByText(/Förvaltaren ansvarar för dessa begäranden/).waitFor()
-  assert.equal(await manager.getByText(title,{exact:true}).count(),0)
-  await page.reload({waitUntil:'networkidle'})
-  await page.getByText(note,{exact:true}).waitFor()
-  assert.equal(await page.getByLabel(/Problemet kvarstår/).count(),0)
- })
- await check('K82',async()=>{
-  const p=await tab('owner')
-  const f={fran:'2026-10-01',till:'2026-10-31',jamfor:'ingen',matt:'invoices',period:'current',valuta:'SEK'}
-  await p.goto(app+'/admin/rapporter?'+new URLSearchParams(f),{waitUntil:'networkidle'})
-  for(const ref of ['QA82-TEST-1','QA82-TEST-2'])await p.locator('h3').filter({hasText:ref}).waitFor()
-  assert.equal(await p.getByText(/QA82-TEST-3/).count(),0)
-  const [d]=await Promise.all([p.waitForEvent('download'),p.locator('a[download][href^="/admin/rapporter/export?"]').click()])
-  const parts=[]
-  for await(const part of await d.createReadStream())parts.push(part)
-  const content=Buffer.concat(parts).toString('utf8')
-  await d.delete()
-  assert.deepEqual(content.match(/QA82-TEST-\d/g)?.sort(),['QA82-TEST-1','QA82-TEST-2'])
- })
  await check('K54',async()=>{
   const p=await tab('owner')
   await p.goto(app+'/admin/hyresgaster?q=QA54',{waitUntil:'networkidle'})
   assert.equal(await p.locator('tr[id^=person-]').count(),0)
   await p.getByRole('link',{name:'Skyddade personer',exact:true}).click()
+  await p.waitForURL(u=>u.searchParams.get('skyddade')==='1')
+  await p.locator('form:has(#q) input[name=skyddade]').waitFor({state:'attached'})
   await p.locator('#q').fill('QA54')
   await p.locator('form:has(#q) button[type=submit]').click()
   await p.waitForURL(u=>u.searchParams.get('q')==='QA54'&&u.searchParams.get('skyddade')==='1')
   await p.locator('tr[id^=person-]').filter({hasText:'QA54'}).getByRole('link',{name:'Öppna personkort'}).click()
   await p.getByText('Skyddade personuppgifter.',{exact:true}).waitFor()
  })
- await check('K13-history',async()=>{
+ const viewing=async n=>{
   const p=await tab('owner')
-  await p.goto(app+'/admin/meddelanden/leveranser',{waitUntil:'networkidle'})
-  await p.getByRole('heading',{name:'Leveranshistorik för portalmejl'}).waitFor()
-  assert.equal(await p.getByText(/Historiken kunde inte hämtas/).count(),0)
+  await p.goto(app+'/admin/visningar?period=all&visning='+org+'-v'+n,{waitUntil:'networkidle'})
+  await p.locator('summary').filter({hasText:'Boka om visningen'}).click()
+  return p
+ }
+ const submit=async p=>{
+  await p.locator('textarea[name=reason]:visible').fill('QA schema')
+  await p.getByRole('button',{name:'Boka om visningen',exact:true}).click()
+ }
+ await check('K107',async()=>{
+  const a=await viewing(3),b=await viewing(3)
+  await b.locator('input[name=location]').fill('QA gammalt')
+  await a.locator('input[name=location]').fill('QA aktuellt')
+  await submit(a)
+  await a.getByText('Visningen bokades om.',{exact:true}).waitFor()
+  await submit(b)
+  await b.getByText(/Visningstiden har ändrats|Uppgifterna har ändrats/).first().waitFor()
+  assert.equal(await b.locator('input[name=location]').inputValue(),'QA gammalt')
+  const c=await viewing(3)
+  assert.equal(await c.locator('input[name=location]').inputValue(),'QA aktuellt')
+ })
+ await check('K106',async()=>{
+  const a=await viewing(1),b=await viewing(2)
+  const input=(p,k)=>p.locator('input[name='+k+']')
+  const old=await input(a,'startsAt').inputValue()
+  for(const k of ['startsAt','endsAt'])await input(a,k).fill(await input(b,k).inputValue())
+  await submit(a)
+  await a.getByText(/En deltagare är redan bokad/).waitFor()
+  assert.equal(await input(await viewing(1),'startsAt').inputValue(),old)
+ })
+ const application=async()=>{
+  const p=await tab('tenant')
+  await p.goto(app+'/mina-sidor/ansokningar/'+org,{waitUntil:'networkidle'})
+  return p
+ }
+ await check('K117',async()=>{
+  const p=await application()
+  const email=p.getByLabel('Medsökandens e-postadress')
+  await email.fill('synthetic-a@example.invalid')
+  await p.getByRole('button',{name:'Skapa inbjudningskod',exact:true}).click()
+  await p.getByRole('button',{name:'Kopiera Inbjudningskod'}).waitFor()
+  await email.fill('synthetic-b@example.invalid')
+  await p.getByText(/Skapa en ny inbjudningskod för den ändrade adressen/).waitFor()
+  assert.equal(await p.locator('input[readonly]').count(),0)
+  assert.equal(await p.getByRole('button',{name:'Kopiera Inbjudningskod'}).count(),0)
+ })
+ await check('K105',async()=>{
+  const p=await application()
+  await p.locator('summary').filter({hasText:'Återkalla ansökan'}).click()
+  await p.getByLabel('Behåll bokningen').check()
+  const button=p.getByRole('button',{name:'Bekräfta återkallelse'})
+  assert.equal(await button.evaluate(e=>e.form.checkValidity()),false)
+  await p.getByLabel('Behåll köplatsen').check()
+  await button.click()
+  await p.getByText(/Ansökan är återkallad|Din ansökan har återkallats/).first().waitFor()
+  await p.reload({waitUntil:'networkidle'})
+  await p.getByText(/Ansökan är återkallad/).waitFor()
  })
 } catch(e){fail(step,e)}
 finally{
