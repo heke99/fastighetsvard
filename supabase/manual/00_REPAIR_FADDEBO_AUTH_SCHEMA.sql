@@ -205,8 +205,8 @@ INSERT INTO _faddebo_role_seed (slug, name, description, permissions) VALUES
     'persons:*','units:read','units:update','listings:*','applications:*','viewings:*',
     'offers:*','contracts:*','documents:*','messages:*','reports:read'
   ]),
-  ('sales-manager', 'Försäljningsansvarig', 'Försäljning och kommersiella objekt.', ARRAY[
-    'persons:read','units:read','units:update','listings:*','viewings:*','offers:*',
+  ('sales-manager', 'Försäljningsansvarig', 'Försäljning, kommersiella objekt och visningar. Uthyrare hanterar hyreserbjudanden.', ARRAY[
+    'persons:read','units:read','units:update','listings:*','viewings:*',
     'contracts:*','documents:*','messages:*','reports:read'
   ]),
   ('finance', 'Ekonom', 'Fakturor, betalningar, integrationer och ekonomirapporter.', ARRAY[

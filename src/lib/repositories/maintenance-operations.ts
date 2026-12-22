@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   maintenance_guest_location_required: "Bekräfta platsen för felanmälan innan du skapar en arbetsorder.",
   idempotency_key_reused_with_different_request: "Det här försöket har redan skapat en arbetsorder med andra uppgifter. Ladda om ärendet.",
   maintenance_open_orders: "Avsluta eller avbryt kvarvarande arbetsorder innan ärendet avslutas.",
+  maintenance_follow_up_manager_required: "En förvaltare behöver hantera den boendes begäran om återöppning.",
   maintenance_reopen_first: "Återöppna först felanmälan och ange varför arbetet ska fortsätta.",
   maintenance_work_order_closed: "En arbetsorder kan inte skapas för ett avslutat eller avvisat ärende.",
   work_order_schedule_required: "Ange datum och tid för bokningen.",

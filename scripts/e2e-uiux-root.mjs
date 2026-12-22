@@ -87,6 +87,9 @@ export async function runUiuxRootScenarios({ scenario, session, visit, poll, db,
     await emailForm.getByRole('alert').waitFor();
     assert.equal(await page.getByLabel('Ny e-postadress', { exact: true }).inputValue(), 'ogiltig-adress');
     assert.equal(await page.getByLabel('Ny e-postadress', { exact: true }).getAttribute('aria-invalid'), 'true');
+    await page.getByLabel('Ny e-postadress', { exact:true }).fill('changed@example.invalid');
+    assert.equal(await emailForm.getByRole('alert').count(),0);
+    assert.equal(await page.getByLabel('Ny e-postadress', { exact:true }).getAttribute('aria-invalid'),null);
     assert.deepEqual((await db.query('SELECT "firstName","lastName",phone,address,email FROM public."Person" WHERE id=$1', [fixtures.accounts.tenant.personId])).rows[0], original);
     const exported = await context.request.get('/api/auth/gdpr-export?format=html');
     assert.equal(exported.status(), 200); assert.match(exported.headers()['content-type'], /text\/html/);
@@ -114,6 +117,13 @@ export async function runUiuxRootScenarios({ scenario, session, visit, poll, db,
     await page.getByLabel('CSV-innehåll', { exact: true }).fill(csv.replace('8500', '8600'));
     await page.getByText('Innehållet har ändrats. Förhandsgranska igen innan du kör importen.', { exact: true }).waitFor();
     assert.equal(await page.locator('form').filter({ has: page.locator('input[name="previewProof"]') }).count(), 0);
+    const manual = 'Förnamn;Efternamn;Objekt;Start;Hyra;Adresskolumn\nAnna;Test;123;2027-01-01;8000;test@example.invalid';
+    await page.locator('#csv').fill(manual);
+    assert.equal(await page.getByRole('button',{name:'2. Förhandsgranska',exact:true}).isDisabled(),true);
+    await page.locator('#map-email').selectOption('Adresskolumn');
+    await page.locator('#csv').fill(manual.replace('8000','8500'));
+    assert.equal(await page.locator('#map-email').inputValue(),'Adresskolumn');
+    assert.equal(await page.getByRole('button',{name:'2. Förhandsgranska',exact:true}).isEnabled(),true);
     return { ux: ['241','242','243','244'], mappedFile: true, serverPreview: true, escapedErrorDownload: true, staleProofBlocked: true };
   });
 

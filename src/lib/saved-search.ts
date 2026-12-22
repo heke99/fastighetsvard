@@ -31,7 +31,7 @@ export function normalizeSavedSearch(values: Record<string, unknown>) {
 export function validSearchRange(values: Record<string, unknown>) {
   const criteria = normalizeSavedSearch(values);
   const fields = criteria.basePath === "/till-salu" ? ["priceMin", "priceMax"] : ["rentMin", "rentMax"];
-  if (fields.some(key => String(values[key] ?? "").trim() && criteria[key] === undefined)) return false;
+  if (fields.some(key => String(values[key] ?? "").trim() && (criteria[key] === undefined || !/^\d+(?:\.\d{1,2})?$/.test(String(values[key]).trim())))) return false;
   const [min, max] = fields.map(key => criteria[key]);
   return min === undefined || max === undefined || Number(min) <= Number(max);
 }

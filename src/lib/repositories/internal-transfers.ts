@@ -27,6 +27,7 @@ const caseSchema = z.object({
     contractNumber: z.string().min(1),
     address: z.string(),
     noticePeriodMonths: z.number().int().nonnegative(),
+    endDate: z.string().nullable().optional(),
     earliestEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   })),
 });

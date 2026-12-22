@@ -22,6 +22,7 @@ const DOMAIN_ERROR_MESSAGES: Record<string, string> = {
   listing_not_open: "Annonsen är inte öppen för ansökningar.",
   application_deadline_passed: "Sista ansökningsdatum har passerat.",
   application_payload_invalid: "Kontrollera uppgifterna i ansökan och försök igen.",
+  withdrawal_viewings_changed: "Visningarna eller dina platser har ändrats. Ladda om ansökan och granska dem igen.",
   application_has_active_offer: "Besvara det utestående erbjudandet innan du återkallar ansökan. Kontakta FaddeBo om svarstiden har passerat.",
   application_cannot_be_withdrawn: "Ansökan kan inte återkallas i sitt nuvarande läge.",
   active_application_exists: "Du har redan en ansökan för det här objektet.",
@@ -130,12 +131,23 @@ export async function submitRentalApplication(input: {
   return receipt;
 }
 
-export async function withdrawRentalApplication(applicationId: string, personId: string) {
+export async function withdrawRentalApplication(applicationId: string, personId: string, operationId: string,
+  viewings: { id: string; version: number; status: "BOOKED" | "WAITLISTED"; choice: "keep" | "cancel" }[],
+) {
   const client = await createServerSupabaseClient();
-  return rpc<{ applicationId: string; status: "WITHDRAWN" }>(client, "withdraw_rental_application", {
+  const receipt = await rpc<Record<string, unknown>>(client, "withdraw_rental_application", {
     p_application_id: applicationId,
     p_person_id: personId,
+    p_reason: null,
+    p_operation_id: operationId,
+    p_viewings: viewings,
   });
+  const kept = viewings.filter(viewing => viewing.choice === "keep").length;
+  if (receipt?.applicationId !== applicationId || receipt.operationId !== operationId || receipt.status !== "WITHDRAWN"
+      || receipt.kept !== kept || receipt.cancelled !== viewings.length - kept) {
+    throw new Error("Återkallelsen kunde inte bekräftas. Kontrollera ansökan och Mina visningar innan du försöker igen.");
+  }
+  return receipt;
 }
 
 export async function reconcileUnsignedRentalReservations() {
@@ -147,7 +159,7 @@ export async function reconcileUnsignedRentalReservations() {
 
 export async function reviewRentalOffer(applicationId: string) {
   const client = await createServerSupabaseClient();
-  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string } | null>(
+  return rpc<{ applicationVersion: number; rent: number | null; startsAt: string; deposit: number | null; noticePeriodMonths: number | null } | null>(
     client, "review_current_rental_offer", { p_application_id: applicationId },
   );
 }
@@ -156,7 +168,7 @@ export async function sendRentalOffer(input: {
   applicationId: string;
   expiresAt: Date;
   expectedApplicationVersion: number;
-  reviewedTerms: { rent: string; startsAt: string };
+  reviewedTerms: { rent: string; startsAt: string; deposit: string | null; noticePeriodMonths: number | null };
 }) {
   const client = await createServerSupabaseClient();
   if (!Number.isFinite(input.expiresAt.getTime()) || input.expiresAt.getTime() <= Date.now()) {
@@ -168,6 +180,8 @@ export async function sendRentalOffer(input: {
     p_expected_application_version: input.expectedApplicationVersion,
     p_expected_rent: input.reviewedTerms.rent,
     p_expected_starts_at: input.reviewedTerms.startsAt,
+    p_expected_deposit: input.reviewedTerms.deposit,
+    p_expected_notice_period_months: input.reviewedTerms.noticePeriodMonths,
   });
   const expiresAt = typeof receipt?.expiresAt === "string" ? utcTimestampForClient(receipt.expiresAt) : undefined;
   if (!receipt || receipt.applicationId !== input.applicationId || receipt.status !== "SENT" ||

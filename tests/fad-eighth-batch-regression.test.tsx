@@ -72,6 +72,7 @@ it("FAD-128: retirement updates only the scoped subscription and acknowledges on
 it("FAD-130: open maintenance queue and page offset stay in the canonical database query",()=>{
   const page=source("src/app/admin/felanmalan/page.tsx");
   expect(page).toContain('filter === "closed" || filter === "all" ? filter : "open"');
+  expect(page).toContain('filter === "follow_up" ? "follow_up"');
   expect(page).toContain('detailId ? 0 : (page - 1) * pageSize');
   expect(source("src/lib/repositories/admin-records.ts")).toContain('client.rpc("current_staff_maintenance_queue"');
 });

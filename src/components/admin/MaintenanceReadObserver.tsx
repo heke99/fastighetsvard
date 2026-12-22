@@ -9,7 +9,6 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
   const [message, setMessage] = useState("");
   const [requiresReload, setRequiresReload] = useState(false);
   const observed = useRef(new Set<string>());
-  const pending = useRef(new Set<string>());
   const inFlight = useRef(false);
   const failed = useRef(false);
   const retry = useRef(() => {});
@@ -21,19 +20,46 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
     if (!container || !window.IntersectionObserver) return;
     const allowed = new Set<string>(JSON.parse(idsKey));
     if (initialSnapshot) allowed.add("initial");
-    const visible = new Set<string>();
+    const visible = new Map<string, HTMLElement>();
+    const since = new Map<string, number>();
+    const header = document.querySelector<HTMLElement>("header.sticky");
     let disposed = false;
     let timer: number | undefined;
     function schedule() {
-      if (disposed || failed.current || document.visibilityState !== "visible") return;
-      for (const id of visible) if (!observed.current.has(id)) pending.current.add(id);
-      if (timer !== undefined || inFlight.current || pending.current.size === 0) return;
-      timer = window.setTimeout(() => { timer = undefined; void flush(); }, 200);
+      if (timer !== undefined) window.clearTimeout(timer);
+      if (disposed || failed.current || document.visibilityState !== "visible") {
+        since.clear();
+        return;
+      }
+      const top = Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+      const now = performance.now();
+      const ready: string[] = [];
+      let next = Infinity;
+      for (const [id, element] of visible) {
+        if (observed.current.has(id)) continue;
+        const rect = element.getBoundingClientRect();
+        const start = Math.max(top, rect.top);
+        const end = Math.min(window.innerHeight, rect.bottom);
+        const x = (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2;
+        // A short reply must fit, while a long reply can fill the available viewport.
+        if (end <= start || end - start < Math.min(rect.height, 48)
+          || !element.contains(document.elementFromPoint(x, (start + end) / 2))) {
+          since.delete(id);
+          continue;
+        }
+        const first = since.get(id) ?? now;
+        since.set(id, first);
+        const remaining = first + 200 - now;
+        if (remaining <= 0) ready.push(id);
+        else next = Math.min(next, remaining);
+      }
+      if (inFlight.current) return;
+      if (ready.length) void flush(ready);
+      else if (Number.isFinite(next)) timer = window.setTimeout(schedule, Math.ceil(next));
     }
-    async function flush() {
-      if (disposed || inFlight.current || document.visibilityState !== "visible") return;
-      const ids = [...pending.current].filter(id => id !== "initial").slice(0, 50);
-      const includeInitial = pending.current.has("initial") && !!initialSnapshot;
+    async function flush(ready: string[]) {
+      const ids = ready.filter(id => id !== "initial").slice(0, 50);
+      const includeInitial = ready.includes("initial") && !!initialSnapshot;
       if (ids.length === 0 && !includeInitial) return;
       inFlight.current = true;
       setStatus("saving");
@@ -43,7 +69,7 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
           failed.current = true;
           setStatus("error"); setMessage(result.message ?? "Läsmarkeringen kunde inte sparas."); setRequiresReload(result.requiresReload === true);
         } else {
-          for (const id of includeInitial ? ["initial", ...ids] : ids) { pending.current.delete(id); observed.current.add(id); }
+          for (const id of includeInitial ? ["initial", ...ids] : ids) { since.delete(id); observed.current.add(id); }
           setStatus("idle");
         }
       } catch {
@@ -55,16 +81,30 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.maintenanceRead;
         if (!id || !allowed.has(id)) continue;
-        if (entry.isIntersecting) visible.add(id); else visible.delete(id);
+        if (entry.isIntersecting) visible.set(id, entry.target as HTMLElement);
+        else { visible.delete(id); since.delete(id); }
       }
       schedule();
     }, { threshold: 0 });
     container.querySelectorAll<HTMLElement>("[data-maintenance-read]").forEach(element => observer.observe(element));
-    const onVisibility = () => schedule();
-    document.addEventListener("visibilitychange", onVisibility);
+    const resize = new ResizeObserver(schedule);
+    if (header) resize.observe(header);
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    document.addEventListener("visibilitychange", schedule);
     wake.current = schedule;
     retry.current = () => { failed.current = false; setRequiresReload(false); schedule(); };
-    return () => { disposed = true; observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); if (timer !== undefined) window.clearTimeout(timer); retry.current = () => {}; wake.current = () => {}; };
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      resize.disconnect();
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+      if (timer !== undefined) window.clearTimeout(timer);
+      retry.current = () => {};
+      wake.current = () => {};
+    };
   }, [requestId, idsKey, initialSnapshot]);
 
   return <div className="space-y-2 text-sm text-stone-600">

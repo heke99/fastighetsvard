@@ -5,8 +5,9 @@ const fixture = vi.hoisted(() => ({
   rows: {} as Record<string, Array<Record<string, unknown>>>,
   reads: [] as Array<{ table: string; columns: string; filters: Array<[string, string, unknown]> }>,
   failures: new Set<string>(),
+  rpc: vi.fn(),
 }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: (table: string) => {
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: fixture.rpc, from: (table: string) => {
   const read = { table, columns: "", filters: [] as Array<[string, string, unknown]> };
   fixture.reads.push(read);
   const query = {
@@ -28,6 +29,7 @@ const messageJob = (): PortalMailJob => ({ id: "job", organizationId: "org", agg
 
 beforeEach(() => {
   fixture.reads.length = 0;
+  fixture.rpc.mockReset();
   fixture.failures.clear();
   fixture.rows = {
     Person: [{ id: "person", organizationId: "org", email: "person@example.invalid", gdprAnonymizedAt: null,
@@ -67,6 +69,31 @@ describe("portal mail recipient and source scope", () => {
     expect(await getPortalMailContext(messageJob())).toBeNull();
     fixture.rows.Message[0].isImportant = true;
     expect(await getPortalMailContext(messageJob())).toMatchObject({ kind: "message_received" });
+  });
+  it("skips a newly protected recipient before accessing their account for staff batch mail", async () => {
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rows.Message[0].isImportant = true;
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    expect(fixture.reads.some(read => read.table === "User")).toBe(false);
+  });
+  it("rechecks staff batch scope before each attempt and skips read copies", async () => {
+    fixture.rows.Person[0].protectedIdentity = false;
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: false });
+    expect(await getPortalMailContext(messageJob())).toMatchObject({ kind: "message_received" });
+    expect(fixture.rpc).toHaveBeenCalledWith("staff_mail_is_current", {
+      p_org: "org", p_job: "job", p_person: "person", p_mailbox: "person@example.invalid",
+    });
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    fixture.rows.Message[0].readAt = new Date().toISOString();
+    expect(await getPortalMailContext(messageJob())).toBeNull();
+    expect(fixture.rpc).toHaveBeenCalledTimes(2);
+  });
+  it("keeps database errors distinct from a recipient who moved out", async () => {
+    fixture.rows.Person[0].protectedIdentity = false;
+    fixture.rows.Message[0].staffMessageBatchId = "batch";
+    fixture.rpc.mockResolvedValueOnce({ error: "unavailable" });
+    await expect(getPortalMailContext(messageJob())).rejects.toThrow("portal_mail_source_unavailable");
   });
   it("skips an anonymized person", async () => {
     fixture.rows.Person[0].gdprAnonymizedAt = "2026-11-28";
@@ -122,5 +149,50 @@ describe("viewing mail current state", () => {
   it("rejects a viewing belonging to a different organization", async () => {
     fixture.rows.Viewing[0].organizationId = "other";
     expect(await getPortalMailContext(viewingJob())).toBeNull();
+  });
+});
+
+describe("K112 · neutral offer updates", () => {
+  const job = (): PortalMailJob => ({ ...messageJob(), eventType: "portal.mail.notification", aggregateId: "withdrawal",
+    payload: { personId: "person", kind: "offer_withdrawn", originalJobId: "original" } });
+  beforeEach(() => {
+    vi.stubEnv("FADDEBO_OFFER_WITHDRAWAL_MAIL_ENABLED", "true");
+    fixture.rows.Notification = [
+      { id: "withdrawal", organizationId: "org", personId: "person", eventType: "offer_withdrawn",
+        offerId: "offer", relatedEntityType: "application", relatedEntityId: "application" },
+      { id: "notice", organizationId: "org", personId: "person", eventType: "offer_sent",
+        offerId: "offer", relatedEntityType: "application", relatedEntityId: "application" },
+    ];
+    fixture.rows.Offer = [{ id: "offer", organizationId: "org", personId: "person", applicationId: "application", status: "WITHDRAWN" }];
+    fixture.rows.OutboxEvent = [{ id: "original", organizationId: "org", aggregateId: "notice",
+      eventType: "portal.mail.notification", status: "COMPLETED", payload: {
+        kind: "offer_sent", personId: "person", deliveryOutcome: "sent", providerStatus: "delivered",
+        providerEvents: { delivered: { id: "event" } }, offerMailbox: "4cab0ffacb89cfb48246aa60de609ebca47b0b238e379fb243c9119d7bdd8539" } }];
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  it("only sends neutral content and a link to the matching application", async () => {
+    expect(await getPortalMailContext(job())).toEqual({ email: "person@example.invalid", kind: "notification_received",
+      path: "/mina-sidor/ansokningar/application" });
+  });
+  it("blocks an already claimed original after withdrawal", async () => {
+    const original: PortalMailJob = { ...job(), id: "original", aggregateId: "notice", payload: { kind: "offer_sent", personId: "person" } };
+    expect(await getPortalMailContext(original)).toBeNull();
+    fixture.rows.Offer[0].status = "SENT";
+    fixture.rows.Offer[0].expiresAt = "2099-01-01T10:00:00Z";
+    expect(await getPortalMailContext(original)).toMatchObject({ kind: "notification_received", path: "/mina-sidor/ansokningar/application" });
+  });
+  it.each(["accepted", "bounced", "complained", "failed"])("requires current delivery proof, excluding %s", async status => {
+    (fixture.rows.OutboxEvent[0].payload as Record<string, unknown>).providerStatus = status;
+    expect(await getPortalMailContext(job())).toBeNull();
+  });
+  it("ignores changed addresses, other offer versions and a disabled worker switch", async () => {
+    fixture.rows.Person[0].email = fixture.rows.User[0].email = "new@example.invalid";
+    expect(await getPortalMailContext(job())).toBeNull();
+    fixture.rows.Person[0].email = fixture.rows.User[0].email = "person@example.invalid";
+    fixture.rows.Notification[1].offerId = "other";
+    expect(await getPortalMailContext(job())).toBeNull();
+    fixture.rows.Notification[1].offerId = "offer";
+    vi.stubEnv("FADDEBO_OFFER_WITHDRAWAL_MAIL_ENABLED", "false");
+    expect(await getPortalMailContext(job())).toBeNull();
   });
 });

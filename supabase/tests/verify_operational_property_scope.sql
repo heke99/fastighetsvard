@@ -190,11 +190,29 @@ BEGIN
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
-      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric, (v_offer_review->>'startsAt')::timestamp);
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric, (v_offer_review->>'startsAt')::timestamp, (v_offer_review->>'deposit')::numeric, (v_offer_review->>'noticePeriodMonths')::integer);
     RAISE EXCEPTION 'stale rent and start date could be sent';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN
     GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
     IF v_message <> 'optimistic_lock_conflict' THEN RAISE; END IF;
+  END;
+  v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
+  RESET ROLE;
+  UPDATE public."Unit" SET deposit = 0, "noticePeriodMonths" = 2 WHERE id = v_prefix || '-unit-a';
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
+      (v_offer_review->>'startsAt')::timestamp, NULL, 2);
+    RAISE EXCEPTION 'K110: null deposit treated as zero';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
+      (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
+      (v_offer_review->>'startsAt')::timestamp, 0, 3);
+    RAISE EXCEPTION 'K110: stale notice period accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
   END;
   v_offer_review := public.review_current_rental_offer(v_prefix || '-application-a');
   RESET ROLE;
@@ -206,7 +224,7 @@ BEGIN
       PERFORM public.send_reviewed_rental_offer(
         v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
         (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
-        (v_offer_review->>'startsAt')::timestamp
+        (v_offer_review->>'startsAt')::timestamp, (v_offer_review->>'deposit')::numeric, (v_offer_review->>'noticePeriodMonths')::integer
       );
       RAISE EXCEPTION 'a held unit received an offer: %', v_unit_hold;
     EXCEPTION WHEN exclusion_violation THEN
@@ -224,7 +242,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   IF public.send_reviewed_rental_offer(v_prefix || '-application-a', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,
       (v_offer_review->>'applicationVersion')::integer, (v_offer_review->>'rent')::numeric,
-      (v_offer_review->>'startsAt')::timestamp)->>'status' IS DISTINCT FROM 'SENT' THEN
+      (v_offer_review->>'startsAt')::timestamp, (v_offer_review->>'deposit')::numeric, (v_offer_review->>'noticePeriodMonths')::integer)->>'status' IS DISTINCT FROM 'SENT' THEN
     RAISE EXCEPTION 'owner could not send the reviewed offer';
   END IF;
   RESET ROLE;
@@ -232,6 +250,7 @@ BEGIN
     SELECT 1 FROM public."Offer" WHERE "applicationId" = v_prefix || '-application-a'
       AND "offeredRent" = (v_offer_review->>'rent')::numeric
       AND "offeredStartDate" = (v_offer_review->>'startsAt')::timestamp
+      AND "offeredDeposit" = 0 AND "offeredNoticePeriodMonths" = 2
   ) THEN
     RAISE EXCEPTION 'the sent terms differed from the reviewed snapshot';
   END IF;
@@ -253,10 +272,14 @@ BEGIN
   END;
   BEGIN
     PERFORM public.send_rental_offer(v_prefix || '-application-b', (CURRENT_TIMESTAMP + interval '1 day')::timestamp);
+    RAISE EXCEPTION 'legacy offer still executable';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.send_reviewed_rental_offer(v_prefix || '-application-b', (CURRENT_TIMESTAMP + interval '1 day')::timestamp,1,1,CURRENT_TIMESTAMP::timestamp,NULL,2);
     RAISE EXCEPTION 'scoped owner offered outside the assigned property';
-  EXCEPTION WHEN insufficient_privilege THEN
-    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
-    IF v_message <> 'permission_denied' THEN RAISE; END IF;
+  EXCEPTION WHEN no_data_found THEN
+    IF SQLERRM <> 'application_not_found' THEN RAISE; END IF;
   END;
 
   RESET ROLE;

@@ -10,6 +10,7 @@ DECLARE
   v_people text[] := ARRAY[]::text[];
   v_version timestamp;
   v_viewing text;
+  v_parallel text;
   v_starts_at timestamp;
   v_booked jsonb;
   v_oldest jsonb;
@@ -69,6 +70,26 @@ BEGIN
       RAISE EXCEPTION 'viewing queue fixture did not fill the single seat';
     END IF;
 
+    PERFORM set_config('request.jwt.claims', v_claims[1], true);
+    v_parallel := public.schedule_listing_viewing(v_listing, 'GROUP', v_starts_at+interval '15 minutes',
+      v_starts_at+interval '75 minutes', 1, 'Annan entré');
+    PERFORM set_config('request.jwt.claims', v_claims[2], true);
+    BEGIN
+      PERFORM public.create_viewing_booking(v_parallel,v_people[2]);
+      RAISE EXCEPTION 'K106: parallel booking for same attendee accepted';
+    EXCEPTION WHEN SQLSTATE 'PT409' THEN
+      IF SQLERRM <> 'viewing_attendee_overlap' THEN RAISE; END IF;
+    END;
+    IF v_case = 2 THEN
+      PERFORM set_config('request.jwt.claims', v_claims[1], true);
+      BEGIN
+        PERFORM public.change_listing_viewing_schedule(v_viewing,v_listing,0,gen_random_uuid()::text,
+          'reschedule','Flytt',v_starts_at-interval '1 day',v_starts_at-interval '23 hours','Testgatan 1');
+        RAISE EXCEPTION 'K106: rescheduling double-booked an attendee';
+      EXCEPTION WHEN SQLSTATE 'PT409' THEN
+        IF SQLERRM <> 'viewing_attendee_overlap' THEN RAISE; END IF;
+      END;
+    END IF;
     RESET ROLE;
     -- Assign distinct queue times because both receipts use this transaction's timestamp.
     UPDATE public."ViewingAttendee" SET "createdAt" = CURRENT_TIMESTAMP - interval '1 second'
@@ -101,6 +122,13 @@ BEGIN
     PERFORM set_config('request.jwt.claims', v_claims[1], true);
     PERFORM public.change_listing_status_versioned(v_listing, 'PAUSED', 'PUBLISHED', v_version);
 
+    RESET ROLE;
+    IF (SELECT status FROM public."ViewingAttendee" WHERE id=v_oldest->>'bookingId') IS DISTINCT FROM 'BOOKED'
+       OR (SELECT count(*) FROM public."Notification" WHERE "organizationId"=v_org
+         AND "eventType"='viewing_waitlist_promoted') <> (v_case-1)*2+1 THEN
+      RAISE EXCEPTION 'K104: publication alone must promote and notify the first waiter';
+    END IF;
+    SET LOCAL ROLE authenticated;
     IF v_case = 1 THEN
       PERFORM set_config('request.jwt.claims', v_claims[3], true);
       v_receipt := public.create_viewing_booking(v_viewing, v_people[3]);

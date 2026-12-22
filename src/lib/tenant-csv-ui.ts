@@ -1,22 +1,46 @@
+import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, importSourceError } from "./tenant-import-limits";
 import { parse } from "csv-parse/browser/esm/sync";
 import { reportCsv } from "@/lib/report-csv";
 
 export const TENANT_IMPORT_FIELDS = [
   ["firstName", "Förnamn", true], ["lastName", "Efternamn", true], ["unitNumber", "Objektsnummer", true],
   ["contractStartDate", "Avtalsstart (ÅÅÅÅ-MM-DD)", true], ["rent", "Månadshyra", true],
-  ["email", "E-post", false], ["phone", "Telefon", false], ["personalNumber", "Personnummer", false],
+  ["propertyId", "Fastighets-ID", false], ["email", "E-post", false], ["phone", "Telefon", false], ["personalNumber", "Personnummer", false],
   ["contractNumber", "Avtalsnummer", false], ["externalCustomerId", "Externt kund-ID", false], ["externalSystem", "Externt system", false],
+  ["contractEndDate", "Avtalsslut", false], ["deposit", "Deposition", false], ["noticePeriodMonths", "Uppsägningstid (månader)", false],
+  ["partyRole", "Avtalspart", false],
 ] as const;
-export const MAX_IMPORT_BYTES = 750_000;
+export { MAX_IMPORT_BYTES };
+
+export function decodeImportFile(bytes: ArrayBuffer, encoding: "utf-8" | "windows-1252") {
+  return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+}
+
+const aliases: Record<string, string[]> = {
+  unitNumber: ["Objekt", "Objektnummer"], contractStartDate: ["Avtalsstart", "Start"],
+  contractEndDate: ["Slutdatum"], noticePeriodMonths: ["Uppsägningstid"],
+  rent: ["Hyra"], email: ["Epost", "Mejl"], phone: ["Telefonnummer", "Mobil"],
+  externalCustomerId: ["Kundnummer", "Kund-ID"], externalSystem: ["Källsystem"],
+};
+
+export function suggestImportMapping(headers: string[]): Record<string, string> {
+  const normalize = (value: string) => value.trim().toLowerCase();
+  return Object.fromEntries(TENANT_IMPORT_FIELDS.map(([key,label]) => {
+    const names = [key,label,...(aliases[key] ?? [])].map(normalize);
+    const matches = headers.filter(header => names.includes(normalize(header)));
+    return [key, matches.length === 1 ? matches[0] : ""];
+  }));
+}
 export const TENANT_IMPORT_TEMPLATE = reportCsv([
   TENANT_IMPORT_FIELDS.map(([key]) => key),
-  ["Exempel", "Testperson", "BYT-TILL-OBJEKTSNUMMER", "2027-01-01", "8500", "testperson@example.invalid", "", "", "", "", ""],
+  ["Exempel", "Testperson", "BYT-TILL-OBJEKTSNUMMER", "2027-01-01", "8500", "", "testperson@example.invalid", "", "", "", "", "", "", "", "", ""],
 ]);
 const correctionMarker = "FaddeBoEscapedV1";
 
 export function parseImportSource(source: string): { headers: string[]; rows: string[][]; error?: string } {
   if (!source.trim()) return { headers: [], rows: [] };
-  if (new TextEncoder().encode(source).length > MAX_IMPORT_BYTES) return { headers: [], rows: [], error: "Filen är för stor. Dela upp den i filer mindre än 750 kB." };
+  const error = importSourceError(source);
+  if (error) return { headers: [], rows: [], error };
   const candidates: { headers: string[]; rows: string[][] }[] = [];
   for (const delimiter of [";", ","]) {
     try {
@@ -25,6 +49,15 @@ export function parseImportSource(source: string): { headers: string[]; rows: st
     } catch { /* Try the other supported delimiter. */ }
   }
   const result = candidates.sort((a,b) => b.headers.length - a.headers.length)[0];
+  if (result) {
+    const error = importSourceError(source, result.rows.length);
+    if (error) return { headers: [], rows: [], error };
+    const controls = ["Datarad", "Fel", correctionMarker];
+    if (controls.some(field => result.headers.includes(field)) &&
+        !(result.headers[0] === controls[0] && result.headers[1] === controls[1] && result.headers.at(-1) === correctionMarker)) {
+      return { headers: [], rows: [], error: "Rättningsfilen är ofullständig. Behåll Datarad, Fel och den sista kontrollkolumnen." };
+    }
+  }
   // Decode only fields marked by our own versioned error export. Ordinary
   // apostrophes, including a literal leading apostrophe before +46, survive.
   if (result && result.headers[0] === "Datarad" && result.headers[1] === "Fel"
@@ -52,7 +85,8 @@ export function mapImportSource(source: ReturnType<typeof parseImportSource>, ma
   const quote = (value: string) => `"${value.replaceAll('"','""')}"`;
   const csv = [selected.map(([key]) => key), ...source.rows.map(row => selected.map(([key]) => row[source.headers.indexOf(mapping[key])] ?? ""))]
     .map(row => row.map(quote).join(";")).join("\r\n");
-  if (new TextEncoder().encode(csv).length > MAX_IMPORT_BYTES) return { csv: "", error: "Det mappade innehållet är för stort. Dela upp filen." };
+  const error = importSourceError(csv, source.rows.length);
+  if (error) return { csv: "", error };
   return { csv, error: undefined };
 }
 export function importErrorCsv(csv: string, results: Array<{row: number; status: string; message: string}>) {
@@ -63,4 +97,34 @@ export function importErrorCsv(csv: string, results: Array<{row: number; status:
       const escaped = row.flatMap((field, i) => /^(?:[\t\r\n]|\s*[=+@-])/u.test(field) ? [i] : []);
       return [result.row, result.message, ...row, "v1:" + escaped.join(",")];
     })]);
+}
+
+/** Bound both the downloaded report and its quoted remapping. */
+export function importErrorCsvParts(csv: string, results: Array<{row: number; status: string; message: string}>): string[] {
+  const source = parseImportSource(csv);
+  const errors = results.filter(result => result.status === "error");
+  if (source.error || !errors.length) return [];
+  const report = importErrorCsv(csv, errors);
+  if (new TextEncoder().encode(report).length <= MAX_IMPORT_BYTES) return [report];
+  const records = parse(report, { delimiter: ";", bom: true }) as string[][];
+  const header = reportCsv([records[0]]);
+  const encoder = new TextEncoder();
+  const size = (text: string) => encoder.encode(text).length;
+  const quotedSize = (row: string[]) => size(row.map(value => '"' + value.replaceAll('"','""') + '"').join(";"));
+  const parts: string[] = [];
+  let lines = [header], bytes = size(header), mapped = quotedSize(source.headers);
+  for (const [index, result] of errors.entries()) {
+    const line = reportCsv([records[index + 1]]).slice(1);
+    const extra = size(line) + 2;
+    const mappedExtra = quotedSize(source.rows[result.row - 1]) + 2;
+    if (lines.length > 1 && (bytes + extra > MAX_IMPORT_BYTES || mapped + mappedExtra > MAX_IMPORT_BYTES || lines.length > MAX_IMPORT_ROWS)) {
+      parts.push(lines.join("\r\n"));
+      lines = [header]; bytes = size(header); mapped = quotedSize(source.headers);
+    }
+    lines.push(line);
+    bytes += extra;
+    mapped += mappedExtra;
+  }
+  parts.push(lines.join("\r\n"));
+  return parts;
 }

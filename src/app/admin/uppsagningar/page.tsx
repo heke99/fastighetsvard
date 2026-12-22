@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { MoveOutInspections } from "@/components/admin/MoveOutInspections";
-import { listAdminMoveOutInspections } from "@/lib/repositories/move-out-inspections";
+import { listAdminMoveOutInspections, listInspectionAssignments } from "@/lib/repositories/move-out-inspections";
 import { MoveOutChecklist } from "@/components/admin/MoveOutChecklist";
 import { listMoveOutEvidence } from "@/lib/repositories/move-out-steps";
 import { cancelRequestedTerminationAction, runMoveWorkflowAction } from "../move-workflow-actions";
@@ -33,9 +33,12 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
   const page=parseAdminPage(query.sida, pageSize);
   const upcoming = query.period === "30";
   const {items:terminations,total}=await listAdminTerminations(user.organizationId,page,upcoming,pageSize);
-  const [moveOutEvidence, inspections] = await Promise.all([
+  const canAssign = canUpdate && hasPermission(user.permissions, "inspections", "update");
+  const moveOutIds = terminations.flatMap(item => item.moveOut ? [String(item.id)] : []);
+  const [moveOutEvidence, inspections, assignments] = await Promise.all([
     listMoveOutEvidence(user.organizationId, canUpdate ? terminations.flatMap(item => item.moveOut ? [String(item.moveOut.id)] : []) : []),
-    listAdminMoveOutInspections(user.organizationId, terminations.flatMap(item => item.moveOut ? [String(item.id)] : [])),
+    listAdminMoveOutInspections(user.organizationId, moveOutIds),
+    canAssign ? listInspectionAssignments(moveOutIds) : undefined,
   ]);
 
   return (
@@ -97,7 +100,7 @@ export default async function AdminTerminationsPage({searchParams}:{searchParams
                       </ActionForm></details>
                   )}
                   {t.moveOut && ["CONFIRMED", "INSPECTION_BOOKED", "COMPLETED"].includes(t.status) && (
-                    <MoveOutInspections terminationId={t.id} version={t.version} inspections={inspections.get(t.id) ?? []}
+                    <MoveOutInspections assignments={assignments} terminationId={t.id} version={t.version} inspections={inspections.get(t.id) ?? []}
                       editable={canUpdate && ["CONFIRMED", "INSPECTION_BOOKED"].includes(t.status)} />
                   )}
                   {canUpdate && t.moveOut && ["PENDING", "IN_PROGRESS", "COMPLETED"].includes(t.moveOut.status) && (

@@ -1,3 +1,4 @@
+import { ongoingApplicationStatuses } from "@/lib/application-groups";
 import "server-only";
 import { parsePageSize } from "@/lib/pagination";
 import { audit } from "@/lib/audit";
@@ -68,16 +69,20 @@ export async function listAdminApiKeys(organizationId: string) {
   return (data ?? []) as unknown as Row[];
 }
 
-export async function listAdminImportJobs(organizationId: string, importType: string) {
-  const { data, error } = await createAdminClient()
+export async function listAdminImportJobs(organizationId: string, importType: string, status: string, offset: number, limit: number) {
+  let query = createAdminClient()
     .from("ImportJob")
-    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash,finishReason")
+    .select("id,importType,status,totalRows,successRows,errorRows,skippedRows,startedAt,finishedAt,createdAt,sourceHash,finishReason,pausedAt", { count: "exact" })
     .eq("organizationId", organizationId)
-    .eq("importType", importType)
-    .order("createdAt", { ascending: false })
-    .limit(10);
+    .eq("importType", importType);
+  if (status === "PAUSED") query = query.eq("status","RUNNING").not("pausedAt","is",null);
+  else if (status) query = query.eq("status", status);
+  // Running jobs have no finish date. Among them surface the soonest expiry first.
+  const { data, error, count } = await query.order("finishedAt",{ascending:false,nullsFirst:true})
+    .order("sourceExpiresAt", { ascending: true, nullsFirst: false })
+    .order("createdAt", { ascending: false }).order("id").range(offset,offset+limit-1);
   if (error) fail("Importjobb", error);
-  return (data ?? []) as unknown as Row[];
+  return { items: (data ?? []) as unknown as Row[], total: count ?? 0 };
 }
 
 export async function listUnitsWithoutActiveContracts(organizationId: string) {
@@ -388,7 +393,7 @@ export async function listAdminApplications(
   if (options.propertyIds !== null) query = query.in("scopeListing.scopeUnit.propertyId", options.propertyIds);
   if (options.personId) query = query.eq("filteredMembers.personId", options.personId);
   if (options.listingId) query = query.eq("listingId", options.listingId);
-  if (options.status === "active") query = query.not("status", "in", "(CLOSED,WITHDRAWN,DECLINED)");
+  if (options.status === "active") query = query.in("status", ongoingApplicationStatuses);
   else if (options.status) query = query.eq("status", options.status);
   const { data, error, count } = await query
     .order("createdAt", { ascending: false })
@@ -519,7 +524,7 @@ export async function getAdminApplicationDetail(applicationId: string) {
   return { application, title: listing.data?.title ?? "Ansökan", person: main, members:members.map(m=>({...m,person:people.get(String(m.personId))??null})) as Row[], supplements: supplementRows, offers: offerRows };
 }
 
-const moveInWorklists = ["move_in_30_days", "move_in_overdue", "move_in_completed", "move_in_waiting_activation"];
+const moveInWorklists = ["move_in_30_days", "move_in_overdue", "move_in_unbooked", "move_in_time_passed", "move_in_completed", "move_in_waiting_activation"];
 const moveInRelation = "moveInWork:MoveInCase!inner(status)";
 const stockholmCalendarDay = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit",
@@ -531,6 +536,8 @@ function filterMoveInWorklist(query: any, status: string, organizationId: string
   if (status === "move_in_completed") return cases.eq("moveInWork.status", "COMPLETED");
   const today = stockholmCalendarDay.format(now);
   const open = cases.eq("status", "ACTIVE").in("moveInWork.status", ["PENDING", "IN_PROGRESS"]);
+  if (status === "move_in_unbooked") return open.is("moveInWork.scheduledAt", null);
+  if (status === "move_in_time_passed") return open.lt("moveInWork.scheduledAt", now.toISOString());
   if (status === "move_in_overdue") return open.lt("startDate", today);
   const upperBound = new Date(today + "T00:00:00Z");
   upperBound.setUTCDate(upperBound.getUTCDate() + 31);
@@ -541,7 +548,7 @@ export async function listAdminContracts(organizationId: string, status?: string
   const pageSize = parsePageSize(requestedPageSize);
   const admin = createAdminClient();
   const moveInWorklist = status != null && moveInWorklists.includes(status);
-  const projection = ["id,unitId,contractNumber,type,status,version,startDate,endDate,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt"];
+  const projection = ["id,unitId,contractNumber,type,status,version,startDate,endDate,confirmedTerminationEndsOn,noticePeriodMonths,rent,deposit,isImported,createdAt,updatedAt,landlordCountersignedAt"];
   if (personId) projection.push("matchingParty:ContractParty!inner(personId)");
   if (moveInWorklist && status !== "move_in_waiting_activation") projection.push(moveInRelation);
 
@@ -576,7 +583,7 @@ export async function listAdminContracts(organizationId: string, status?: string
         })
       : Promise.resolve({ data: [], error: null }),
     ids.length
-      ? admin.from("MoveInCase").select("id,contractId,status,completedAt,updatedAt,scheduledAt,meetingPlace,nextStep")
+      ? admin.from("MoveInCase").select("id,contractId,status,completedAt,updatedAt,scheduledAt,meetingPlace,nextStep,actualMoveInDate:checklist->>actualMoveInDate")
         .eq("organizationId", organizationId).in("contractId", ids)
       : Promise.resolve({ data: [], error: null }),
   ]);
@@ -666,7 +673,7 @@ export async function listAdminInvoices(organizationId: string, status?: string,
 
 export async function listAdminMaintenance(
   organizationId: string,
-  status: "open" | "closed" | "all",
+  status: "open" | "closed" | "all" | "follow_up",
   offset: number,
   limit: number,
   requestId?: string,
@@ -938,11 +945,11 @@ export async function getAdminPersonDetail(personId: string, applicationPage = 1
   const admin = createAdminClient();
   const organizationId = user.organizationId;
   const canRead = (resource: "contracts" | "invoices" | "maintenance") => propertyScopeForPermission(user, resource, "read") === null;
-  const [history, contracts, invoices, maintenance, account, invitation, roles, references, communication, openInvoices] = await Promise.all([
+  const [history, contracts, invoices, maintenance, account, invitation, roles, references, communication, openInvoices, resident] = await Promise.all([
     readScope?.length === 0 ? null : listAdminApplications(organizationId, {
       personId, propertyIds: readScope, offset: (applicationPage - 1) * pageSize, limit: pageSize,
     }),
-    canRead("contracts") ? admin.from("Contract").select("id,contractNumber,status,startDate,endDate,unitId,unit:Unit!Contract_unitId_fkey(address,unitNumber),matchingParty:ContractParty!inner(personId)", { count: "exact" }).eq("organizationId", organizationId).eq("matchingParty.personId", personId).order("createdAt", { ascending: false }).order("id").limit(10) : null,
+    canRead("contracts") ? admin.from("Contract").select("id,contractNumber,status,startDate,endDate,confirmedTerminationEndsOn,unitId,unit:Unit!Contract_unitId_fkey(address,unitNumber),matchingParty:ContractParty!inner(personId)", { count: "exact" }).eq("organizationId", organizationId).eq("matchingParty.personId", personId).order("createdAt", { ascending: false }).order("id").limit(10) : null,
     canRead("invoices") ? admin.from("Invoice").select("id,invoiceNumber,status,dueDate,totalAmount,paidAmount,currency", { count: "exact" }).eq("organizationId", organizationId).eq("personId", personId).order("dueDate", { ascending: false }).order("id").limit(10) : null,
     canRead("maintenance") ? admin.from("MaintenanceRequest").select("id,requestNumber,title,status,createdAt", { count: "exact" }).eq("organizationId", organizationId).eq("personId", personId).order("createdAt", { ascending: false }).order("id").limit(10) : null,
     admin.from("User").select("id,email,emailVerifiedAt,isActive,lastLoginAt").eq("organizationId", organizationId).eq("personId", personId).maybeSingle(),
@@ -954,7 +961,12 @@ export async function getAdminPersonDetail(personId: string, applicationPage = 1
       const query = admin.from("Invoice").select("id,totalAmount,paidAmount,currency").eq("organizationId", organizationId).eq("personId", personId).eq("isCreditNote", false).in("status", ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION", "DISPUTED"]).order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? query : query.gt("id", afterId);
     }) : null,
+    !person.email && !person.protectedIdentity && hasPermission(user.permissions,"persons","update") ?
+      admin.from("ContractParty").select("id,contract:Contract!ContractParty_contractId_fkey!inner(id)")
+        .eq("personId",personId).in("role",["TENANT","CO_TENANT"]).eq("contract.organizationId",organizationId)
+        .eq("contract.current_tenancy",true).limit(1).maybeSingle() : null,
   ]);
+  if (resident?.error) fail("Aktuellt boende", resident.error);
   if (contracts?.error) fail("Personens avtal", contracts.error);
   if (invoices?.error) fail("Personens fakturor", invoices.error);
   if (maintenance?.error) fail("Personens felanmälningar", maintenance.error);
@@ -962,7 +974,7 @@ export async function getAdminPersonDetail(personId: string, applicationPage = 1
     if (result?.error) fail("Personkortets uppgifter", result.error);
   }
   return {
-    person, history, account: account.data, invitation: invitation.data, roles: roles.data ?? [], references: references.data ?? [],
+    person, history, isResident: Boolean(resident?.data), account: account.data, invitation: invitation.data, roles: roles.data ?? [], references: references.data ?? [],
     communication: communication ? { items: communication.data ?? [], total: communication.count ?? 0 } : null,
     openInvoices: openInvoices?.data ?? [],
     contracts: contracts ? { items: (contracts.data ?? []) as unknown as Row[], total: contracts.count ?? 0 } : null,
@@ -976,7 +988,8 @@ export async function listAdminPersons(
 ) {
   if (protectedOnly) {
     const actor = await getCurrentUser();
-    if (!actor || actor.organizationId !== organizationId || !actor.roleSlugs.includes("superadmin")) {
+    if (!actor || actor.organizationId !== organizationId || !actor.roleSlugs.includes("superadmin")
+      || propertyScopeForPermission(actor, "persons", "read") !== null) {
       return { persons: [] as Row[], total: 0 };
     }
     await audit({
@@ -985,11 +998,11 @@ export async function listAdminPersons(
   }
   const admin = createAdminClient();
   let query = admin
-    .from("api_customer_catalog")
+    .from(protectedOnly ? "admin_protected_person_catalog" : search ? "Person" : "api_customer_catalog")
     .select("id,firstName,lastName,email,phone,protectedIdentity,createdAt", { count: "exact" })
     .eq("organizationId", organizationId)
     .eq("protectedIdentity", protectedOnly);
-  if (search) query = query.ilike("searchText", `%${escapeAdminSearch(search)}%`);
+  if (search) query = query.ilike(protectedOnly ? "searchText" : "customer_search", `%${escapeAdminSearch(search)}%`);
   const { data, error, count } = await query
     .order("lastName", { ascending: true })
     .order("firstName", { ascending: true })
@@ -1006,7 +1019,7 @@ export async function listAdminPersons(
       return afterId === null ? page : page.gt("id", afterId);
     }),
     readAllRelationRows((afterId) => {
-      const page = admin.from("User").select("id,personId,lastLoginAt,isActive")
+      const page = admin.from("User").select("id,personId,lastLoginAt,isActive,email,emailVerifiedAt")
         .eq("organizationId", organizationId).in("personId", personIds).order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     }),
@@ -1025,6 +1038,7 @@ export async function listAdminPersons(
         .select("id,personId,contractId,role,contract:Contract!ContractParty_contractId_fkey!inner(id,unitId,unit:Unit!Contract_unitId_fkey(id,address))")
         .in("personId", personIds).in("role", ["TENANT", "CO_TENANT"])
         .eq("contract.organizationId", organizationId).eq("contract.status", "ACTIVE")
+        .eq("contract.current_tenancy", true)
         .eq("contract.unit.organizationId", organizationId).order("id").limit(RELATION_PAGE_SIZE);
       return afterId === null ? page : page.gt("id", afterId);
     }),
@@ -1129,6 +1143,11 @@ async function getAdminDashboardMetricsFallback(
   const count = (resource: Parameters<typeof hasPermission>[1], table: string, configure?: Parameters<typeof countAdminRows>[2]) =>
     hasPermission(actor.permissions, resource, "read") ? countAdminRows(table, organizationId, configure) : Promise.resolve(0);
 
+  const countMoveIns = (status: string) => hasPermission(actor.permissions, "contracts", "read")
+    ? countAdminRows("Contract", organizationId,
+      query => filterMoveInWorklist(query, status, organizationId, now), "id," + moveInRelation)
+    : Promise.resolve(0);
+
   const [
     totalUnits,
     rentedUnits,
@@ -1142,6 +1161,9 @@ async function getAdminDashboardMetricsFallback(
     activeMaintenanceRequests,
     urgentWorkOrders,
     upcomingMoveIns,
+    startedMoveIns,
+    missedMoveIns,
+    unbookedMoveIns,
     upcomingMoveOuts,
     failedWebhooks,
     pendingReviewItems,
@@ -1154,17 +1176,17 @@ async function getAdminDashboardMetricsFallback(
     count("units", "Unit", (query) => query.eq("status", "UPCOMING")),
     count("units", "Unit", (query) => query.in("status", ["FOR_SALE", "BIDDING"])),
     count("listings", "Listing", (query) => query.eq("status", "PUBLISHED")),
-    count("applications", "Application", (query) => query.not("status", "in", "(CLOSED,WITHDRAWN,DECLINED)")),
+    count("applications", "Application", (query) => query.in("status", ongoingApplicationStatuses)),
     count("contracts", "Contract", (query) => query.in("status", ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"])),
     count("invoices", overdueInvoiceView),
     count("maintenance", "MaintenanceRequest", (query) => query.not("status", "in", "(CLOSED,REJECTED)")),
     count("workorders", "WorkOrder", (query) => query
       .eq("priority", "URGENT")
       .not("status", "in", "(DONE,APPROVED,INVOICED,CANCELLED)")),
-    hasPermission(actor.permissions, "contracts", "read")
-      ? countAdminRows("Contract", organizationId,
-        query => filterMoveInWorklist(query, "move_in_30_days", organizationId, now), "id," + moveInRelation)
-      : Promise.resolve(0),
+    countMoveIns("move_in_30_days"),
+    countMoveIns("move_in_overdue"),
+    countMoveIns("move_in_time_passed"),
+    countMoveIns("move_in_unbooked"),
     count("terminations", "Termination", (query) => query
       .gte("effectiveEndDate", today)
       .lte("effectiveEndDate", endDate)
@@ -1188,6 +1210,9 @@ async function getAdminDashboardMetricsFallback(
     activeMaintenanceRequests,
     urgentWorkOrders,
     upcomingMoveIns,
+    startedMoveIns,
+    missedMoveIns,
+    unbookedMoveIns,
     upcomingMoveOuts,
     failedWebhooks,
     pendingReviewItems,
@@ -1281,12 +1306,12 @@ export async function listAdminWebhooks(organizationId: string, pages={subscript
   };
 }
 
-export async function listAdminIntegrations(organizationId: string, pages = { connections: 1, jobs: 1, reviews: 1 }, personSearch = "", failedOnly = false, requestedPageSize = 50) {
+export async function listAdminIntegrations(organizationId: string, pages: { connections: number; jobs: number; reviews: number; persons?: number } = { connections: 1, jobs: 1, reviews: 1 }, personSearch = "", failedOnly = false, requestedPageSize = 50) {
   const pageSize = parsePageSize(requestedPageSize);
   const admin = createAdminClient();
   const range = (page: number) => [(page-1)*pageSize, page*pageSize-1] as const;
   let personQuery = admin.from("Person").select("id,firstName,lastName,email", {count:"exact"}).eq("organizationId", organizationId).eq("protectedIdentity",false);
-  if (personSearch) personQuery = personSearch.includes("@") ? personQuery.eq("email", personSearch.toLowerCase()) : personQuery.ilike("lastName", `%${escapeAdminSearch(personSearch)}%`);
+  if (personSearch) personQuery = personQuery.ilike("customer_search", `%${escapeAdminSearch(personSearch)}%`);
   let jobQuery = admin.from("IntegrationSyncJob")
     .select("id,connectionId,jobType,status,startedAt,finishedAt,itemsProcessed,itemsCreated,itemsUpdated,itemsSkipped,itemsFailed,error,createdAt,managed,itemsTotal,nextAttemptAt,log,connection:IntegrationConnection!IntegrationSyncJob_connectionId_fkey(name,organizationId)",{count:"exact"})
     .eq("organizationId", organizationId);
@@ -1308,12 +1333,12 @@ export async function listAdminIntegrations(organizationId: string, pages = { co
       .eq("status", "PENDING")
       .order("createdAt", { ascending: true })
       .order("id").range(...range(pages.reviews)),
-    personQuery.order("lastName").order("id").limit(50),
+    personQuery.order("lastName").order("firstName").order("id").range(...range(pages.persons ?? 1)),
   ]);
   if (connectionResult.error && connectionResult.error.code !== "PGRST103") fail("Integrationsanslutningar", connectionResult.error);
   if (jobResult.error && jobResult.error.code !== "PGRST103") fail("Integrationsjobb", jobResult.error);
   if (reviewResult.error && reviewResult.error.code !== "PGRST103") fail("Integrationsgranskning", reviewResult.error);
-  if (personResult.error) fail("Integrationspersoner", personResult.error);
+  if (personResult.error && personResult.error.code !== "PGRST103") fail("Integrationspersoner", personResult.error);
   const connections = (connectionResult.data ?? []) as unknown as Row[];
   return {
     connections,

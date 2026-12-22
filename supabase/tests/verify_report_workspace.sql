@@ -13,6 +13,7 @@ DECLARE
   person_id text := gen_random_uuid()::text;
   contract_id text := gen_random_uuid()::text;
   result jsonb;
+  detail_revision text;
   amount numeric;
   paid numeric;
   count_value integer;
@@ -71,7 +72,13 @@ BEGIN
   IF (result->>'total')::integer<>0 THEN RAISE EXCEPTION 'report_unit_type_filter_ignored'; END IF;
   result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','units',NULL,NULL,'snapshot',1200,50);
   IF (result->>'total')::integer<>1201 OR jsonb_array_length(result->'rows')<>1 THEN RAISE EXCEPTION 'report_silent_page_cap'; END IF;
+  detail_revision := result->>'detailRevision';
+  IF detail_revision IS NULL THEN RAISE EXCEPTION 'report_missing_revision'; END IF;
   result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','units',NULL,NULL,'snapshot',0,0);
+  IF detail_revision IS DISTINCT FROM result->>'detailRevision' THEN RAISE EXCEPTION 'report_page_revision_mismatch'; END IF;
+  UPDATE public."Unit" SET "unitNumber"='replacement' WHERE id=unit_id;
+  result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','units',NULL,NULL,'snapshot',0,0);
+  IF detail_revision IS NOT DISTINCT FROM result->>'detailRevision' THEN RAISE EXCEPTION 'report_changed_detail_missed'; END IF;
   IF (result->>'total')::integer<>1201 OR jsonb_array_length(result->'rows')<>1201 THEN RAISE EXCEPTION 'report_export_incomplete'; END IF;
   result := public.report_workspace(org,actor,'2026-03-29','2026-03-29',property_id,'APARTMENT','terminations',NULL,NULL,'current',0,50,'2026-03-30T12:00:00Z');
   IF (result->>'total')::integer<>1 OR result->'rows'->0->>'status'<>'REQUESTED' THEN RAISE EXCEPTION 'cancelled_termination_counted'; END IF;

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { ActionForm } from "@/components/admin/ActionForm";
+import { ReviewedDraftForm } from "@/components/admin/ReviewedDraftForm";
 import { formatStockholmDateTimeInput } from "@/lib/stockholm-time";
 import { changeViewingScheduleAction } from "../annonser/viewing-actions";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, propertyScopeForPermission, propertyScopeIncludes } from "@/lib/permissions";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
 import { ATTENDEE_STATUS_LABELS, VIEWING_KIND_LABELS, listAdminViewingAttendees, listAdminViewings } from "@/lib/repositories/admin-viewings";
 import { formatViewingDateTime } from "@/lib/viewing-time";
@@ -31,9 +31,19 @@ export default async function AdminViewingsPage({ searchParams }: { searchParams
   const selected = viewingId ? result.items[0] : undefined;
   const attendees = selected ? await listAdminViewingAttendees(selected, { page: attendeePage, pageSize, status }) : null;
   const filters = { period, ...(listingId ? { annons: listingId } : {}) };
+  const canHandleOffers = (["applications", "offers"] as const).every(resource => {
+    const scope = propertyScopeForPermission(user, resource, resource === "applications" ? "read" : "create");
+    return propertyScopeIncludes(scope, selected?.listing.unit.propertyId);
+  });
   const backQuery = new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) });
   return <div className="space-y-6">
     <header className="space-y-2"><h1 className="text-2xl font-bold text-stone-900">Visningar och deltagare</h1><p className="text-sm text-stone-600">Visningstider, bokade platser och deltagarstatus samlade per annons.</p></header>
+    {user.roleSlugs?.includes("sales-manager") && !canHandleOffers && (
+      <aside className="card space-y-1 p-4" aria-label="Överlämning">
+        <h2 className="font-semibold">Lämna över till en uthyrare</h2>
+        <p>Uthyraren granskar ansökan och skickar hyreserbjudandet. Dela länken till visningens deltagarlista med ansvarig uthyrare i er interna kanal.</p>
+      </aside>
+    )}
     {selected ? <Link href={`/admin/visningar?${backQuery}`} className="btn-secondary">Till visningarna</Link> : <form action="/admin/visningar" method="get" key={new URLSearchParams(filters).toString()} autoComplete="off" className="flex flex-wrap items-end gap-3"><input type="hidden" name="sidstorlek" value={pageSize} />{listingId && <input type="hidden" name="annons" value={listingId} />}<label className="block"><span className="label">Period</span><select name="period" className="input" defaultValue={period}><option value="upcoming">Kommande och pågående</option><option value="past">Tidigare</option><option value="all">Alla tider</option></select></label><button type="submit" className="btn-secondary">Visa visningar</button>{listingId && <a href="/admin/visningar" className="btn-secondary">Visa alla annonser</a>}</form>}
     {!result.items.length && <div className="card space-y-3 p-6"><p>Inga visningar i det här urvalet.</p><a href={`/admin/visningar?${new URLSearchParams({ ...(listingId ? { annons: listingId } : {}), period: "all" })}`} className="btn-secondary">Visa alla tider</a></div>}
     <ul className="space-y-4">{result.items.map(viewing => <li key={viewing.id} className="card min-w-0 space-y-3 p-5 [overflow-wrap:anywhere]"><div className="flex flex-wrap justify-between gap-3"><h2 className="font-semibold">{viewing.listing.title}</h2>
@@ -49,7 +59,9 @@ export default async function AdminViewingsPage({ searchParams }: { searchParams
           const label = operation === "reschedule" ? "Boka om visningen" : "Ställ in visningen";
           return <details key={operation}>
             <summary className="min-h-11 cursor-pointer py-3 font-medium text-brand-700">{label}</summary>
-            <ActionForm action={changeViewingScheduleAction} submitLabel={label} className="space-y-3">
+            <ReviewedDraftForm key={selected.id} revision={selected.scheduleVersion}
+              current={[formatStockholmDateTimeInput(selected.startsAt), formatStockholmDateTimeInput(selected.endsAt), selected.location].filter(Boolean).join(" · ")}
+              action={changeViewingScheduleAction} submitLabel={label} className="space-y-3">
               <input type="hidden" name="viewingId" value={selected.id} />
               <input type="hidden" name="listingId" value={selected.listingId} />
               <input type="hidden" name="expectedVersion" value={selected.scheduleVersion} />
@@ -62,11 +74,11 @@ export default async function AdminViewingsPage({ searchParams }: { searchParams
               </div>}
               <label><span className="label">Orsak</span><textarea name="reason" className="input" required maxLength={500} rows={2} /></label>
               <p className="text-sm text-stone-600">{operation === "reschedule" ? "Bokningar och köplatser följer med till den nya tiden. Deltagarna får en avisering." : "Alla bokningar och köplatser avslutas och deltagarna får en avisering."}</p>
-            </ActionForm>
+            </ReviewedDraftForm>
           </details>;
         })}
       </section>}
-    {selected && attendees && <section className="space-y-4" aria-label="Visningens deltagare"><h2 className="text-xl font-semibold">Deltagare</h2><QueryForm className="flex flex-wrap items-end gap-3">{Object.entries({ ...filters, sida: String(page), sidstorlek: String(pageSize), visning: selected.id }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}<label><span className="label">Bokningsstatus</span><select name="status" className="input" defaultValue={status ?? ""}><option value="">Alla statusar</option>{Object.entries(ATTENDEE_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button type="submit" className="btn-secondary">Visa deltagare</button></QueryForm>{attendees.items.length ? <ul className="grid gap-3 sm:grid-cols-2">{attendees.items.map(attendee => <li key={attendee.id} className="card min-w-0 space-y-2 p-4 [overflow-wrap:anywhere]"><div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">{attendee.name}</h3><span className="badge bg-stone-100 text-stone-700">{ATTENDEE_STATUS_LABELS[attendee.status] ?? "Bokning"}</span></div>{attendee.email && <p><a href={`mailto:${attendee.email}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{attendee.email}</a></p>}{attendee.phone && <p><a href={`tel:${attendee.phone}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{attendee.phone}</a></p>}<p className="text-sm text-stone-600">Bokning registrerad {formatViewingDateTime(attendee.createdAt)}</p><div className="flex flex-wrap gap-2">{attendee.applicationId && <Link href={`/admin/ansokningar/${attendee.applicationId}?annons=${encodeURIComponent(selected.listingId)}`} className="btn-secondary">Öppna ansökan</Link>}{attendee.personId && <Link href={`/admin/hyresgaster/${attendee.personId}`} className="btn-secondary">Öppna personkort</Link>}</div></li>)}</ul> : <p className="card p-5">Inga deltagare i det här urvalet.</p>}<AdminPagination page={attendeePage} pageSize={pageSize} total={attendees.total} parameter="deltagarsida" query={{ ...filters, sida: String(page), visning: selected.id, ...(status ? { status } : {}) }} /></section>}
+    {selected && attendees && <section className="space-y-4" aria-label="Visningens deltagare"><h2 className="text-xl font-semibold">Deltagare</h2><QueryForm className="flex flex-wrap items-end gap-3">{Object.entries({ ...filters, sida: String(page), sidstorlek: String(pageSize), visning: selected.id }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}<label><span className="label">Bokningsstatus</span><select name="status" className="input" defaultValue={status ?? ""}><option value="">Alla statusar</option>{Object.entries(ATTENDEE_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button type="submit" className="btn-secondary">Visa deltagare</button></QueryForm>{attendees.items.length ? <ul className="grid gap-3 sm:grid-cols-2">{attendees.items.map(attendee => <li key={attendee.id} className="card min-w-0 space-y-2 p-4 [overflow-wrap:anywhere]"><div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-semibold">{attendee.name}</h3><span className="badge bg-stone-100 text-stone-700">{ATTENDEE_STATUS_LABELS[attendee.status] ?? "Bokning"}</span></div>{attendee.email && <p><a href={`mailto:${attendee.email}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{attendee.email}</a></p>}{attendee.phone && <p><a href={`tel:${attendee.phone}`} className="inline-flex min-h-11 items-center text-brand-700 underline">{attendee.phone}</a></p>}<p className="text-sm text-stone-600">Bokning registrerad {formatViewingDateTime(attendee.createdAt)}</p><div className="flex flex-wrap gap-2">{attendee.applicationId && <Link href={`/admin/ansokningar/${attendee.applicationId}?${new URLSearchParams({ ...filters, visning: selected.id, sida: String(page), sidstorlek: String(pageSize), deltagarsida: String(attendeePage), ...(status ? {status} : {}) })}`} className="btn-secondary">Öppna ansökan</Link>}{attendee.personId && <Link href={`/admin/hyresgaster/${attendee.personId}`} className="btn-secondary">Öppna personkort</Link>}</div></li>)}</ul> : <p className="card p-5">Inga deltagare i det här urvalet.</p>}<AdminPagination page={attendeePage} pageSize={pageSize} total={attendees.total} parameter="deltagarsida" query={{ ...filters, sida: String(page), visning: selected.id, ...(status ? { status } : {}) }} /></section>}
     {!selected && <AdminPagination page={page} pageSize={pageSize} total={result.total} query={filters} />}
   </div>;
 }

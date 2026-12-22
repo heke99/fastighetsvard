@@ -3,6 +3,8 @@ BEGIN;
 
 DO $test$
 DECLARE
+  request_id text;
+  plan_version timestamp;
   v_org text := gen_random_uuid()::text;
   v_unit text := v_org || '-unit';
   v_listing text := v_org || '-listing';
@@ -15,6 +17,8 @@ DECLARE
   v_other_app text;
   v_offer text;
   v_second_offer text;
+  origin_id text;
+  provider_id uuid := gen_random_uuid();
   v_contract text;
   v_replacement_contract text;
   v_move_in text;
@@ -71,11 +75,42 @@ BEGIN
   IF NOT public.current_person_has_active_application(v_alternate) THEN
     RAISE EXCEPTION 'same_person_unit_duplicate_not_detected_in_catalog';
   END IF;
-  PERFORM public.submit_application_supplement(v_app, 'Den tjugonde passar.');
+  request_id := public.current_person_application_detail(v_app)->>'supplementRequestId';
+  PERFORM public.submit_application_supplement(v_app, 'Den tjugonde passar.', request_id);
+  PERFORM public.submit_application_supplement(v_app, 'Den tjugonde passar.', request_id);
+  IF public.current_person_application_detail(v_app)->>'supplementRequest' IS NOT NULL THEN
+    RAISE EXCEPTION 'K109: answered request looks open';
+  END IF;
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  PERFORM public.change_application_status(v_app, 'UNDER_REVIEW', 'NEEDS_SUPPLEMENT', 'Hur många?');
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  BEGIN
+    PERFORM public.submit_application_supplement(v_app, 'Den tjugonde passar.', request_id);
+    RAISE EXCEPTION 'K108: old answer accepted for a new question';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  IF public.current_person_application_detail(v_app)->>'supplementRequest' IS DISTINCT FROM 'Hur många?' THEN
+    RAISE EXCEPTION 'K108: missing second request';
+  END IF;
+  PERFORM public.submit_application_supplement(v_app, 'Två.', public.current_person_application_detail(v_app)->>'supplementRequestId');
+  IF jsonb_array_length(public.current_person_application_detail(v_app)->'supplementHistory') IS DISTINCT FROM 2 THEN
+    RAISE EXCEPTION 'K109: expected two answered questions';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM public."ApplicationStatusEvent" WHERE "applicationId" = v_app
                  AND "toStatus" = 'UNDER_REVIEW' AND comment = 'Den tjugonde passar.') THEN
     RAISE EXCEPTION 'supplement_response_missing';
   END IF;
+  BEGIN
+    INSERT INTO public."ApplicationStatusEvent" ("applicationId","fromStatus","toStatus",comment,"createdAt") VALUES
+      (v_app,'UNDER_REVIEW','NEEDS_SUPPLEMENT','Tidigare fråga',CURRENT_TIMESTAMP-interval '4 days'),
+      (v_app,'NEEDS_SUPPLEMENT','UNDER_REVIEW','Tidigare svar',CURRENT_TIMESTAMP-interval '3 days');
+    IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(public.current_person_application_detail(v_app)->'supplementHistory') h
+      WHERE h->>'question'='Tidigare fråga' AND h->>'answer'='Tidigare svar') THEN
+      RAISE EXCEPTION 'K109: unambiguous legacy question missing';
+    END IF;
+    RAISE EXCEPTION USING ERRCODE='P0011', MESSAGE='rollback legacy request';
+  EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
+  END;
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
 
   v_offer := public.send_rental_offer(v_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
@@ -86,6 +121,44 @@ BEGIN
   END IF;
 
   v_second_offer := public.send_rental_offer(v_other_app, (CURRENT_TIMESTAMP + interval '1 day')::timestamp)->>'offerId';
+  -- K112: exercise both orders of the provider receipt and withdrawal. Each
+  -- subtransaction rolls back before the real competing-acceptance case.
+  FOR delivery_order IN 1..3 LOOP
+    BEGIN
+      SELECT j.id INTO origin_id FROM public."OutboxEvent" j
+      JOIN public."Notification" n ON n.id=j."aggregateId" AND n."organizationId"=v_org
+      WHERE j."organizationId"=v_org AND j."eventType"='portal.mail.notification'
+        AND n."eventType"='offer_sent' AND n."personId"=v_other_person;
+      IF origin_id IS NULL THEN RAISE EXCEPTION 'K112: original job missing'; END IF;
+      UPDATE public."OutboxEvent" SET status='COMPLETED', "completedAt"=now(), payload=payload ||
+        jsonb_build_object('providerId',provider_id,'deliveryOutcome','sent','providerStatus','accepted',
+          'offerMailbox',repeat('1',64)) WHERE id=origin_id;
+      IF delivery_order=1 THEN
+        PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      END IF;
+      UPDATE public."Offer" SET status='WITHDRAWN' WHERE id=v_second_offer;
+      IF delivery_order<>1 AND EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org
+          AND payload->>'kind'='offer_withdrawn') THEN RAISE EXCEPTION 'K112: unconfirmed withdrawal'; END IF;
+      IF delivery_order=3 THEN
+        PERFORM public.record_portal_mail_event(provider_id,'bounced',now(),'bounce');
+      END IF;
+      PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'first');
+      IF (SELECT count(*) FROM public."OutboxEvent" WHERE "organizationId"=v_org
+          AND "eventType"='portal.mail.notification' AND payload->>'kind'='offer_withdrawn'
+          AND payload->>'personId'=v_other_person AND payload->>'originalJobId'=origin_id
+          AND NOT "webhookEligible") <> (CASE WHEN delivery_order=3 THEN 0 ELSE 1 END)
+        THEN RAISE EXCEPTION 'K112: missing or duplicate withdrawal receipt'; END IF;
+      RAISE EXCEPTION USING ERRCODE='P0011', MESSAGE='rollback provider simulation';
+    EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
+    END;
+  END LOOP;
+  -- K39: a conflicting import must neither create a tenant nor invalidate the offer.
+  IF public.apply_tenant_import_row(v_org,NULL,jsonb_build_object('unitNumber','1','firstName','Test','lastName','Import',
+      'contractStartDate',CURRENT_DATE::text,'rent',5400))->>'status' IS DISTINCT FROM 'error'
+    OR EXISTS (SELECT FROM public."Person" WHERE "organizationId"=v_org AND "lastName"='Import')
+    OR NOT EXISTS (SELECT FROM public."Offer" WHERE id=v_offer AND status='SENT')
+    THEN RAISE EXCEPTION 'K39 outstanding offer not preserved'; END IF;
   UPDATE public."Listing" SET rent = 9500 WHERE id = v_listing;
   UPDATE public."Unit" SET deposit = 2500 WHERE id = v_unit;
   BEGIN
@@ -100,6 +173,10 @@ BEGIN
     SELECT 1 FROM public."Contract" WHERE id = v_contract AND rent = 5500 AND deposit = 1000
       AND "startDate" = v_start AND type = 'COMMERCIAL'
   ) THEN RAISE EXCEPTION 'contract_does_not_use_frozen_offer_terms'; END IF;
+  IF EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org AND payload->>'kind'='offer_withdrawn')
+    OR NOT EXISTS (SELECT FROM public."OutboxEvent" WHERE "organizationId"=v_org AND id=origin_id
+      AND status='COMPLETED' AND payload->>'deliveryOutcome'='skipped' AND "lastError"='offer_withdrawn_before_delivery')
+    THEN RAISE EXCEPTION 'K112: competing accept left stale or extra mail'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public."Offer" WHERE id = v_second_offer AND status = 'WITHDRAWN') THEN
     RAISE EXCEPTION 'competing_unit_offer_not_withdrawn';
   END IF;
@@ -237,6 +314,51 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   PERFORM set_config('request.jwt.claim.sub', v_auth::text, true);
   PERFORM set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_auth)::text, true);
+  SELECT "updatedAt" INTO STRICT plan_version FROM public."MoveInCase" WHERE id=v_move_in;
+  BEGIN
+    UPDATE public."Contract" SET "endDate"=CURRENT_DATE+40 WHERE id=v_replacement_contract;
+    PERFORM public.confirm_move_in_plan(v_move_in,plan_version, (CURRENT_DATE+41)::timestamp AT TIME ZONE 'Europe/Stockholm','Entré','Ring');
+    RAISE EXCEPTION 'K93: appointment after contractual end';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'move_in_after_end' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public."Contract" SET "startDate"=CURRENT_DATE-30,"endDate"=CURRENT_DATE-1 WHERE id=v_replacement_contract;
+    PERFORM public.complete_move_in(v_move_in,v_checklist,1);
+    RAISE EXCEPTION 'K94: completed after end';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'move_in_after_end' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public."Contract" SET "endDate"=CURRENT_DATE+40 WHERE id=v_replacement_contract;
+    PERFORM public.confirm_move_in_plan(v_move_in,plan_version,
+      ((CURRENT_DATE+40)+time '23:59') AT TIME ZONE 'Europe/Stockholm','Entré','Ring');
+    BEGIN
+      UPDATE public."Contract" SET "endDate"=CURRENT_DATE+39 WHERE id=v_replacement_contract;
+      RAISE EXCEPTION 'K93: shortened below booked day';
+    EXCEPTION WHEN invalid_parameter_value THEN
+      IF SQLERRM <> 'move_in_after_end' THEN RAISE; END IF;
+    END;
+    RAISE EXCEPTION USING ERRCODE='P0011', MESSAGE='rollback last-day appointment';
+  EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
+  END;
+  BEGIN
+    UPDATE public."Contract" SET "startDate"=CURRENT_DATE-30,"endDate"=CURRENT_DATE-1 WHERE id=v_replacement_contract;
+    BEGIN
+      PERFORM public.complete_move_in(v_move_in,v_checklist || jsonb_build_object('actualMoveInDate',CURRENT_DATE-2),1);
+      RAISE EXCEPTION 'K94: backdating without reason';
+    EXCEPTION WHEN invalid_parameter_value THEN
+      IF SQLERRM <> 'invalid_move_in_registration' THEN RAISE; END IF;
+    END;
+    PERFORM public.complete_move_in(v_move_in,v_checklist || jsonb_build_object('actualMoveInDate',CURRENT_DATE-2,
+      'registrationReason','Registrerad efter helg'),1);
+    IF NOT EXISTS (SELECT 1 FROM public."MoveInCase" WHERE id=v_move_in AND status='COMPLETED'
+      AND (checklist->>'actualMoveInDate')::date=CURRENT_DATE-2 AND "completedAt"::date=CURRENT_DATE) THEN
+      RAISE EXCEPTION 'K94: event date and recording timestamp not distinct';
+    END IF;
+    RAISE EXCEPTION USING ERRCODE='P0011', MESSAGE='rollback late registration';
+  EXCEPTION WHEN SQLSTATE 'P0011' THEN NULL;
+  END;
   SET LOCAL ROLE authenticated;
   PERFORM public.run_admin_move_workflow('move_in', v_move_in, 1, v_checklist || '{"earlyMoveInReason":"Godkänt nyckelöverlämnande"}');
   PERFORM public.run_admin_move_workflow('move_in', v_move_in, 0, '{"replayed":true}');

@@ -61,3 +61,15 @@ describe("staff viewing scope and recipient privacy", () => {
     expect(result.items[0]).toMatchObject({ name: "Skyddad person", personId: null, email: null, phone: null }); expect(JSON.stringify(result)).not.toMatch(/Hemligt|private@example/);
   });
 });
+
+it("K66 explains the handoff for sales only, respecting other assigned offer permissions", async () => {
+  vi.stubGlobal("React", React);
+  const permissions = ["viewings:read", "persons:read"];
+  mocks.from.mockReturnValue(query({ data: [], count: 0, error: null }));
+  const render = async (grants: string[]) => {
+    mocks.permission.mockResolvedValue({ organizationId:"org", permissions:grants, roleSlugs:["sales-manager"] });
+    return renderToStaticMarkup(await AdminViewingsPage({searchParams:Promise.resolve({})}));
+  };
+  expect(await render(permissions)).toContain("Lämna över till en uthyrare");
+  expect(await render([...permissions,"applications:read","offers:create"])).not.toContain("Lämna över till en uthyrare");
+});

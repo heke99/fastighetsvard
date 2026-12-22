@@ -1,3 +1,4 @@
+import { ongoingApplicationStatuses, finishedApplicationStatuses } from "@/lib/application-groups";
 import { stockholmDay } from "@/lib/stockholm-time";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ApplicationStatusBadge } from "@/components/StatusBadges";
 import { AcceptCoApplicantInviteForm } from "./CoApplicantForms";
 import { ApplicationOffer } from "./ApplicationOffer";
-import { isOpenOffer } from "@/lib/offer-availability";
+import { isOpenOffer, offerEventLabel } from "@/lib/offer-availability";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import { listMyApplicationPage } from "@/lib/repositories/portal-records";
 import { AdminPagination, parseAdminPage } from "@/components/admin/AdminPagination";
@@ -14,9 +15,9 @@ import { utcTimestampForClient } from "@/lib/utc-timestamp";
 
 const statusFilters: Record<string, { label: string; statuses?: string[] }> = {
   alla: { label: "Alla ansökningar" },
-  aktiva: { label: "Pågående", statuses: ["DRAFT", "SUBMITTED", "RECEIVED", "UNDER_REVIEW", "NEEDS_SUPPLEMENT", "QUALIFIED", "VIEWING_OFFERED", "VIEWING_BOOKED", "OFFER_SENT", "ACCEPTED", "CONTRACT_SENT"] },
+  aktiva: { label: "Pågående", statuses: ongoingApplicationStatuses },
   erbjudande: { label: "Erbjudanden", statuses: ["OFFER_SENT"] },
-  avslutade: { label: "Avslutade", statuses: ["NOT_QUALIFIED", "DECLINED", "CONTRACT_SIGNED", "CLOSED", "WITHDRAWN"] },
+  avslutade: { label: "Avslutade", statuses: finishedApplicationStatuses },
 };
 
 const offerStatusLabels: Record<string, string> = {
@@ -64,7 +65,7 @@ export default async function MyApplicationsPage({
       )}
 
       <AcceptCoApplicantInviteForm />
-      <QueryForm className="flex flex-wrap items-end gap-3">
+      <QueryForm key={selected} autoComplete="off" className="flex flex-wrap items-end gap-3">
         <div><label htmlFor="application-status" className="label">Visa ansökningar</label><select id="application-status" name="status" defaultValue={selected} className="input">{Object.entries(statusFilters).map(([value, filter]) => <option key={value} value={value}>{filter.label}</option>)}</select></div>
         <button className="btn-secondary" type="submit">Visa</button>
       </QueryForm>
@@ -87,9 +88,11 @@ export default async function MyApplicationsPage({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-semibold text-stone-900">
-                      <Link href={`/mina-sidor/ansokningar/${app.id}`} className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:underline">
-                        {app.listing.title}
-                      </Link>
+                      {page === 1 && selected === "alla" ? (
+                        <Link href={`/mina-sidor/ansokningar/${app.id}`} className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:underline">{app.listing.title}</Link>
+                      ) : (
+                        <Link href={`/mina-sidor/ansokningar/${app.id}?${new URLSearchParams({status: selected, sida: String(page)})}`} className="inline-flex min-h-11 min-w-11 max-w-full items-center hover:underline">{app.listing.title}</Link>
+                      )}
                     </h2>
                     <p className="text-sm text-stone-500">
                       {app.listing.unit.address}, {app.listing.unit.city} · Ansökt{" "}
@@ -111,7 +114,7 @@ export default async function MyApplicationsPage({
                             ? "Utgånget"
                             : (offerStatusLabels[offer.status] ?? offer.status)}
                           {" · Svarstid: "}{formatViewingDateTime(offer.expiresAt)}
-                          {offer.respondedAt && ` · Svarat: ${stockholmDay(offer.respondedAt)}`}
+                          {offer.respondedAt && offerEventLabel(offer.status) && ` · ${offerEventLabel(offer.status)}: ${stockholmDay(offer.respondedAt)}`}
                         </li>
                       ))}
                     </ul>

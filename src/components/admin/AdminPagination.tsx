@@ -19,7 +19,7 @@ export function AdminPagination({ page, total, query, parameter = "sida", docume
 
   function sizeHref(nextSize: number) {
     const params = new URLSearchParams(query);
-    for (const key of ["sida", "connections", "jobs", "reviews", "subscriptions", "deliveries", "inbound", "meddelanden", "meddelandesida", "anteckningssida", "historiksida", parameter]) params.delete(key);
+    for (const key of ["sida", "connections", "jobs", "reviews", "persons", "subscriptions", "deliveries", "inbound", "meddelanden", "meddelandesida", "anteckningssida", "historiksida", parameter]) params.delete(key);
     params.set("sidstorlek", String(nextSize));
     return `?${params}`;
   }

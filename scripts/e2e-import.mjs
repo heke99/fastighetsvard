@@ -171,8 +171,15 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     // from the completed import. This second source deliberately has row errors.
     stage = "second import navigation";
     await page.goto(app + "/admin/hyresgaster/import");
-    const invalidCsv = [header, ...Array.from({ length: 70 }, (_, index) =>
+    const allErrors = [header, ...Array.from({ length: 70 }, (_, index) =>
       `Synthetic;Cancelled;missing-${prefix}-${index};;2026-11-30;8500;`)].join("\n");
+    await enterPreview(allErrors, 70);
+    await page.getByText("Inga körbara rader.", {exact:false}).waitFor();
+    assert.equal(await page.getByRole("button", { name: "3. Kör import", exact: true }).count(),0);
+    // Keep all 50 processed rows invalid and put the runnable unit in the cancelled batch.
+    const invalidCsv = allErrors.replace(`missing-${prefix}-69`, `${prefix}-cancel`);
+    runFixtureSql(`INSERT INTO public."Unit" (id,"organizationId","propertyId","unitNumber",type,address,city)
+      VALUES (${q(prefix+"-cancel")},${q(org)},${q(prefix)},${q(prefix+"-cancel")},'APARTMENT','Testgatan','Teststad')`);
     await enterPreview(invalidCsv, 70);
     stage = "cancel import";
     failureMode = "reject-before-next-batch";
@@ -185,8 +192,19 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     const cancelledId = await jobFromPage();
     failureMode = "none";
     await page.unroute(importPage, interruptImport);
-    await page.getByRole("button", { name: "Avsluta och radera underlaget", exact: true }).click();
-    await page.getByRole("status").filter({ hasText: "Avbruten av förvaltaren. 0 skapade, 20 obehandlade." }).waitFor();
+    await page.getByRole("button", {name: "Pausa efter pågående del", exact:true}).click();
+    await page.getByText(/Pausad. 50 av 70/).waitFor();
+    await page.getByRole("button", {name: "Avsluta importen", exact:true}).click();
+    await page.getByRole("button", {name: "Bekräfta avslut", exact:true}).click();
+    await page.getByText(/Underlaget finns kvar till/).waitFor();
+    const stopped = await admin.from("ImportJob").select("status,sourceRows,rowResults").eq("organizationId",org).eq("id",cancelledId).single();
+    assert.equal(stopped.error,null);
+    assert.equal(stopped.data.status,"FAILED");
+    assert.equal(stopped.data.sourceRows.length,70);
+    assert.equal(stopped.data.rowResults.length,50);
+    await page.getByRole("button", {name:"Radera källunderlaget",exact:true}).click();
+    await page.getByRole("button", {name: "Bekräfta radering av underlaget", exact: true}).click();
+    await page.getByRole("status").filter({ hasText: "Avbruten av förvaltaren. 0 skapade, 20 obehandlade. Det sparade underlaget har raderats." }).waitFor();
     const cancelled = await admin.from("ImportJob").select("status,sourceRows,rowResults,finishReason").eq("organizationId", org).eq("id", cancelledId).single();
     assert.equal(cancelled.error, null);
     assert.equal(cancelled.data.status, "FAILED");
@@ -240,7 +258,7 @@ export async function verifyImportBrowser({ app, admin, createAccount, runFixtur
     await fileInput.setInputFiles({ name: "retry.csv", mimeType: "text/csv", buffer: Buffer.from(retryCsv) });
     await page.waitForFunction(() => document.querySelector("#csv")?.value.includes("Retry"));
     await verifySource.click();
-    const row = page.getByLabel("Överhoppad rad att ompröva", { exact: true });
+    const row = page.getByLabel("Överhoppad rad eller felrad att ompröva", { exact: true });
     await row.selectOption("1");
     await page.getByRole("button", { name: "Ompröva vald rad", exact: true }).click();
     await page.getByText("Datarad 1. Avtal skapat.", { exact: true }).waitFor();

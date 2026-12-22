@@ -9,7 +9,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ApplicationOffer } from "../ApplicationOffer";
 import { CreateCoApplicantInviteForm } from "../CoApplicantForms";
 import { ApplicationSupplementForm } from "./ApplicationSupplementForm";
-import { WithdrawApplicationForm } from "./WithdrawApplicationForm";
+import { randomUUID } from "node:crypto";
+import { WithdrawApplicationForm, type WithdrawalViewing } from "./WithdrawApplicationForm";
 
 export const metadata = { title: "Ansökningsdetaljer" };
 
@@ -37,14 +38,21 @@ type ApplicationDetail = {
   city: string;
   submittedAt: string | null;
   canWithdraw: boolean;
+  withdrawalViewings?: WithdrawalViewing[] | null;
   isMainApplicant: boolean;
   supplementRequest: string | null;
+  supplementRequestId: string | null;
+  supplementHistory?: Array<{ id: string; question: string | null; answer: string; answeredAt: string; requestedAt: string | null }>;
   withdrawalReason?: string | null;
   coApplicantCount?:number;
   answers: Partial<Record<(typeof answerFields)[number][0], string | number | null>> | null;
 };
 
-export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ApplicationDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{status?: string; sida?: string}> }) {
+  const query = await searchParams;
+  const back = new URLSearchParams();
+  if (typeof query?.status === "string" && ["alla","aktiva","erbjudande","avslutade"].includes(query.status)) back.set("status", query.status);
+  if (typeof query?.sida === "string" && /^[1-9]\d{0,7}$/.test(query.sida)) back.set("sida", query.sida);
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.personId) redirect("/logga-in");
 
@@ -83,7 +91,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       <header>
-        <Link href="/mina-sidor/ansokningar" className="inline-flex min-h-11 items-center text-sm text-brand-700 underline">Mina ansökningar</Link>
+        <Link href={back.size ? `/mina-sidor/ansokningar?${back}` : "/mina-sidor/ansokningar"} className="inline-flex min-h-11 items-center text-sm text-brand-700 underline">Mina ansökningar</Link>
         <h1 className="mt-2 text-2xl font-bold text-stone-900">{detail.title}</h1>
         <p className="mt-1 text-stone-500">{detail.address}, {detail.city}</p>
         <div className="mt-2"><ApplicationStatusBadge status={detail.status} /></div>
@@ -111,11 +119,18 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         </section>
       )}
 
-      {detail.supplementRequest && (
+      {detail.supplementHistory?.length ? <section className="card space-y-3 p-5">
+        <h2 className="font-semibold">Tidigare kompletteringar</h2>
+        {detail.supplementHistory.map(entry => <div key={entry.id} className="whitespace-pre-wrap break-words">
+          {entry.question && entry.requestedAt && <p>Fråga {stockholmDay(entry.requestedAt)} · {entry.question}</p>}
+          <p>Besvarad {stockholmDay(entry.answeredAt)} · {entry.answer}</p>
+        </div>)}
+      </section> : null}
+      {detail.status === "NEEDS_SUPPLEMENT" && detail.supplementRequestId && detail.supplementRequest && (
         <section className="card space-y-3 p-5">
           <h2 className="font-semibold">Begäran om komplettering</h2>
           <p className="whitespace-pre-wrap break-words text-sm">{detail.supplementRequest}</p>
-          {detail.status === "NEEDS_SUPPLEMENT" && <ApplicationSupplementForm applicationId={detail.id} />}
+          <ApplicationSupplementForm key={detail.id} applicationId={detail.id} requestId={detail.supplementRequestId} />
         </section>
       )}
 
@@ -131,7 +146,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       {detail.isMainApplicant && detail.status === "OFFER_SENT" && !offer &&
         <p role="status">Det finns inget öppet erbjudande att besvara. Svarstiden kan ha gått ut.</p>}
       {offer && <ApplicationOffer offer={offer} isInternalTransfer={isInternalTransfer} />}
-      {detail.canWithdraw && <WithdrawApplicationForm applicationId={detail.id} />}
+      {detail.canWithdraw && <WithdrawApplicationForm key={JSON.stringify([detail.id,detail.withdrawalViewings])}
+        applicationId={detail.id} viewings={detail.withdrawalViewings ?? []} initialOperationId={randomUUID()} />}
+      {detail.status === "WITHDRAWN" && <p role="status">Ansökan är återkallad. Du hittar eventuella kvarvarande bokningar och köplatser under <Link className="text-brand-700 underline" href="/mina-sidor/visningar">Mina visningar</Link>.</p>}
     </div>
   );
 }

@@ -107,7 +107,7 @@ export default async function AdminUnitsPage({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-stone-900">{detailId ? "Objektöversikt" : creating ? "Nytt objekt" : "Objekt"}</h1>
         {creating || detailId ? <Link href={`/admin/objekt?${new URLSearchParams({ ...filters, sida: String(page), sidstorlek: String(pageSize) })}`} className="btn-secondary">Till objekt</Link> : canCreate && <Link href={`/admin/objekt?${new URLSearchParams({ ...filters, vy: "ny" })}`} className="btn-primary">Nytt objekt</Link>}
-        {!creating && !detailId && <QueryForm className="card flex w-full flex-wrap items-end gap-3 p-3"><input type="hidden" name="sidstorlek" value={pageSize} />
+        {!creating && !detailId && <QueryForm key={new URLSearchParams(filters).toString()} autoComplete="off" className="card flex w-full flex-wrap items-end gap-3 p-3"><input type="hidden" name="sidstorlek" value={pageSize} />
           <div className="min-w-0 w-full sm:flex-1"><label htmlFor="q" className="label">Objektsnummer</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
           <div className="min-w-0 w-full sm:flex-1"><label htmlFor="adress" className="label">Adress</label><input id="adress" name="adress" type="search" maxLength={120} defaultValue={address} className="input" /></div>
           <div className="min-w-0 w-full sm:flex-1"><label htmlFor="fastighet" className="label">Fastighet</label><select id="fastighet" name="fastighet" defaultValue={propertyId} className="input min-w-0"><option value="">Alla</option>{properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
@@ -119,7 +119,7 @@ export default async function AdminUnitsPage({
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          </div><button type="submit" className="btn-primary">Filtrera</button><Link href="/admin/objekt" className="btn-secondary">Rensa</Link>
+          </div><button type="submit" className="btn-primary">Filtrera</button><a href="/admin/objekt" className="btn-secondary">Rensa</a>
         </QueryForm>}
       </header>
 

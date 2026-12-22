@@ -41,7 +41,10 @@ export default async function InboxItemPage({ params, searchParams }: {
           <time dateTime={utcTimestampForClient(item.createdAt)} className="block text-sm text-stone-600">{formatViewingDateTime(item.createdAt)}</time>
         </header>
         <p className="whitespace-pre-wrap break-words leading-relaxed text-stone-800">{item.body}</p>
-        {context && <Link href={context.href} className="btn-primary">{context.label}</Link>}
+        {context && ("choices" in context ? <nav className="space-y-2" aria-label="Välj boende">
+          <h2 className="font-semibold">Vilket boende vill du öppna?</h2>
+          {context.choices.map(link => <div key={link.href}><Link className="btn-secondary" href={link.href}>{link.label}</Link></div>)}
+        </nav> : <Link href={context.href} className="btn-primary">{context.label}</Link>)}
         {item.relatedEntityId && !context && <p className="text-sm text-stone-600">Du kan inte längre öppna ärendet eller uppgifterna som meddelandet gäller. Kontakta oss om du behöver hjälp med meddelandet.</p>}
       </article>
       <InboxReadReceipt key={`${kind}-${item.id}`} itemId={item.id} kind={kind} unread={!item.readAt} />

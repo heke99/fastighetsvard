@@ -68,7 +68,7 @@ export default async function AdminApplicationsPage({
         </p>
       )}
 
-      <ApplicationComparison applications={applications.map(application => {
+      <ApplicationComparison key={backParams.toString()} applications={applications.map(application => {
         const person = application.members.find(member => member.role === "MAIN_APPLICANT")?.person;
         return { id: application.id, name: person ? `${person.firstName} ${person.lastName}` : "Personuppgift saknas", listing: application.listing?.title ?? "Annons", href: `/admin/ansokningar/${application.id}?${backParams}`, status: application.status, monthlyIncome: application.monthlyIncome == null ? null : Number(application.monthlyIncome), employment: application.employment ?? null, submittedDate: application.submittedAt ? stockholmDay(application.submittedAt) : "Inte inskickad" };
       })} />
@@ -92,6 +92,7 @@ export default async function AdminApplicationsPage({
                       </span>
                     </h2>
                     <p className="mt-0.5 text-sm text-stone-600">
+                      <span className="block break-all">Ansökningsreferens: {app.id}</span>
                       Huvudsökande:{" "}
                       <strong>{main?.person ? `${main.person.firstName} ${main.person.lastName}` : "–"}</strong>
                       {main?.person?.email && ` · ${main.person.email}`}

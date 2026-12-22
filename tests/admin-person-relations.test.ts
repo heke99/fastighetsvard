@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { getAdminDashboardMetrics, listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { audit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn() }));
-vi.mock("@/lib/audit", () => ({}));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: vi.fn() }));
 
@@ -203,6 +204,7 @@ it("pages the person list's active tenancy relations with scoped contract and un
   for (const { value } of queries) {
     expect(value.eq).toHaveBeenCalledWith("contract.organizationId", "org");
     expect(value.eq).toHaveBeenCalledWith("contract.status", "ACTIVE");
+    expect(value.eq).toHaveBeenCalledWith("contract.current_tenancy", true);
     expect(value.eq).toHaveBeenCalledWith("contract.unit.organizationId", "org");
   }
 });
@@ -225,4 +227,24 @@ it("loads all listing media across the server cap and keeps display order", asyn
 
   expect(listings[0].unit.media.map((row: { id: string }) => row.id)).toEqual(["03", "04", "02", "01"]);
   expect(listings[0].unit.media[0]).not.toHaveProperty("createdAt");
+});
+
+it("uses an audited separate catalog only for organization-wide superadmins", async () => {
+  const from = mockRows({admin_protected_person_catalog:[{id:"synthetic",protectedIdentity:true}]});
+  const actor = {id:"actor",organizationId:"org",roleSlugs:["superadmin"],permissions:["*"]};
+  const user = vi.mocked(getCurrentUser);
+  for (const invalid of [{...actor,organizationId:"other"}, {...actor,roleSlugs:["caretaker"]}, {...actor,permissions:[]}]) {
+    user.mockResolvedValueOnce(invalid as unknown as Awaited<ReturnType<typeof getCurrentUser>>);
+    expect((await listAdminPersons("org", undefined, 0, 50, true)).persons).toEqual([]);
+  }
+  expect(from).not.toHaveBeenCalled();
+  user.mockResolvedValue(actor as unknown as Awaited<ReturnType<typeof getCurrentUser>>);
+  vi.mocked(audit).mockRejectedValueOnce(new Error("audit failed"));
+  await expect(listAdminPersons("org", undefined, 0, 50, true)).rejects.toThrow("audit failed");
+  expect(from).not.toHaveBeenCalled();
+  const result = await listAdminPersons("org", undefined, 0, 50, true);
+  expect(result.persons).toMatchObject([{id:"synthetic",protectedIdentity:true}]);
+  expect(audit).toHaveBeenCalledWith({organizationId:"org",userId:"actor",action:"protected_person_list",entityType:"person"});
+  expect(from.mock.results[0].value.eq).toHaveBeenCalledWith("organizationId","org");
+  expect(from.mock.results[0].value.eq).toHaveBeenCalledWith("protectedIdentity",true);
 });

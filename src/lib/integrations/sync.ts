@@ -91,7 +91,7 @@ interface SyncCounters {
 
 /**
  * Matcha extern kund mot intern person.
- * Ordning (säkrast först): externt ID → personnummer/orgnummer → e-post.
+ * Ordning: externt ID → personnummer/orgnummer. E-post är bara kontaktuppgift.
  * Osäker matchning (flera kandidater eller ingen träff) → granskningskö.
  */
 export async function matchCustomer(
@@ -133,7 +133,9 @@ export async function matchCustomer(
       customer.email.toLowerCase().trim()
     );
     if (matches.some(person => person.protectedIdentity)) return restricted();
-    if (matches.length === 1) return { personId: matches[0].id, certain: true };
+    if (matches.length === 1) {
+      return { personId: null, certain: false, reason: "Enbart e-post räcker inte för att koppla kunden. Granska identiteten." };
+    }
     if (matches.length > 1) {
       return { personId: null, certain: false, reason: "Flera personer med samma e-post." };
     }
@@ -141,7 +143,7 @@ export async function matchCustomer(
   return {
     personId: null,
     certain: false,
-    reason: "Ingen säker matchning (saknar externt ID, personnummer och e-postträff).",
+    reason: "Ingen säker matchning via externt kund-ID, personnummer eller organisationsnummer.",
   };
 }
 

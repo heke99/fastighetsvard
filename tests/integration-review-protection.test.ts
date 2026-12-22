@@ -176,3 +176,15 @@ it("passes the displayed review version to the transactional commit", async () =
   await resolveReviewItem("org", "review", { actorUserId: "staff", expectedUpdatedAt: updatedAt });
   expect(mocks.resolveSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: updatedAt }));
 });
+
+it("K122 routes even a unique mailbox match to review without binding the provider identity", async () => {
+  const { syncCustomerRecord } = await import("@/lib/integrations/sync");
+  mocks.findExternalReferenceRecord.mockResolvedValue(null);
+  mocks.findIntegrationPersonMatches.mockResolvedValue([{ id: "owner", protectedIdentity: false }]);
+  const customer = { externalId: "unrelated", name: "Synthetic", email: "shared@example.invalid" };
+  expect(await syncCustomerRecord("org", "mock", customer, "job")).toBe("review");
+  expect(mocks.upsertExternalReferenceRecord).not.toHaveBeenCalled();
+  expect(mocks.queueSyncReviewRecord).toHaveBeenCalledWith(expect.objectContaining({
+    organizationId: "org", externalSystem: "mock", externalId: "unrelated", entityType: "customer",
+  }));
+});

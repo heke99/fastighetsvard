@@ -27,19 +27,22 @@ const items: PortalItem[] = [
   { href: "/mina-sidor/profil", label: "Min profil" },
 ];
 
-export function PortalNav({ isTenant, unreadCount = 0 }: { isTenant: boolean; unreadCount?: number }) {
+export function PortalNav({ isTenant, upcoming = false, former = false, unreadCount = 0 }: { isTenant: boolean; upcoming?: boolean; former?: boolean; unreadCount?: number }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const visibleItems = items.filter((item) => !item.tenantOnly || isTenant);
   const searchPaths = ["/mina-sidor/ansokningar", "/mina-sidor/visningar", "/lediga-bostader", "/mina-sidor/favoriter", "/mina-sidor/bevakningar"];
   const searchItems = visibleItems.filter(item => searchPaths.includes(item.href));
-  const accountItems = visibleItems.filter(item => !item.exact && !searchPaths.includes(item.href));
+  const rentalPaths = ["/mina-sidor/boende", "/mina-sidor/avtal", "/mina-sidor/fakturor", "/mina-sidor/felanmalan", "/mina-sidor/dokument"];
+  const rentalItems = visibleItems.filter(item => rentalPaths.includes(item.href));
+  const accountItems = visibleItems.filter(item => !item.exact && !searchPaths.includes(item.href) && !rentalPaths.includes(item.href));
   const groups = [
-    { title: isTenant ? "Mitt boende och konto" : "Mitt konto", items: accountItems },
+    { title: isTenant ? "Mitt boende" : upcoming ? "Inför inflyttning" : former ? "Boendehistorik" : "Avtal och handlingar", items: rentalItems },
+    { title: "Mitt konto", items: accountItems },
     { title: "Sök bostad", items: searchItems },
   ];
-  if (!isTenant) groups.reverse();
+  if (!isTenant && !upcoming && !former) groups.reverse();
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -61,12 +64,12 @@ export function PortalNav({ isTenant, unreadCount = 0 }: { isTenant: boolean; un
             { href: "/mina-sidor/profil", label: "Profil" },
           ] : [
             { href: "/mina-sidor", label: "Hem", exact: true },
-            { href: "/lediga-bostader", label: "Bostäder" },
-            { href: "/mina-sidor/ansokningar", label: "Ansökningar" },
+            upcoming || former ? {href: "/mina-sidor/avtal", label: "Avtal"} : { href: "/lediga-bostader", label: "Bostäder" },
+            upcoming || former ? {href: "/mina-sidor/dokument", label: "Dokument"} : { href: "/mina-sidor/ansokningar", label: "Ansökningar" },
             { href: "/mina-sidor/meddelanden", label: "Inkorg" },
           ]).map(item => {
             const active = pathname === item.href || (!item.exact && pathname.startsWith(item.href + "/"));
-            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-1 rounded-md px-1 text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}{item.href.endsWith("/meddelanden") && unreadCount > 0 && <span className="rounded-full bg-brand-700 px-1.5 py-0.5 text-white" aria-label={`${unreadCount} olästa`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}</Link>;
+            return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-1 rounded-md px-1 text-center [overflow-wrap:anywhere] text-xs font-semibold ${active ? "bg-brand-100 text-brand-800" : "text-stone-700"}`}>{item.label}{item.href.endsWith("/meddelanden") && unreadCount > 0 && <span className="rounded-full bg-brand-700 px-1.5 py-0.5 text-white" aria-label={`${unreadCount} olästa`}>{unreadCount > 99 ? "99+" : unreadCount}</span>}</Link>;
           })}
         </nav>
       <button

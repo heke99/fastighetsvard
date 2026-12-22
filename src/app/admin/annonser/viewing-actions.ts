@@ -90,6 +90,7 @@ export async function changeViewingScheduleAction(
       p_operation_id: input.operationId, p_action: input.operation, p_reason: input.reason,
       p_starts_at: start?.toISOString() ?? null, p_ends_at: end?.toISOString() ?? null, p_location: input.location || null,
     });
+    if (error?.message === "viewing_attendee_overlap") return { status: "error", message: "En deltagare är redan bokad eller står i kö till en överlappande visning för samma annons. Välj en annan tid." };
     if (error?.code === "PT409") return { status: "error", message: "Visningstiden har ändrats. Hämta aktuell tid innan du försöker igen." };
     if (error || data?.viewingId !== input.viewingId) return { status: "error", message: "Visningsändringen kunde inte bekräftas. Kontrollera aktuell tid och försök igen med samma uppgifter." };
     revalidatePath("/admin/visningar");

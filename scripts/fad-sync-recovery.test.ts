@@ -1,10 +1,12 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { appendSyncPage, claimSyncJob, enqueueSyncJob, pendingSyncItems, readSyncJob } from "@/lib/repositories/sync-jobs";
 import { processIntegrationSyncQueue } from "@/lib/integrations/sync-worker";
-import { syncCustomerRecord } from "@/lib/integrations/sync";
+import { matchCustomer, syncCustomerRecord } from "@/lib/integrations/sync";
 import { withSyncWork } from "@/lib/integrations/sync-work";
 
 const { FAD_FIXTURE_ORG, FAD_FIXTURE_OWNER_EMAIL } = process.env;
@@ -15,13 +17,28 @@ acceptance("recovers 500 real provider rows after a lost acknowledgement and con
   const admin = createAdminClient();
   const organizationId = FAD_FIXTURE_ORG!;
   const connectionId = randomUUID();
-  const prefix = `recovery-${randomUUID()}`;
+  const prefix = `recovery-${randomUUID().slice(0, 12)}`;
   const customers = Array.from({ length: 500 }, (_, index) => ({
-    externalId: `${prefix}-${index}`, name: `Synthetic ${index}`, email: FAD_FIXTURE_OWNER_EMAIL!,
+    externalId: `${prefix}-${index}`, name: `Synthetic ${index}`, orgNumber: `${prefix}-org-${index}`,
   }));
   const actor = await admin.from("User").select("id,personId").eq("organizationId", organizationId).eq("email", FAD_FIXTURE_OWNER_EMAIL!).single();
   expect(actor.error).toBeNull();
   expect(actor.data?.personId).toBeTruthy();
+  // An unrecognized provider ID must never attach to the owner via email.
+  expect(await matchCustomer(organizationId, "mock", {
+    externalId: prefix + "-unrecognized", name: "Synthetic", email: FAD_FIXTURE_OWNER_EMAIL!,
+  })).toMatchObject({ certain: false, personId: null });
+  // Keep the application role unable to insert arbitrary Person rows.
+  // Synthetic organizations have one unambiguous company number per row.
+  const project = readFileSync("supabase/config.toml", "utf8").match(/^project_id = "(faddebo-ci-\d+-\d+-e2e)"$/m)?.[1];
+  if (!project) throw new Error("Use the isolated disposable CI database");
+  const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+  execFileSync("docker", ["exec", "-i", `supabase_db_${project}`, "psql", "-U", "postgres", "-Atq", "-v", "ON_ERROR_STOP=1"], {
+    input: `INSERT INTO public."Person" (id,"organizationId","firstName","lastName","isCompany","companyName","orgNumber")
+      SELECT ${quote(prefix)} || '-person-' || i, ${quote(organizationId)}, 'Synthetic', i::text,
+        true, 'Synthetic ' || i, ${quote(prefix)} || '-org-' || i FROM generate_series(0,499) i;`,
+    timeout: 15000,
+  });
   const created = await admin.from("IntegrationConnection").insert({
     id: connectionId, organizationId, provider: "mock", name: "CI durable sync recovery", settings: { customers },
   });
@@ -55,10 +72,13 @@ acceptance("recovers 500 real provider rows after a lost acknowledgement and con
   }
   const completed = await readSyncJob(organizationId, jobId);
   expect(completed).toMatchObject({ status: "COMPLETED", itemsTotal: 500, itemsProcessed: 500, itemsUpdated: 500, itemsFailed: 0 });
-  const references = await admin.from("ExternalReference").select("id", { count: "exact", head: true })
+  const references = await admin.from("ExternalReference").select("id,externalId,personId", { count: "exact" })
     .eq("organizationId", organizationId).eq("externalSystem", "mock").eq("entityType", "customer").like("externalId", `${prefix}-%`);
   expect(references.error).toBeNull();
   expect(references.count).toBe(500);
+  expect(new Map(references.data?.map(row => [row.externalId, row.personId]))).toEqual(
+    new Map(customers.map((customer, i) => [customer.externalId, `${prefix}-person-${i}`]))
+  );
   const rows = await admin.from("IntegrationSyncItem").select("id,state,payload,receipts").eq("organizationId", organizationId).eq("jobId", jobId);
   expect(rows.error).toBeNull();
   expect(rows.data).toHaveLength(500);

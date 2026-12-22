@@ -236,6 +236,18 @@ describe("authorized attachment recovery", () => {
 });
 
 describe("resident reply retry identity", () => {
+  it("K100 rejects disabled requests on the server and acknowledges a deliberately requested follow-up", async () => {
+    const data = replyForm();
+    data.set("followUp", "1");
+    try {
+      vi.stubEnv("MAINTENANCE_FOLLOW_UP_ENABLED", "false");
+      expect(await replyToMyMaintenanceAction({ status: "idle" }, data)).toMatchObject({ status: "error" });
+      expect(mocks.reply).not.toHaveBeenCalled();
+      vi.stubEnv("MAINTENANCE_FOLLOW_UP_ENABLED", "true");
+      expect(await replyToMyMaintenanceAction({ status: "idle" }, data)).toMatchObject({ status: "success", message: expect.stringContaining("återöppning") });
+      expect(mocks.reply).toHaveBeenCalledWith(expect.objectContaining({ requestFollowUp: true, operationId }));
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("binds the message and operation to the authenticated person", async () => {
     expect(await replyToMyMaintenanceAction({ status: "idle" }, replyForm())).toMatchObject({ status: "success", nextOperationId: expect.any(String) });
     expect(mocks.reply).toHaveBeenCalledWith({ organizationId: "org", personId: "person", actorUserId: "user", requestId: "request", authorName: "Test Person", body: "Hej förvaltaren", operationId });

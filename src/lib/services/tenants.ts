@@ -1,3 +1,5 @@
+import { MAX_IMPORT_ROWS, importSourceError } from "@/lib/tenant-import-limits";
+import { invitationPresentation } from "@/lib/invitation-status";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { parse, CsvError } from "csv-parse/sync";
@@ -85,11 +87,15 @@ export async function createInvitation(
   if (expectedEmail && expectedEmail.trim().toLowerCase() !== delivery.email.trim().toLowerCase()) {
     throw new Error("Adressen har ändrats. Kontrollera personkortet före utskick.");
   }
-  if (delivery.confirmed) return;
+  if (delivery.confirmed) {
+    const current = invitationPresentation(delivery.invitation);
+    return current.active ? "Aktiveringslänken är giltig." : current.label || "Kontrollera länkens aktuella status på personkortet.";
+  }
   const token = hmacSha256(getSupabaseSecretKey(), JSON.stringify(["tenant-invitation-delivery", delivery.id]));
   const url = `${delivery.appOrigin}/aktivera/${token}`;
   await sendInvitationEmail(delivery.email, url, `tenant-invitation/${delivery.id}`);
   await confirmInvitationDelivery({ organizationId, personId, deliveryId: delivery.id, tokenHash: sha256(token) });
+  return "Aktiveringslänken är giltig.";
 }
 
 export interface TenantImportRow {
@@ -99,8 +105,13 @@ export interface TenantImportRow {
   phone?: string;
   personalNumber?: string;
   unitNumber: string;
+  propertyId?: string;
   contractNumber?: string;
   contractStartDate: string;
+  contractEndDate?: string;
+  deposit?: string;
+  noticePeriodMonths?: string;
+  partyRole?: string;
   rent: string;
   externalCustomerId?: string;
   externalSystem?: string;
@@ -111,15 +122,15 @@ import type { ImportRowResult } from "@/lib/tenant-import-progress";
 
 const previewValidityMs = 30 * 60 * 1000;
 
-function previewSignature(organizationId: string, actorUserId: string, csv: string, signedAt: number) {
+function previewSignature(organizationId: string, actorUserId: string, csv: string, signedAt: number, decisions: string) {
   return hmacSha256(getSupabaseSecretKey(), JSON.stringify([
-    "tenant-import-preview", organizationId, actorUserId, sha256(csv), signedAt,
+    "tenant-import-preview", organizationId, actorUserId, sha256(csv), signedAt, sha256(decisions),
   ]));
 }
 
-export function signTenantImportPreview(organizationId: string, actorUserId: string, csv: string) {
+export function signTenantImportPreview(organizationId: string, actorUserId: string, csv: string, decisions = "") {
   const signedAt = Date.now();
-  return `${signedAt}.${previewSignature(organizationId, actorUserId, csv, signedAt)}`;
+  return `${signedAt}.${previewSignature(organizationId, actorUserId, csv, signedAt, decisions)}`;
 }
 
 export function verifyTenantImportPreview(
@@ -127,18 +138,20 @@ export function verifyTenantImportPreview(
   organizationId: string,
   actorUserId: string,
   csv: string,
+  decisions = "",
 ): boolean {
   const [timestamp, signature, extra] = proof.split(".");
   if (!/^\d{13}$/.test(timestamp) || !/^[0-9a-f]{64}$/.test(signature ?? "") || extra !== undefined) return false;
   const signedAt = Number(timestamp);
   const age = Date.now() - signedAt;
   return age >= 0 && age <= previewValidityMs &&
-    safeEqual(signature, previewSignature(organizationId, actorUserId, csv, signedAt));
+    safeEqual(signature, previewSignature(organizationId, actorUserId, csv, signedAt, decisions));
 }
 
 /** Tolka CSV-innehåll (kommaseparerat eller semikolon) med rubrikrad. */
 export function parseTenantCsv(content: string): { rows: TenantImportRow[]; errors: string[] } {
-  if (Buffer.byteLength(content, "utf8") > 750_000) return { rows: [], errors: ["Filen är för stor. Dela upp den i filer mindre än 750 kB."] };
+  const error = importSourceError(content);
+  if (error) return { rows: [], errors: [error] };
   const required = ["firstName", "lastName", "unitNumber", "contractStartDate", "rent"];
   const options = { bom: true, skip_empty_lines: true, trim: true };
   const candidates: { delimiter: string; headers: string[]; missing: string[] }[] = [];
@@ -165,8 +178,8 @@ export function parseTenantCsv(content: string): { rows: TenantImportRow[]; erro
 
   try {
     const [, ...records] = parse(content, { ...options, delimiter: header.delimiter });
-    if (records.length === 0) return { rows: [], errors: ["Filen saknar datarader."] };
-    if (records.length > 2000) return { rows: [], errors: ["Importera högst 2 000 datarader åt gången."] };
+    const error = importSourceError(content, records.length);
+    if (error) return { rows: [], errors: [error] };
     const rows = records.map((values) => Object.fromEntries(
       header.headers.map((field, index) => [field, values[index].trim()]),
     ) as unknown as TenantImportRow);
@@ -196,6 +209,7 @@ function validateImportRow(row: TenantImportRow) {
     return { status: "error", message: "Ogiltig e-postadress." } as const;
   }
   if (!row.firstName || !row.lastName) return { status: "error", message: "Namn saknas." } as const;
+  if (!row.unitNumber?.trim()) return { status: "error", message: "Ange objektsnummer eller använd kontaktimport." } as const;
   const rent = parseTenantRent(row.rent);
   if (rent === undefined) return { status: "error", message: "Ogiltig hyra. Använd exempelvis 8 500,50." } as const;
   const startDate = new Date(row.contractStartDate);
@@ -205,19 +219,75 @@ function validateImportRow(row: TenantImportRow) {
 
 /** Fixed field order and normalized values make identical source retries stable. */
 export function prepareTenantImportRows(rows: TenantImportRow[]) {
-  if (rows.length < 1 || rows.length > 2000) throw new Error("Importera mellan 1 och 2 000 datarader åt gången.");
-  return rows.map(row => {
+  if (rows.length < 1 || rows.length > MAX_IMPORT_ROWS) throw new Error("Importera mellan 1 och 2 000 datarader åt gången.");
+  const prepared = rows.map(row => {
     const validation = validateImportRow(row);
     return {
       firstName: row.firstName.trim(), lastName: row.lastName.trim(),
       email: row.email?.trim().toLowerCase() ?? "", phone: row.phone?.trim() ?? "",
+      ...(row.propertyId?.trim() ? { propertyId: row.propertyId.trim() } : {}),
       personalNumber: row.personalNumber?.trim() ?? "", unitNumber: row.unitNumber.trim(),
+      ...(row.partyRole?.trim() ? { partyRole: row.partyRole.trim().toUpperCase() } : {}),
+      ...(row.contractEndDate?.trim() ? { contractEndDate: row.contractEndDate.trim() } : {}),
+      ...(row.deposit?.trim() ? { deposit: row.deposit.trim().replace(",",".") } : {}),
+      ...(row.noticePeriodMonths?.trim() ? { noticePeriodMonths: row.noticePeriodMonths.trim() } : {}),
       contractNumber: row.contractNumber?.trim() ?? "", contractStartDate: row.contractStartDate,
       rent: validation.status === "valid" ? validation.rent : null,
       externalCustomerId: row.externalCustomerId?.trim() ?? "", externalSystem: row.externalSystem?.trim() ?? "",
-      inputError: validation.status === "error" ? validation.message : null,
+      inputError: validation.status === "error" ? String(validation.message) : null,
     };
   });
+
+  // Group the complete file before the first transaction, including conflicts
+  // on the other side of a 50-row checkpoint. Do not copy PII into errors.
+  const groups = new Map<string, number[]>();
+  prepared.forEach((row,index) => {
+    const add = (key: string) => {
+      const group = groups.get(key) ?? [];
+      group.push(index);
+      groups.set(key, group);
+    };
+    if (row.email) add("email:" + row.email);
+    const personalNumber = row.personalNumber.replace(/\D/g,"");
+    if (personalNumber) add("number:" + personalNumber);
+    if (row.externalCustomerId && row.externalSystem) add(JSON.stringify([row.externalSystem,row.externalCustomerId]));
+  });
+  for (const [key,indexes] of groups) {
+    if (indexes.length < 2) continue;
+    // Two new contracts cannot assume that the first creates the person
+    // approved by the second. Hold the entire group for independent review.
+    const reason = key.startsWith("email:") ? "Delad e-post" : key.startsWith("number:") ?
+      "Samma personnummer" : "Samma externa kund-ID";
+    const refs = indexes.slice(0,12).map(index => index+1).join(", ");
+    const message = reason + " kräver granskning. Datarader " + refs + (indexes.length > 12 ? " m.fl." : ".");
+    for (const index of indexes) prepared[index].inputError = message;
+  }
+  // Keep the durable row order. A group is never split between transactions.
+  const contracts = new Map<string, number[]>();
+  prepared.forEach((row,index) => {
+    if (row.partyRole && !["TENANT","CO_TENANT"].includes(row.partyRole)) row.inputError = "Ange TENANT eller CO_TENANT.";
+    if (!row.contractNumber) {
+      if (row.partyRole === "CO_TENANT") row.inputError = "Medhyresgäst kräver ett gemensamt avtalsnummer.";
+      return;
+    }
+    const indices = contracts.get(row.contractNumber) ?? [];
+    indices.push(index);
+    contracts.set(row.contractNumber,indices);
+  });
+  const sizes = new Map<number, number>();
+  for (const indices of contracts.values()) {
+    const first = indices[0];
+    const main = prepared[first];
+    if (indices.length === 1 && main.partyRole !== "CO_TENANT") continue;
+    const terms = (row: typeof main) => JSON.stringify([row.unitNumber,row.propertyId,row.rent,
+      row.contractStartDate,row.contractEndDate,row.deposit,row.noticePeriodMonths]);
+    const valid = indices.length >= 2 && indices.length <= 50 && indices.every((index,n) =>
+      index === first+n && !prepared[index].inputError && terms(prepared[index]) === terms(main) &&
+      prepared[index].partyRole === (n === 0 ? "TENANT" : "CO_TENANT"));
+    if (valid) sizes.set(first,indices.length);
+    else for (const i of indices) prepared[i].inputError ??= "Rätta hela avtalsgruppen. Ange samma villkor på 2–50 intilliggande rader med TENANT först, därefter CO_TENANT.";
+  }
+  return prepared.map((row,index) => sizes.has(index) ? {...row,partyCount:sizes.get(index)} : row);
 }
 
 /** One scoped database request previews the complete bounded source. */
@@ -229,15 +299,20 @@ export async function previewTenantImport(
 
 /** Persist the source once and execute at most one fifty-row transaction. */
 export async function runTenantImport(
-  organizationId: string, rows: TenantImportRow[], actorUserId: string, _fileName?: string, mappedCsv?: string,
+  organizationId: string, rows: TenantImportRow[], actorUserId: string, _fileName?: string, mappedCsv?: string, decisions?: string[],
 ) {
+  if (rows.some(row => row.partyRole?.trim().toUpperCase() === "CO_TENANT") &&
+      process.env.FADDEBO_CONTRACT_GROUPS_ENABLED !== "true") {
+    throw new Error("Avtalsgrupper är inte aktiverade. Inga rader har registrerats.");
+  }
   const prepared = await tenantImportJobCommand({
     organizationId, actorUserId, command: "prepare", rows: prepareTenantImportRows(rows),
+    ...(decisions ? { decisions } : {}),
     mappedSourceHash: mappedCsv === undefined ? undefined : sha256(mappedCsv),
   });
   // Do not silently advance after a lost initial response: the existing durable
   // offset is returned first, and the next confirmed request continues from it.
-  const job = prepared.processedRows > 0 || prepared.complete ? prepared : await tenantImportJobCommand({
+  const job = prepared.processedRows > 0 || prepared.complete || prepared.pausedAt ? prepared : await tenantImportJobCommand({
     organizationId, actorUserId, command: "batch", jobId: prepared.id, expectedOffset: 0,
   });
   return { job, results: job.rowResults };

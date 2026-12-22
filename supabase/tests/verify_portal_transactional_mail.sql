@@ -9,6 +9,7 @@ DECLARE
   picked public."OutboxEvent"%ROWTYPE;
   second_count integer;
   renewed_count integer;
+  provider_id uuid := gen_random_uuid();
 BEGIN
   PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
@@ -118,6 +119,24 @@ BEGIN
       AND "claimedBy"='portal-mail-sql-test' AND "leaseExpiresAt">CURRENT_TIMESTAMP;
   GET DIAGNOSTICS renewed_count=ROW_COUNT;
   IF renewed_count <> 0 THEN RAISE EXCEPTION 'completed_mail_job_resurrected'; END IF;
+  IF has_function_privilege('authenticated','public.record_portal_mail_event(uuid,text,timestamptz,text)','execute')
+    OR has_function_privilege('anon','public.record_portal_mail_event(uuid,text,timestamptz,text)','execute') THEN
+    RAISE EXCEPTION 'provider_receipt_permission'; END IF;
+  UPDATE public."OutboxEvent" SET payload = payload ||
+    jsonb_build_object('providerId',provider_id,'deliveryOutcome','sent','providerStatus','accepted') WHERE id=picked.id;
+  IF public.record_portal_mail_event(gen_random_uuid(),'sent',now(),'foreign') THEN
+    RAISE EXCEPTION 'unknown_provider_accepted'; END IF;
+  PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'delivered');
+  PERFORM public.record_portal_mail_event(provider_id,'delivered',now(),'delivered');
+  PERFORM public.record_portal_mail_event(provider_id,'delivery_delayed',now()-interval '5 seconds','delay');
+  IF NOT EXISTS (SELECT 1 FROM public."OutboxEvent" WHERE id=picked.id AND payload->>'providerStatus'='delivered'
+    AND (SELECT count(*) FROM jsonb_object_keys(payload->'providerEvents'))=2) THEN
+    RAISE EXCEPTION 'incorrect_provider_history'; END IF;
+  PERFORM public.record_portal_mail_event(provider_id,'bounced',now(),'bounce');
+  PERFORM public.record_portal_mail_event(provider_id,'sent',now(),'late');
+  IF NOT EXISTS (SELECT 1 FROM public."OutboxEvent" WHERE id=picked.id AND payload->>'providerStatus'='bounced') THEN
+    RAISE EXCEPTION 'terminal_event_overwritten'; END IF;
+
   IF has_function_privilege('anon','public.claim_portal_mail(text,integer)','EXECUTE')
     OR has_function_privilege('authenticated','public.claim_portal_mail(text,integer)','EXECUTE')
     OR NOT has_function_privilege('service_role','public.claim_portal_mail(text,integer)','EXECUTE')

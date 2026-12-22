@@ -42,6 +42,7 @@ export function ActionForm({
     formRef.current = form;
     return preserveControlledForm(form);
   }, []);
+  const [operationId, setOperationId] = useState(initialOperationId);
   const [dirty, setDirty] = useState(false);
   const [successfulSubmissions, setSuccessfulSubmissions] = useState(0);
   const [state, formAction, pending] = useActionState(async (prev:AdminFormState,formData:FormData)=>{
@@ -50,7 +51,13 @@ export function ActionForm({
       // Native form.reset can clear files and controlled checkboxes even after
       // a rejected server result. Reset the fields, including child state,
       // only after the server has explicitly confirmed success.
-      if (result.status === "success") { setSuccessfulSubmissions(value => value + 1); setDirty(false); }
+      if (result.status === "success") {
+        if (operationId && typeof result.data?.nextOperationId === "string" && result.data.nextOperationId) {
+          setOperationId(result.data.nextOperationId);
+        }
+        setSuccessfulSubmissions(value => value + 1);
+        setDirty(false);
+      }
       return result;
     }
     catch { return { status: "error", message: "Åtgärden kunde inte bekräftas. Kontrollera om ändringen sparats innan du försöker igen. Formuläret finns kvar." } as AdminFormState; }
@@ -60,7 +67,7 @@ export function ActionForm({
     if (state.status === "error") feedbackRef.current?.focus();
     return cleanup;
   },[state]);
-  const [operationId] = useState(initialOperationId);
+
 
   return (
     <form ref={attachForm} action={formAction} className={className ?? "space-y-4"} aria-busy={pending} onInputCapture={() => setDirty(true)} onChangeCapture={() => setDirty(true)}>
@@ -84,7 +91,7 @@ export function ActionForm({
           ) : null}
         </div>
       )}
-      {operationId && <input type="hidden" name="operationId" value={String(state.data?.nextOperationId ?? operationId)} />}
+      {operationId && <input type="hidden" name="operationId" value={operationId} />}
       <fieldset key={successfulSubmissions} disabled={pending} className="contents">
         {children}
       </fieldset>

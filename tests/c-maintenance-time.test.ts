@@ -41,3 +41,15 @@ it("F08 summer UTC timestamps cross midnight in Stockholm without shifting disco
     expect(detail).toContain("2026-12-17");
   } finally { request.createdAt = old; }
 });
+
+it("K102 routes back to the resident's validated list page", async () => {
+  vi.stubGlobal("React", React);
+  const list = renderToStaticMarkup(await MyMaintenancePage({searchParams: Promise.resolve({sida:"2"})}));
+  expect(list).toContain('href="/mina-sidor/felanmalan/request?sida=2"');
+  for (const sida of ["2", "0", "999999999", ["1","2"], undefined]) {
+    const detail = renderToStaticMarkup(await MaintenanceDetailPage({
+      params: Promise.resolve({id:request.id}), searchParams: Promise.resolve({sida})
+    }));
+    expect(detail).toContain(sida === "2" ? 'href="/mina-sidor/felanmalan?sida=2"' : 'href="/mina-sidor/felanmalan"');
+  }
+});

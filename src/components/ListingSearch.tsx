@@ -10,6 +10,7 @@ import {
 import type { ListingCategory } from "@/lib/database-types";
 import { describeSavedSearchFilter, normalizeSavedSearch, savedSearchHref, validSearchRange } from "@/lib/saved-search";
 import { hasMySavedSearch } from "@/lib/repositories/portal-records";
+import { GuestSaveSearchLink } from "./GuestSaveSearchLink";
 import { SaveSearchButton } from "./SaveSearchButton";
 
 export interface SearchPageProps {
@@ -252,7 +253,7 @@ export async function ListingSearchPage({
             {moveInValue && !moveInBefore && (
               <p id="moveIn-error" role="status" className="form-error">Datumet i söklänken är inte giltigt. Välj ett nytt datum om du vill söka efter tillträde.</p>
             )}
-            {invalidRange && <p role="status" className="form-error">Det lägsta beloppet är högre än det högsta. Ändra beloppen för att fortsätta söka.</p>}
+            {invalidRange && <p role="status" className="form-error">{Number(criteria.rentMin ?? criteria.priceMin) > Number(criteria.rentMax ?? criteria.priceMax) ? "Det lägsta beloppet är högre än det högsta." : "Ange högst två decimaler."} Ändra beloppen för att fortsätta söka.</p>}
             <div className="flex gap-2">
               <button type="submit" className="btn-primary flex-1">Filtrera</button>
               <a href={basePath} className="btn-secondary">Rensa</a>
@@ -260,7 +261,7 @@ export async function ListingSearchPage({
           </QueryForm>
           {user?.personId ? (
             <SaveSearchButton key={searchHref} criteria={criteria} initiallySaved={initiallySaved} />
-          ) : <Link href={`/logga-in?${new URLSearchParams({next:searchHref})}`} className="btn-secondary mt-3 w-full">Logga in för att spara sökningen</Link>}
+          ) : <GuestSaveSearchLink key={searchHref} criteria={criteria} searchHref={searchHref} />}
         </aside>
 
         {/* Resultat */}

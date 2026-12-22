@@ -21,7 +21,7 @@ export function OptionalNotificationsForm({ initialEnabled }: { initialEnabled: 
       <input type="hidden" name="expectedEnabled" value={String(initialEnabled)} />
       <input type="hidden" name="optionalNotificationsEnabled" value={String(enabled)} />
       <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={enabled} onChange={event => setSelection({ original: initialEnabled, value: event.target.checked })} disabled={pending} aria-describedby="optional-notices-help" className="h-5 w-5" />Ta emot frivillig information i Mina sidor</label>
-      <p className="text-sm text-stone-600">Detta val gäller inkorgen här. Automatiska e-postbevakningar är inte aktiverade.</p>
+      <p className="text-sm text-stone-600">Valet gäller även e-postaviseringar om frivillig information när tjänsten är aktiverad. Det påverkar inte kontomejl, viktiga driftmeddelanden eller besked i dina ärenden.</p>
       <button type="submit" className="btn-secondary" disabled={pending}>{pending ? "Sparar …" : "Spara meddelandeinställning"}</button>
       {state.message && (state.status !== "success" || (state.saved === enabled && enabled === initialEnabled)) && <p role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "form-error" : "text-sm text-brand-800"}>{state.message}</p>}
     </form>

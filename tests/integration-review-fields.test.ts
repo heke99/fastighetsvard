@@ -25,3 +25,12 @@ it("FAD-207: contract reference review explains immutable identity without a per
  expect(html).toContain("redan bunden");
  expect(html).not.toContain('name="personId"');
 });
+
+it("K90 distinguishes customers without email and requires explicit confirmation", () => {
+  const html = renderToStaticMarkup(createElement(ReviewMatchFields, {
+    reviewId: "review", entityType: "customer", persons: [...persons, { ...persons[0], id: "p2" }],
+  }));
+  expect(html).toContain("Kund-ID p1");
+  expect(html).toContain("Kund-ID p2");
+  expect(html).toMatch(/type="checkbox"[^>]*required/);
+});

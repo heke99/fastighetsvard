@@ -39,6 +39,17 @@ export async function verifyInvitationRecovery({ app, admin, createAccount, runF
     assert.equal(runFixtureSql(`SELECT count(*) FROM public."Invitation" WHERE id=${quote(old.data.id)} AND "revokedAt" IS NOT NULL`), "1");
     assert.equal(runFixtureSql(`SELECT count(*) FROM public."Invitation" WHERE id=${quote(receipt.invite)}
       AND "tokenHash"=${quote(hash(token))} AND "revokedAt" IS NULL`), "1");
+    // K48. A succeeded. Lose B before dispatch, then prove a retry still uses B
+    // without actually replacing the active link or sending another message.
+    const operation = adminPage.locator('#konto input[name="operationId"]');
+    const next = await operation.inputValue();
+    assert.notEqual(next, receipt.id);
+    await adminPage.route(`**/admin/hyresgaster/${personId}`, route =>
+      route.request().method() === "POST" ? route.abort("failed") : route.continue());
+    await adminPage.getByRole("button", { name: "Skicka ny inbjudan", exact: true }).click();
+    await adminPage.locator("#konto").getByRole("alert").waitFor();
+    assert.equal(await operation.inputValue(),next);
+    assert.equal(runFixtureSql(`SELECT count(*) FROM public."InvitationDelivery" WHERE "personId"=${quote(personId)}`), "1");
     await staff.close();
 
     // Recreate the persistent boundary after a successful GoTrue creation

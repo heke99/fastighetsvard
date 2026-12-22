@@ -1,3 +1,4 @@
+import { TransferDateFields } from "./TransferDateFields";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -38,11 +39,6 @@ export default async function InternalTransfersPage({ searchParams }: {
         const planned = Boolean(item.oldContractId && item.approvedEndDate);
         const canPlan = canUpdate && owns && item.status === "PENDING"
           && ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "ACTIVE"].includes(item.newContract.status);
-        const previousDay = new Date(item.newContract.startDate.slice(0, 10));
-        previousDay.setUTCDate(previousDay.getUTCDate() - 1);
-        const earliest = item.oldContractOptions.map(option => option.earliestEndDate).sort()[0];
-        const suggestedDate = earliest && Number.isFinite(previousDay.getTime())
-          ? [earliest, previousDay.toISOString().slice(0, 10)].sort().at(-1) : earliest;
         return (
           <article key={item.id} id={`omflyttning-${item.id}`} aria-labelledby={`transfer-title-${item.id}`} className="card space-y-4 p-5">
             <header className="flex flex-wrap items-start justify-between gap-3">
@@ -66,9 +62,8 @@ export default async function InternalTransfersPage({ searchParams }: {
                 <summary className="min-h-11 cursor-pointer py-3 font-semibold">{planned ? "Ändra samordningsplan" : "Välj gammalt avtal och slutdatum"}</summary>
                 <ActionForm action={runInternalTransferAction} submitLabel="Spara samordningsplan" className="space-y-4">
                   <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} /><input type="hidden" name="intent" value="plan" /><input type="hidden" name="idempotencyKey" value={randomUUID()} />
-                  <div><label htmlFor={`transfer-old-${item.id}`} className="label">Gammalt avtal som ska avslutas</label><select id={`transfer-old-${item.id}`} name="oldContractId" required className="input" defaultValue={item.oldContractId ?? ""}><option value="">Välj avtal</option>{item.oldContractOptions.map(option => <option key={option.id} value={option.id}>{option.contractNumber} · {option.address} · tidigast {option.earliestEndDate}</option>)}</select></div>
-                  <div><label htmlFor={`transfer-date-${item.id}`} className="label">Godkänt slutdatum för det gamla avtalet</label><input id={`transfer-date-${item.id}`} name="approvedEndDate" type="date" required className="input max-w-xs" min={earliest} defaultValue={item.approvedEndDate?.slice(0, 10) ?? suggestedDate} /><p className="mt-1 text-sm text-stone-600">Slutdatumet ska följa det valda avtalets uppsägningstid och får vara tidigast dagen före det nya avtalets start. Båda avtalen kan gälla samtidigt under en övergång.</p></div>
-                  <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" required className="mt-1 h-5 w-5 shrink-0" /><span>Jag har stämt av avtal och datum med hyresgästen. Planen sparas inför separat bekräftelse.</span></label>
+                  <TransferDateFields key={item.version} id={item.id} options={item.oldContractOptions}
+                    start={item.newContract.startDate} oldId={item.oldContractId} saved={item.approvedEndDate} />
                 </ActionForm>
               </details>
             )}

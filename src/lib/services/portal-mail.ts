@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getAppUrl } from "@/lib/app-url";
 import { cleanEnvValue } from "@/lib/env-value";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
@@ -45,7 +45,10 @@ export async function deliverPortalMail(job: PortalMailJob, workerId: string): P
     .eq("claimedBy", workerId).gt("leaseExpiresAt", new Date(now).toISOString())
     .select("id").maybeSingle();
   if (renewed.error || !renewed.data) throw new Error("portal_mail_lease_lost");
-  await sendEmail(email);
+  job.payload.providerId = await sendEmail({ ...email, requireProvider: true });
+  if (job.payload.kind === "offer_sent") {
+    job.payload.offerMailbox = createHash("sha256").update(job.id + ":" + context.email).digest("hex");
+  }
   return "sent";
 }
 
@@ -74,15 +77,21 @@ export async function processPortalMailQueue() {
         outcome = await deliverPortalMail(job, workerId);
         if (outcome === "skipped") lastError = "recipient_or_source_no_longer_eligible";
       }
-    } catch {
-      status = job.attemptCount >= 6 ? "DEAD_LETTER" : "FAILED";
+    } catch (error) {
+      const failure = error instanceof Error && "deliveryFailure" in error ? error.deliveryFailure : undefined;
+      // An uncertain acceptance must be reconciled before authorising another call.
+      status = failure === "unknown" || failure === "permanent" || job.attemptCount >= 6 ? "DEAD_LETTER" : "FAILED";
       outcome = "failed";
-      lastError = "email_delivery_failed";
+      lastError = failure === "unknown" || failure === "permanent" || failure === "temporary"
+        ? `email_delivery_${failure}` : "email_delivery_failed";
     }
     const finished = await admin.from("OutboxEvent").update({
       status, lastError,
       ...(status === "COMPLETED" ? { payload: { kind: job.payload.kind, personId: job.payload.personId,
-        firstAttemptAt: job.payload.firstAttemptAt ?? null, deliveryOutcome: outcome } } : {}),
+        firstAttemptAt: job.payload.firstAttemptAt ?? null, deliveryOutcome: outcome,
+        ...(job.payload.offerMailbox ? { offerMailbox: job.payload.offerMailbox } : {}),
+        ...(job.payload.originalJobId ? { originalJobId: job.payload.originalJobId } : {}),
+        ...(job.payload.providerId ? { providerId: job.payload.providerId, providerStatus: "accepted" } : {}) } } : {}),
       claimedAt: null, claimedBy: null, leaseExpiresAt: null,
       completedAt: status === "COMPLETED" ? new Date().toISOString() : null,
       deadLetterAt: status === "DEAD_LETTER" ? new Date().toISOString() : null,

@@ -194,10 +194,10 @@ export const SYSTEM_ROLES: SystemRoleDefinition[] = [
   {
     slug: "sales-manager",
     name: "Försäljningsansvarig",
-    description: "Försäljning och kommersiella objekt.",
+    description: "Försäljning, kommersiella objekt och visningar. Uthyrare hanterar hyreserbjudanden.",
     permissions: [
       "persons:read", "units:read", "units:update", "listings:*",
-      "viewings:*", "offers:*", "contracts:*", "documents:*",
+      "viewings:*", "contracts:*", "documents:*",
       "messages:*", "reports:read",
     ],
   },

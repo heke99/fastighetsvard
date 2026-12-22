@@ -54,6 +54,8 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   }
 
   const { status: filter, sida, arende, q: rawQuery, prio, kategori, sort, fastighet, objekt, person, meddelandesida, historiksida, lage, anteckningssida, olasta, frist } = await searchParams;
+  const ownsFollowUp = user.roleSlugs.includes("property-manager") && hasPermission(user.permissions, "maintenance", "update");
+  if (filter === "follow_up" && !ownsFollowUp) notFound();
   const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
   const unreadOnly = olasta === "1";
   const dueFilter = parseMaintenanceDueFilter(frist);
@@ -74,7 +76,7 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
   const detailId = recordId(arende);
   if (arende && !detailId) notFound();
   const exactStatus = typeof lage === "string" && Object.hasOwn(maintenanceStatusLabels, lage) ? lage : "";
-  const status = exactStatus ? "all" : filter === "closed" || filter === "all" ? filter : "open";
+  const status = exactStatus ? "all" : filter === "follow_up" ? "follow_up" : filter === "closed" || filter === "all" ? filter : "open";
   const page = parseAdminPage(sida, pageSize);
   const { requests, suppliers, total } = await listAdminMaintenance(
     user.organizationId,
@@ -110,10 +112,11 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
 
       {!detailId && <>
       <nav aria-label="Filtrera ärenden" className="flex flex-wrap gap-2">
-        {([{ value: "open", label: "Öppna" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).map(item => (
+        {([{ value: "open", label: "Öppna" }, { value: "follow_up", label: "Begärd återöppning" }, { value: "closed", label: "Stängda och avvisade" }, { value: "all", label: "Alla" }] as const).filter(item => item.value !== "follow_up" || ownsFollowUp).map(item => (
           <a key={item.value} href={`?${new URLSearchParams({ ...filters, status: item.value, lage: "" })}`} aria-current={status === item.value ? "page" : undefined} className={status === item.value ? "btn-primary" : "btn-secondary"}>{item.label}</a>
         ))}
       </nav>
+      {status === "follow_up" && <p className="text-sm text-stone-700">Förvaltaren ansvarar för dessa begäranden. Läs den boendes svar och återöppna ärendet för fortsatt handläggning. En läsmarkering tar inte bort uppgiften.</p>}
       <QueryForm className="card flex flex-wrap items-end gap-3 p-4"><input type="hidden" name="sidstorlek" value={pageSize} />
         <input type="hidden" name="status" value={status} />{propertyId && !propertyChoices.length && <input type="hidden" name="fastighet" value={propertyId} />}{unitId && <input type="hidden" name="objekt" value={unitId} />}{personId && <input type="hidden" name="person" value={personId} />}
         <div className="w-full sm:w-auto sm:flex-1"><label htmlFor="q" className="label">Sök ärende, adress eller hyresgäst</label><input id="q" name="q" type="search" maxLength={120} defaultValue={q} className="input" /></div>
@@ -130,14 +133,14 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
       </>}
 
       {requests.length === 0 ? (
-        <div className="card space-y-3 p-10 text-center text-stone-600"><p>{detailId ? "Ärendet kunde inte hittas." : q || priority || category || propertyId || unitId || personId || exactStatus || unreadOnly || dueFilter !== "all" ? "Inga felanmälningar matchar dina filter." : status === "open" ? "Det finns inga öppna felanmälningar." : status === "closed" ? "Det finns inga stängda eller avvisade felanmälningar." : "Inga felanmälningar har kommit in."}</p>{!detailId && <a href="/admin/felanmalan?status=all" className="btn-secondary">Visa alla ärenden</a>}</div>
+        <div className="card space-y-3 p-10 text-center text-stone-600"><p>{detailId ? "Ärendet kunde inte hittas." : q || priority || category || propertyId || unitId || personId || exactStatus || unreadOnly || dueFilter !== "all" ? "Inga felanmälningar matchar dina filter." : status === "open" ? "Det finns inga öppna felanmälningar." : status === "follow_up" ? "Inga begäranden om återöppning väntar." : status === "closed" ? "Det finns inga stängda eller avvisade felanmälningar." : "Inga felanmälningar har kommit in."}</p>{!detailId && <a href="/admin/felanmalan?status=all" className="btn-secondary">Visa alla ärenden</a>}</div>
       ) : (
         <ul className="space-y-4">
           {requests.map((r) => !detailId ? (
             <li key={r.id} className={`card p-4 ${r.isEmergency ? "border-l-4 border-l-red-500" : ""}`}>
               <a href={detailHref(r.id)} className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-md">
                 <div className="min-w-0"><p className="text-xs text-stone-600">#{r.requestNumber} · {elapsedTimeLabel(r.createdAt)}</p><h2 className="break-words font-semibold text-brand-800 underline">{r.title}</h2><p className="break-words text-sm text-stone-600">{r.unit?.address ?? r.property?.address ?? r.guest?.address ?? "Plats saknas"} · {r.category}</p><p className={`mt-2 text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-600"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p></div>
-                <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}{r.unreadCount > 0 && <span className="badge bg-blue-100 text-blue-900">{r.unreadCount} olästa för dig</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
+                <div className="flex flex-wrap items-center gap-2">{r.isEmergency && <span className="badge bg-red-100 text-red-800">Akut</span>}{r.followUpRequestedAt && <span className="badge bg-amber-100 text-amber-900">Återöppning begärd</span>}{r.unreadCount > 0 && <span className="badge bg-blue-100 text-blue-900">{r.unreadCount} olästa för dig</span>}<MaintenanceStatusBadge status={r.status} /><span className="text-sm font-semibold text-brand-700">Öppna →</span></div>
               </a>
             </li>
           ) : (
@@ -186,7 +189,8 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
               {r.guest && canUpdate && !r.workOrders.length && !["CLOSED", "REJECTED"].includes(r.status) && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4"><h3 className="font-semibold">Koppla eller verifiera gästärendet</h3><ActionForm action={resolveGuestLocation} submitLabel="Spara koppling"><input type="hidden" name="requestId" value={r.id}/><input type="hidden" name="expectedUpdatedAt" value={r.updatedAt}/><GuestLocationFields requestId={r.id} guestAddress={r.guest.address} guestCity={r.guest.city} initialProperty={r.propertyId ? { id: r.propertyId, label: [r.property?.name, r.property?.address, r.property?.city].filter(Boolean).join(" · ") || "Tidigare vald fastighet" } : null} initialUnit={r.unitId ? { id: r.unitId, label: [r.unit?.address, r.unit?.city, r.unit?.apartmentNumber || r.unit?.unitNumber].filter(Boolean).join(" · ") || "Tidigare valt objekt" } : null} commonArea={Boolean(r.guest.commonArea)} requestedKey={Boolean(r.guest.requestedMasterKey)} verifiedKey={Boolean(r.masterKeyAllowed)}/></ActionForm></section>}
               <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`due-heading-${r.id}`}><h3 id={`due-heading-${r.id}`} className="font-semibold">Servicefrist</h3>{canUpdate ? <MaintenanceServiceDueForm requestId={r.id} dueDate={r.serviceDueDate ?? null} dueState={r.serviceDueState} version={r.serviceDueVersion ?? 0} closed={r.status === "CLOSED" || r.status === "REJECTED"} /> : <p className={`text-sm ${r.serviceDueState === "overdue" ? "font-semibold text-red-800" : "text-stone-700"}`}>{maintenanceDueLabel(r.serviceDueDate, r.serviceDueState)}</p>}</section>
 
-              {canUpdate && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
+              {r.followUpRequestedAt && <p className="mt-4 rounded-lg bg-amber-50 p-3">Den boende begärde återöppning {formatViewingDateTime(r.followUpRequestedAt)}. Förvaltaren ansvarar för att återöppna ärendet.</p>}
+              {canUpdate && (!r.followUpRequestedAt || ownsFollowUp) && <section className="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-labelledby={`next-heading-${r.id}`}><h3 id={`next-heading-${r.id}`} className="font-semibold">Hantera ärendet</h3><MaintenanceStatusForm key={`${r.id}:${r.status}`} id={r.id} status={r.status} options={(maintenanceTransitions[r.status] ?? []).map(next => ({ value: next, label: statusActionLabels[next] ?? next }))} /></section>}
 
               <details className="mt-3" open>
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-brand-700">
@@ -194,9 +198,9 @@ export default async function AdminMaintenancePage({ searchParams }: { searchPar
                 </summary>
                 <ul className="mt-3 space-y-2">
                   {thread?.messages.map((reply) => (
-                    <li key={reply.id} data-maintenance-read={reply.isResidentReply ? reply.id : undefined} className="rounded bg-stone-50 p-3 text-sm">
+                    <li key={reply.id} className="rounded bg-stone-50 p-3 text-sm">
                       <p className="font-semibold">{reply.authorName} · {formatViewingDateTime(reply.createdAt)}</p>
-                      <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{reply.body}</p>
+                      <p data-maintenance-read={reply.isResidentReply ? reply.id : undefined} className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{reply.body}</p>
                       {reply.emailStatus && <p className="mt-1 text-xs text-stone-600">E-post · {mailStatusLabels[reply.emailStatus] ?? "Okänd status"}</p>}
                     </li>
                   ))}
