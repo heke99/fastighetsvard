@@ -1,3 +1,4 @@
+import { AdminSectionHeading } from "@/components/admin/AdminSectionHeading";
 import { QueryForm } from "@/components/QueryForm";
 import { ConnectionCreateForm } from "./ConnectionCreateForm";
 import { SYNC_JOB_LABELS, SYNC_STATUS_LABELS, integrationFailureHelp } from "@/lib/integration-feedback";
@@ -59,7 +60,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
 
       {/* Anslutningar */}
       <section aria-labelledby="anslutningar" className="card p-5">
-        <h2 id="anslutningar" className="font-semibold text-stone-900">Bokföringsanslutningar</h2>
+        <AdminSectionHeading id="anslutningar">Bokföringsanslutningar</AdminSectionHeading>
         {connections.length === 0 ? (
           <p className="mt-2 text-sm text-stone-500">Inga anslutningar konfigurerade.</p>
         ) : (
@@ -103,12 +104,12 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
 
       {/* Granskningskö */}
       <section aria-labelledby="granskning" className="card p-5">
-        <h2 id="granskning" className="font-semibold text-stone-900">
+        <AdminSectionHeading id="granskning">
           Granskningskö{" "}
           {totals.reviews > 0 && (
             <span className="badge ml-1 bg-red-100 text-red-800">{totals.reviews} väntar</span>
           )}
-        </h2>
+        </AdminSectionHeading>
         <p className="mt-1 text-sm text-stone-500">
           Poster från synk och webhooks som behöver granskas. Kontrollera orsaken,
           rätta underlaget och kör om, eller avvisa posten.
@@ -175,7 +176,7 @@ export default async function AdminIntegrationsPage({searchParams}:{searchParams
 
       {/* Synklogg */}
       <section aria-labelledby="synklogg" className="card overflow-x-auto p-5">
-        <h2 id="synklogg" className="font-semibold text-stone-900">Synkjobb</h2>
+        <AdminSectionHeading id="synklogg">Synkjobb</AdminSectionHeading>
         <nav aria-label="Filtrera synkjobb" className="mt-3 flex flex-wrap gap-2"><Link href={`?${new URLSearchParams({...pageQuery,jobbstatus:"",jobs:"1"})}#synklogg`} aria-current={!failedOnly ? "page" : undefined} className={!failedOnly ? "btn-primary" : "btn-secondary"}>Alla jobb</Link><Link href={`?${new URLSearchParams({...pageQuery,jobbstatus:"failed",jobs:"1"})}#synklogg`} aria-current={failedOnly ? "page" : undefined} className={failedOnly ? "btn-primary" : "btn-secondary"}>Misslyckade</Link></nav>
         <table className="mt-3 w-full min-w-[720px] text-sm">
           <caption className="sr-only">Synkjobb</caption>

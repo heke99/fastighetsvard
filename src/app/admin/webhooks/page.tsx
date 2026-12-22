@@ -1,3 +1,4 @@
+import { AdminSectionHeading } from "@/components/admin/AdminSectionHeading";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
@@ -37,7 +38,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
       </header>
 
       <section aria-labelledby="prenumerationer" className="card p-5">
-        <h2 id="prenumerationer" className="font-semibold text-stone-900">Utgående prenumerationer</h2>
+        <AdminSectionHeading id="prenumerationer">Utgående prenumerationer</AdminSectionHeading>
         <p className="mt-1 text-sm text-stone-600">
           Skapas via API:t (<code className="rounded bg-stone-100 px-1">POST /api/v1/webhook-subscriptions</code>).
           Leveranser signeras med HMAC (header <code className="rounded bg-stone-100 px-1">X-OET-Signature</code>).
@@ -74,7 +75,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
       </section>
 
       <section aria-labelledby="leveranser" className="card overflow-x-auto p-5">
-        <h2 id="leveranser" className="font-semibold text-stone-900">Leveranslogg (utgående)</h2>
+        <AdminSectionHeading id="leveranser">Leveranslogg (utgående)</AdminSectionHeading>
         <nav aria-label="Filtrera leveranser" className="mt-3 flex flex-wrap gap-2"><Link href="/admin/webhooks#leveranser" aria-current={!failedOnly ? "page" : undefined} className={!failedOnly ? "btn-primary" : "btn-secondary"}>Alla leveranser</Link><Link href="/admin/webhooks?leveransstatus=failed#leveranser" aria-current={failedOnly ? "page" : undefined} className={failedOnly ? "btn-primary" : "btn-secondary"}>Misslyckade</Link></nav>
         <table className="admin-responsive-table mt-3 w-full min-w-[760px] text-sm">
           <caption className="sr-only">Webhookleveranser</caption>
@@ -125,7 +126,7 @@ export default async function AdminWebhooksPage({searchParams}:{searchParams:Pro
       </section>
 
       <section aria-labelledby="inkommande" className="card overflow-x-auto p-5">
-        <h2 id="inkommande" className="font-semibold text-stone-900">Inkommande händelser (bokföring)</h2>
+        <AdminSectionHeading id="inkommande">Inkommande händelser (bokföring)</AdminSectionHeading>
         <table className="admin-responsive-table mt-3 w-full min-w-[680px] text-sm">
           <caption className="sr-only">Inkommande webhookhändelser</caption>
           <thead>

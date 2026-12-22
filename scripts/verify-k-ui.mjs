@@ -10,6 +10,7 @@ const bundle = await build({
   write:false, bundle:true, jsx:"automatic",
   stdin:{loader:"tsx", resolveDir:process.cwd(), contents:`
     import {createRoot} from "react-dom/client";
+    import {AdminSectionHeading} from "./src/components/admin/AdminSectionHeading";
     import {AdminNav} from "./src/app/admin/AdminNav";
     import {PortalNav} from "./src/app/(portal)/mina-sidor/PortalNav";
     import {ApplicationComparison} from "./src/components/admin/ApplicationComparison";
@@ -27,6 +28,12 @@ const bundle = await build({
     </>);
     window.renderNav = (mode) => root.render(mode === "admin" ? <AdminNav permissions={["*"]}/> :
       <PortalNav key={mode} isTenant={mode==="tenant"} former={mode==="former"} upcoming={mode==="upcoming"} unreadCount={101}/>);
+    window.renderSection = id => root.render(<>
+      <header id="admin-header" style={{height:210,top:0,position:innerWidth>=1024?"sticky":"static"}}/>
+      <div style={{height:1800}}/>
+      <AdminSectionHeading id={id}>Synkjobb</AdminSectionHeading>
+      <div style={{height:1800}}/>
+    </>);
     window.renderPage(1, true);
   `},
   plugins:[{name:"isolated-next",setup(build) {
@@ -105,8 +112,33 @@ try {
       }
     }
   }
+  // Simulate a streamed heading that was absent when the browser processed the fragment.
+  for (const width of [320,375,1280]) {
+    await page.setViewportSize({width,height:844});
+    await page.evaluate(() => {
+      window.scrollTo(0,0);
+      history.replaceState(null,"","#synklogg");
+      document.activeElement?.blur();
+      window.renderSection("synklogg");
+    });
+    await page.locator("#synklogg:focus").waitFor();
+    const box = await page.locator("#synklogg").boundingBox();
+    const header = await page.locator("#admin-header").boundingBox();
+    assert.ok(box && header && box.y >= Math.max(0, header.y + header.height) + 4 && box.y + box.height < 840);
+    assert.equal(await page.locator("#synklogg").evaluate(el=>getComputedStyle(el).outlineWidth),"2px");
+    // Hydration must respect a user who has already started typing elsewhere.
+    await page.evaluate(() => {
+      history.replaceState(null,"","#granskning");
+      window.scrollTo(0,0);
+      document.querySelector("input[name=rentMax]").focus();
+      window.renderSection("granskning");
+    });
+    await page.locator("#granskning").waitFor();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.equal(await rent.evaluate(el=>document.activeElement===el && window.scrollY===0),true);
+  }
   assert.deepEqual(errors,[]);
-  console.log("K16, K18, K20, K37, K38, K74, K75, K113–115 passed in isolated Chromium");
+  console.log("K16, K18, K20, K37, K38, K74, K75, K77, K113–115 passed in isolated Chromium");
 } finally {
   await browser.close();
 }
