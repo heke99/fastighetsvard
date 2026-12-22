@@ -325,6 +325,7 @@ DECLARE
     'public.allocate_contract_number(text,text)'::regprocedure::oid,
     'public.staff_message_review_rows(text,boolean,text)'::regprocedure::oid,
     'public.review_staff_dwellings(text,boolean,text)'::regprocedure::oid,
+    'public.archive_application_status_receipt()'::regprocedure::oid,
     'public.archive_listing_status_receipt()'::regprocedure::oid,
     'public.clear_maintenance_follow_up()'::regprocedure::oid,
     'public.maintenance_follow_up_managers(text)'::regprocedure::oid,
