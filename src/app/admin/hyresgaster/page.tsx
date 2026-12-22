@@ -1,3 +1,4 @@
+import { contactImportAllowed } from "@/lib/import-switches";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -50,6 +51,7 @@ export default async function AdminTenantsPage({
             </Link>
           )}
           {canViewProtected && <Link href="/admin/hyresgaster/gallring" className="btn-secondary">Gallringsöversyn</Link>}
+          {!user.supplierId && contactImportAllowed(user.permissions) && <Link href="/admin/hyresgaster/import/kontakter" className="btn-secondary">Importera kontakter</Link>}
           {canImport && <Link href="/admin/hyresgaster/import" className="btn-secondary">CSV-import</Link>}
           {canCreateTenant && <Link href="/admin/hyresgaster/ny" className="btn-primary">Lägg till befintlig hyresgäst</Link>}
         </div>

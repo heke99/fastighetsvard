@@ -24,7 +24,7 @@ const FIELD_LABELS: Record<string, string> = {
   address: "Adress", postalCode: "Postnummer", city: "Ort", rent: "Hyra", price: "Pris", amount: "Belopp", currency: "Valuta",
   dueDate: "Förfallodatum", paidAt: "Betald", startDate: "Startdatum", endDate: "Slutdatum", effectiveEndDate: "Bekräftat slutdatum",
   createdAt: "Skapad", updatedAt: "Uppdaterad", publishedAt: "Publicerad", availableFrom: "Tillgänglig från",
-  scheduledAt: "Bokad tid", completedAt: "Slutförd", recipientCount: "Antal mottagare", isImportant: "Viktigt driftsmeddelande",
+  scheduledAt: "Bokad tid", completedAt: "Slutförd", recipientCount: "Antal mottagare", purpose: "Ändamål", isImportant: "Viktigt driftsmeddelande",
   propertyId: "Fastighetens ID", unitId: "Objektets ID", contractId: "Avtalets ID", personId: "Personens ID", userId: "Användarens ID",
   listingId: "Annonsens ID", applicationId: "Ansökans ID", supplierId: "Entreprenörens ID", versionId: "Avtalsversionens ID",
   version: "Version", versionNumber: "Versionsnummer", reason: "Orsak", comment: "Kommentar", priority: "Prioritet", category: "Kategori",

@@ -47,6 +47,15 @@ BEGIN
     THEN RAISE EXCEPTION 'K27 no manual follow up'; END IF;
   IF NOT EXISTS (SELECT FROM public."Person" WHERE id=v_org||'-person' AND email=v_rows->0->>'email') OR EXISTS (SELECT FROM public."Invitation" WHERE "organizationId"=v_org)
     THEN RAISE EXCEPTION 'K27 manual confirmation'; END IF;
+  UPDATE public."Role" SET slug='superadmin',"isSystem"=true WHERE id=v_actor||'-role';
+  INSERT INTO public."RolePermission" ("roleId",permission) VALUES (v_actor || '-role','*');
+  EXECUTE 'SET LOCAL ROLE service_role';
+  IF (SELECT count(*) FROM jsonb_array_elements(public.read_mail_trial_audience(v_org,v_actor,NULL)) r
+        WHERE r->'imports' ? (v_job->>'id') AND r->>'id'=v_org||'-person')<>1
+    THEN RAISE EXCEPTION 'K10 missing successful row from partially completed job'; END IF;
+  EXECUTE 'RESET ROLE';
+  DELETE FROM public."RolePermission" WHERE "roleId"=v_actor||'-role' AND permission='*';
+  UPDATE public."Role" SET slug='import-operator',"isSystem"=false WHERE id=v_actor||'-role';
   RAISE NOTICE 'K27 passed, existing match blank email, no account, invitation or automatic address change, confirmation separate.';
   IF NOT EXISTS (SELECT FROM public."Contract" c JOIN public."ContractParty" p ON p."contractId"=c.id
       WHERE c.id=v_before->1->>'contractId' AND c."activatedAt" IS NULL AND p."signedAt" IS NULL AND p."signatureMethod" IS NULL
@@ -80,6 +89,9 @@ BEGIN
   UPDATE public."Contract" SET "startDate"=v_today WHERE id=v_before->1->>'contractId';
   EXECUTE 'SET LOCAL ROLE service_role';
   IF jsonb_array_length(public.read_mail_trial_audience(v_org,v_actor,NULL)) IS DISTINCT FROM 3 THEN RAISE EXCEPTION 'K46 start'; END IF;
+  IF (SELECT count(*) FROM jsonb_array_elements(public.read_mail_trial_audience(v_org,v_actor,NULL)) r
+      WHERE r->'imports'=jsonb_build_array(v_job->>'id'))<>3
+    THEN RAISE EXCEPTION 'K10 replay membership'; END IF;
   EXECUTE 'RESET ROLE';
   RAISE NOTICE 'K46 passed, 90 days ahead no signature or activation, no active tenancy in catalog, 2 vs 3 on simulated start day.';
 END;

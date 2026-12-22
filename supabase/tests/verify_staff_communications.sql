@@ -74,6 +74,66 @@ BEGIN
 END;
 $fixture$;
 
+DO $roles$
+DECLARE prefix text := current_setting('ux.message_fixture'); system_role record; ordinary boolean; actor text := prefix||'-reader-user'; n int := 0;
+BEGIN
+  DELETE FROM public."UserRole" WHERE "userId"=actor;
+  FOR system_role IN SELECT id,slug FROM public."Role" WHERE "organizationId" IS NULL AND "isSystem"
+    AND slug IN ('superadmin','org-admin','property-manager','caretaker','leasing-agent','sales-manager','customer-service',
+      'property-owner','finance','facility-worker','contractor','inspector','report-viewer') LOOP
+    n := n+1;
+    ordinary := system_role.slug IN ('superadmin','org-admin','property-manager','caretaker','leasing-agent','sales-manager','customer-service');
+    INSERT INTO public."UserRole"("userId","roleId") VALUES(actor,system_role.id);
+    IF public.staff_dispatch_allowed(prefix,actor,false) IS DISTINCT FROM ordinary
+      OR public.staff_dispatch_allowed(prefix,actor,true) IS DISTINCT FROM (system_role.slug='superadmin')
+      OR public.staff_dispatch_allowed(prefix||'-foreign',actor,false)
+    THEN RAISE EXCEPTION 'unexpected_role %',system_role.slug; END IF;
+    DELETE FROM public."UserRole" WHERE "userId"=actor;
+    INSERT INTO public."UserRole"("userId","roleId","propertyId") VALUES(actor,system_role.id,prefix||'-property');
+    IF public.staff_dispatch_allowed(prefix,actor,false) OR public.staff_dispatch_allowed(prefix,actor,true)
+    THEN RAISE EXCEPTION 'scoped_role_granted_global %',system_role.slug; END IF;
+    DELETE FROM public."UserRole" WHERE "userId"=actor;
+  END LOOP;
+  IF n<>13 THEN RAISE EXCEPTION 'missing_standard_role %',n; END IF;
+  INSERT INTO public."UserRole"("userId","roleId") VALUES(actor,prefix||'-reader-role');
+END;
+$roles$;
+
+DO $operational$
+DECLARE prefix text := current_setting('ux.message_fixture'); notice jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',current_setting('ux.message_staff_auth'))::text,true);
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-sender-role','messages:*');
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-reader-role','messages:operational');
+  INSERT INTO public."UserRole"("userId","roleId","propertyId") VALUES(prefix||'-staff-user',prefix||'-reader-role',prefix||'-empty');
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    PERFORM public.preview_current_staff_message(prefix||'-property',true);
+    RAISE EXCEPTION 'legacy_operational_preview_without_grant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.preview_current_staff_message(prefix||'-property',true,1,NULL);
+    RAISE EXCEPTION 'operational_recipient_preview_without_grant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+    PERFORM public.preview_current_staff_message(prefix||'-property',true,1,NULL,'Important','Synthetic');
+    RAISE EXCEPTION 'operational_preview_without_grant';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-sender-role','messages:operational');
+  notice := public.preview_current_staff_message(prefix||'-property',true,1,NULL,'Important','Synthetic');
+  DELETE FROM public."RolePermission" WHERE "roleId"=prefix||'-sender-role' AND permission='messages:operational';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Important','Synthetic',true,notice->>'snapshot',gen_random_uuid()::text);
+    RAISE EXCEPTION 'revoked_operational_grant_accepted';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  EXECUTE 'RESET ROLE';
+  DELETE FROM public."RolePermission" WHERE "roleId"=prefix||'-sender-role' AND permission='messages:*';
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-sender-role','messages:operational');
+END;
+$operational$;
+
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',current_setting('ux.message_staff_auth'))::text,true);
 DO $preview_and_send$
@@ -138,11 +198,16 @@ BEGIN
   JOIN public."Message" m ON m.id=j."aggregateId"
   WHERE m."staffMessageBatchId"=current_setting('ux.message_batch') AND m."recipientPersonId"=prefix||'-a'
     AND j."eventType"='portal.mail.message';
+  EXECUTE 'SET LOCAL ROLE service_role';
   IF NOT public.staff_mail_is_current(prefix,job_id,prefix||'-a',address)
     OR public.staff_mail_is_current(prefix,job_id,prefix||'-a','changed@example.invalid')
     OR public.staff_mail_is_current(prefix,job_id,prefix||'-b',address)
     OR public.staff_mail_is_current(prefix||'-foreign',job_id,prefix||'-a',address)
     THEN RAISE EXCEPTION 'incorrect_queued_mail_recipient'; END IF;
+  EXECUTE 'RESET ROLE';
+  DELETE FROM public."RolePermission" WHERE "roleId"=prefix||'-sender-role' AND permission='messages:create';
+  IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',address) THEN RAISE EXCEPTION 'revoked_message_sender'; END IF;
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-sender-role','messages:create');
   UPDATE public."Person" SET "protectedIdentity"=true WHERE id=prefix||'-a';
   IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',address) THEN RAISE EXCEPTION 'newly_protected_recipient'; END IF;
   IF public.preview_current_staff_message(prefix||'-property',false,1,NULL,'Protected','Test')->>'emailCount'
@@ -300,6 +365,7 @@ DECLARE
   preview jsonb;
   receipt jsonb;
   operation_id text := gen_random_uuid()::text;
+  job_id text;
 BEGIN
   INSERT INTO public."Building"(id,"organizationId","propertyId",name) VALUES
     (prefix||'-building-a',prefix,prefix||'-property','Hus A'),
@@ -329,6 +395,16 @@ BEGIN
     RAISE EXCEPTION 'building_history_missing';
   END IF;
   EXECUTE 'RESET ROLE';
+  -- Same recipient and recipient count, changed dwelling before confirmation.
+  UPDATE public."Unit" SET "buildingId"=prefix||'-building-a' WHERE id=prefix||'-unit-3';
+  UPDATE public."Contract" SET "startDate"=current_date-2 WHERE id=prefix||'-contract-3';
+  UPDATE public."ContractParty" SET "personId"=prefix||'-a',role='CO_TENANT' WHERE "contractId"=prefix||'-contract-3';
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  BEGIN
+    PERFORM public.send_current_staff_message(prefix||'-property','Building','Test',true,preview->>'snapshot',gen_random_uuid()::text,prefix||'-building-a');
+    RAISE EXCEPTION 'changed_dwelling_not_rechecked';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  EXECUTE 'RESET ROLE';
   IF (SELECT count(*) FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId') <> 1
     OR NOT EXISTS (SELECT 1 FROM public."Message" WHERE "staffMessageBatchId" = receipt->>'batchId'
       AND "recipientPersonId" = prefix||'-a' AND "relatedEntityId" = prefix||'-property') THEN
@@ -342,6 +418,24 @@ BEGIN
     WHERE "staffMessageBatchId"=current_setting('ux.message_batch')))->'choices') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'dwelling_choice_missing'; END IF;
   EXECUTE 'RESET ROLE';
+  IF NOT EXISTS (SELECT 1 FROM public."AuditEvent" WHERE "entityId"=receipt->>'batchId'
+    AND "after"->>'purpose'='Viktig driftinformation') THEN RAISE EXCEPTION 'operational_purpose_missing'; END IF;
+  SELECT job.id INTO job_id FROM public."OutboxEvent" job JOIN public."Message" m ON m.id=job."aggregateId"
+    WHERE m."staffMessageBatchId"=receipt->>'batchId' AND job."eventType"='portal.mail.message';
+  IF NOT public.staff_mail_is_current(prefix,job_id,prefix||'-a',prefix||'-tenant@example.invalid')
+    THEN RAISE EXCEPTION 'operational_recipient_not_eligible'; END IF;
+  DELETE FROM public."RolePermission" WHERE "roleId"=prefix||'-sender-role' AND permission='messages:operational';
+  IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',prefix||'-tenant@example.invalid')
+    THEN RAISE EXCEPTION 'revoked_operational_sender'; END IF;
+  INSERT INTO public."RolePermission"("roleId",permission) VALUES(prefix||'-sender-role','messages:operational');
+  -- Same mailbox and house, but a new co-tenancy must never inherit an old notice.
+  IF public.current_person_inbox_context('staff_message',(SELECT id FROM public."Message" WHERE "staffMessageBatchId"=receipt->>'batchId'))->>'href'
+    IS DISTINCT FROM '/mina-sidor/boende#boende-'||prefix||'-unit-2' THEN RAISE EXCEPTION 'old_notice_includes_new_dwelling'; END IF;
+  UPDATE public."Contract" SET "endDate"=current_date-1 WHERE id=prefix||'-contract-2';
+  IF public.current_person_inbox_context('staff_message',(SELECT id FROM public."Message" WHERE "staffMessageBatchId"=receipt->>'batchId'))
+    IS NOT NULL THEN RAISE EXCEPTION 'replacement_contract_inherits_old_notice'; END IF;
+  IF public.staff_mail_is_current(prefix,job_id,prefix||'-a',prefix||'-tenant@example.invalid')
+    THEN RAISE EXCEPTION 'replacement_contract_inherits_old_mail'; END IF;
 END;
 $building_audience$;
 

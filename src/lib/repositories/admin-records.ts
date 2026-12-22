@@ -318,7 +318,7 @@ export async function listAdminListings(
   if (filters.propertyId) listingsQuery = listingsQuery.eq("scopeUnit.propertyId", filters.propertyId);
   if (propertyIds !== null) listingsQuery = listingsQuery.in("scopeUnit.propertyId", propertyIds);
   let unitOptionsQuery = admin.from("Unit")
-    .select("id,unitNumber,address,city,type,status,rent,price,description")
+    .select("id,propertyId,unitNumber,address,city,type,status,rent,price,description")
     .eq("organizationId", organizationId);
   // An explicitly selected, authorized source can be copied as a draft even
   // when its unit is not currently marketable. Publication keeps its state checks.

@@ -1,3 +1,13 @@
+import { hasPermission } from "@/lib/permissions";
+
+// Only organization-wide grants are available to the staff broadcast route.
+// messages:* authorizes optional messages but cannot override opt-outs.
+export function canSendOperationalNotice(permissions: string[]) {
+  return hasPermission(permissions, "messages", "read")
+    && hasPermission(permissions, "messages", "create")
+    && (permissions.includes("*") || permissions.includes("messages:operational"));
+}
+
 export interface StaffMessageDraft { propertyId: string; buildingId?: string; subject: string; body: string; important: boolean }
 export interface StaffMessagePreview {
   propertyName: string;

@@ -58,6 +58,8 @@ it("K01 keeps the channels separate and requires an explicit grant",()=>{
  vi.stubEnv("FADDEBO_CONTACT_IMPORT_ENABLED","true");
  vi.stubEnv("FADDEBO_CONTRACT_IMPORT_PAUSED","true");
  expect(contactImportAllowed(["imports:*"])).toBe(false);
+ expect(contactImportAllowed(["imports:contacts"])).toBe(true);
+ expect(contactImportAllowed(["imports:create"])).toBe(false);
  expect(contactImportAllowed(["imports:contacts","imports:create"])).toBe(true);
  expect(assertContractImportRunning).toThrow(/pausad/);
  vi.stubEnv("FADDEBO_CONTRACT_IMPORT_PAUSED","false");

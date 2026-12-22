@@ -30,6 +30,7 @@ export function TrialQueue({ initial, person }: { initial: TrialSummary; person:
   return <section className="max-w-3xl space-y-4">
     <Link href={"/admin/meddelanden/prov" + (person ? "?person=" + encodeURIComponent(person) : "")} className="btn-secondary">Till provutskick</Link>
     <h1 className="text-2xl font-bold">Provkö för simulerade leveranser</h1>
+    <p className="[overflow-wrap:anywhere]">Provutskick {summary.id}</p>
     <p>Inga mejl skickas. Varje omgång simulerar högst 20 försändelser per sekund i bolaget. Spara sidans länk för att fortsätta senare.</p>
     <div role="status" className="card space-y-2 p-4">
       <p>{summary.paused ? "Pausad" : "Aktiv"} · {summary.pending + summary.processing ? "Kötid" : "Total tid"} {summary.ageSeconds} sekunder</p>
@@ -52,7 +53,7 @@ export function TrialQueue({ initial, person }: { initial: TrialSummary; person:
     {history && <section className="space-y-3 [overflow-wrap:anywhere]">
       <h2 className="font-semibold">Simulerad leveranshistorik</h2>
       {history.rows.map(row => <details className="card p-3" key={row.id}>
-        <summary className="cursor-pointer">Testperson {row.personId} · {row.channel === "email" ? "E-post" : "Mina sidor"} · {row.attempts} försök</summary>
+        <summary className="cursor-pointer">Testperson {row.personId} · {row.channel === "email" ? "E-post" : "Mina sidor"} · {labels[row.status] ?? row.status} · {row.attempts} försök</summary>
         <p>Försändelse {row.id}</p>
         <ol>{row.history.map((item, index) => <li key={index}>
           {new Date(item.time).toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" })} · {labels[item.event] ?? "Okänd händelse"} {item.providerId}
@@ -70,6 +71,9 @@ export function TrialQueue({ initial, person }: { initial: TrialSummary; person:
 }
 
 const labels: Record<string, string> = {
+  pending: "Väntar", processing: "Behandlas", skipped: "Undantagen",
+  not_eligible: "Ingår inte längre i urvalet", opted_out: "Har valt bort frivillig information",
+  address_shared: "Delad e-postadress", account_missing: "Saknar aktivt portalkonto",
   claimed: "Försök påbörjat", scope_changed: "Ändrat urval", delivered: "Levererat", temporary: "Tillfälligt fel",
   permanent: "Slutligt fel", bounced: "Studs", unknown: "Okänt utfall", lease_expired: "Försöket avbröts med okänt utfall",
 };

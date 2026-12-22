@@ -95,7 +95,7 @@ export default async function AdminUnitsPage({
                         <DangerActionForm
                           action={deleteUnitAction}
                           label="Radera"
-                          confirmTitle={`Radera objektet ${u.unitNumber}?`}
+                          confirmTitle={`Radera objektet ${u.unitNumber} på ${u.address} (${u.property?.name ?? u.propertyId})?`}
                           confirmDescription="Objektet kan bara raderas utan avtalshistorik, annonser, felanmälningar och fakturor. Bilder tas bort ur lagringen. Åtgärden går inte att ångra."
                           fields={{ unitId: u.id }}
                         />
@@ -183,7 +183,9 @@ export default async function AdminUnitsPage({
       </>}
       {detailId && (selected ? <article className="card space-y-5 p-5">
         <div><h2 className="text-xl font-semibold break-words">{selected.unitNumber} · {selected.address}</h2><p className="text-sm text-stone-600">{selected.city} · {selected.property?.name ?? "Fastighet saknas"}</p><p className="mt-2 text-sm font-semibold">{statusLabels[selected.status] ?? "Historiskt objekt"}</p></div>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm"><div><dt className="text-stone-600">Hyra</dt><dd className="font-semibold">{selected.rent != null ? `${formatSek(selected.rent)} kr/mån` : "–"}</dd></div><div><dt className="text-stone-600">Tillgängligt från</dt><dd>{selected.availableFrom ? new Date(selected.availableFrom).toLocaleDateString("sv-SE") : "–"}</dd></div></dl>
+        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
+          <div><dt className="text-stone-600">Fastighets-ID för import</dt><dd className="break-all font-mono select-all">{selected.propertyId}</dd></div>
+          <div><dt className="text-stone-600">Hyra</dt><dd className="font-semibold">{selected.rent != null ? `${formatSek(selected.rent)} kr/mån` : "–"}</dd></div><div><dt className="text-stone-600">Tillgängligt från</dt><dd>{selected.availableFrom ? new Date(selected.availableFrom).toLocaleDateString("sv-SE") : "–"}</dd></div></dl>
         <div className="flex flex-wrap gap-2">
           {selected.propertyId && hasPermission(user.permissions, "properties", "read") && <Link href={`/admin/fastigheter?fastighet=${encodeURIComponent(selected.propertyId)}`} className="btn-secondary">Öppna fastighet</Link>}
           {propertyScopeIncludes(listingRead, selected.propertyId) && <Link href={`/admin/annonser?objekt=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}

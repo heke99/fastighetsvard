@@ -92,6 +92,7 @@ jobs:
       CRON_SECRET: ci-only-secret-with-at-least-32-characters
       TRUST_PROXY_HEADERS: "false"
       EMAIL_LOG_LINKS: "true"
+      FADDEBO_CONTACT_IMPORT_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

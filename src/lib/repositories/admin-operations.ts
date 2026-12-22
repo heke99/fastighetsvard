@@ -66,6 +66,7 @@ export async function createUnitRecord(input: {
     .from("Unit")
     .select("id")
     .eq("organizationId", input.organizationId)
+    .eq("propertyId", input.propertyId)
     .eq("unitNumber", input.unitNumber)
     .maybeSingle();
   if (existingError) fail("Verifiera objektsnummer", existingError);

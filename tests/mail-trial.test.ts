@@ -30,6 +30,14 @@ describe("synthetic communication preview", () => {
     expect(filterTrial([a, b], "building:B:1", "")).toEqual([b]);
     expect(filterTrial([a, b], "import:job", "")).toEqual([a]);
   });
+  it("does not merge building identifiers containing a separator", () => {
+    const a=person(1), b=person(2);
+    a.homes[0].property="A:1";
+    a.homes[0].building="2";
+    b.homes[0].building="1:2";
+    expect(filterTrial([a,b], "building:A%3A1:2", "")).toEqual([a]);
+    expect(filterTrial([a,b], "building:A:1%3A2", "")).toEqual([b]);
+  });
   it("keeps explicit page selection and drops stale selection on filter changes", () => {
     const ids = ["1", "2", "3"];
     expect(trialSelection(["1"], ids.slice(1), true)).toEqual(ids);

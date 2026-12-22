@@ -38,15 +38,15 @@ export async function findTenantPerson(
   return { person, matchedBy };
 }
 
-export async function getImportUnitState(organizationId: string, unitNumber: string) {
+export async function getImportUnitState(organizationId: string, unitNumber: string, propertyId?: string) {
   const admin = createAdminClient();
-  const { data: unit, error: unitError } = await admin
-    .from("Unit")
-    .select("id,unitNumber")
-    .eq("organizationId", organizationId)
-    .eq("unitNumber", unitNumber)
-    .maybeSingle();
+  let query = admin.from("Unit").select("id,unitNumber,propertyId")
+    .eq("organizationId", organizationId).eq("unitNumber", unitNumber);
+  if (propertyId?.trim()) query = query.eq("propertyId", propertyId.trim());
+  const { data: units, error: unitError } = await query.limit(2);
   if (unitError) fail("Importobjekt", unitError);
+  if (units && units.length > 1) throw new Error("Objektsnumret finns på flera fastigheter. Ange fastighets-ID.");
+  const unit = units?.[0];
   if (!unit) return { unit: null, hasActiveContract: false };
   const { data: contract, error: contractError } = await admin
     .from("Contract")

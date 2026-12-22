@@ -275,7 +275,7 @@ export default async function AdminListingsPage({ searchParams }: { searchParams
           {(
             <ListingUploadForm key={JSON.stringify([copyId, selectedUnitId, choiceSearch, choiceAddress])} action={createListingAction} submitLabel="Skapa annons (utkast)">
               <div className="grid gap-4 sm:grid-cols-2">
-                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
+                <NewListingChoices key={copyId ?? selectedUnitId ?? choiceSearch + String(choiceAddress)} initialUnitId={selectedUnitId} initialTitle={copySource?.title} initialDescription={copySource?.description} initialRent={copySource?.rent == null ? undefined : String(copySource.rent)} units={units.map(u => ({ id: String(u.id), label: `${u.unitNumber} · ${u.address}, ${u.city} · Fastighets-ID ${u.propertyId}`, rent: u.rent == null ? "" : String(u.rent), price: u.price == null ? "" : String(u.price), title: `${u.address}, ${u.city}`.slice(0, 300), description: String(u.description ?? ""), type: String(u.type) }))} />
                 <div>
                   <label htmlFor="moveInDate" className="label">Inflyttningsdatum</label>
                   <input id="moveInDate" name="moveInDate" type="date" className="input" />

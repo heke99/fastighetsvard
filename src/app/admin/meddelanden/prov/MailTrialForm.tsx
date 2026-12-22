@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { filterTrial, trialSelection, type TrialDraft, type TrialPerson } from "@/lib/mail-trial";
+import { filterTrial, trialBuildingKey, trialSelection, type TrialDraft, type TrialPerson } from "@/lib/mail-trial";
 import { simulateTrial } from "./actions";
 
-export function MailTrialForm({ rows, person, queueEnabled }: { queueEnabled: boolean; rows: TrialPerson[]; person: string | null }) {
+export function MailTrialForm({ rows, person, audienceKey, queueEnabled }: { audienceKey: string; queueEnabled: boolean; rows: TrialPerson[]; person: string | null }) {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -14,28 +14,35 @@ export function MailTrialForm({ rows, person, queueEnabled }: { queueEnabled: bo
   const [result, setResult] = useState<Awaited<ReturnType<typeof simulateTrial>>>();
   const [busy, setBusy] = useState(false);
   const matches = filterTrial(rows, filter, search);
-  const visible = matches.slice(page * 25, page * 25 + 25);
+  const [selectedOnly, setSelectedOnly] = useState(false);
   const selected = new Set(ids);
+  const displayed = selectedOnly ? matches.filter(row => selected.has(row.id)) : matches;
+  const currentPage = Math.max(0, Math.min(page, Math.ceil(displayed.length / 25) - 1));
+  const visible = displayed.slice(currentPage * 25, currentPage * 25 + 25);
+  const onPage = visible.filter(row => selected.has(row.id)).length;
   const options = new Map<string, string>([["all", "Alla testkontakter och aktuella testhyresgäster"], ["current", "Alla aktuella testhyresgäster"]]);
   for (const row of rows) {
     for (const home of row.homes) {
       options.set("property:" + home.property, "Fastighet · " + home.address + " · " + home.property);
-      if (home.building) options.set("building:" + home.property + ":" + home.building, home.address + " · " + home.label + " · " + home.building);
+      if (home.building) options.set(trialBuildingKey(home.property, home.building), home.address + " · " + home.label + " · " + home.building);
     }
-    for (const id of row.imports) options.set("import:" + id, "Kontaktimport · " + id);
+    for (const id of row.imports) options.set("import:" + id, "Importjobb · " + id);
   }
   function changeFilter() {
     setPage(0);
+    setSelectedOnly(false);
     setResult(undefined);
     setIds(trialSelection(ids, [], false, true));
   }
   function select(people: TrialPerson[], include: boolean) {
-    setIds(trialSelection(ids, people.map(row => row.id), include));
+    const next = trialSelection(ids, people.map(row => row.id), include);
+    if (!next.length) { setSelectedOnly(false); setPage(0); }
+    setIds(next);
     setResult(undefined);
   }
   async function review(snapshot: string | null, persist = false) {
     setBusy(true);
-    try { setResult(await simulateTrial({ person, ids, search, filter, draft, snapshot, persist })); }
+    try { setResult(await simulateTrial({ person, audienceKey, ids, search, filter, draft, snapshot, persist })); }
     catch { setResult(null); }
     finally { setBusy(false); }
   }
@@ -46,21 +53,29 @@ export function MailTrialForm({ rows, person, queueEnabled }: { queueEnabled: bo
         {[...options].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       <label className="block">Sök testperson<input className="input w-full" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); changeFilter(); }} /></label>
-      <p>{ids.length} markerade av {matches.length} träffar. Ändrar du urval eller sökning tas markeringarna bort.</p>
+      <p role="status">{ids.length} markerade av {matches.length} träffar. {onPage} på sidan och {ids.length - onPage} på andra sidor.</p>
+      <p>Ändrar du urval eller sökning tas markeringarna bort.</p>
       <div className="flex flex-wrap gap-2">
-        <button className="btn-secondary" onClick={() => select(visible, true)}>Markera sidan ({visible.length})</button>
-        <button className="btn-secondary" onClick={() => select(matches, true)}>Markera alla träffar ({matches.length})</button>
-        <button className="btn-secondary" onClick={() => select(matches, false)}>Avmarkera alla</button>
+        <button className="btn-secondary" aria-pressed={selectedOnly} disabled={!ids.length} onClick={() => {setSelectedOnly(!selectedOnly); setPage(0);}}>
+          {selectedOnly ? "Visa alla träffar" : "Visa bara markerade"}
+        </button>
+        {!selectedOnly && <button className="btn-secondary" onClick={() => select(visible, true)}>Markera sidan ({visible.length})</button>}
+        <button className="btn-secondary" disabled={!onPage} onClick={() => select(visible, false)}>Avmarkera sidan ({onPage})</button>
+        {!selectedOnly && <button className="btn-secondary" onClick={() => select(matches, true)}>Markera alla träffar ({matches.length})</button>}
+        <button className="btn-secondary" disabled={!ids.length} onClick={() => select(matches, false)}>Avmarkera alla</button>
       </div>
     </>}
     {visible.map(row => <label key={row.id} className="flex min-h-11 items-center gap-3">
       <input type="checkbox" className="h-5 w-5 shrink-0" disabled={Boolean(person)} checked={selected.has(row.id)} onChange={event => select([row], event.target.checked)} />
-      <span>{row.name} · {row.email} · {row.id}{!row.optional && " · Har valt bort frivillig information"}</span>
+      <span>{row.name} · {row.email} · {row.id}{!row.optional && " · Har valt bort frivillig information"}
+        {row.optional && row.shared && draft.channel !== "portal" && " · Delad adress, inget mejl"}
+        {row.optional && !row.portal && draft.channel !== "email" && " · Saknar aktivt portalkonto"}
+      </span>
     </label>)}
-    {matches.length > 25 && <nav aria-label="Mottagarsidor" className="flex flex-wrap items-center gap-2">
-      <button className="btn-secondary" disabled={!page} onClick={() => setPage(page-1)}>Föregående</button>
-      Sida {page+1} av {Math.ceil(matches.length/25)}
-      <button className="btn-secondary" disabled={(page+1)*25 >= matches.length} onClick={() => setPage(page+1)}>Nästa</button>
+    {displayed.length > 25 && <nav aria-label="Mottagarsidor" className="flex flex-wrap items-center gap-2">
+      <button className="btn-secondary" disabled={!currentPage} onClick={() => setPage(currentPage-1)}>Föregående</button>
+      Sida {currentPage+1} av {Math.ceil(displayed.length/25)}
+      <button className="btn-secondary" disabled={(currentPage+1)*25 >= displayed.length} onClick={() => setPage(currentPage+1)}>Nästa</button>
     </nav>}
     <label className="block">Kanal<select value={draft.channel} className="input w-full" onChange={event => { setDraft({ ...draft, channel: event.target.value as TrialDraft["channel"] }); setResult(undefined); }}>
       <option value="email">E-post</option><option value="portal">Mina sidor</option><option value="both">Båda utan extra avisering</option>
