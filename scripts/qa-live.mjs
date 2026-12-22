@@ -76,7 +76,7 @@ try{
    await staff.goto(app+'/admin/ansokningar/'+id,{waitUntil:'networkidle'})
    await staff.getByLabel('Vilka uppgifter behöver kompletteras?').fill('QA fråga '+n)
    await staff.getByRole('button',{name:'Begär komplettering',exact:true}).click()
-   await staff.getByText('Ansökan har uppdaterats.',{exact:true}).waitFor()
+   await staff.getByText('QA fråga '+n,{exact:true}).waitFor()
    console.log('QA asked '+n)
   }
   const open=async(p,n)=>{
@@ -93,7 +93,8 @@ try{
    assert.equal(await first.getByLabel('Ditt svar').count(),0)
    console.log('QA answered '+n)
   }
-  await ask(1)
+  await staff.goto(app+'/admin/ansokningar/'+id,{waitUntil:'networkidle'})
+  await staff.getByText('QA fråga 1',{exact:true}).waitFor()
   await open(first,1)
   await open(second,1)
   await second.getByLabel('Ditt svar').fill('QA inaktuellt svar')
@@ -107,6 +108,54 @@ try{
   await staff.reload({waitUntil:'networkidle'})
   for(const n of [1,2])await staff.getByText('QA svar '+n,{exact:true}).waitFor()
   assert.equal(await staff.getByText(/QA inaktuellt svar/).count(),0)
+ })
+ const lookup='Qaperson Namne', q=encodeURIComponent(lookup)
+ const visit=async(role,path)=>{
+   const p=await tab(role)
+   assert.equal((await p.goto(app+path,{waitUntil:'networkidle'})).status(),200)
+   assert.equal(new URL(p.url()).pathname,path.split('?')[0])
+   return p
+ }
+ const list=()=>visit('limited','/admin/hyresgaster?sidstorlek=50&q='+q)
+ const match=()=>visit('owner','/admin/integrationer?sidstorlek=50&person='+q)
+ const options=p=>p.locator('select[name=personId] option:not([value=""])').evaluateAll(rows=>rows.map(r=>r.value))
+ const ids=p=>p.locator('tr[id^=person-]').evaluateAll(rows=>rows.map(r=>r.id.slice(7)))
+ const checkIds=(rows,start,count)=>{
+   assert.equal(rows.length,count)
+   assert.ok(rows.every((id,i)=>id.endsWith('-qapeople-'+String(i+start).padStart(3,'0'))))
+ }
+ await check('K90-K91',async()=>{
+   const p=await match()
+   const first=await options(p)
+   checkIds(first,1,50)
+   const select=p.locator('select[name=personId]')
+   const box=p.locator('input[name=confirmedPersonId]')
+   const choose=async(id)=>{
+     await select.selectOption(id)
+     assert.equal(await box.inputValue(),id)
+     assert.ok(!await box.isChecked())
+     assert.ok((await box.locator('..').innerText()).includes(lookup+' · Kund-ID '+id))
+     await box.check()
+     assert.ok(await box.isChecked())
+   }
+   await choose(first[0])
+   await choose(first[1])
+   await p.locator('section[aria-label="Personer för matchning"]').getByRole('link',{name:'Nästa',exact:true}).click()
+   if(await p.getByRole('dialog',{name:'Du har osparade ändringar'}).isVisible()){
+    console.log('QA unsaved selection protected')
+    await p.getByRole('button',{name:'Lämna utan att spara'}).click()
+   }
+   await p.getByText(/1 av 51 personer visas/).waitFor()
+   const second=await options(p)
+   checkIds(second,51,1)
+   assert.equal(await select.inputValue(),'')
+   assert.ok(await box.isDisabled())
+   await choose(second[0])
+   assert.equal(new URL(p.url()).searchParams.get('persons'),'2')
+   await p.getByRole('button',{name:'Matcha och kör om',exact:true}).click()
+   await p.getByText(/Kön är tom – allt är matchat/).waitFor()
+   await p.goto(app+'/admin/hyresgaster?q=QA-customer-51',{waitUntil:'networkidle'})
+   assert.deepEqual(await ids(p),second)
  })
 } catch(e){fail(step,e)}
 finally{
