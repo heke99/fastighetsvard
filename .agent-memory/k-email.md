@@ -44,3 +44,5 @@ Migration 20261223190300 extends import_contacts_only without changing its signa
 ## Property notice selection
 
 The all-on-page button includes unconfirmed billing contacts with an ordinary email. Contract-only selection replaces any prior checkboxes. Review displays the sender, scope and billing-only count. Six transport tests passed locally including one billing-only recipient, the actual sender resolver, text and subject with a mocked Resend endpoint. No live mail proof. Resume with release checks and a simulated browser preview.
+
+Person cards retain mailto and add a single-recipient operational contact form. Review the bound identity on the server and send only through the shared production transport. The simulated recipient test never submits a real message. Resume at CI and deployment checks.

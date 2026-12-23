@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sendPropertyNotice } from "@/lib/services/property-notice";
+import { sendCustomerNotice, sendPropertyNotice } from "@/lib/services/property-notice";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 
@@ -65,4 +65,24 @@ it("sends a billing-only contact the reviewed Swedish text from FaddeBo without 
 it("fails closed when a selected contact loses their email address", async () => {
   await submit([{...contacts[1],email:""}],["b"]);
   expect(transport).not.toHaveBeenCalled();
+});
+
+it("binds a direct message to the person card even if another recipient is submitted",async()=>{
+  const form=new FormData();
+  form.set("subject","Svar på din fråga");
+  form.set("body","Hej!\nVi återkommer i morgon.");
+  form.set("recipient","c");
+  const person=contacts[1];
+  const send=(current:typeof person|null)=>sendCustomerNotice("org","actor",person,current,form);
+  await send(person);
+  form.set("confirm","yes");
+  await send(null);
+  await send(contacts[2]);
+  await send({...person,email:"changed@example.org"});
+  expect(transport).not.toHaveBeenCalled();
+  transport.mockResolvedValueOnce({ok:true,json:async()=>({data:[{id:crypto.randomUUID()}]})});
+  expect(await send(person)).toContain("ett mejl");
+  expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual([{
+    from:"FaddeBo <info@faddebo.se>",to:[person.email],subject:form.get("subject"),text:form.get("body"),
+  }]);
 });
