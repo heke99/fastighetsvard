@@ -1,4 +1,5 @@
 "use client";
+import { MailSignature } from "../MailSignature";
 import { useState } from "react";
 
 export function CustomerMailForm({email,name,send}:{
@@ -23,6 +24,7 @@ export function CustomerMailForm({email,name,send}:{
         <label className="block">Ämne<input name="subject" required pattern={".*\\S.*"} maxLength={200} className="input"/></label>
         <label className="block">Meddelande<textarea name="body" rows={6} required maxLength={8000} className="input"
           onChange={e=>e.target.setCustomValidity(e.target.value.trim() ? "" : "Ange ett meddelande.")}/></label>
+        <MailSignature/>
         <label className="block"><input type="checkbox" name="confirm" value="yes" required/> Jag har kontrollerat mottagaren och att mejlet gäller kundens ärende.</label>
         <button className="btn-primary">{pending ? "Skickar …" : "Skicka mejl via FaddeBo"}</button>
       </fieldset>
