@@ -22,7 +22,7 @@ const date = (value: string) => new Date(value).toLocaleDateString("sv-SE", { ti
 
 export default async function AdminPersonDetailPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ listsida?: string; liststorlek?: string; q?: string; skyddade?: string; sida?: string | string[]; meddelanden?: string | string[]; anteckningssida?: string | string[]; sidstorlek?: string | string[] }>;
+  searchParams: Promise<{ fastighet?: string; listsida?: string; liststorlek?: string; q?: string; skyddade?: string; sida?: string | string[]; meddelanden?: string | string[]; anteckningssida?: string | string[]; sidstorlek?: string | string[] }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -37,6 +37,7 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
   const listSize = parseAdminPageSize(query.liststorlek);
   const listPage = parseAdminPage(query.listsida, listSize);
   const listFilters = {
+    ...(typeof query.fastighet === "string" && query.fastighet ? { fastighet: query.fastighet } : {}),
     ...(typeof query.q === "string" && query.q ? { q: query.q } : {}),
     ...(query.skyddade === "1" && user.roleSlugs?.includes("superadmin") ? { skyddade: "1" } : {}),
   };

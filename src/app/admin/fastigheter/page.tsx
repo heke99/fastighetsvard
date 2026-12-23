@@ -12,6 +12,7 @@ import { PropertyCreationForm } from "@/components/admin/PropertyCreationForm";
 import { DangerActionForm } from "@/components/admin/DangerActionForm";
 import { NotesPanel } from "@/components/admin/NotesPanel";
 import { deletePropertyAction } from "../actions";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { listAdminProperties } from "@/lib/repositories/admin-records";
 import { listNotesPage } from "@/lib/repositories/notes";
 import { PropertyPhotoInput } from "@/components/admin/PropertyPhotoForm";
@@ -167,6 +168,8 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
           {propertyScopeIncludes(listingScope, selected.id) && <Link href={`/admin/annonser?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
         </div>
+        {!user.supplierId && hasPermission(user.permissions, "persons", "read") &&
+          <PropertyResidents organizationId={user.organizationId} propertyId={selected.id} />}
         {occupancy?.summary && <RentalOccupancy summary={occupancy.summary} />}
         {occupancy?.unavailable && (
           <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -223,4 +226,22 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
       )}
     </div>
   );
+}
+
+async function PropertyResidents({ organizationId, propertyId }: { organizationId: string; propertyId: string }) {
+  const { data, error, count } = await createAdminClient().from("admin_property_contacts")
+    .select("id,firstName,lastName,source", {count:"exact"})
+    .eq("organizationId", organizationId).eq("propertyId", propertyId)
+    .order("lastName").order("firstName").order("id").limit(50);
+  const href = "/admin/hyresgaster?fastighet=" + encodeURIComponent(propertyId);
+  return <section className="space-y-3 rounded-xl border p-4">
+    <h3 className="text-lg font-semibold">Hyresgäster och kontakter {count != null && "· " + count}</h3>
+    {error ? <p role="alert">Kunde inte läsa kontakterna.</p> : !data?.length ?
+      <p>Inga aktiva hyresgäster eller matchade fakturaadresser.</p> :
+      <ul className="divide-y">{data.map(p => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={p.id}>
+        <Link className="text-brand-700 underline" href={"/admin/hyresgaster/" + encodeURIComponent(p.id)}>{p.firstName} {p.lastName}</Link>
+        <span className="text-sm">{p.source === "contract" ? "Aktivt avtal" : "Fakturaadress · ej bekräftat boende"}</span>
+      </li>)}</ul>}
+    <Link className="btn-secondary" href={href}>Visa alla i Hyresgäster</Link>
+  </section>;
 }

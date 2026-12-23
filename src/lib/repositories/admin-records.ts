@@ -983,8 +983,18 @@ export async function getAdminPersonDetail(personId: string, applicationPage = 1
   };
 }
 
+export async function propertyChoices(organizationId: string) {
+  const { data, error } = await readAllRelationRows<{ id: string; address: string; city: string; name: string }, { code: string }>((after) => {
+    const page = createAdminClient().from("Property").select("id,address,city,name")
+      .eq("organizationId", organizationId).order("id").limit(RELATION_PAGE_SIZE);
+    return after ? page.gt("id", after) : page;
+  });
+  if (error || !data) throw new Error("Kunde inte läsa fastigheter.");
+  return data.sort((a,b) => a.address.localeCompare(b.address, "sv"));
+}
+
 export async function listAdminPersons(
-  organizationId: string, search: string | undefined, offset: number, limit: number, protectedOnly = false,
+  organizationId: string, search: string | undefined, offset: number, limit: number, protectedOnly = false, property?: string,
 ) {
   if (protectedOnly) {
     const actor = await getCurrentUser();
@@ -998,10 +1008,11 @@ export async function listAdminPersons(
   }
   const admin = createAdminClient();
   let query = admin
-    .from(protectedOnly ? "admin_protected_person_catalog" : search ? "Person" : "api_customer_catalog")
-    .select("id,firstName,lastName,email,phone,protectedIdentity,createdAt", { count: "exact" })
+    .from(property ? "admin_property_contacts" : protectedOnly ? "admin_protected_person_catalog" : search ? "Person" : "api_customer_catalog")
+    .select(property ? "id,firstName,lastName,email,phone,protectedIdentity,createdAt,source" : "id,firstName,lastName,email,phone,protectedIdentity,createdAt", { count: "exact" })
     .eq("organizationId", organizationId)
     .eq("protectedIdentity", protectedOnly);
+  if (property) query = property === "utan" ? query.is("propertyId", null) : query.eq("propertyId", property);
   if (search) query = query.ilike(protectedOnly ? "searchText" : "customer_search", `%${escapeAdminSearch(search)}%`);
   const { data, error, count } = await query
     .order("lastName", { ascending: true })

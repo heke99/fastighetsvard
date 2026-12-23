@@ -6,28 +6,37 @@ import { getCurrentUser } from "@/lib/auth";
 import { getPersonRoleLabels, hasPermission } from "@/lib/permissions";
 import { invitationPresentation, portalAccountStatus } from "@/lib/invitation-status";
 import { AdminPagination, parseAdminPage, parseAdminPageSize } from "@/components/admin/AdminPagination";
-import { listAdminPersons } from "@/lib/repositories/admin-records";
+import { PropertyMail } from "./PropertyMail";
+import { canSendOperationalNotice } from "@/lib/staff-messages";
+import { listAdminPersons, propertyChoices } from "@/lib/repositories/admin-records";
 
 export const metadata = { title: "Admin – Hyresgäster & personer" };
 
 export default async function AdminTenantsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; skyddade?: string }>;
+  searchParams: Promise<{ fastighet?: string | string[]; sidstorlek?: string | string[]; q?: string | string[]; sida?: string | string[]; skyddade?: string }>;
 }) {
   const user = await getCurrentUser({ onUnavailable: "throw" });
   if (!user?.organizationId || !hasPermission(user.permissions, "persons", "read")) {
     redirect("/admin");
   }
-  const { q: search, sida, skyddade } = await searchParams;
+  const { q: search, sida, skyddade, fastighet } = await searchParams;
   const q = typeof search === "string" ? search.trim() : undefined;
   const pageSize = parseAdminPageSize((await searchParams).sidstorlek);
   const page = parseAdminPage(sida, pageSize);
 
   const canViewProtected = user.roleSlugs.includes("superadmin");
   const protectedOnly = canViewProtected && skyddade === "1";
+  const canFilter = !protectedOnly && !user.supplierId && hasPermission(user.permissions, "properties", "read");
+  const properties = canFilter ? await propertyChoices(user.organizationId) : [];
+  const selected = properties.find(p => p.id === fastighet);
+  if (fastighet && (!canFilter || (!selected && fastighet !== "utan"))) {
+    return <p role="alert">Ogiltig fastighet. <Link href="/admin/hyresgaster">Rensa filtret</Link></p>;
+  }
+  const property = selected?.id ?? (fastighet === "utan" ? "utan" : undefined);
   const { persons: listedPersons, total } = await listAdminPersons(
-    user.organizationId, q, (page - 1) * pageSize, pageSize, protectedOnly,
+    user.organizationId, q, (page - 1) * pageSize, pageSize, protectedOnly, ...(property ? [property] : []),
   );
 
   // Do not render a protected identity outside the explicit protected-person workspace.
@@ -35,7 +44,7 @@ export default async function AdminTenantsPage({
 
   const listContext = new URLSearchParams({
     listsida: String(page), liststorlek: String(pageSize),
-    ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}),
+    ...(property ? { fastighet: property } : {}), ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}),
   });
   const canImport = hasPermission(user.permissions, "imports", "create");
   const canCreateTenant = hasPermission(user.permissions, "contracts", "create");
@@ -57,13 +66,27 @@ export default async function AdminTenantsPage({
         </div>
       </header>
 
-      <QueryForm key={listContext.toString()} autoComplete="off" className="flex max-w-md gap-2"><input type="hidden" name="sidstorlek" value={pageSize} />
+      <QueryForm key={listContext.toString()} autoComplete="off" className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"><input type="hidden" name="sidstorlek" value={pageSize} />
         {protectedOnly && <input type="hidden" name="skyddade" value="1" />}
+        {canFilter && <label className="text-sm font-medium">Fastighet
+          <select className="input" name="fastighet" defaultValue={property ?? ""}>
+            <option value="">Alla fastigheter och personer</option>
+            {properties.map(p => <option key={p.id} value={p.id}>{p.address}, {p.city} · {p.name}</option>)}
+            <option value="utan">Importerade utan koppling</option>
+          </select>
+        </label>}
         <label htmlFor="q" className="sr-only">Sök person</label>
-        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Namn, kund-ID, telefon eller e-post …" className="input" />
-        <button type="submit" className="btn-secondary">Sök</button>
+        <input id="q" name="q" type="search" defaultValue={q ?? ""} placeholder="Namn, kund-ID, telefon eller e-post …" className="input self-end" />
+        <button type="submit" className="btn-secondary self-end">Sök</button>
       </QueryForm>
 
+      {property && <section className="card space-y-3 p-4">
+        <h2 className="font-semibold">{selected ? selected.address + ", " + selected.city : "Importerade utan koppling"} · {total} träffar</h2>
+        {selected && <p className="text-sm">En matchad fakturaadress behöver inte betyda att kunden bor här.</p>}
+        {selected && persons.length > 0 && canSendOperationalNotice(user.permissions) &&
+          <PropertyMail key={listContext.toString()} property={selected.id} label={selected.address + ", " + selected.city} actor={user.id} search={q} page={page} size={pageSize}
+            contacts={persons.map(p => ({id:p.id, name:p.firstName+" "+p.lastName, email:p.email, source:p.source}))} />}
+      </section>}
       <div className="card overflow-x-auto">
         <table className="admin-responsive-table w-full table-fixed text-sm [overflow-wrap:anywhere]">
           <caption className="sr-only">Personer</caption>
@@ -99,6 +122,7 @@ export default async function AdminTenantsPage({
                         Personalroll · {staffRole.role?.name ?? "Borttagen roll"}
                       </span>
                     ))}
+                    {p.source === "billing" && <span className="badge bg-amber-50 text-amber-900">Fakturaadress · ej bekräftat boende</span>}
                     {p.contractParties.length > 0 && <span className="badge bg-brand-50 text-brand-800">Aktivt boende</span>}
                     {p.roles.length === 0 && <span className="text-xs text-stone-600">Ingen registrerad</span>}
                   </div>
@@ -125,7 +149,7 @@ export default async function AdminTenantsPage({
           </tbody>
         </table>
       </div>
-      <AdminPagination page={page} pageSize={pageSize} total={total} query={{ ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}) }} />
+      <AdminPagination page={page} pageSize={pageSize} total={total} query={{ ...(property ? { fastighet: property } : {}), ...(q ? { q } : {}), ...(protectedOnly ? { skyddade: "1" } : {}) }} />
     </div>
   );
 }
