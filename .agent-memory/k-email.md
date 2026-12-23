@@ -48,3 +48,7 @@ The all-on-page button includes unconfirmed billing contacts with an ordinary em
 Person cards retain mailto and add a single-recipient operational contact form. Review the bound identity on the server and send only through the shared production transport. The simulated recipient test never submits a real message. Resume at CI and deployment checks.
 
 Manual customer and property messages use the shared editable MailSignature field and signedMessage for review and transport. Blank signatures opt out for one draft. Mailto drafts use the same default. Automated notifications remain unchanged. Resume with release checks.
+
+## Confirmed contact role
+
+Migration 20261223213000 adds the TENANT person role to new contacts explicitly assigned on CSV import or confirmed from their person card. Inferred billing addresses remain suggestions. No retroactive assignments. Roles created here are marked by their ID and removable only by switching the contact to automatic/unassigned without contract history. Independent and applicant roles survive. Portal shows person roles while housing access still requires a contract. Verify via the contact-only SQL suite and tenant/application tests. Link a portal account by invitation to the correct person, never by email alone.

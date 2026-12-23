@@ -20,7 +20,7 @@ export function ContactForm({properties=[],initial="auto"}:{
   const result = receipt.version === version.current ? receipt : undefined;
   return <form ref={preserveControlledForm} action={dispatch} className="card space-y-4 p-5">
     <h2 className="text-lg font-semibold">Importera enbart kontakter</h2>
-    <p>Inga avtal, roller, konton, inbjudningar eller mejl skapas. Använd UTF-8 och högst 2 000 datarader. Telefon, adress, postnummer och ort är valfria.</p>
+    <p>Inga avtal, konton, inbjudningar eller mejl skapas. Använd UTF-8 och högst 2 000 datarader. Telefon, adress, postnummer och ort är valfria.</p>
     <code className="block break-all">Förnamn;Efternamn;E-post;Källsystem;Kundnummer;Telefon;Adress;Postnummer;Ort</code>
     <a className="btn-secondary" download href="/mallar/kunder.csv">Ladda ner CSV-mall</a>
     <p className="text-sm">Använd samma källsystem och kundnummer vid återimport. Förnamn, efternamn, unik e-post, källsystem och kundnummer krävs.</p>
@@ -34,7 +34,7 @@ export function ContactForm({properties=[],initial="auto"}:{
     </label>
     <p className="text-sm">{choice==="auto" ? "Gata, husnummer, postnummer och ort måste matcha exakt en fastighet. Övriga visas under Importerade utan koppling." :
       choice==="none" ? "Du kan välja fastighet på personkortet senare." :
-      "Samtliga nya kunder kopplas till vald fastighet, även om fakturaadressen är en annan."}</p>
+      "Samtliga nya kunder får rollen hyresgäst och kopplas till vald fastighet, även om fakturaadressen är en annan."}</p>
     <label className="label">Kontaktfil
       <input type="file" accept=".csv,text/csv" className="input" disabled={pending || reading} onChange={async event => {
         const file = event.target.files?.[0];

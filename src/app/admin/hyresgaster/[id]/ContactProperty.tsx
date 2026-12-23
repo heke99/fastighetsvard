@@ -40,7 +40,7 @@ export async function ContactProperty({organizationId,id,canUpdate}:{
       </p> : <p key="none">Ingen koppling</p>;
     })}
     {canUpdate && data.length===1 && data[0].source!=="contract" && <>
-      <p className="text-sm">Valet påverkar kontaktlistor och mottagarurval. Fakturaadressen och avtalen behålls.</p>
+      <p className="text-sm">Välj en fastighet och spara för att bekräfta hyresgästrollen. Automatisk adressmatchning ger ingen roll. Fakturaadressen och avtalen behålls.</p>
       <PropertyChoice key={revision ?? "initial"} save={save} choice={choice} properties={properties}/>
     </>}
   </section>;

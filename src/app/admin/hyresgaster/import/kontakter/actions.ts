@@ -25,7 +25,7 @@ export async function importContacts(_prior: ContactReceipt, form: FormData): Pr
     const { data: property } = await createAdminClient().from("Property").select("address,city")
       .eq("organizationId",actor.organizationId).eq("id",choice).maybeSingle();
     if (!property) return {message:"Välj en tillgänglig fastighet."};
-    summary = "Alla nya kunder kopplas till " + property.address + ", " + property.city + ".";
+    summary = "Alla nya kunder får rollen hyresgäst och kopplas till " + property.address + ", " + property.city + ".";
   }
   if (save && (!decision || !verifyTenantImportPreview(String(form.get("proof") ?? ""),actor.organizationId,actor.id,csv,binding))) {
     return {message:"Granska kontaktfilen på nytt."};
