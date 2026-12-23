@@ -16,7 +16,7 @@ export default function ContactPage() {
 
       <section aria-labelledby="contact-urgent" className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-5">
         <h2 id="contact-urgent" className="font-semibold text-stone-900">Akuta fel och nödsituationer</h2>
-        <p className="mt-2 text-sm leading-relaxed text-stone-700">Vid brand eller annan omedelbar fara, ring <a href="tel:112" className="inline-flex min-h-11 items-center font-semibold underline">112</a>. Vid akuta fastighetsfel, till exempel en större vattenläcka, ska du inte vänta på svar från ett formulär eller mejl.</p>
+        <p className="mt-2 text-sm leading-relaxed text-stone-700">Vid brand eller annan omedelbar fara, ring <a href="tel:112" className="min-w-11 inline-flex min-h-11 items-center font-semibold underline">112</a>. Vid akuta fastighetsfel, till exempel en större vattenläcka, ska du inte vänta på svar från ett formulär eller mejl.</p>
         <p className="text-sm text-stone-700"><EmergencyContact /></p>
         {brand.phone && <p className="text-sm text-stone-700">Kundtjänst under ordinarie öppettider: <a href={`tel:${brand.phone.href}`} className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline">{brand.phone.display}</a>.</p>}
       </section>

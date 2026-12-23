@@ -25,7 +25,7 @@ export function CustomerMailForm({email,name,send}:{
         <label className="block">Meddelande<textarea name="body" rows={6} required maxLength={8000} className="input"
           onChange={e=>e.target.setCustomValidity(e.target.value.trim() ? "" : "Ange ett meddelande.")}/></label>
         <MailSignature/>
-        <label className="block"><input type="checkbox" name="confirm" value="yes" required/> Jag har kontrollerat mottagaren och att mejlet gäller kundens ärende.</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="confirm" value="yes" required/> Jag har kontrollerat mottagaren och att mejlet gäller kundens ärende.</label>
         <button className="btn-primary">{pending ? "Skickar …" : "Skicka mejl via FaddeBo"}</button>
       </fieldset>
       <p role="status">{result}</p>

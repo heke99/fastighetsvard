@@ -26,7 +26,7 @@ export default async function PublicMaintenancePage() {
       </p>
 
       <PublicIntakeForm kind="maintenance" operationId={operationId} recoveryProof={issueIntakeRecoveryProof("maintenance", getBranding().brandSlug, operationId)} />
-      <p className="mt-4 text-sm text-stone-600">Behöver du hjälp med formuläret? <Link href="/kontakt#felanmalan" className="font-medium text-brand-700 underline">Se kontaktvägar för felanmälan</Link>.</p>
+      <p className="mt-4 text-sm text-stone-600">Behöver du hjälp med formuläret? <Link href="/kontakt#felanmalan" className="min-w-11 inline-flex min-h-11 max-w-full items-center font-medium text-brand-700 underline">Se kontaktvägar för felanmälan</Link>.</p>
       <div className="card mt-4 p-5">
         <h2 className="font-semibold text-stone-900">Gör och följ din felanmälan på Mina sidor</h2>
         <p className="mt-1 text-sm text-stone-600">

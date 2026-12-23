@@ -35,7 +35,7 @@ export async function ContactProperty({organizationId,id,canUpdate}:{
     {data.map(row=>{
       const property = properties.find(p=>p.id===row.propertyId);
       return property ? <p key={property.id}>
-        <Link className="underline" href={"/admin/fastigheter/"+encodeURIComponent(property.id)}>{property.address}, {property.city}</Link>
+        <Link className="min-w-11 inline-flex min-h-11 max-w-full items-center underline" href={"/admin/fastigheter/"+encodeURIComponent(property.id)}>{property.address}, {property.city}</Link>
         {row.source==="contract" ? " · Aktivt avtal" : row.source==="assigned" ? " · Vald fastighet" : " · Matchad fakturaadress"}
       </p> : <p key="none">Ingen koppling</p>;
     })}

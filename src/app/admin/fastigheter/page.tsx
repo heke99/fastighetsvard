@@ -241,7 +241,7 @@ async function PropertyResidents({ organizationId, propertyId }: { organizationI
     {error ? <p role="alert">Kunde inte läsa kontakterna.</p> : !data?.length ?
       <p>Inga aktiva hyresgäster eller matchade fakturaadresser.</p> :
       <ul className="divide-y">{data.map(p => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={p.id}>
-        <Link className="text-brand-700 underline" href={"/admin/hyresgaster/" + encodeURIComponent(p.id)}>{p.firstName} {p.lastName}</Link>
+        <Link className="min-w-11 inline-flex min-h-11 max-w-full items-center text-brand-700 underline" href={"/admin/hyresgaster/" + encodeURIComponent(p.id)}>{p.firstName} {p.lastName}</Link>
         <span className="text-sm">{p.source === "contract" ? "Aktivt avtal" : p.source === "assigned" ? "Vald fastighet · kontakt" : "Fakturaadress · ej bekräftat boende"}</span>
       </li>)}</ul>}
     <Link className="btn-secondary" href={href}>Visa alla i Hyresgäster</Link>

@@ -89,7 +89,7 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
           <ActionForm action={confirmTenantEmailAction} submitLabel="Spara bekräftad kontaktadress">
             <input type="hidden" name="personId" value={id} />
             <label className="label">Saknad e-postadress<input className="input" type="email" name="email" required maxLength={254} /></label>
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required />
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="confirmed" value="yes" required />
               Jag har kontrollerat att adressen tillhör hyresgästen. Inbjudan skickas separat.
             </label>
           </ActionForm>

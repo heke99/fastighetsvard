@@ -56,3 +56,4 @@ Migration 20261223213000 adds the TENANT person role to new contacts explicitly 
 ## Maintenance communication
 
 Retry the original visible batch after a failed read receipt even when scrolling back to the button. Stale input requires reload. Browser tests for work orders verify confirmation is mandatory before submitting the report.
+The responsive review also identified small targets in public help, tenant, occupancy and contact views. Enlarge these to at least 44 CSS pixels.
