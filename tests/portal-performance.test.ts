@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getMySigningStatuses } from "@/lib/repositories/portal-signing-status";
 import PortalLayout from "@/app/(portal)/mina-sidor/layout";
 import PortalOverviewPage from "@/app/(portal)/mina-sidor/page";
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
   cache: new Map<() => unknown, unknown>(),
@@ -61,7 +61,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("shares scoped unread totals and reads each bounded preview with its exact total", async () => {
   const [layout, overview] = await Promise.all([PortalLayout({ children: null }), PortalOverviewPage()]);
   const html = await renderPortal(overview);
-  expect(renderToStaticMarkup(layout)).toContain("Inbox: 17");
+  expect(await renderPortal(layout)).toContain("Inbox: 17");
   expect(html).toContain("9 olästa");
   expect(html).toContain("8 olästa");
   expect(html).toContain("Notis");
@@ -166,4 +166,34 @@ it("does not restart an aborted contract read", async () => {
   mocks.rpc.mockResolvedValue({ status: 0, error: { message: "AbortError: cancelled" } });
   await expect(listMyContracts()).rejects.toThrow("Avtal");
   expect(mocks.rpc).toHaveBeenCalledTimes(1);
+});
+
+it("streams the page while an applicant's menu checks historical contracts", async () => {
+  mocks.tenancy.mockResolvedValue(null);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  mocks.rpc.mockImplementation(async () => { await waiting; return { data: [], error: null }; });
+  const layout = await PortalLayout({ children: "Page content" });
+  const reader = (await renderToReadableStream(layout)).getReader();
+  const decoder = new TextDecoder();
+  let html = "";
+  try {
+    while (!html.includes("Page content")) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      html += decoder.decode(value, { stream: true });
+    }
+    expect(html).toContain("Page content");
+    expect(html).toContain("Hämtar menyn");
+    expect(html).not.toContain("Inbox: 17");
+  } finally { release(); }
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    html += decoder.decode(value, { stream: true });
+  }
+  expect(html).toContain("Inbox: 17");
+  expect(mocks.rpc).toHaveBeenCalledWith("current_person_contract_catalog", {
+    p_contract_id: null, p_statuses: ["SIGNED", "ACTIVE", "TERMINATED", "ENDED"], p_roles: ["TENANT", "CO_TENANT"],
+  });
 });
