@@ -1,3 +1,4 @@
+import { CustomerMail, canMailCustomer } from "./CustomerMail";
 import { ContactProperty } from "./ContactProperty";
 import { trialAccess } from "@/lib/services/mail-trial";
 import { randomUUID } from "node:crypto";
@@ -71,7 +72,10 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
         </dl>
         {!person.protectedIdentity && <div className="flex flex-wrap gap-2">{person.email && trialAccess(user, "direct") && /@example\.invalid$/i.test(person.email)
           ? <Link className="btn-secondary" href={`/admin/meddelanden/prov?${personQuery}`}>Prova ett nytt mejl</Link>
-          : person.email && <a className="btn-secondary" href={`mailto:${person.email}`}>Skicka e-post</a>}{person.phone && <a className="btn-secondary" href={`tel:${person.phone}`}>Ring</a>}</div>}
+          : person.email && <a className="btn-secondary" href={`mailto:${encodeURIComponent(person.email).replace("%40","@")}`}>Öppna i mejlprogram</a>}{person.phone && <a className="btn-secondary" href={`tel:${person.phone}`}>Ring</a>}</div>}
+        {!person.protectedIdentity && person.email && canMailCustomer(user) &&
+          <CustomerMail key={person.email} actorId={user.id} organizationId={user.organizationId}
+            id={id} name={person.firstName+" "+person.lastName} email={person.email} />}
       </header>
       <nav aria-label="På personkortet" className="flex flex-wrap gap-2">{[["konto","Konto"], ["boenden","Boenden och avtal"], ["fakturor","Fakturor"], ["felanmalningar","Felanmälningar"], ["ansokningar","Ansökningar"], ["kommunikation","Kommunikation"], ["anteckningar","Anteckningar"]].filter(([id]) => id === "boenden" ? contracts : id === "fakturor" ? invoices : id === "felanmalningar" ? maintenance : id === "ansokningar" ? history : id === "kommunikation" ? communication : true).map(([id,label]) => <a key={id} href={`#${id}`} className="btn-secondary">{label}</a>)}</nav>
       <section id="konto" className="card scroll-mt-36 space-y-3 p-5">

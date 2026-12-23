@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sendPropertyNotice } from "@/lib/services/property-notice";
+import { sendCustomerNotice, sendPropertyNotice } from "@/lib/services/property-notice";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/email", () => ({ resolveEmailFrom: () => "sender@example.invalid" }));
+
 
 const contacts = ["a","b","c"].map(id => ({
   id, name:id, source:id === "b" ? "billing" : "contract", email:id+"@example.org",
@@ -19,6 +19,7 @@ const submit = (fresh=contacts, ids=["a","b"], confirmed=true) => {
 beforeEach(() => {
   vi.stubEnv("VERCEL_ENV","production");
   vi.stubEnv("RESEND_API_KEY","fake");
+  vi.stubEnv("EMAIL_FROM","FaddeBo <info@faddebo.se>");
   vi.stubGlobal("fetch",transport);
   transport.mockResolvedValue({ok:true,json:async()=>({data:[{id:crypto.randomUUID()},{id:crypto.randomUUID()}]})});
 });
@@ -49,4 +50,39 @@ it("does not claim success or retry on incomplete receipts",async()=>{
   transport.mockResolvedValueOnce({ok:true,json:async()=>({data:[]})});
   expect(await submit()).toContain("inte bekräftas");
   expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it("sends a billing-only contact the reviewed Swedish text from FaddeBo without exposing other addresses", async () => {
+  transport.mockResolvedValueOnce({ok:true,json:async()=>({data:[{id:crypto.randomUUID()}]})});
+  expect(await submit(contacts,["b"])).toContain("ett mejl");
+  const [url, options] = transport.mock.calls[0];
+  expect(url).toBe("https://api.resend.com/emails/batch");
+  expect(JSON.parse(options.body)).toEqual([{
+    from:"FaddeBo <info@faddebo.se>", to:["b@example.org"],
+    subject:"Vattenavbrott", text:"Vattnet är avstängt i morgon.",
+  }]);
+});
+it("fails closed when a selected contact loses their email address", async () => {
+  await submit([{...contacts[1],email:""}],["b"]);
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it("binds a direct message to the person card even if another recipient is submitted",async()=>{
+  const form=new FormData();
+  form.set("subject","Svar på din fråga");
+  form.set("body","Hej!\nVi återkommer i morgon.");
+  form.set("recipient","c");
+  const person=contacts[1];
+  const send=(current:typeof person|null)=>sendCustomerNotice("org","actor",person,current,form);
+  await send(person);
+  form.set("confirm","yes");
+  await send(null);
+  await send(contacts[2]);
+  await send({...person,email:"changed@example.org"});
+  expect(transport).not.toHaveBeenCalled();
+  transport.mockResolvedValueOnce({ok:true,json:async()=>({data:[{id:crypto.randomUUID()}]})});
+  expect(await send(person)).toContain("ett mejl");
+  expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual([{
+    from:"FaddeBo <info@faddebo.se>",to:[person.email],subject:form.get("subject"),text:form.get("body"),
+  }]);
 });
