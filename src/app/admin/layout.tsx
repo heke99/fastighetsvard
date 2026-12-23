@@ -21,7 +21,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) redirect(await loginHrefForRequest("/admin"));
   if (!isStaffAccount(user.roleSlugs)) redirect(defaultDashboardForRoles(user.roleSlugs));
 
-  const counts = await getAdminNavigationCounts();
+  const pendingCounts = getAdminNavigationCounts().catch(() => {
+    console.error("Navigation counts unavailable");
+    return {};
+  });
   const roleNames = getRoleDisplayNames(user.roleSlugs, user.roleNames);
   const canSearch = searchableKinds(user).length > 0;
   const personName = user.person
@@ -64,7 +67,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
       </header>
       <div className="flex flex-1 flex-col lg:flex-row">
-        <AdminNav permissions={user.permissions} propertyPermissions={user.propertyPermissions} roleSlugs={user.roleSlugs} counts={counts} />
+        <AdminNav permissions={user.permissions} propertyPermissions={user.propertyPermissions} roleSlugs={user.roleSlugs} pendingCounts={pendingCounts} />
         <main id="huvudinnehall" className="min-w-0 flex-1 bg-stone-50 p-4 sm:p-6">
           <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-stone-500">{workspaceLabels[adminWorkspace(user.roleSlugs)]}</p>
           <AdminBreadcrumbs permissions={user.permissions} />

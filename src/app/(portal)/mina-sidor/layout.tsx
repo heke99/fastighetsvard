@@ -10,6 +10,14 @@ import { PortalNav } from "./PortalNav";
 import { getMyInboxUnreadCount } from "@/lib/repositories/portal-inbox";
 import { SessionUnavailable } from "@/components/ui/PageFeedback";
 
+async function getRentalNavigation() {
+  const isTenant = Boolean(await getCurrentActiveTenancy());
+  const rentals = isTenant ? [] : await listMyContracts({
+    statuses: ["SIGNED", "ACTIVE", "TERMINATED", "ENDED"], roles: ["TENANT", "CO_TENANT"],
+  });
+  return { isTenant, rentals };
+}
+
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { status, user } = await getCurrentUserSession();
   if (status === "unavailable") return <main className="p-5"><SessionUnavailable /></main>;
@@ -17,12 +25,9 @@ export default async function PortalLayout({ children }: { children: React.React
   const dashboardHref = defaultDashboardForRoles(user.roleSlugs);
   if (dashboardHref !== "/mina-sidor") redirect(dashboardHref);
 
-  const isTenant = Boolean(user.personId && await getCurrentActiveTenancy());
-  const [unreadCount, rentals] = await Promise.all([
+  const [unreadCount, { isTenant, rentals }] = await Promise.all([
     user.personId ? getMyInboxUnreadCount() : 0,
-    user.personId && !isTenant ? listMyContracts({
-      statuses: ["SIGNED", "ACTIVE", "TERMINATED", "ENDED"], roles: ["TENANT", "CO_TENANT"],
-    }) : [],
+    user.personId ? getRentalNavigation() : { isTenant: false, rentals: [] },
   ]);
   const today = stockholmDay(new Date().toISOString());
   const upcoming = rentals.some(row => ["SIGNED", "ACTIVE"].includes(row.status) &&

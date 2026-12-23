@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { favoriteResponseMatches, favoriteUpdates } from "@/lib/favorite-updates";
+import { favoriteChanged, watchFavorites } from "@/lib/favorite-refresh";
 import { favoriteLoginHref } from "@/lib/favorite-login";
 
 export function FavoriteButton({
@@ -21,6 +22,8 @@ export function FavoriteButton({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+
+  useEffect(() => watchFavorites(() => router.refresh()), [router]);
 
   useEffect(() => {
     setFavorite(initialFavorite);
@@ -53,7 +56,7 @@ export function FavoriteButton({
       const result = await response.json();
       if (!favoriteResponseMatches(result, desired)) throw new Error();
       favoriteUpdates.resolve(listingId, desired);
-      router.refresh();
+      favoriteChanged(() => router.refresh());
     } catch {
       favoriteUpdates.fail(listingId,"Kunde inte uppdatera favoriten. Kontrollera listan och försök igen.");
     } finally {

@@ -1135,11 +1135,10 @@ async function countUnitsOpenForApplication(organizationId: string) {
 
 async function getAdminDashboardMetricsFallback(
   organizationId: string,
-  now = new Date()
+  actor: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  now: Date
 ): Promise<Record<string, number>> {
   const { today, endDate } = dashboardMoveWindow(now);
-  const actor = await getCurrentUser();
-  if (!actor || actor.organizationId !== organizationId) throw new Error("Du saknar åtkomst till organisationen.");
   const count = (resource: Parameters<typeof hasPermission>[1], table: string, configure?: Parameters<typeof countAdminRows>[2]) =>
     hasPermission(actor.permissions, resource, "read") ? countAdminRows(table, organizationId, configure) : Promise.resolve(0);
 
@@ -1151,7 +1150,6 @@ async function getAdminDashboardMetricsFallback(
   const [
     totalUnits,
     rentedUnits,
-    availableUnits,
     upcomingUnits,
     forSaleUnits,
     publishedListings,
@@ -1168,11 +1166,9 @@ async function getAdminDashboardMetricsFallback(
     failedWebhooks,
     pendingReviewItems,
     failedSyncJobs,
-    paidAmount,
   ] = await Promise.all([
     count("units", "Unit"),
     count("units", "Unit", (query) => query.eq("status", "RENTED")),
-    hasPermission(actor.permissions, "units", "read") ? countUnitsOpenForApplication(organizationId) : Promise.resolve(0),
     count("units", "Unit", (query) => query.eq("status", "UPCOMING")),
     count("units", "Unit", (query) => query.in("status", ["FOR_SALE", "BIDDING"])),
     count("listings", "Listing", (query) => query.eq("status", "PUBLISHED")),
@@ -1194,13 +1190,11 @@ async function getAdminDashboardMetricsFallback(
     count("webhooks", "WebhookDelivery", (query) => query.in("status", ["FAILED", "DEAD_LETTER"])),
     count("integrations", "SyncReviewItem", (query) => query.eq("status", "PENDING")),
     count("integrations", "IntegrationSyncJob", (query) => query.eq("status", "FAILED")),
-    Promise.resolve(0),
   ]);
 
   return {
     totalUnits,
     rentedUnits,
-    availableUnits,
     upcomingUnits,
     forSaleUnits,
     publishedListings,
@@ -1217,12 +1211,60 @@ async function getAdminDashboardMetricsFallback(
     failedWebhooks,
     pendingReviewItems,
     failedSyncJobs,
-    paidAmount,
   };
 }
 
-export async function getAdminDashboardMetrics(organizationId: string) {
-  return getAdminDashboardMetricsFallback(organizationId);
+const overviewMetrics = {
+  units: ["totalUnits", "rentedUnits", "upcomingUnits", "forSaleUnits"],
+  listings: ["publishedListings"],
+  applications: ["activeApplications"],
+  contracts: ["contractsAwaitingSignature", "upcomingMoveIns", "startedMoveIns", "missedMoveIns", "unbookedMoveIns"],
+  invoices: ["overdueInvoices"],
+  maintenance: ["activeMaintenanceRequests"],
+  workorders: ["urgentWorkOrders"],
+  terminations: ["upcomingMoveOuts"],
+  webhooks: ["failedWebhooks"],
+  integrations: ["pendingReviewItems", "failedSyncJobs"],
+} as const;
+
+async function readOverviewCounts(
+  organizationId: string,
+  actor: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  now: Date,
+) {
+  const { data, error } = await createAdminClient().rpc("admin_overview_counts", {
+    p_organization_id: organizationId,
+    p_actor_user_id: actor.id,
+    p_now: now.toISOString(),
+  });
+  // Only a missing function during a rolling deploy can use the legacy path.
+  // Never retry permission errors, timeouts or failed queries as 18 HEADs.
+  if (error?.code === "PGRST202") return getAdminDashboardMetricsFallback(organizationId, actor, now);
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) fail("Dashboardmått", error);
+  return data as Record<string, number>;
+}
+
+export async function getAdminDashboardMetrics(organizationId: string): Promise<Record<string, number>> {
+  const actor = await getCurrentUser();
+  if (!actor || actor.organizationId !== organizationId) throw new Error("Du saknar åtkomst till organisationen.");
+  const metrics: Record<string, number> = { paidAmount: 0 };
+  const allowed: string[] = [];
+  for (const resource of Object.keys(overviewMetrics) as (keyof typeof overviewMetrics)[]) {
+    const keys = overviewMetrics[resource];
+    for (const key of keys) metrics[key] = 0;
+    if (hasPermission(actor.permissions, resource, "read")) allowed.push(...keys);
+  }
+  const [counts, availableUnits] = await Promise.all([
+    allowed.length ? readOverviewCounts(organizationId, actor, new Date()) : null,
+    hasPermission(actor.permissions, "units", "read") ? countUnitsOpenForApplication(organizationId) : 0,
+  ]);
+  if (counts) {
+    for (const key of allowed) {
+      if (!Number.isSafeInteger(counts[key]) || counts[key] < 0) fail("Dashboardmått", null);
+      metrics[key] = counts[key];
+    }
+  }
+  return { ...metrics, availableUnits };
 }
 
 /** Property overview counts are separately permission-gated and must not reuse organization totals. */

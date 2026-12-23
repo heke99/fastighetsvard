@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AdminNavIcon } from "./AdminNavIcon";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import { searchableKinds } from "@/lib/admin-search";
 import { settingsNavigation } from "@/lib/settings-navigation";
 import { hasOperationalPermission, type PropertyPermissionScope, hasPermission, type Action, type Resource } from "@/lib/permissions";
@@ -73,7 +73,40 @@ const groups: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-export function AdminNav({ permissions, propertyPermissions, roleSlugs = [], counts = {} }: { permissions: string[]; propertyPermissions?: PropertyPermissionScope[]; roleSlugs?: string[]; counts?: Record<string, number> }) {
+type Counts = Record<string, number>;
+const countedLinks = new Set(["/admin/ansokningar", "/admin/felanmalan", "/admin/arbetsorder"]);
+
+function MenuLink({ item, active, compact, onNavigate, pendingCounts }: {
+  item: NavItem;
+  active: boolean;
+  compact: boolean;
+  onNavigate: () => void;
+  pendingCounts?: Promise<Counts>;
+}) {
+  const count = pendingCounts ? use(pendingCounts)[item.href] ?? 0 : 0;
+  return (
+    <Link
+      href={item.href === "/admin/arbetsorder" && count > 0 ? "/admin/arbetsorder?status=new" : item.href}
+      aria-current={active ? "page" : undefined}
+      title={compact ? item.label : undefined}
+      onClick={onNavigate}
+      className={`flex min-h-11 items-center rounded-md px-2 py-2 text-sm font-medium transition ${
+        active ? "bg-brand-50 text-brand-800" : "text-stone-600 hover:bg-stone-100"
+      }`}
+    >
+      <span className={compact ? "lg:sr-only" : undefined}>{item.label}</span>
+      {count > 0 && <span className={`ml-auto rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-800 ${compact ? "lg:sr-only" : ""}`}><span className="sr-only">Nya: </span>{count}</span>}
+      {compact && <AdminNavIcon href={item.href}/>}
+    </Link>
+  );
+}
+
+export function AdminNav({ permissions, propertyPermissions, roleSlugs = [], pendingCounts }: {
+  permissions: string[];
+  propertyPermissions?: PropertyPermissionScope[];
+  roleSlugs?: string[];
+  pendingCounts?: Promise<Counts>;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<{ path: string; title: string }>();
@@ -131,22 +164,22 @@ export function AdminNav({ permissions, propertyPermissions, roleSlugs = [], cou
           </button>}
           <ul className={compact && group.items.length > 1 && group.title !== expandedTitle ? "space-y-0.5 lg:hidden" : "space-y-0.5"}>
             {group.items.map((item) => {
-              const active = isCurrent(item);
+              const link = { item, active: isCurrent(item), compact, onNavigate: () => {
+                if (open) menuButton.current?.focus();
+                setOpen(false);
+              } };
               return (
                 <li key={item.href}>
-                  <Link
-                    href={item.href === "/admin/arbetsorder" && counts[item.href] > 0 ? "/admin/arbetsorder?status=new" : item.href}
-                    aria-current={active ? "page" : undefined}
-                    title={compact ? item.label : undefined}
-                    onClick={() => { if (open) menuButton.current?.focus(); setOpen(false); }}
-                    className={`flex min-h-11 items-center rounded-md px-2 py-2 text-sm font-medium transition ${
-                      active ? "bg-brand-50 text-brand-800" : "text-stone-600 hover:bg-stone-100"
-                    }`}
-                  >
-                    <span className={compact ? "lg:sr-only" : undefined}>{item.label}</span>
-                    {(counts[item.href] ?? 0) > 0 && <span className={`ml-auto rounded-full bg-brand-100 px-2 py-1 text-xs font-semibold text-brand-800 ${compact ? "lg:sr-only" : ""}`}><span className="sr-only">Nya: </span>{counts[item.href]}</span>}
-                    {compact && <AdminNavIcon href={item.href}/>}
-                  </Link>
+                  {pendingCounts && countedLinks.has(item.href) ? (
+                    // The work-order destination depends on its count. Never send
+                    // an early click to the unfiltered list while it is loading.
+                    <Suspense fallback={<span aria-busy="true" className="flex min-h-11 items-center px-2 text-sm text-stone-500">
+                      <span className={compact ? "lg:sr-only" : undefined}>{item.label} …</span>
+                      {compact && <AdminNavIcon href={item.href} />}
+                    </span>}>
+                      <MenuLink {...link} pendingCounts={pendingCounts} />
+                    </Suspense>
+                  ) : <MenuLink {...link} />}
                 </li>
               );
             })}

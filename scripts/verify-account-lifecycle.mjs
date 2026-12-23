@@ -161,12 +161,15 @@ check(
   ])
 );
 check(
-  "Admin-dashboard hämtar exakta, rollbehöriga mått utan beroende av metrics-RPC",
+  "Admin-dashboard behåller exakta, rollbehöriga mått när den nya RPC-funktionen saknas",
   containsAll("src/lib/repositories/admin-records.ts", [
     "getAdminDashboardMetricsFallback",
     'hasPermission(actor.permissions, resource, "read")',
     'actor.organizationId !== organizationId',
-    'return getAdminDashboardMetricsFallback(organizationId)',
+    'if (error?.code === "PGRST202") return getAdminDashboardMetricsFallback(organizationId, actor, now)',
+    'p_actor_user_id: actor.id',
+    'for (const key of allowed)',
+    'hasPermission(actor.permissions, "units", "read") ? countUnitsOpenForApplication(organizationId)',
     'count: "exact", head: true',
   ])
 );

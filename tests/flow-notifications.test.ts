@@ -1,3 +1,4 @@
+import { renderPortal } from "./render-portal";
 import React from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -12,9 +13,8 @@ vi.mock("@/lib/branding",()=>({getBranding:()=>({supportEmail:"test@example.inva
 vi.mock("@/lib/repositories/public-catalog",()=>({getCurrentActiveTenancy:async()=>null}));
 vi.mock("@/lib/repositories/contract-signing-source",()=>({getCurrentSigningSource:data.source,getMySigningEvidence:async()=>null}));
 vi.mock("@/lib/repositories/portal-records",()=>({
-  getMyContract:async()=> (await data.contracts())[0], listMyContracts:data.contracts,listMyInvoices:async()=>[],
-  listMyApplications:data.list,listMyUpcomingViewings:async()=>[],getMyPortalCounts:data.counts,
-  listMyActiveMaintenancePreview:async()=>[],
+  getMyContract:async()=> (await data.contracts())[0], listMyContracts:data.contracts,
+  listMyApplications:data.list,listMyUpcomingViewings:async()=>[],getMyPortalSummary:data.counts,
 }));
 vi.mock("@/lib/repositories/portal-inbox",async(importOriginal)=>({
   ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(),getMyInboxUnreadCounts: async () => ({messages:0, notifications:0}), listMyInboxPage:data.inbox
@@ -24,7 +24,7 @@ vi.mock("@/components/EmergencyContact",()=>({EmergencyContact:()=>null}));
 vi.mock("@/components/ListingCard",()=>({formatSek:String}));
 vi.mock("@/lib/services/contracts",()=>({}));
 vi.mock("@/app/(portal)/mina-sidor/avtal/[id]/forms",()=>({SignContractForm:()=>null,TerminateContractForm:()=>null}));
-const zero={unreadNotifications:0,unreadMessages:0,unpaidInvoiceCount:0,activeRequestCount:0,activeApplicationCount:0,notifications:[],favoritesCount:0,savedSearchesCount:0};
+const zero={unpaidInvoices:[],activeRequests:[],unreadNotifications:0,unreadMessages:0,unpaidInvoiceCount:0,activeRequestCount:0,activeApplicationCount:0,notifications:[],favoritesCount:0,savedSearchesCount:0};
 const notice={id:"n1",title:"Viktig testnotis",body:"Test",isImportant:true,readAt:null,createdAt:"2026-12-20T13:00:00"};
 beforeEach(()=>{
   vi.stubGlobal("React",React);vi.resetAllMocks();
@@ -35,13 +35,13 @@ afterEach(()=>vi.unstubAllGlobals());
 const href=(html:string,label:string)=>[...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].find(m=>m[2].trim()===label)?.[1]?.replaceAll("&amp;","&");
 it("F17 visar inte två olästa händelser och inga nya händelser samtidigt",async()=>{
   data.counts.mockResolvedValue({...zero,unreadMessages:2});
-  const html=render(await Overview());
+  const html=await renderPortal(await Overview());
   const section=html.slice(html.indexOf("Händelser"),html.indexOf("Händelser")+520).replace(/<[^>]+>/g," ");
   expect(/2 olästa/.test(section) && section.includes("Inga nya händelser")).toBe(false);
 });
 it("F18 samlingslänken når den enda viktiga notisen",async()=>{
   data.inbox.mockImplementation(async(kind:string)=>kind==="notification"?{items:[notice],total:1}:{items:[],total:0});
-  const html=render(await Overview());
+  const html=await renderPortal(await Overview());
   expect(html).toContain(notice.title);
   const target=href(html,"Visa viktiga notiser");
   expect(target).toBeTruthy();
@@ -58,13 +58,13 @@ it("F19 Visa även lästa behåller ärende, söktext, flik och viktighet",async
 });
 it("F17 visar hela antalet olästa notiser när förhandsvisningen är begränsad",async()=>{
   data.counts.mockResolvedValue({...zero,unreadMessages:2,unreadNotifications:8,notifications:[notice]});
-  const html=render(await Overview());
+  const html=await renderPortal(await Overview());
   expect(html).toContain("8 olästa");
   expect(href(html,"Olästa notiser")).toBe("/mina-sidor/meddelanden?typ=notiser&olasta=1");
 });
 it("F18 separata länkar filtrerar båda typerna när fler finns",async()=>{
   data.inbox.mockResolvedValue({items:[notice],total:55});
-  const html=render(await Overview());
+  const html=await renderPortal(await Overview());
   for(const kind of ["meddelanden","notiser"]) {
     const target=href(html,"Visa viktiga "+kind);
     expect(target).toBe("/mina-sidor/meddelanden?typ="+kind+"&viktigt=1&olasta=1");

@@ -10,6 +10,9 @@ vi.mock("@/lib/repositories/portal-document-catalog", () => ({ documentTypeLabel
 vi.mock("@/lib/repositories/portal-inbox", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/repositories/portal-inbox")>(), getMyInboxUnreadCounts: async () => ({messages:0, notifications:0}), listMyInboxPage: mocks.inbox }));
 vi.mock("@/lib/repositories/invoice-files", () => ({ listAvailableOwnedInvoicePdfIds: mocks.invoicePdfs }));
 vi.mock("@/lib/repositories/portal-records", () => ({ listMyContracts: async () => [await mocks.contract()], listMyInvoiceHistoryPage: mocks.invoiceHistory, getMyContract: mocks.contract, getMyInvoice: mocks.invoice, getMyProfile: mocks.profile, listMyRentalUnits: mocks.rentalUnits, UNPAID_INVOICE_STATUSES: ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"] }));
+vi.mock("@/lib/repositories/portal-signing-status", () => ({
+  getMySigningStatuses: async (ids: string[]) => new Map(await Promise.all(ids.map(async id => [id, await mocks.signingSource(id)] as const))),
+}));
 vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.signingSource, getMySigningEvidence: mocks.signingEvidence }));
 vi.mock("@/app/(portal)/mina-sidor/avtal/[id]/forms", async importOriginal => ({
   ...await importOriginal<typeof import("@/app/(portal)/mina-sidor/avtal/[id]/forms")>(),

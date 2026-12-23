@@ -1,71 +1,61 @@
+import { Suspense } from "react";
+import { PageLoading } from "@/components/ui/PageFeedback";
 import { formatViewingDateTime } from "@/lib/viewing-time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { formatInvoiceAmount, invoiceBalance } from "@/lib/invoice-money";
-import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
+import { getMySigningStatuses } from "@/lib/repositories/portal-signing-status";
 import { getCurrentActiveTenancy } from "@/lib/repositories/public-catalog";
-import { listMyInboxPage } from "@/lib/repositories/portal-inbox";
+import { getMyInboxUnreadCounts, listMyInboxPage } from "@/lib/repositories/portal-inbox";
 import { MaintenanceStatusBadge } from "@/components/StatusBadges";
 import { EmergencyContact } from "@/components/EmergencyContact";
 import { getBranding } from "@/lib/branding";
 import { isOpenOffer } from "@/lib/offer-availability";
 import {
-  getMyPortalCounts,
+  getMyPortalSummary,
   listMyApplications,
   listMyContracts,
-  listMyInvoices,
   listMyUpcomingViewings,
-  listMyActiveMaintenancePreview,
 } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina sidor" };
 
-export default async function PortalOverviewPage() {
-  const user = await getCurrentUser({ onUnavailable: "throw" });
-  if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
-  const personId = user.personId;
-  const brand = getBranding();
-
-  const [tenancy, contracts, unpaidInvoices, applications, counts, upcomingViewings, activeRequests, importantMessages, importantNotifications] =
-    await Promise.all([
-      getCurrentActiveTenancy(),
-      listMyContracts({ statuses: ["ACTIVE", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED"] }),
-      listMyInvoices(personId, 5, { unpaidOnly: true }),
-      listMyApplications({ statuses: ["OFFER_SENT"], limit: 5 }),
-      getMyPortalCounts(personId),
-      listMyUpcomingViewings(3),
-      listMyActiveMaintenancePreview(personId),
-      listMyInboxPage("message", 1, true, { importantOnly: true }, 3),
-      listMyInboxPage("notification", 1, true, { importantOnly: true }, 3),
-    ]);
-  const isTenant = Boolean(tenancy);
+async function getOverviewContracts(personId: string) {
+  const contracts = await listMyContracts({ statuses: ["ACTIVE", "SENT_FOR_SIGNING", "PARTIALLY_SIGNED"] });
   const activeContracts = contracts.filter(contract => contract.status === "ACTIVE" && contract.isCurrentTenancy);
   const unsignedContracts = contracts.filter(contract =>
     ["SENT_FOR_SIGNING", "PARTIALLY_SIGNED"].includes(contract.status) &&
     contract.parties?.some((party: { personId: string; signedAt?: string | null; requiredSignature?: boolean }) =>
       party.personId === personId && !party.signedAt && party.requiredSignature !== false));
-  const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
-    (application.offers as Record<string, any>[])
-      .filter((offer) => offer.personId === personId && isOpenOffer(offer as {status:string;expiresAt:string}))
-      .map((offer) => ({ ...offer, applicationId: application.id, listing: application.listing } as Record<string, any>))
-  );
-  const unsignedForPerson=(await Promise.all(unsignedContracts.map(async contract=>(await getCurrentSigningSource(contract.id))?.canSign?contract:null))).filter((contract):contract is Record<string,any>=>Boolean(contract));
-  const {
-    unpaidInvoiceCount,
-    activeRequestCount,
-    activeApplicationCount,
-    unreadMessages,
-    unreadNotifications,
-    notifications,
-    favoritesCount,
-    savedSearchesCount,
-  } = counts;
+  const sources = await getMySigningStatuses(unsignedContracts.map(contract => contract.id));
+  const unsignedForPerson = unsignedContracts.filter(contract => sources.get(contract.id)?.canSign === true);
+  return { activeContracts, unsignedForPerson };
+}
 
-  const firstName = user.person?.firstName ?? "";
-
+export default async function PortalOverviewPage() {
+  const user = await getCurrentUser({ onUnavailable: "throw" });
+  if (!user?.personId) redirect("/logga-in?next=/mina-sidor");
+  const tenancyPromise = getCurrentActiveTenancy();
   return (
     <div className="space-y-6">
+      <Suspense fallback={<p role="status">Hämtar genvägar …</p>}>
+        <OverviewActions firstName={user.person?.firstName ?? ""} tenancyPromise={tenancyPromise} />
+      </Suspense>
+      <Suspense fallback={<PageLoading />}>
+        <OverviewDetails personId={user.personId} organizationId={user.organizationId} tenancyPromise={tenancyPromise} />
+      </Suspense>
+    </div>
+  );
+}
+
+type TenancyPromise = ReturnType<typeof getCurrentActiveTenancy>;
+
+async function OverviewActions({ firstName, tenancyPromise }: { firstName: string; tenancyPromise: TenancyPromise }) {
+  const [tenancy, { messages: unreadMessages }] = await Promise.all([tenancyPromise, getMyInboxUnreadCounts()]);
+  const isTenant = Boolean(tenancy);
+  return (
+    <>
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Hej {firstName}!</h1>
         <p className="mt-1 text-stone-500">
@@ -74,30 +64,12 @@ export default async function PortalOverviewPage() {
             : "Här följer du dina ansökningar, fakturor och ärenden – även efter utflyttning."}
         </p>
       </header>
-      {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information från oss</h2><ul className="space-y-2">{[
-        ...importantMessages.items.map(item => ({ ...item, kind: "meddelanden" })), ...importantNotifications.items.map(item => ({ ...item, kind: "notiser" })),
-      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1&olasta=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul>
-        <div className="flex flex-wrap gap-2">
-          {importantMessages.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=meddelanden&viktigt=1&olasta=1">Visa viktiga meddelanden</Link>}
-          {importantNotifications.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=notiser&viktigt=1&olasta=1">Visa viktiga notiser</Link>}
-        </div>
-      </section>}
-
       {isTenant && (
         <section aria-label="Vanliga ärenden" className="grid gap-3 sm:grid-cols-3">
           <Link href="/mina-sidor/felanmalan/ny" className="btn-primary">Gör felanmälan</Link>
           <Link href="/mina-sidor/fakturor" className="btn-secondary">Visa hyresavier</Link>
           <Link href="/mina-sidor/meddelanden" className="btn-secondary">Meddelanden{unreadMessages > 0 ? ` (${unreadMessages} olästa)` : ""}</Link>
         </section>
-      )}
-
-      {unpaidInvoices[0] && (
-        <Link href={`/mina-sidor/fakturor/${unpaidInvoices[0].id}`} className="card block p-5 hover:shadow-md">
-          <p className="text-sm font-semibold text-stone-600">Obetald faktura</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums">{formatInvoiceAmount(invoiceBalance(unpaidInvoices[0].totalAmount, unpaidInvoices[0].paidAmount), unpaidInvoices[0].currency)}</p>
-          <p className="mt-1 text-sm text-stone-600">Förfallodatum {new Date(unpaidInvoices[0].dueDate).toLocaleDateString("sv-SE")}</p>
-          <p className="mt-3 text-sm font-semibold text-brand-700 underline">Visa betalningsuppgifter</p>
-        </Link>
       )}
 
       {!isTenant && (
@@ -115,6 +87,63 @@ export default async function PortalOverviewPage() {
             </Link>
           </div>
         </section>
+      )}
+    </>
+  );
+}
+
+async function OverviewDetails({ personId, organizationId, tenancyPromise }: {
+  personId: string; organizationId: string | null; tenancyPromise: TenancyPromise;
+}) {
+  const brand = getBranding();
+
+  const [tenancy, { activeContracts, unsignedForPerson }, applications, counts, upcomingViewings, importantMessages, importantNotifications] =
+    await Promise.all([
+      tenancyPromise,
+      getOverviewContracts(personId),
+      listMyApplications({ statuses: ["OFFER_SENT"], limit: 5 }),
+      getMyPortalSummary(personId, organizationId),
+      listMyUpcomingViewings(3),
+      listMyInboxPage("message", 1, true, { importantOnly: true }, 3),
+      listMyInboxPage("notification", 1, true, { importantOnly: true }, 3),
+    ]);
+  const isTenant = Boolean(tenancy);
+  const pendingOffers: Record<string, any>[] = applications.flatMap((application) =>
+    (application.offers as Record<string, any>[])
+      .filter((offer) => offer.personId === personId && isOpenOffer(offer as {status:string;expiresAt:string}))
+      .map((offer) => ({ ...offer, applicationId: application.id, listing: application.listing } as Record<string, any>))
+  );
+  const {
+    unpaidInvoices,
+    activeRequests,
+    unpaidInvoiceCount,
+    activeRequestCount,
+    activeApplicationCount,
+    unreadMessages,
+    unreadNotifications,
+    notifications,
+    favoritesCount,
+    savedSearchesCount,
+  } = counts;
+
+  return (
+    <>
+      {(importantMessages.items.length > 0 || importantNotifications.items.length > 0) && <section className="card space-y-3 border-l-4 border-l-amber-500 p-5" aria-labelledby="important-notices"><h2 id="important-notices" className="font-semibold">Viktig information från oss</h2><ul className="space-y-2">{[
+        ...importantMessages.items.map(item => ({ ...item, kind: "meddelanden" })), ...importantNotifications.items.map(item => ({ ...item, kind: "notiser" })),
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(item => <li key={`${item.kind}-${item.id}`}><Link prefetch={false} href={`/mina-sidor/meddelanden/${encodeURIComponent(item.id)}?typ=${item.kind}&viktigt=1&olasta=1`} className="block min-h-11 rounded p-2 hover:bg-amber-50"><span className="font-medium text-brand-800 underline">{item.title}</span><p className="mt-1 line-clamp-2 text-sm text-stone-600">{item.body}</p></Link></li>)}</ul>
+        <div className="flex flex-wrap gap-2">
+          {importantMessages.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=meddelanden&viktigt=1&olasta=1">Visa viktiga meddelanden</Link>}
+          {importantNotifications.total > 0 && <Link className="btn-secondary" href="/mina-sidor/meddelanden?typ=notiser&viktigt=1&olasta=1">Visa viktiga notiser</Link>}
+        </div>
+      </section>}
+
+      {unpaidInvoices[0] && (
+        <Link href={`/mina-sidor/fakturor/${unpaidInvoices[0].id}`} className="card block p-5 hover:shadow-md">
+          <p className="text-sm font-semibold text-stone-600">Obetald faktura</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{formatInvoiceAmount(invoiceBalance(unpaidInvoices[0].totalAmount, unpaidInvoices[0].paidAmount), unpaidInvoices[0].currency)}</p>
+          <p className="mt-1 text-sm text-stone-600">Förfallodatum {new Date(unpaidInvoices[0].dueDate).toLocaleDateString("sv-SE")}</p>
+          <p className="mt-3 text-sm font-semibold text-brand-700 underline">Visa betalningsuppgifter</p>
+        </Link>
       )}
 
       {/* Kräver åtgärd */}
@@ -238,7 +267,7 @@ export default async function PortalOverviewPage() {
             <Link href="/mina-sidor/meddelanden?typ=notiser&olasta=1" className="inline-flex min-h-11 min-w-11 items-center text-sm font-medium text-brand-700 hover:underline">Olästa notiser</Link>
           </div>
           {notifications.length === 0 ? (
-            <p className="mt-3 text-sm text-stone-500">Inga nya händelser.</p>
+            <p className="mt-3 text-sm text-stone-500">{unreadNotifications ? "Öppna olästa notiser för att se aktuella händelser." : "Inga nya händelser."}</p>
           ) : (
             <ul className="mt-3 divide-y divide-stone-100">
               {notifications.map((n) => (
@@ -277,6 +306,6 @@ export default async function PortalOverviewPage() {
         <Link href="/mina-sidor/favoriter" className="btn-secondary justify-center">Favoriter ({favoritesCount})</Link>
         <Link href="/mina-sidor/bevakningar" className="btn-secondary justify-center">Sparade sökningar ({savedSearchesCount})</Link>
       </section>
-    </div>
+    </>
   );
 }

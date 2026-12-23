@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { HomeHeroPhotos } from "@/components/HomeHeroPhotos";
 import { QueryForm } from "@/components/QueryForm";
 import Link from "next/link";
@@ -13,11 +14,10 @@ import {
 export const dynamic = "force-dynamic";
 
 async function getHomeData(personId: string | null) {
-  const [rentals, commercial, latest, upcoming, featured, favoriteIds] =
+  const [rentals, commercial, upcoming, featured, favoriteIds] =
     await Promise.all([
       searchPublicListings({ includeTotal: false, category: "RENTAL", perPage: 6 }),
       searchPublicListings({ includeTotal: false, category: "COMMERCIAL", perPage: 3 }),
-      searchPublicListings({ includeTotal: false, categories: ["RENTAL", "COMMERCIAL"], perPage: 3 }),
       listUpcomingUnits(4),
       searchPublicListings({ includeTotal: false, categories: ["RENTAL", "COMMERCIAL"], featured: true, perPage: 3 }),
       personId
@@ -27,7 +27,6 @@ async function getHomeData(personId: string | null) {
   return {
     rentals: rentals.items,
     commercial: commercial.items,
-    latest: latest.items,
     upcoming,
     featured: featured.items,
     favoriteIds,
@@ -58,7 +57,7 @@ function Section({
         </h2>
         <div className="flex flex-wrap gap-3">
           <Link href={moreHref} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">{moreLabel} →</Link>
-          {["featured","senaste"].includes(id) && <Link href="/lokaler" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">Alla lokaler →</Link>}
+          {id === "featured" && <Link href="/lokaler" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline">Alla lokaler →</Link>}
         </div>
       </div>
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -70,14 +69,80 @@ function Section({
   );
 }
 
-export default async function HomePage() {
-  const brand = getBranding();
+// Both categories use the same publishedAt/id order. Their first 6 and 3
+// already cover the combined top 3 before deduplication.
+async function HomeListings() {
   const user = await getCurrentUser();
   const data = await getHomeData(user?.personId ?? null);
   const seen = new Set<string>();
   const unique = (items: ListingWithUnit[]) => items.filter(item => { if(seen.has(item.id)) return false; seen.add(item.id); return true; });
-  const featured = unique(data.featured as ListingWithUnit[]), rentals = unique(data.rentals as ListingWithUnit[]), commercial = unique(data.commercial as ListingWithUnit[]), latest = unique(data.latest as ListingWithUnit[]);
+  const featured = unique(data.featured as ListingWithUnit[]), rentals = unique(data.rentals as ListingWithUnit[]), commercial = unique(data.commercial as ListingWithUnit[]);
 
+  return (
+    <>
+      <Section
+        id="featured"
+        title="Utvalda bostäder och lokaler"
+        moreHref="/lediga-objekt?featured=1"
+        moreLabel="Se alla utvalda annonser"
+        listings={featured}
+        favoriteIds={data.favoriteIds}
+      />
+      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga bostadsannonser hos oss. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
+      <Section
+        id="uthyrning"
+        title="Lediga bostäder"
+        moreHref="/lediga-bostader"
+        moreLabel="Alla lediga bostäder"
+        listings={rentals}
+        favoriteIds={data.favoriteIds}
+      />
+      <Section
+        id="lokaler"
+        title="Lediga lokaler"
+        moreHref="/lokaler"
+        moreLabel="Alla lokaler"
+        listings={commercial}
+        favoriteIds={data.favoriteIds}
+      />
+
+      {/* Kommande objekt */}
+      {data.upcoming.length > 0 && (
+        <section aria-labelledby="kommande" className="bg-white">
+          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+            <h2 id="kommande" className="mb-5 text-xl font-bold text-stone-900 sm:text-2xl">
+              Snart ledigt
+            </h2>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {data.upcoming.map((u) => {
+                const day = u.availableFrom?.slice(0, 10);
+                return <li key={u.id} className="card p-4">
+                  <p className="font-semibold text-stone-900">{u.address}</p>
+                  <p className="text-sm text-stone-500">{u.city}</p>
+                  <p className="mt-2 text-sm text-stone-600">
+                    {u.rooms != null ? `${Number(u.rooms)} rum · ` : ""}
+                    {u.livingArea != null ? `${Number(u.livingArea)} m²` : ""}
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-brand-700">
+                    {day ? <>Ledigt från <time dateTime={day}>{day}</time></> : "Datum för tillträde är ännu inte bestämt"}
+                  </p>
+                </li>;
+              })}
+            </ul>
+            <p className="mt-4 text-sm text-stone-500">
+              Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
+              för att se våra aktuella bostadsannonser och spara din sökning.
+            </p>
+          </div>
+        </section>
+      )}
+
+    </>
+  );
+}
+
+export default function HomePage() {
+  const brand = getBranding();
   return (
     <>
       {/* Hero med sökfunktion */}
@@ -159,72 +224,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <Section
-        id="featured"
-        title="Utvalda bostäder och lokaler"
-        moreHref="/lediga-objekt?featured=1"
-        moreLabel="Se alla utvalda annonser"
-        listings={featured}
-        favoriteIds={data.favoriteIds}
-      />
-      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga bostadsannonser hos oss. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
-      <Section
-        id="uthyrning"
-        title="Lediga bostäder"
-        moreHref="/lediga-bostader"
-        moreLabel="Alla lediga bostäder"
-        listings={rentals}
-        favoriteIds={data.favoriteIds}
-      />
-      <Section
-        id="lokaler"
-        title="Lediga lokaler"
-        moreHref="/lokaler"
-        moreLabel="Alla lokaler"
-        listings={commercial}
-        favoriteIds={data.favoriteIds}
-      />
-
-      {/* Kommande objekt */}
-      {data.upcoming.length > 0 && (
-        <section aria-labelledby="kommande" className="bg-white">
-          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-            <h2 id="kommande" className="mb-5 text-xl font-bold text-stone-900 sm:text-2xl">
-              Snart ledigt
-            </h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {data.upcoming.map((u) => {
-                const day = u.availableFrom?.slice(0, 10);
-                return <li key={u.id} className="card p-4">
-                  <p className="font-semibold text-stone-900">{u.address}</p>
-                  <p className="text-sm text-stone-500">{u.city}</p>
-                  <p className="mt-2 text-sm text-stone-600">
-                    {u.rooms != null ? `${Number(u.rooms)} rum · ` : ""}
-                    {u.livingArea != null ? `${Number(u.livingArea)} m²` : ""}
-                  </p>
-                  <p className="mt-1 text-sm font-medium text-brand-700">
-                    {day ? <>Ledigt från <time dateTime={day}>{day}</time></> : "Datum för tillträde är ännu inte bestämt"}
-                  </p>
-                </li>;
-              })}
-            </ul>
-            <p className="mt-4 text-sm text-stone-500">
-              Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
-              för att se våra aktuella bostadsannonser och spara din sökning.
-            </p>
-          </div>
-        </section>
-      )}
-
-      {/* Senast publicerade */}
-      <Section
-        id="senaste"
-        title="Nya annonser"
-        moreHref="/lediga-objekt"
-        moreLabel="Fler bostäder och lokaler"
-        listings={latest}
-        favoriteIds={data.favoriteIds}
-      />
+      <Suspense fallback={<div role="status" className="mx-auto min-h-40 max-w-7xl px-4 py-10 text-stone-600">Hämtar annonser …</div>}>
+        <HomeListings />
+      </Suspense>
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><h2 className="text-2xl font-bold">Här finns våra fastigheter</h2><div className="mt-5 grid gap-4 sm:grid-cols-3">{["Vadstena", "Skänninge", "Boxholm"].map(city => <Link key={city} className="card p-5 font-semibold text-brand-800 hover:underline" href={"/lediga-bostader?city=" + encodeURIComponent(city)}>{city} →</Link>)}</div><Link className="mt-5 inline-flex min-h-11 items-center font-semibold text-brand-700 underline" href="/vara-fastigheter">Se våra fastigheter</Link></section>
       <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6"><h2 className="text-2xl font-bold">För dig som bor hos oss</h2><div className="mt-5 flex flex-wrap gap-3"><Link className="btn-secondary" href="/boenderegler">Boenderegler</Link><Link className="btn-secondary" href="/felanmalan">Felanmälan</Link><Link className="btn-secondary" href="/mina-sidor">Mina sidor</Link></div></section>

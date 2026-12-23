@@ -1,4 +1,5 @@
 import "server-only";
+import { getMyInboxUnreadCounts } from "@/lib/repositories/portal-inbox";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { sha256 } from "@/lib/crypto";
 import { normalizeSavedSearch, savedSearchReceiptId } from "@/lib/saved-search";
@@ -102,18 +103,6 @@ const INVOICE_COLUMNS = [
 
 export const UNPAID_INVOICE_STATUSES = ["SENT", "PARTIALLY_PAID", "OVERDUE", "REMINDED", "COLLECTION"];
 
-export async function listMyInvoices(personId: string, limit = 50, options?: { unpaidOnly: boolean }) {
-  const supabase = await createServerSupabaseClient();
-  let query = supabase.from("Invoice").select(INVOICE_COLUMNS).eq("personId", personId);
-  if (options?.unpaidOnly) query = query.in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true);
-  const { data, error } = await query
-    .order(options?.unpaidOnly ? "dueDate" : "invoiceDate", { ascending: Boolean(options?.unpaidOnly) })
-    .order("id", { ascending: true })
-    .limit(Math.min(100, Math.max(1, limit)));
-  if (error) fail("Fakturor", error);
-  return (data ?? []) as unknown as Record<string, any>[];
-}
-
 /** Full history is navigable independently of current tenancy and dashboard previews. */
 export async function listMyInvoiceHistoryPage(personId: string, page: number, filters?: PortalInvoiceFilters) {
   const supabase = await createServerSupabaseClient();
@@ -139,14 +128,6 @@ export async function listMyInvoiceHistoryPage(personId: string, page: number, f
     total = fallback.count;
   }
   return { items: (data ?? []) as unknown as Record<string, any>[], total: total ?? 0 };
-}
-
-export async function listMyActiveMaintenancePreview(personId: string) {
-  const client = await createServerSupabaseClient();
-  const { data, error } = await client.from("MaintenanceRequest").select("id,requestNumber,title,status,updatedAt")
-    .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)").order("updatedAt", { ascending: false }).order("id").limit(3);
-  if (error) fail("Pågående felanmälningar", error);
-  return data ?? [];
 }
 
 export async function listMyDocuments(): Promise<Record<string, any>[]> {
@@ -527,39 +508,27 @@ export async function listMyUpcomingViewings(limit = 3) {
   return (data ?? []) as Record<string, any>[];
 }
 
-export async function getMyPortalCounts(personId: string) {
+export async function getMyPortalSummary(personId: string, organizationId: string | null) {
   const supabase = await createServerSupabaseClient();
-  const [messages, favorites, searches, notifications, unpaidInvoices, activeRequests, activeApplications] = await Promise.all([
-    supabase
-      .from("Message")
-      .select("id", { count: "exact", head: true })
-      .eq("recipientPersonId", personId)
-      .is("readAt", null),
-    supabase
-      .from("Favorite")
-      .select("id", { count: "exact", head: true })
-      .eq("personId", personId),
-    supabase
-      .from("SavedSearch")
-      .select("id", { count: "exact", head: true })
-      .eq("personId", personId),
-    supabase
-      .from("Notification")
-      .select("id,title,body,createdAt", { count: "exact" })
-      .eq("personId", personId)
-      .is("readAt", null)
-      .order("createdAt", { ascending: false })
-      .limit(5),
-    supabase.from("Invoice").select("id", { count: "exact", head: true })
-      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true),
-    supabase.from("MaintenanceRequest").select("id", { count: "exact", head: true })
-      .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)"),
+  const [unread, favorites, searches, notifications, unpaidInvoices, activeRequests, activeApplications] = await Promise.all([
+    getMyInboxUnreadCounts(),
+    supabase.from("Favorite").select("id", { count: "exact", head: true }).eq("personId", personId),
+    supabase.from("SavedSearch").select("id", { count: "exact", head: true }).eq("personId", personId),
+    organizationId ? supabase.from("Notification").select("id,title,body")
+      .eq("organizationId", organizationId).eq("personId", personId).is("readAt", null)
+      .order("createdAt", { ascending: false }).order("id").limit(5) : { data: [], error: null },
+    supabase.from("Invoice")
+      .select("id,invoiceNumber,dueDate,currency,totalAmount,paidAmount", { count: "exact" })
+      .eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES).eq("hasOpenDebit", true)
+      .order("dueDate").order("id").limit(5),
+    supabase.from("MaintenanceRequest").select("id,requestNumber,title,status", { count: "exact" })
+      .eq("personId", personId).not("status", "in", "(CLOSED,REJECTED)")
+      .order("updatedAt", { ascending: false }).order("id").limit(3),
     supabase.rpc("current_person_active_application_count"),
   ]);
   if (unpaidInvoices.error) fail("Obetalda fakturor", unpaidInvoices.error);
   if (activeRequests.error) fail("Aktiva felanmälningar", activeRequests.error);
   if (activeApplications.error) fail("Pågående ansökningar", activeApplications.error);
-  if (messages.error) fail("Olästa meddelanden", messages.error);
   if (favorites.error) fail("Favoritantal", favorites.error);
   if (searches.error) fail("Bevakningsantal", searches.error);
   if (notifications.error) fail("Portalnotiser", notifications.error);
@@ -567,8 +536,10 @@ export async function getMyPortalCounts(personId: string) {
     unpaidInvoiceCount: unpaidInvoices.count ?? 0,
     activeRequestCount: activeRequests.count ?? 0,
     activeApplicationCount: Number(activeApplications.data ?? 0),
-    unreadMessages: messages.count ?? 0,
-    unreadNotifications: notifications.count ?? 0,
+    unpaidInvoices: unpaidInvoices.data ?? [],
+    activeRequests: activeRequests.data ?? [],
+    unreadMessages: unread.messages,
+    unreadNotifications: unread.notifications,
     favoritesCount: favorites.count ?? 0,
     savedSearchesCount: searches.count ?? 0,
     notifications: notifications.data ?? [],

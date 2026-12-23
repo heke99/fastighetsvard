@@ -26,16 +26,26 @@ async function download(photo) {
     }
   }
 }
+let mobileBytes = (await readFile("src/app/icon.png")).length;
 for (const photo of photos) {
   const bytes = await download(photo);
-  for (const width of [800, 1600]) {
+  for (const width of [480, 800, 1600]) {
     const filename = resolve(root, photo.key + "-" + width + ".webp");
-    const result = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate().resize({width, withoutEnlargement:true}).webp({quality:82,effort:5}).toBuffer();
+    // Mobile tiles are about 195 × 343 CSS pixels on a 390px phone.
+    const mobile = width === 480;
+    const result = await sharp(bytes, { limitInputPixels: 40_000_000 }).rotate()
+      .resize({ width, height: mobile ? 720 : undefined, fit: "cover", withoutEnlargement: true })
+      .webp({ quality: mobile ? 76 : 82, effort: 5 }).toBuffer();
     const metadata = await sharp(result).metadata();
     if (metadata.format !== "webp" || !metadata.width || metadata.width > width || result.length > 900000) throw Error("invalid optimized image: " + photo.key);
+    if (mobile) {
+      if (metadata.width !== 480 || metadata.height !== 720) throw Error("invalid mobile image: " + photo.key);
+      mobileBytes += result.length;
+    }
     await writeFile(filename + ".tmp", result);
     await rename(filename + ".tmp", filename);
     console.log(photo.key + " " + metadata.width + "x" + metadata.height + " " + result.length + " bytes");
   }
 }
-await writeFile(resolve(root,"credits.json"),JSON.stringify(photos.map(photo=>({...photo,source:"https://commons.wikimedia.org/wiki/File:"+encodeURIComponent(photo.file),licenseUrl:"https://creativecommons.org/licenses/"+photo.licensePath+"/",modifications:"Scaled and encoded as WebP; display crop."})),null,2)+"\n");
+await writeFile(resolve(root,"credits.json"),JSON.stringify(photos.map(photo=>({...photo,source:"https://commons.wikimedia.org/wiki/File:"+encodeURIComponent(photo.file),licenseUrl:"https://creativecommons.org/licenses/"+photo.licensePath+"/",modifications:"Scaled and encoded as WebP; center crop for mobile and display crop."})),null,2)+"\n");
+if (mobileBytes > 250_000) throw Error("Mobile homepage images and icon exceed 250 kB: " + mobileBytes);

@@ -109,8 +109,10 @@ it("FAD-121: a lost save response permits a safe canonical retry",async()=>{
 it("FAD-125: both unpaid preview and exact count include the shared collection state",()=>{
   const records=source("src/lib/repositories/portal-records.ts");
   expect(records).toMatch(/UNPAID_INVOICE_STATUSES\s*=\s*\[[^\]]*"COLLECTION"/);
-  expect(records).toContain('if (options?.unpaidOnly) query = query.in("status", UNPAID_INVOICE_STATUSES)');
-  expect(records).toContain('.eq("personId", personId).in("status", UNPAID_INVOICE_STATUSES)');
+  const summary=records.slice(records.indexOf("export async function getMyPortalSummary("));
+  expect(summary).toMatch(/from\("Invoice"\)\s*\.select\("[^"]+", \{ count: "exact" \}\)\s*\.eq\("personId", personId\)\.in\("status", UNPAID_INVOICE_STATUSES\)\.eq\("hasOpenDebit", true\)/);
+  expect(summary).toContain("unpaidInvoices: unpaidInvoices.data");
+  expect(summary).toContain("unpaidInvoiceCount: unpaidInvoices.count");
 });
 it("FAD-127: same-address properties keep independent accessible detail links",async()=>{
   mocks.properties.mockResolvedValue([{id:"a",name:"Eken",address:"Testvägen",city:"Motala",unitCount:0},{id:"b",name:"Linden",address:"Testvägen",city:"Motala",unitCount:0}]);
