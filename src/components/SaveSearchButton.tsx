@@ -7,7 +7,7 @@ import { normalizeSavedSearch, validSearchRange, savedSearchReceiptId } from "@/
 
 import { useChangedFilters, ApplyFilters } from "./GuestSaveSearchLink";
 
-export function SaveSearchButton({ criteria, initiallySaved = false }: { criteria: Record<string, string>; initiallySaved?: boolean }) {
+export function SaveSearchButton({ criteria, initiallySaved = false, scope }: { criteria: Record<string, string>; initiallySaved?: boolean; scope: string }) {
   const changed = useChangedFilters(criteria);
   const router = useRouter();
   const [saved, setSaved] = useOptimistic(initiallySaved);
@@ -15,14 +15,39 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestInFlight = useRef(false);
+  const statusRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    function refreshSavedStatus() {
-      if (document.visibilityState === "visible") router.refresh();
+    async function refreshSavedStatus() {
+      if (document.visibilityState !== "visible" || requestInFlight.current || refreshing || statusRequest.current) return;
+      const request = new AbortController();
+      statusRequest.current = request;
+      try {
+        const response = await fetch("/api/auth/saved-searches/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ criteria }),
+          signal: request.signal,
+        });
+        const status = await response.json().catch(() => null);
+        if (request.signal.aborted) return;
+        // Only re-render the server page if its saved state or session changed.
+        if (response.status === 401 || (response.ok && typeof status?.saved === "boolean" && (status.saved !== saved || status.scope !== scope))) {
+          startTransition(() => router.refresh());
+        }
+      } catch {
+        // Preserve the last confirmed state while offline. Retry on the next visit.
+      } finally {
+        if (statusRequest.current === request) statusRequest.current = null;
+      }
     }
     document.addEventListener("visibilitychange", refreshSavedStatus);
-    return () => document.removeEventListener("visibilitychange", refreshSavedStatus);
-  }, [router]);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshSavedStatus);
+      statusRequest.current?.abort();
+      statusRequest.current = null;
+    };
+  }, [router, criteria, saved, refreshing, scope]);
 
   async function save() {
     if (requestInFlight.current || saved || refreshing) return;
@@ -39,6 +64,7 @@ export function SaveSearchButton({ criteria, initiallySaved = false }: { criteri
         return;
       }
     }
+    statusRequest.current?.abort();
     requestInFlight.current = true;
     setPending(true);
     setError(null);

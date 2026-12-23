@@ -34,7 +34,7 @@ function mockRows(relatedRows: Record<string, ({ id: string } & Record<string, u
     };
     return query;
   });
-  vi.mocked(createAdminClient).mockReturnValue({ from } as unknown as ReturnType<typeof createAdminClient>);
+  vi.mocked(createAdminClient).mockReturnValue({ from, rpc: vi.fn().mockResolvedValue({ data: null, error: { code: "PGRST202" } }) } as unknown as ReturnType<typeof createAdminClient>);
   return from;
 }
 

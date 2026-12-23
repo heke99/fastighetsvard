@@ -1,5 +1,7 @@
 # Current state — 2026-12-01
 
+Prestanda för sökning, startsida, admin och Mina sidor följs i [leveransanteckningen](performance-20261223.md).
+
 Local follow-up (2026-12-20) — see [flow remediation](flow-remediation-20261220.md) for branch-only changes, release limitations and next work.
 
 The admin filter and contractor calendar follow-up is tracked in

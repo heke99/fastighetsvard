@@ -26,13 +26,14 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const page = parseAdminPage(params.sida,size);
   const labels = { RUNNING: "Pågående inklusive pausade", PAUSED: "Pausade", COMPLETED: "Slutförda", COMPLETED_WITH_ERRORS: "Slutförda med fel", FAILED: "Avbrutna" };
   const status = params.status && Object.hasOwn(labels,params.status) ? params.status : "";
-  const {items: recentJobs, total} = await listAdminImportJobs(user.organizationId,"tenants",status,(page-1)*size,size);
-  let selectedJob;
-  let jobReadFailed = false;
-  if (selectedId) {
-    try { selectedJob = await tenantImportJobCommand({ organizationId: user.organizationId, actorUserId: user.id, command: "read", jobId: selectedId }); }
-    catch { jobReadFailed = true; }
-  }
+  const [{ items: recentJobs, total }, { selectedJob, jobReadFailed }] = await Promise.all([
+    listAdminImportJobs(user.organizationId, "tenants", status, (page - 1) * size, size),
+    selectedId
+      ? tenantImportJobCommand({ organizationId: user.organizationId, actorUserId: user.id, command: "read", jobId: selectedId })
+          .then(selectedJob => ({ selectedJob, jobReadFailed: false }))
+          .catch(() => ({ selectedJob: undefined, jobReadFailed: true }))
+      : { selectedJob: undefined, jobReadFailed: false },
+  ]);
 
   return (
     <div className="max-w-4xl space-y-6">

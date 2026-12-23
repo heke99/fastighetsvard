@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatSek } from "@/components/ListingCard";
 import { ContractStatusBadge } from "@/components/StatusBadges";
 import { contractDateLabel, contractPeriodNotice } from "@/lib/contract-presentation";
-import { getCurrentSigningSource } from "@/lib/repositories/contract-signing-source";
+import { getMySigningStatuses } from "@/lib/repositories/portal-signing-status";
 import { listMyContracts } from "@/lib/repositories/portal-records";
 
 export const metadata = { title: "Mina avtal" };
@@ -15,10 +15,9 @@ export default async function MyContractsPage() {
 
   const contracts = await listMyContracts();
   const signingStatuses = new Set(["SENT_FOR_SIGNING", "PARTIALLY_SIGNED", "SIGNED", "ACTIVE", "RESCINDED", "TERMINATED", "ENDED", "ARCHIVED"]);
-  const signingSources = new Map(await Promise.all(
-    contracts.filter((contract) => signingStatuses.has(contract.status))
-      .map(async (contract) => [contract.id, await getCurrentSigningSource(contract.id)] as const),
-  ));
+  const signingSources = await getMySigningStatuses(
+    contracts.filter(contract => signingStatuses.has(contract.status)).map(contract => contract.id),
+  );
 
   return (
     <div className="space-y-6">

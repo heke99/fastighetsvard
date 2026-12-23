@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ from: vi.fn(), user: vi.fn() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), user: vi.fn(), rpc: vi.fn(), sessionFrom: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks.from }) }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: () => ({ from: mocks.sessionFrom }) }));
 import { getAdminDashboardMetrics, listAdminInvoices } from "@/lib/repositories/admin-records";
 import { listingPropertyChoices } from "@/lib/repositories/listing-property-choices";
 
 const queries: Array<{ table: string; query: Record<string, any> }> = [];
 beforeEach(() => {
   vi.clearAllMocks(); queries.length = 0;
+  // Retain full coverage of per-table filters when the migration is absent.
+  mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
   mocks.from.mockImplementation((table: string) => {
     const query: Record<string, any> = {};
     for (const method of ["select", "lt", "is", "eq", "neq", "in", "not", "gte", "lte", "or", "order", "range"]) query[method] = vi.fn(() => query);
@@ -33,6 +36,44 @@ describe("visible listing property filters", () => {
   });
 });
 describe("role-relevant dashboard data", () => {
+  it("retains all 19 legacy reads only when the RPC is missing, without doubling the session count", async () => {
+    mocks.user.mockResolvedValue({ id: "staff", organizationId: "org-a", permissions: ["*"] });
+    mocks.sessionFrom.mockImplementation(mocks.from);
+    const { paidAmount, ...counts } = await getAdminDashboardMetrics("org-a");
+    expect(paidAmount).toBe(0);
+    expect(Object.values(counts)).toEqual(Array(19).fill(7));
+    expect(queries).toHaveLength(19);
+    expect(mocks.sessionFrom).toHaveBeenCalledTimes(1);
+  });
+  it("uses only one service call plus the session-scoped opening count for all 19 metrics", async () => {
+    mocks.user.mockResolvedValue({ id: "staff", organizationId: "org-a", permissions: ["*"] });
+    const data = {
+      totalUnits: 11, rentedUnits: 2, upcomingUnits: 3, forSaleUnits: 4, publishedListings: 5, activeApplications: 6,
+      contractsAwaitingSignature: 7, upcomingMoveIns: 8, startedMoveIns: 9, missedMoveIns: 10, unbookedMoveIns: 11,
+      overdueInvoices: 12, activeMaintenanceRequests: 13, urgentWorkOrders: 14, upcomingMoveOuts: 15,
+      failedWebhooks: 16, pendingReviewItems: 17, failedSyncJobs: 18,
+    };
+    mocks.rpc.mockResolvedValue({ data: { ...data, availableUnits: 999 }, error: null });
+    mocks.sessionFrom.mockImplementation(mocks.from);
+    expect(await getAdminDashboardMetrics("org-a")).toEqual({ ...data, availableUnits: 7, paidAmount: 0 });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_overview_counts", {
+      p_organization_id: "org-a", p_actor_user_id: "staff", p_now: expect.any(String),
+    });
+    expect(mocks.sessionFrom).toHaveBeenCalledWith("admin_units_open_for_application");
+    expect(queries.map(item => item.table)).toEqual(["admin_units_open_for_application"]);
+  });
+  it("only exposes permitted counts and never retries database errors or malformed aggregates", async () => {
+    mocks.user.mockResolvedValue({ id: "staff", organizationId: "org-a", permissions: ["maintenance:*"] });
+    mocks.rpc.mockResolvedValueOnce({ data: { activeMaintenanceRequests: 4, overdueInvoices: 5 }, error: null });
+    expect(await getAdminDashboardMetrics("org-a")).toMatchObject({ activeMaintenanceRequests: 4, overdueInvoices: 0 });
+    for (const response of [{ error: { code: "42501" } }, { error: { code: "57014" } }, { data: {} }]) {
+      mocks.rpc.mockResolvedValueOnce(response);
+      await expect(getAdminDashboardMetrics("org-a")).rejects.toThrow("Dashboardmått");
+    }
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.sessionFrom).not.toHaveBeenCalled();
+  });
   it("K95 uses separate organization-scoped counts for dates and missing bookings", async () => {
     mocks.user.mockResolvedValue({ organizationId: "org-a", permissions: ["contracts:read"] });
     const metrics = await getAdminDashboardMetrics("org-a");
@@ -55,6 +96,7 @@ describe("role-relevant dashboard data", () => {
     mocks.user.mockResolvedValue({ organizationId: "org-a", permissions: [], propertyPermissions: [{ propertyId: "a", permissions: ["listings:read"] }] });
     const metrics = await getAdminDashboardMetrics("org-a");
     expect(Object.values(metrics).every(value => value === 0)).toBe(true);
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
   });
   it("counts and pages the same overdue invoice view while retaining source-status filters", async () => {

@@ -84,6 +84,23 @@ BEGIN
     OR jsonb_array_length(public.current_contract_signing_source(contract_id)->'assets') IS DISTINCT FROM 2 THEN
     RAISE EXCEPTION 'wrong_current_version';
   END IF;
+  SET LOCAL ROLE authenticated;
+  IF (SELECT jsonb_agg(to_jsonb(row_status))
+      FROM public.current_contract_signing_statuses(ARRAY[contract_id, contract_id, org || '-missing']) row_status)
+      IS DISTINCT FROM jsonb_build_array(jsonb_build_object('contractId', contract_id, 'canSign', true)) THEN
+    RAISE EXCEPTION 'unexpected_portal_signing_status';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', approver::text, true);
+  IF EXISTS (SELECT FROM public.current_contract_signing_statuses(ARRAY[contract_id])) THEN
+    RAISE EXCEPTION 'non_party_saw_contract_signing_status';
+  END IF;
+  BEGIN
+    PERFORM public.current_contract_signing_statuses(array_fill(contract_id, ARRAY[101]));
+    RAISE EXCEPTION 'unbounded_portal_signing_lookup';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub', verifier::text, true);
+  RESET ROLE;
   BEGIN
     PERFORM public.verify_contract_source_signing_challenge(challenge->>'challengeId', contract_id, source->>'documentHash', 'code');
     RAISE EXCEPTION 'old_version_could_be_signed';

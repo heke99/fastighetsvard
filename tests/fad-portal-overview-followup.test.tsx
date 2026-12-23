@@ -1,3 +1,4 @@
+import { renderPortal } from "./render-portal";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,13 +14,17 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => ({ personId: "person", person: { firstName: "Test" } }) }));
 vi.mock("@/lib/repositories/public-catalog", () => ({ getCurrentActiveTenancy: async () => null }));
-vi.mock("@/lib/repositories/contract-signing-source", () => ({ getCurrentSigningSource: mocks.source }));
+vi.mock("@/lib/supabase/server", () => ({ createServerSupabaseClient: async () => ({ rpc: mocks.source }) }));
 vi.mock("@/lib/repositories/portal-records", () => ({
-  listMyContracts: mocks.contracts, listMyInvoices: mocks.invoices,
+  listMyContracts: mocks.contracts,
   listMyApplications: async () => [], listMyUpcomingViewings: async () => [],
-  listMyActiveMaintenancePreview: mocks.requests, getMyPortalCounts: mocks.counts,
+  getMyPortalSummary: async () => ({
+    ...await mocks.counts(),
+    unpaidInvoices: await mocks.invoices(),
+    activeRequests: await mocks.requests(),
+  }),
 }));
-vi.mock("@/lib/repositories/portal-inbox", () => ({ listMyInboxPage: async () => ({ items: [], total: 0 }) }));
+vi.mock("@/lib/repositories/portal-inbox", () => ({ getMyInboxUnreadCounts: async () => ({ messages: 0, notifications: 0 }), listMyInboxPage: async () => ({ items: [], total: 0 }) }));
 vi.mock("@/lib/branding", () => ({ getBranding: () => ({ supportEmail: "support@example.test" }) }));
 vi.mock("@/components/EmergencyContact", () => ({ EmergencyContact: () => null }));
 vi.mock("@/components/ListingCard", () => ({ formatSek: (n: number) => String(n) }));
@@ -40,7 +45,7 @@ describe("portal historical and signing actions", () => {
     mocks.invoices.mockResolvedValue([{ id: "last", invoiceNumber: "I-1", totalAmount: 1200, paidAmount: 200, currency: "SEK", dueDate: "2026-12-01" }]);
     mocks.requests.mockResolvedValue([{id:"old-request",requestNumber:"F-1",title:"Tidigare ärende",status:"IN_PROGRESS"}]);
     mocks.counts.mockResolvedValue({ unpaidInvoiceCount: 1, activeRequestCount: 1, activeApplicationCount: 0, unreadMessages: 0, notifications: [], favoritesCount: 0, savedSearchesCount: 0 });
-    const html = renderToStaticMarkup(await PortalOverviewPage());
+    const html = await renderPortal(await PortalOverviewPage());
     expect(html).toContain("Obetald faktura");
     expect(html).toContain('href="/mina-sidor/fakturor/last"');
     expect(html).toContain("Pågående felanmälningar");
@@ -53,8 +58,15 @@ describe("portal historical and signing actions", () => {
       id, contractNumber:id, status:"SENT_FOR_SIGNING", unit:{address:"Testvägen"}, rent:1000, startDate:"2026-12-01",
       parties:[{personId:"person",signedAt:null,requiredSignature:true}]
     })));
-    mocks.source.mockImplementation(async (id:string)=>id==="ready"?{canSign:true}:id==="unavailable"?{canSign:false}:null);
+    mocks.source.mockResolvedValue({ data: [
+      { contractId: "unavailable", canSign: false }, { contractId: "ready", canSign: true },
+    ], error: null });
     const html = renderToStaticMarkup(await MyContractsPage());
+    expect(mocks.source).toHaveBeenCalledExactlyOnceWith("current_contract_signing_statuses", {
+      p_contract_ids: ["ready", "unavailable", "missing"],
+    });
+    expect(html).toContain('href="/mina-sidor/avtal/unavailable#signera"');
+    expect(html).not.toContain('href="/mina-sidor/avtal/missing#signera"');
     expect(html).toMatch(/href="\/mina-sidor\/avtal\/ready#signera"[^>]*>Signera<\/a>/);
     expect(html).not.toMatch(/href="\/mina-sidor\/avtal\/(missing|unavailable)#signera"[^>]*>Signera<\/a>/);
     expect(html).toContain("Vi väntar på att uthyraren ska lägga till avtalsdokumentet.");
@@ -62,6 +74,6 @@ describe("portal historical and signing actions", () => {
   });
 });
 
-it("FAD-173: overview loads one contract catalog and looks up signing source only for an unsigned required party",async()=>{mocks.contracts.mockResolvedValue([{id:"signed",status:"PARTIALLY_SIGNED",parties:[{personId:"person",signedAt:"2026-11-30T12:00:00Z",requiredSignature:true}]},{id:"pending",status:"SENT_FOR_SIGNING",contractNumber:"TEST",unit:{address:"Testvägen",city:"Motala"},parties:[{personId:"person",signedAt:null,requiredSignature:true}]}]);mocks.source.mockResolvedValue({canSign:true});const html=renderToStaticMarkup(await PortalOverviewPage());expect(mocks.contracts).toHaveBeenCalledOnce();expect(mocks.contracts).toHaveBeenCalledWith({statuses:["ACTIVE","SENT_FOR_SIGNING","PARTIALLY_SIGNED"]});expect(mocks.source).toHaveBeenCalledExactlyOnceWith("pending");expect(html).toContain("Avtal att signera");});
+it("FAD-173: overview loads one contract catalog and looks up signing source only for an unsigned required party",async()=>{mocks.contracts.mockResolvedValue([{id:"signed",status:"PARTIALLY_SIGNED",parties:[{personId:"person",signedAt:"2026-11-30T12:00:00Z",requiredSignature:true}]},{id:"pending",status:"SENT_FOR_SIGNING",contractNumber:"TEST",unit:{address:"Testvägen",city:"Motala"},parties:[{personId:"person",signedAt:null,requiredSignature:true}]}]);mocks.source.mockResolvedValue({data:[{contractId:"pending",canSign:true}],error:null});const html=await renderPortal(await PortalOverviewPage());expect(mocks.contracts).toHaveBeenCalledOnce();expect(mocks.contracts).toHaveBeenCalledWith({statuses:["ACTIVE","SENT_FOR_SIGNING","PARTIALLY_SIGNED"]});expect(mocks.source).toHaveBeenCalledExactlyOnceWith("current_contract_signing_statuses",{p_contract_ids:["pending"]});expect(html).toContain("Avtal att signera");});
 
-it("FAD-124: the preview distinguishes bounded rows from exact totals",async()=>{mocks.invoices.mockResolvedValue([{id:"first",invoiceNumber:"I-1",totalAmount:1200,paidAmount:200,currency:"SEK",dueDate:"2026-12-01"}]);mocks.requests.mockResolvedValue([{id:"request",requestNumber:"F-1",title:"Test",status:"IN_PROGRESS"}]);mocks.counts.mockResolvedValue({unpaidInvoiceCount:7,activeRequestCount:8,activeApplicationCount:9,unreadMessages:0,notifications:[],favoritesCount:0,savedSearchesCount:0});const html=renderToStaticMarkup(await PortalOverviewPage());expect(html).toContain("Visar 1 av 7 obetalda fakturor");expect(html).toContain("Visar 1 av 8 aktiva ärenden");expect(html).toContain("9 st");});
+it("FAD-124: the preview distinguishes bounded rows from exact totals",async()=>{mocks.invoices.mockResolvedValue([{id:"first",invoiceNumber:"I-1",totalAmount:1200,paidAmount:200,currency:"SEK",dueDate:"2026-12-01"}]);mocks.requests.mockResolvedValue([{id:"request",requestNumber:"F-1",title:"Test",status:"IN_PROGRESS"}]);mocks.counts.mockResolvedValue({unpaidInvoiceCount:7,activeRequestCount:8,activeApplicationCount:9,unreadMessages:0,notifications:[],favoritesCount:0,savedSearchesCount:0});const html=await renderPortal(await PortalOverviewPage());expect(html).toContain("Visar 1 av 7 obetalda fakturor");expect(html).toContain("Visar 1 av 8 aktiva ärenden");expect(html).toContain("9 st");});

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), search: vi.fn(), cities: vi.fn(), favorites: vi.fn(), saved: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.user }));
 vi.mock("@/lib/services/listings", () => ({ searchListings: mocks.search }));
 vi.mock("@/lib/repositories/public-catalog", () => ({ listPublishedCities: mocks.cities, listFavoriteListingIds: mocks.favorites }));
@@ -84,3 +85,20 @@ it("FAD-164: mixed featured catalog passes the same filter to the search, remova
 
 it("FAD-026: guest can save a filtered search after login whether results exist or not",async()=>{for(const total of [0,1]){mocks.search.mockResolvedValue({items:total?[{id:"listing",title:"Test"}]:[],total,page:1,perPage:12,totalPages:total});const html=renderToStaticMarkup(await ListingSearchPage({...defaults,searchParams:{q:"centrum",balcony:"1"}}));expect(html).toContain("Logga in för att spara sökningen");expect(html).toContain("next=%2Flediga-bostader%3Fq%3Dcentrum%26balcony%3D1");expect(html.match(/Logga in för att spara sökningen/g)).toHaveLength(1);}});
 it("FAD-037: commercial search omits residential flags and uses commercial area labels",async()=>{const html=renderToStaticMarkup(await ListingSearchPage({...defaults,category:"COMMERCIAL",basePath:"/lokaler",searchParams:{student:"1",senior:"1",rooms:"3"}}));for(const key of ["student","senior","rooms","balcony"])expect(html).not.toContain('name="'+key+'"');expect(html).toContain("Minsta lokalarea");expect(html).toContain("Lokalarea, störst först");});
+
+it("starts public reads without waiting for identity and limits personal reads to the authenticated user", async () => {
+  let resolveUser!: (value: unknown) => void;
+  mocks.user.mockReturnValueOnce(new Promise(resolve => { resolveUser = resolve; }));
+  const page = ListingSearchPage({ ...defaults, searchParams: { q: "Vadstena", page: "3" } });
+  expect(mocks.search).toHaveBeenCalledOnce();
+  expect(mocks.cities).toHaveBeenCalledOnce();
+  expect(mocks.favorites).not.toHaveBeenCalled();
+  expect(mocks.saved).not.toHaveBeenCalled();
+  resolveUser({ personId: "person", organizationId: "org" });
+  const html = renderToStaticMarkup(await page);
+  expect(mocks.favorites).toHaveBeenCalledWith("person");
+  expect(mocks.saved).toHaveBeenCalledWith("org", "person", { basePath: defaults.basePath, q: "Vadstena" });
+  expect(html).toMatch(/id="listing-results"[^>]+aria-busy="false"/);
+  expect(html).toMatch(/id="listing-filters"[^>]+action="\/lediga-bostader"[^>]+method="get"/);
+  expect(html).toContain('href="/lediga-bostader"');
+});

@@ -19,7 +19,7 @@
     "test:rls": "psql \"${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}\" -v ON_ERROR_STOP=1 -f supabase/tests/verify_rls.sql -f supabase/tests/verify_function_grants.sql -f supabase/tests/verify_coapplicant_invites.sql",
     "test:grants": "psql \"${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}\" -v ON_ERROR_STOP=1 -f supabase/tests/verify_grants_and_guards.sql",
     "test:concurrency": "node scripts/verify-concurrency-primitives.mjs",
-    "test:e2e": "node scripts/e2e-smoke.mjs",
+    "test:e2e": "node scripts/e2e-smoke.mjs && node scripts/e2e-search-performance.mjs",
     "supabase:link": "supabase link",
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",

@@ -1,8 +1,8 @@
-import { QueryForm } from "@/components/QueryForm";
-import Link from "next/link";
+import { ListingForm, ListingLink, ListingNavigation, ListingResults } from "./ListingNavigation";
 import { searchListings, type ListingSearchParams } from "@/lib/services/listings";
 import { ListingCard, type ListingWithUnit } from "@/components/ListingCard";
 import { getCurrentUser } from "@/lib/auth";
+import { sha256 } from "@/lib/crypto";
 import {
   listFavoriteListingIds,
   listPublishedCities,
@@ -50,7 +50,6 @@ export async function ListingSearchPage({
   basePath,
   searchParams,
 }: SearchPageProps) {
-  const user = await getCurrentUser();
   const moveInValue = str(searchParams.moveIn);
   const moveInBefore = endOfDate(moveInValue);
   const isCommercial = category === "COMMERCIAL";
@@ -93,18 +92,20 @@ export async function ListingSearchPage({
     page: typeof searchParams.page === "string" && /^[1-9]\d{0,5}$/.test(searchParams.page) ? Number(searchParams.page) : 1,
   };
 
-  const [result, cities, favorites, initiallySaved] = await Promise.all([
+  const [result, cities, { user, favoriteIds, initiallySaved }] = await Promise.all([
     searchListings(params),
     listPublishedCities(category),
-    user?.personId
-      ? listFavoriteListingIds(user.personId)
-      : Promise.resolve(new Set<string>()),
-    user?.personId && user.organizationId ? hasMySavedSearch(user.organizationId,user.personId,criteria) : Promise.resolve(false),
+    getCurrentUser().then(async (user) => {
+      const [favoriteIds, initiallySaved] = await Promise.all([
+        user?.personId ? listFavoriteListingIds(user.personId) : new Set<string>(),
+        user?.personId && user.organizationId ? hasMySavedSearch(user.organizationId, user.personId, criteria) : false,
+      ]);
+      return { user, favoriteIds, initiallySaved };
+    }),
   ]);
   const cityOptions = params.city
     ? cities.filter(city => city.toLocaleLowerCase("sv-SE") !== params.city!.toLocaleLowerCase("sv-SE"))
     : cities;
-  const favoriteIds = favorites;
   const isSale = category === "SALE";
   const pageNumbers = [...new Set([1, result.page - 1, result.page, result.page + 1, result.totalPages])]
     .filter((page) => page >= 1 && page <= result.totalPages)
@@ -149,10 +150,10 @@ export async function ListingSearchPage({
         <p className="mt-1 text-stone-500">{description}</p>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <ListingNavigation>
         {/* Filter */}
         <aside aria-label="Filtrera sökresultat">
-          <QueryForm key={`filters-${searchHref}`} id="listing-filters" action={basePath} className="card space-y-4 p-4">
+          <ListingForm key={`filters-${searchHref}-${result.page}`} action={basePath}>
             <input type="hidden" name="sort" value={params.sort} />
             <div>
               <label htmlFor="q" className="label">Sök på ort, område eller adress</label>
@@ -254,29 +255,30 @@ export async function ListingSearchPage({
               <p id="moveIn-error" role="status" className="form-error">Datumet i söklänken är inte giltigt. Välj ett nytt datum om du vill söka efter tillträde.</p>
             )}
             {invalidRange && <p role="status" className="form-error">{Number(criteria.rentMin ?? criteria.priceMin) > Number(criteria.rentMax ?? criteria.priceMax) ? "Det lägsta beloppet är högre än det högsta." : "Ange högst två decimaler."} Ändra beloppen för att fortsätta söka.</p>}
-            <div className="flex gap-2">
-              <button type="submit" className="btn-primary flex-1">Filtrera</button>
-              <a href={basePath} className="btn-secondary">Rensa</a>
-            </div>
-          </QueryForm>
+          </ListingForm>
           {user?.personId ? (
-            <SaveSearchButton key={searchHref} criteria={criteria} initiallySaved={initiallySaved} />
+            <SaveSearchButton
+              key={searchHref}
+              criteria={criteria}
+              initiallySaved={initiallySaved}
+              scope={sha256(JSON.stringify([user.organizationId, user.personId, criteria]))}
+            />
           ) : <GuestSaveSearchLink key={searchHref} criteria={criteria} searchHref={searchHref} />}
         </aside>
 
         {/* Resultat */}
-        <section aria-label="Sökresultat" className="min-w-0">
+        <ListingResults>
           {hasFilters && <div className="mb-4"><h2 className="sr-only">Valda sökfilter</h2><ul aria-label="Valda sökfilter" className="flex flex-wrap gap-2">{activeFilters.map(([key, value]) => {
             const remaining = { ...criteria };
             delete remaining[key];
             const label = describeSavedSearchFilter(key, value);
-            return <li key={key} className="max-w-full"><a href={savedSearchHref(remaining)} aria-label={`Ta bort filter: ${label}`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900 hover:bg-brand-100"><span className="break-words [overflow-wrap:anywhere]">{label}</span><span aria-hidden="true" className="shrink-0">×</span></a></li>;
+            return <li key={key} className="max-w-full"><ListingLink href={savedSearchHref(remaining)} aria-label={`Ta bort filter: ${label}`} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900 hover:bg-brand-100"><span className="break-words [overflow-wrap:anywhere]">{label}</span><span aria-hidden="true" className="shrink-0">×</span></ListingLink></li>;
           })}</ul></div>}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             {result.total > 0 && (
               <p className="text-sm text-stone-600" role="status">{result.total} objekt hittades.</p>
             )}
-            <QueryForm key={searchHref} action={basePath} className="flex max-w-full flex-wrap items-center gap-2">
+            <ListingForm key={`sort-${searchHref}-${result.page}`} action={basePath} sort>
               {Object.entries(criteria)
                 .filter(([k]) => k !== "basePath" && k !== "sort")
                 .map(([k, v]) => (
@@ -304,14 +306,13 @@ export async function ListingSearchPage({
                 <option value="area_desc">{isCommercial ? "Lokalarea, störst först" : isParking || isMixedCatalog ? "Yta, störst först" : "Boyta, störst först"}</option>
                 <option value="move_in">Tillträdesdatum</option>
               </select>
-              <button type="submit" className="btn-secondary py-1.5">Sortera</button>
-            </QueryForm>
+            </ListingForm>
           </div>
 
           {result.total > 0 && result.page > result.totalPages ? (
             <div className="card space-y-3 p-6">
               <p role="status">Den här resultatsidan finns inte längre.</p>
-              <Link href={searchHref} className="btn-secondary">Till första resultatsidan</Link>
+              <ListingLink href={searchHref} className="btn-secondary">Till första resultatsidan</ListingLink>
             </div>
           ) : result.items.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 p-6 text-center sm:p-12">
@@ -325,7 +326,7 @@ export async function ListingSearchPage({
                   ? "Prova att bredda sökningen eller rensa filtren."
                   : category === "RENTAL" ? "Just nu har vi inga bostäder annonserade." : "Just nu har vi inga annonser i den här kategorin."}
               </p>
-              {pageOutOfRange ? <a href={pageHref(1)} className="btn-primary">Till första resultatsidan</a> : hasFilters && <a href={basePath} className="btn-secondary">Rensa alla filter</a>}
+              {pageOutOfRange ? <ListingLink href={pageHref(1)} className="btn-primary">Till första resultatsidan</ListingLink> : hasFilters && <ListingLink href={basePath} resetFilters className="btn-secondary">Rensa alla filter</ListingLink>}
 
             </div>
           ) : (
@@ -344,12 +345,12 @@ export async function ListingSearchPage({
           {result.totalPages > 1 && (
             <nav aria-label="Sidor" className="mt-8 flex flex-wrap items-center justify-center gap-2">
               {result.page > 1 && (
-                <a href={pageHref(Math.min(result.page - 1, result.totalPages))} className="btn-secondary min-h-11">
+                <ListingLink href={pageHref(Math.min(result.page - 1, result.totalPages))} className="btn-secondary min-h-11">
                   Föregående
-                </a>
+                </ListingLink>
               )}
               {pageNumbers.map((page) => (
-                <a
+                <ListingLink
                   key={page}
                   href={pageHref(page)}
                   aria-label={`Sida ${page}`}
@@ -361,17 +362,17 @@ export async function ListingSearchPage({
                   }`}
                 >
                   {page}
-                </a>
+                </ListingLink>
               ))}
               {result.page < result.totalPages && (
-                <a href={pageHref(result.page + 1)} className="btn-secondary min-h-11">
+                <ListingLink href={pageHref(result.page + 1)} className="btn-secondary min-h-11">
                   Nästa
-                </a>
+                </ListingLink>
               )}
             </nav>
           )}
-        </section>
-      </div>
+        </ListingResults>
+      </ListingNavigation>
     </div>
   );
 }

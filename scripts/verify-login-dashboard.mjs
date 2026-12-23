@@ -50,10 +50,23 @@ check(
 const adminSource = readFileSync(resolve(root, "src/lib/repositories/admin-records.ts"), "utf8");
 check(
   "Admin-dashboard använder rollbehöriga frågor och valutor blandas inte",
-  adminSource.includes("return getAdminDashboardMetricsFallback(organizationId)") &&
+  adminSource.includes('if (error?.code === "PGRST202") return getAdminDashboardMetricsFallback(organizationId, actor, now)') &&
+    adminSource.includes('rpc("admin_overview_counts"') &&
+    adminSource.includes("actor.organizationId !== organizationId") &&
     adminSource.includes('hasPermission(actor.permissions, resource, "read")') &&
     adminSource.includes('from("admin_invoice_currency_metrics")') &&
     !adminSource.includes("sumPaidInvoiceAmount")
+);
+
+const aggregate = readFileSync(resolve(migrationDir, "20261223170000_admin_overview_counts.sql"), "utf8");
+check(
+  "Dashboardens samlade mått kräver service_role, aktiv användare och bolagsbehörighet",
+  definitions.has("admin_overview_counts") &&
+    aggregate.includes("PERFORM public.assert_service_role()") &&
+    aggregate.includes('u.id = p_actor_user_id AND u."organizationId" = p_organization_id AND u."isActive"') &&
+    aggregate.includes('ur."propertyId" IS NULL') &&
+    aggregate.includes("REVOKE ALL ON FUNCTION public.admin_overview_counts(text,text,timestamptz) FROM PUBLIC, anon, authenticated") &&
+    aggregate.includes("GRANT EXECUTE ON FUNCTION public.admin_overview_counts(text,text,timestamptz) TO service_role")
 );
 
 const routingSource = readFileSync(resolve(root, "src/lib/role-routing.ts"), "utf8");

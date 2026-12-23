@@ -10,6 +10,7 @@ const { searchListings } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/services/listings", () => ({ searchListings }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => null }));
 vi.mock("@/lib/repositories/public-catalog", () => ({
   listPublishedCities: async () => ["Vadstena"],
