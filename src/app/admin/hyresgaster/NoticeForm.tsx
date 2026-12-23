@@ -24,7 +24,7 @@ export function NoticeForm({ label, contacts, send }: { label: string; contacts:
         }}>Markera alla med aktivt avtal</button>
         {eligible.map(p => <label key={p.id} className="flex min-h-11 items-center gap-2 break-all">
           <input type="checkbox" name="recipient" value={p.id} data-contract={p.source === "contract" ? "yes" : undefined}/>
-          <span>{p.name} · {p.email} · {p.source === "billing" ? "Enbart fakturaadress" : "Aktivt avtal"}</span>
+          <span>{p.name} · {p.email} · {p.source === "billing" ? "Enbart fakturaadress" : p.source === "assigned" ? "Vald fastighet · kontakt" : "Aktivt avtal"}</span>
         </label>)}
       </fieldset>
       <label className="block">Ämne<input required maxLength={200} className="input" name="subject"/></label>
@@ -34,7 +34,7 @@ export function NoticeForm({ label, contacts, send }: { label: string; contacts:
     {draft && <div className="space-y-3 break-words">
       <h3 className="font-semibold">{String(draft.get("subject"))}</h3>
       <p className="whitespace-pre-wrap">{String(draft.get("body"))}</p>
-      <ul>{selected.map(p => <li key={p.id}>{p.name} · {p.email}{p.source === "billing" && " · Enbart fakturaadress"}</li>)}</ul>
+      <ul>{selected.map(p => <li key={p.id}>{p.name} · {p.email}{p.source === "billing" && " · Enbart fakturaadress"}{p.source === "assigned" && " · Vald fastighet"}</li>)}</ul>
       {!result && <form className="space-y-3" onSubmit={async e => {
         e.preventDefault(); if (pending) return;
         setPending(true); draft.set("operational","yes");

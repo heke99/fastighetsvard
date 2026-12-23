@@ -1,3 +1,4 @@
+import { ContactProperty } from "./ContactProperty";
 import { trialAccess } from "@/lib/services/mail-trial";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
@@ -58,6 +59,9 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
         <Link href={listHref} className="btn-secondary">Till hyresgäster och personer</Link>
         <h1 className="text-2xl font-bold text-stone-900 break-words">{person.firstName} {person.lastName}</h1>
         <div className="flex flex-wrap gap-2">{roleLabels.map(label => <span key={label} className="badge bg-brand-50 text-brand-800">{label}</span>)}{roleLabels.length === 0 && <span className="text-sm text-stone-600">Ingen personroll registrerad</span>}</div>
+        {!person.protectedIdentity && !user.supplierId && hasPermission(user.permissions,"persons","read") &&
+          hasPermission(user.permissions,"properties","read") &&
+          <ContactProperty organizationId={user.organizationId} id={id} canUpdate={canUpdate} />}
         {person.protectedIdentity && <p role="note" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"><strong>Skyddade personuppgifter.</strong> Det här personkortet är endast tillgängligt för superadmin och åtkomsten loggas. Kontaktuppgifter och intern historik ska hanteras enligt organisationens skyddsrutiner.</p>}
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div><dt className="font-semibold">E-post</dt><dd className="break-words">{person.email || "Saknas"}</dd></div>

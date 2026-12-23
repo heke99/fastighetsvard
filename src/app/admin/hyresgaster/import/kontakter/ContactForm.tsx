@@ -4,7 +4,10 @@ import { importContacts, type ContactReceipt } from "./actions";
 import { decodeImportFile, MAX_IMPORT_BYTES } from "@/lib/tenant-csv-ui";
 import { preserveControlledForm } from "@/lib/preserve-controlled-form";
 
-export function ContactForm() {
+export function ContactForm({properties=[],initial="auto"}:{
+  properties?: {id:string;name:string;address:string;city:string}[]; initial?:string;
+} = {}) {
+  const [choice,setChoice] = useState(initial);
   const [csv,setCsv] = useState("");
   const [feedback,setFeedback] = useState("");
   const [reading,setReading] = useState(false);
@@ -17,8 +20,21 @@ export function ContactForm() {
   const result = receipt.version === version.current ? receipt : undefined;
   return <form ref={preserveControlledForm} action={dispatch} className="card space-y-4 p-5">
     <h2 className="text-lg font-semibold">Importera enbart kontakter</h2>
-    <p>Inga avtal, roller, konton, inbjudningar eller mejl skapas. Använd UTF-8 och högst 2 000 datarader. Telefon är valfri.</p>
-    <code className="block break-all">Förnamn;Efternamn;E-post;Källsystem;Kundnummer;Telefon</code>
+    <p>Inga avtal, roller, konton, inbjudningar eller mejl skapas. Använd UTF-8 och högst 2 000 datarader. Telefon, adress, postnummer och ort är valfria.</p>
+    <code className="block break-all">Förnamn;Efternamn;E-post;Källsystem;Kundnummer;Telefon;Adress;Postnummer;Ort</code>
+    <a className="btn-secondary" download href="/mallar/kunder.csv">Ladda ner CSV-mall</a>
+    <p className="text-sm">Använd samma källsystem och kundnummer vid återimport. Förnamn, efternamn, unik e-post, källsystem och kundnummer krävs.</p>
+    <label className="label">Fastighet för nya kunder
+      <select className="input" name="propertyChoice" value={choice} disabled={pending || reading}
+        onChange={event => {version.current++;setChoice(event.target.value);}}>
+        <option value="auto">Automatiskt från adress</option>
+        <option value="none">Utan koppling – välj senare</option>
+        {properties.map(p => <option key={p.id} value={p.id}>{p.address}, {p.city} · {p.name}</option>)}
+      </select>
+    </label>
+    <p className="text-sm">{choice==="auto" ? "Gata, husnummer, postnummer och ort måste matcha exakt en fastighet. Övriga visas under Importerade utan koppling." :
+      choice==="none" ? "Du kan välja fastighet på personkortet senare." :
+      "Samtliga nya kunder kopplas till vald fastighet, även om fakturaadressen är en annan."}</p>
     <label className="label">Kontaktfil
       <input type="file" accept=".csv,text/csv" className="input" disabled={pending || reading} onChange={async event => {
         const file = event.target.files?.[0];

@@ -9,6 +9,8 @@ DECLARE
   v_job jsonb;
   v_first text;
   v_run integer;
+  contact_id text;
+  property_id text;
 BEGIN
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -52,6 +54,29 @@ BEGIN
   IF v_preview->'conflicts' IS DISTINCT FROM '[1,2]'::jsonb THEN RAISE EXCEPTION 'shared_mail'; END IF;
   v_preview := public.import_contacts_only(v_org,v_actor,jsonb_set(v_rows,'{0,externalCustomerId}','"other"'),NULL);
   IF v_preview->'conflicts' IS DISTINCT FROM '[1]'::jsonb THEN RAISE EXCEPTION 'email_only_match'; END IF;
+  INSERT INTO public."RolePermission" ("roleId",permission)
+    SELECT v_actor||'-role',permission FROM unnest(array['persons:read','persons:update','properties:read']) permission;
+  INSERT INTO public."Property" ("organizationId",name,address,"postalCode",city,"brandId")
+    SELECT v_org,'Home','Testgatan 1','12345','Ort',id FROM public."Brand" WHERE "organizationId"=v_org RETURNING id INTO property_id;
+  v_rows := jsonb_build_array(jsonb_build_object('firstName','Test','lastName','Kontakt','email',v_org||'auto@example.invalid',
+    'externalSystem','test','externalCustomerId','auto','address','Testgatan 1 B lgh 1102','postalCode','12345','city','Ort'));
+  v_preview := public.import_contacts_only(v_org,v_actor,v_rows,NULL);
+  v_job := public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
+  select id into strict contact_id from public.admin_property_contacts where "organizationId"=v_org and source='billing' and "propertyId"=property_id;
+  if not public.assign_contact_property(v_org,v_actor,contact_id,null,'none') then raise exception 'clear_failed'; end if;
+  if public.assign_contact_property(v_org,v_actor,contact_id,null,property_id) then raise exception 'stale_assignment'; end if;
+  perform public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
+  if not exists(select from public.admin_property_contacts where id=contact_id and "propertyId" is null and choice='none')
+    then raise exception 'lost_manual_choice'; end if;
+  if not public.assign_contact_property(v_org,v_actor,contact_id,
+    (select revision from public.admin_property_contacts where id=contact_id),property_id)
+    then raise exception 'reassign_failed'; end if;
+  v_rows := jsonb_build_array(jsonb_build_object('firstName','Test','lastName','Kontakt','email',v_org||'direct@example.invalid',
+    'externalSystem','test','externalCustomerId','direct','propertyChoice',property_id));
+  v_preview := public.import_contacts_only(v_org,v_actor,v_rows,NULL);
+  perform public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
+  if (select count(*) from public.admin_property_contacts where "propertyId"=property_id and source='assigned')<>2
+    then raise exception 'assigned_count'; end if;
 END;
 $test$;
 ROLLBACK;
