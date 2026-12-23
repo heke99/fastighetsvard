@@ -1,3 +1,4 @@
+import { customerMailHref } from "@/lib/mail-signature";
 import { CustomerMail, canMailCustomer } from "./CustomerMail";
 import { ContactProperty } from "./ContactProperty";
 import { trialAccess } from "@/lib/services/mail-trial";
@@ -72,7 +73,7 @@ export default async function AdminPersonDetailPage({ params, searchParams }: {
         </dl>
         {!person.protectedIdentity && <div className="flex flex-wrap gap-2">{person.email && trialAccess(user, "direct") && /@example\.invalid$/i.test(person.email)
           ? <Link className="btn-secondary" href={`/admin/meddelanden/prov?${personQuery}`}>Prova ett nytt mejl</Link>
-          : person.email && <a className="btn-secondary" href={`mailto:${encodeURIComponent(person.email).replace("%40","@")}`}>Öppna i mejlprogram</a>}{person.phone && <a className="btn-secondary" href={`tel:${person.phone}`}>Ring</a>}</div>}
+          : person.email && <a className="btn-secondary" href={customerMailHref(person.email)}>Öppna i mejlprogram</a>}{person.phone && <a className="btn-secondary" href={`tel:${person.phone}`}>Ring</a>}</div>}
         {!person.protectedIdentity && person.email && canMailCustomer(user) &&
           <CustomerMail key={person.email} actorId={user.id} organizationId={user.organizationId}
             id={id} name={person.firstName+" "+person.lastName} email={person.email} />}

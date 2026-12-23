@@ -86,3 +86,36 @@ it("binds a direct message to the person card even if another recipient is submi
     from:"FaddeBo <info@faddebo.se>",to:[person.email],subject:form.get("subject"),text:form.get("body"),
   }]);
 });
+
+it.each(["direct","group"])("includes the editable signature once in %s mail",async(mode)=>{
+  const form=new FormData();
+  form.set("subject","Information");
+  form.set("body","Hej!");
+  form.set("confirm","yes");
+  form.set("operational","yes");
+  form.set("recipient","b");
+  const person=contacts[1];
+  const send=()=>mode==="direct" ? sendCustomerNotice("org","actor",person,person,form)
+    : sendPropertyNotice("org","actor","property",contacts,contacts,form);
+  transport.mockResolvedValue({ok:true,json:async()=>({data:[{id:crypto.randomUUID()}]})});
+  for (const signature of ["Hälsningar,\nTeamet på FaddeBo","Med vänlig hälsning\nAnna",""]) {
+    form.set("signature",signature);
+    await send();
+    const expected=signature ? "Hej!\n\n"+signature : "Hej!";
+    expect(JSON.parse(transport.mock.calls.at(-1)![1].body)[0].text).toBe(expected);
+  }
+  form.set("body"," ");
+  form.set("signature","Anna");
+  await send();
+  expect(transport).toHaveBeenCalledTimes(3);
+});
+
+it("prefills external mail and avoids a second copy of an existing signature",async()=>{
+  const {customerMailHref,signedMessage,DEFAULT_SIGNATURE}=await import("@/lib/mail-signature");
+  const url=new URL(customerMailHref("example+test@example.org"));
+  expect(url.searchParams.get("body")).toBe("\r\n\r\nHälsningar,\r\nTeamet på FaddeBo");
+  const form=new FormData();
+  form.set("signature",DEFAULT_SIGNATURE);
+  form.set("body","Hej!\n\n"+DEFAULT_SIGNATURE);
+  expect(signedMessage(form)).toBe(form.get("body"));
+});

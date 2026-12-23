@@ -1,3 +1,4 @@
+import { signedMessage } from "@/lib/mail-signature";
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -10,9 +11,9 @@ export type Contact = { id: string; name: string; email: string | null; source: 
 export async function sendPropertyNotice(organizationId: string, userId: string, property: string,
   reviewed: Contact[], fresh: Contact[], form: FormData) {
   const subject = String(form.get("subject") ?? "").trim();
-  const text = String(form.get("body") ?? "").trim();
+  const text = signedMessage(form);
   const ids = new Set(form.getAll("recipient"));
-  if (!subject || /[\r\n]/.test(subject) || subject.length > 200 || !text || text.length > 8000 ||
+  if (!subject || /[\r\n]/.test(subject) || subject.length > 200 || !text ||
       !ids.size || ids.size > 100 || form.get("operational") !== "yes") return "Kontrollera innehåll och mottagare.";
   const selected = fresh.filter(p => ids.has(p.id));
   const addresses = selected.map(p => p.email?.trim().toLowerCase());
@@ -30,8 +31,8 @@ export async function sendCustomerNotice(organizationId:string,userId:string,rev
     return "Kontaktuppgifterna har ändrats eller är ogiltiga. Ladda om kundkortet.";
   }
   const subject = String(form.get("subject") ?? "").trim();
-  const text = String(form.get("body") ?? "").trim();
-  if (!subject || /[\r\n]/.test(subject) || subject.length>200 || !text || text.length>8000 ||
+  const text = signedMessage(form);
+  if (!subject || /[\r\n]/.test(subject) || subject.length>200 || !text ||
       form.get("confirm")!=="yes") return "Granska ämne, meddelande och mottagare.";
   return deliverNotice(organizationId,userId,"person",fresh.id,[fresh.email],subject,text);
 }

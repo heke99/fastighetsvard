@@ -1,4 +1,6 @@
 "use client";
+import { signedMessage } from "@/lib/mail-signature";
+import { MailSignature } from "./MailSignature";
 import { useState } from "react";
 import type { Contact } from "@/lib/services/property-notice";
 
@@ -41,13 +43,14 @@ export function NoticeForm({ label, contacts, send }: { label: string; contacts:
       </fieldset>
       <label className="block">Ämne<input required maxLength={200} className="input" name="subject"/></label>
       <label className="block">Meddelande<textarea required maxLength={8000} className="input" rows={6} name="body"/></label>
+      <MailSignature/>
       <button className="btn-primary">Granska utskick</button>
     </form>
     {draft && <div className="space-y-3 break-words">
       <p>Från FaddeBo &lt;info@faddebo.se&gt;</p>
       <p>{label} · {selected.length} mottagare, varav {selected.filter(p => p.source === "billing").length} med enbart fakturaadress</p>
       <h3 className="font-semibold">{String(draft.get("subject"))}</h3>
-      <p className="whitespace-pre-wrap">{String(draft.get("body"))}</p>
+      <p className="whitespace-pre-wrap">{signedMessage(draft)}</p>
       <ul>{selected.map(p => <li key={p.id}>{p.name} · {p.email}{p.source === "billing" && " · Enbart fakturaadress"}{p.source === "assigned" && " · Vald fastighet"}</li>)}</ul>
       {!result && <form className="space-y-3" onSubmit={async e => {
         e.preventDefault(); if (pending) return;
