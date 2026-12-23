@@ -10,7 +10,7 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
   const [requiresReload, setRequiresReload] = useState(false);
   const observed = useRef(new Set<string>());
   const inFlight = useRef(false);
-  const failed = useRef(false);
+  const failed = useRef<{ requestId: string; ids: string[]; snapshot: string | null } | null>(null);
   const retry = useRef(() => {});
   const wake = useRef(() => {});
   const idsKey = JSON.stringify(commentIds);
@@ -61,19 +61,20 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
       const ids = ready.filter(id => id !== "initial").slice(0, 50);
       const includeInitial = ready.includes("initial") && !!initialSnapshot;
       if (ids.length === 0 && !includeInitial) return;
+      const batch = { requestId, ids, snapshot: includeInitial ? initialSnapshot : null };
       inFlight.current = true;
       setStatus("saving");
       try {
-        const result = await markVisibleMaintenanceCommunication(requestId, ids, includeInitial ? initialSnapshot : null);
+        const result = await markVisibleMaintenanceCommunication(requestId, ids, batch.snapshot);
         if (result.status === "error") {
-          failed.current = true;
+          failed.current = batch;
           setStatus("error"); setMessage(result.message ?? "Läsmarkeringen kunde inte sparas."); setRequiresReload(result.requiresReload === true);
         } else {
           for (const id of includeInitial ? ["initial", ...ids] : ids) { since.delete(id); observed.current.add(id); }
           setStatus("idle");
         }
       } catch {
-        failed.current = true;
+        failed.current = batch;
         setStatus("error"); setMessage("Anslutningen bröts. Visad kommunikation kunde inte markeras som läst.");
       } finally { inFlight.current = false; wake.current(); }
     }
@@ -93,7 +94,21 @@ export function MaintenanceReadObserver({ requestId, initialSnapshot, commentIds
     window.addEventListener("resize", schedule);
     document.addEventListener("visibilitychange", schedule);
     wake.current = schedule;
-    retry.current = () => { failed.current = false; setRequiresReload(false); schedule(); };
+    retry.current = () => {
+      // Reaching the retry button can scroll the previously seen reply off screen.
+      // Retry exactly the failed batch, never a new message or a changed snapshot.
+      const batch = failed.current;
+      if (!batch || disposed || inFlight.current) return;
+      if (batch.requestId !== requestId || batch.ids.some(id => !allowed.has(id))
+        || (batch.snapshot !== null && batch.snapshot !== initialSnapshot)) {
+        setMessage("Ärendet har ändrats. Ladda om för att uppdatera läsmarkeringen.");
+        setRequiresReload(true);
+        return;
+      }
+      failed.current = null;
+      setRequiresReload(false);
+      void flush(batch.snapshot === null ? batch.ids : ["initial", ...batch.ids]);
+    };
     return () => {
       disposed = true;
       observer.disconnect();

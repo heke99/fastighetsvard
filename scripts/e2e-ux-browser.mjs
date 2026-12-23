@@ -618,6 +618,9 @@ await scenario('contractor-order-lifecycle',async()=>{
   if(status==='BOOKED')await page.getByLabel('Datum och tid (svensk tid)',{exact:true}).fill(`${new Date(Date.now()+7*86400000).toISOString().slice(0,10)}T10:00`);
   if(status==='DONE'){
    await page.getByLabel('Arbetad tid (timmar)',{exact:true}).fill('1.5');await page.getByLabel('Kostnad (kr, valfritt)',{exact:true}).fill('750');await page.getByLabel('Material (valfritt)',{exact:true}).fill('Ny packning');await page.getByLabel('Utfört arbete och kvarstående åtgärder',{exact:true}).fill('Packningen bytt, läckaget borta.');
+   assert.equal(await page.getByRole('button',{name:'Skicka färdigrapport',exact:true}).isEnabled(),false);
+   await page.getByRole('checkbox',{name:'Jag har granskat rapporten och vill lämna den till förvaltningen.',exact:true}).check();
+   assert.equal(await page.getByRole('button',{name:'Skicka färdigrapport',exact:true}).isEnabled(),true);
   }
   await page.getByRole('button',{name:label,exact:true}).click();await poll(()=>row('WorkOrder',fixtures.workOrderId),r=>r.status===status,`Contractor ${status}`);await page.reload({waitUntil:'networkidle'});
  }

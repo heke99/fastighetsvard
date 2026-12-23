@@ -98,6 +98,9 @@ export async function runStageOWorkOrderScenario({ session, visit, poll, row, fi
   await page.getByLabel('Material (valfritt)', { exact: true }).fill('Ny packning');
   const notes = 'Packningen bytt, läckaget borta. Lokalt O-omprov.';
   await page.getByLabel('Utfört arbete och kvarstående åtgärder', { exact: true }).fill(notes);
+   assert.equal(await page.getByRole('button',{name:'Skicka färdigrapport',exact:true}).isEnabled(),false);
+   await page.getByRole('checkbox',{name:'Jag har granskat rapporten och vill lämna den till förvaltningen.',exact:true}).check();
+   assert.equal(await page.getByRole('button',{name:'Skicka färdigrapport',exact:true}).isEnabled(),true);
   await transition('DONE', 'Skicka färdigrapport');
   const report = await current();
   assert.equal(Number(report.timeReported), 1.5);
