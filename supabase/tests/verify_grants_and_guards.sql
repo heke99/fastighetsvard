@@ -72,6 +72,7 @@ DECLARE
 
     'acknowledge_current_staff_maintenance','set_current_staff_maintenance_due_date','resolve_guest_maintenance_location','queue_guest_maintenance_reply',
     'app_can_read_application_member','app_can_read_contract_party',
+    'current_contract_signing_statuses',
     'submit_application_supplement','current_contract_signing_source','verify_contract_source_signing_challenge','finalize_contract_signing_source','extend_partial_contract_signing','close_partial_contract_signing','purge_retired_webhook_payloads','create_application_coapplicant_invite','accept_application_coapplicant_invite',
     'create_viewing_booking','cancel_viewing_booking','accept_rental_offer','decline_rental_offer',
     'request_contract_termination','cancel_requested_contract_termination','verify_signing_challenge',
@@ -92,6 +93,14 @@ BEGIN
 
   IF v_unexpected IS NOT NULL THEN
     RAISE EXCEPTION 'authenticated kan exekvera funktioner utanför listan: %', v_unexpected;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = 'public.current_contract_signing_statuses(text[])'::regprocedure
+      AND NOT p.prosecdef AND p.provolatile = 's'
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'Signeringsstatus kräver inloggad anropare och STABLE SECURITY INVOKER';
   END IF;
   RAISE NOTICE 'OK: authenticated exekverar endast den avsedda funktionslistan';
 END

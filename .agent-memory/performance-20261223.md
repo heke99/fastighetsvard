@@ -10,3 +10,5 @@ Utgångspunkt är main 922ea41 och den då publicerade webbversionen 771b5d0. De
 Lokalt produktionsbygge med Chromium gav noll dokumentomladdningar vid tio omgångar och väntemarkeringen uppdaterades efter 1–9 ms i DOM. Även historik, tangentbord, två samtidiga sökningar och återställning klarade provet. De tolv publika sidorna och åtta tidigare bildadresser svarade korrekt.
 
 Återuppta vid leveranskontrollen på kandidatens SHA. Kontrollera alla fyra CI-jobb, båda SQL-filerna i ordning, funktionsrättigheter och 258 versioner före publicering. Verifiera båda domänernas SHA, kör gästproven igen och jämför samma mätmetod. Vid regression kan tidigare webbversion återställas med båda tillagda läsfunktionerna kvar. Inga kundposter ska ändras. Den här anteckningen intygar inte produktionsstatus eller inloggade svarstider.
+
+Den separata behörighetskontrollen verify_grants_and_guards.sql upptäckte att den nya statusfunktionen saknades i dess lista. Den kontrollerar nu även att just text[]-signaturen använder STABLE SECURITY INVOKER. Båda behörighetssviterna och de två berörda funktionsproven passerade i samma lokala transaktion med återställning.
