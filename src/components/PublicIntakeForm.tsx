@@ -142,7 +142,7 @@ export function PublicIntakeForm({ kind, operationId, recoveryProof, recoveryCon
       {textarea("wishes","Övriga önskemål",false,2000)}
       <p className="text-sm text-stone-600">En intresseanmälan är inte en reservation eller garanti om bostad eller köplats.</p>
     </>}
-    <p className="text-sm text-stone-600">Vi använder uppgifterna för att hantera din anmälan. Läs vår <Link href="/integritetspolicy" className="underline">integritetspolicy</Link>. Ta inte med personnummer eller känsliga uppgifter i din beskrivning.</p>
+    <p className="text-sm text-stone-600">Vi använder uppgifterna för att hantera din anmälan. Läs vår <Link href="/integritetspolicy" className="min-w-11 inline-flex min-h-11 max-w-full items-center underline">integritetspolicy</Link>. Ta inte med personnummer eller känsliga uppgifter i din beskrivning.</p>
     </fieldset>
     <button type="submit" disabled={submitting || checking || recovered?.status === "error"} className="btn-primary w-full sm:w-auto">{submitting?"Skickar…":kind==="maintenance"?"Skicka felanmälan":"Skicka intresseanmälan"}</button>
     {recovery && !checking && <button type="button" disabled={submitting} className="btn-secondary" onClick={startNewIntake}>{startNewLabel}</button>}

@@ -52,3 +52,8 @@ Manual customer and property messages use the shared editable MailSignature fiel
 ## Confirmed contact role
 
 Migration 20261223213000 adds the TENANT person role to new contacts explicitly assigned on CSV import or confirmed from their person card. Inferred billing addresses remain suggestions. No retroactive assignments. Roles created here are marked by their ID and removable only by switching the contact to automatic/unassigned without contract history. Independent and applicant roles survive. Portal shows person roles while housing access still requires a contract. Verify via the contact-only SQL suite and tenant/application tests. Link a portal account by invitation to the correct person, never by email alone.
+
+## Maintenance communication
+
+Retry the original visible batch after a failed read receipt even when scrolling back to the button. Stale input requires reload. Browser tests for work orders verify confirmation is mandatory before submitting the report.
+The responsive review also identified small targets in public help, tenant, occupancy and contact views. Enlarge these to at least 44 CSS pixels.

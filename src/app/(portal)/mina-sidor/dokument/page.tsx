@@ -37,7 +37,7 @@ export default async function DocumentsPage({ searchParams }: {
         {(type || search) && <a href="/mina-sidor/dokument" className="btn-secondary">Rensa filter</a>}
       </QueryForm>
       {documents.length === 0 ? (
-        <div className="card space-y-2 p-8 text-stone-600"><p>{type || search ? "Inga dokument matchar ditt urval." : total ? "Inga dokument på den här sidan." : "Inga dokument att visa ännu."}</p><p>Avtal som väntar på signering finns under <Link href="/mina-sidor/avtal" className="text-brand-700 underline">Mina avtal</Link>.</p></div>
+        <div className="card space-y-2 p-8 text-stone-600"><p>{type || search ? "Inga dokument matchar ditt urval." : total ? "Inga dokument på den här sidan." : "Inga dokument att visa ännu."}</p><p>Avtal som väntar på signering finns under <Link href="/mina-sidor/avtal" className="min-w-11 inline-flex min-h-11 max-w-full items-center text-brand-700 underline">Mina avtal</Link>.</p></div>
       ) : (
         <div className="space-y-6">
           <p className="text-sm text-stone-600">Dina dokument är samlade efter boende och avtal. För varje dokument visas den senaste versionen först.</p>
@@ -62,7 +62,7 @@ export default async function DocumentsPage({ searchParams }: {
                   <a href={`/mina-sidor/dokument/${encodeURIComponent(doc.id)}/fil`} target="_blank" rel="noreferrer" aria-label={`Öppna ${doc.title} (ny flik)`} className="btn-secondary">Öppna</a>
                   <a href={`/mina-sidor/dokument/${encodeURIComponent(doc.id)}/fil?ladda-ner=1`} aria-label={`Ladda ner ${doc.title}`} className="btn-secondary">Ladda ner</a>
                 </div>
-              ) : <p className="mt-auto text-sm text-stone-600">Ingen fil finns tillgänglig för detta dokument. <Link href="/kontakt" className="text-brand-700 underline">Kontakta oss om du behöver en kopia</Link>.</p>}
+              ) : <p className="mt-auto text-sm text-stone-600">Ingen fil finns tillgänglig för detta dokument. <Link href="/kontakt" className="min-w-11 inline-flex min-h-11 max-w-full items-center text-brand-700 underline">Kontakta oss om du behöver en kopia</Link>.</p>}
             </li>
           ))}
             </ul>

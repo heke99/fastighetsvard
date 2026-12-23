@@ -88,7 +88,7 @@ async function HomeListings() {
         listings={featured}
         favoriteIds={data.favoriteIds}
       />
-      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga bostadsannonser hos oss. <Link className="font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
+      {data.rentals.length === 0 && <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><h2 className="text-xl font-bold">Lediga bostäder</h2><p className="mt-2 text-stone-600">Just nu finns inga bostadsannonser hos oss. <Link className="min-w-11 inline-flex min-h-11 max-w-full items-center font-semibold text-brand-700 underline" href="/intresseanmalan">Gör en intresseanmälan</Link>.</p></section>}
       <Section
         id="uthyrning"
         title="Lediga bostäder"
@@ -130,7 +130,7 @@ async function HomeListings() {
               })}
             </ul>
             <p className="mt-4 text-sm text-stone-500">
-              Se <Link href="/lediga-bostader" className="font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
+              Se <Link href="/lediga-bostader" className="min-w-11 inline-flex min-h-11 max-w-full items-center font-medium text-brand-700 underline">lediga bostäder</Link>{" "}
               för att se våra aktuella bostadsannonser och spara din sökning.
             </p>
           </div>
@@ -245,7 +245,7 @@ export default function HomePage() {
             <p className="mt-3 leading-relaxed text-stone-600">
               Som hyresgäst har du dina avtal och tillgängliga fakturor samlade på Mina sidor.
               Där kan du också göra en felanmälan och följa ditt ärende. Söker du bostad kan du
-              skapa en profil, spara favoriter och följa dina ansökningar. Du kan också <Link href="/felanmalan" className="font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
+              skapa en profil, spara favoriter och följa dina ansökningar. Du kan också <Link href="/felanmalan" className="min-w-11 inline-flex min-h-11 max-w-full items-center font-medium text-brand-700 underline">felanmäla</Link> eller <Link href="/intresseanmalan" className="min-w-11 inline-flex min-h-11 max-w-full items-center font-medium text-brand-700 underline">anmäla bostadsintresse</Link> utan konto.
             </p>
             <Link href="/kontakt" className="btn-primary mt-6">
               Kontakta oss
@@ -259,7 +259,7 @@ export default function HomePage() {
                 <dd className="mt-1 text-sm text-stone-600">
                   Skapa ett konto, öppna annonsen och klicka på &quot;Ansök&quot;. Du kan
                   ansöka även om du redan hyr en bostad hos oss. Ange då gärna att
-                  du vill byta bostad inom FaddeBo, så kallad intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
+                  du vill byta bostad inom FaddeBo, så kallad intern omflyttning. Vill du bara berätta vad du söker? <Link href="/intresseanmalan" className="min-w-11 inline-flex min-h-11 max-w-full items-center font-medium text-brand-700 underline">Gör en intresseanmälan utan konto.</Link>
                 </dd>
               </div>
               <div className="card p-4">
