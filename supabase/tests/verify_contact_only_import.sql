@@ -63,6 +63,8 @@ BEGIN
   v_preview := public.import_contacts_only(v_org,v_actor,v_rows,NULL);
   v_job := public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
   select id into strict contact_id from public.admin_property_contacts where "organizationId"=v_org and source='billing' and "propertyId"=property_id;
+  if exists(select from public."PersonRole" where "personId"=contact_id) then raise exception 'unconfirmed_role'; end if;
+  insert into public."PersonRole" ("personId",role) values(contact_id,'APPLICANT');
   if not public.assign_contact_property(v_org,v_actor,contact_id,null,'none') then raise exception 'clear_failed'; end if;
   if public.assign_contact_property(v_org,v_actor,contact_id,null,property_id) then raise exception 'stale_assignment'; end if;
   perform public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
@@ -77,6 +79,20 @@ BEGIN
   perform public.import_contacts_only(v_org,v_actor,v_rows,v_preview->>'decision');
   if (select count(*) from public.admin_property_contacts where "propertyId"=property_id and source='assigned')<>2
     then raise exception 'assigned_count'; end if;
+  if (select count(*) from public."PersonRole" pr join public.admin_property_contacts c on c.id=pr."personId"
+      where c."propertyId"=property_id and pr.role='TENANT')<>2 then raise exception 'tenant_role_missing'; end if;
+  if not exists(select from public."PersonRole" where "personId"=contact_id and role='APPLICANT') then raise exception 'lost_applicant'; end if;
+  if not public.assign_contact_property(v_org,v_actor,contact_id,
+    (select revision from public.admin_property_contacts where id=contact_id),'none')
+    then raise exception 'unlink_failed'; end if;
+  if exists(select from public."PersonRole" where "personId"=contact_id and role='TENANT') then raise exception 'stale_tenant'; end if;
+  insert into public."PersonRole" ("personId",role) values(contact_id,'TENANT');
+  perform public.assign_contact_property(v_org,v_actor,contact_id,
+    (select revision from public.admin_property_contacts where id=contact_id),property_id);
+  perform public.assign_contact_property(v_org,v_actor,contact_id,
+    (select revision from public.admin_property_contacts where id=contact_id),'auto');
+  if (select count(*) from public."PersonRole" where "personId"=contact_id and role in ('TENANT','APPLICANT'))<>2
+    then raise exception 'lost_independent_role'; end if;
 END;
 $test$;
 ROLLBACK;

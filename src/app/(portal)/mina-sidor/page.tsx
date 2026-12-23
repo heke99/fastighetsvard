@@ -1,3 +1,4 @@
+import { getPersonRoleLabels } from "@/lib/permissions";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/ui/PageFeedback";
 import { formatViewingDateTime } from "@/lib/viewing-time";
@@ -40,7 +41,7 @@ export default async function PortalOverviewPage() {
   return (
     <div className="space-y-6">
       <Suspense fallback={<p role="status">Hämtar genvägar …</p>}>
-        <OverviewActions firstName={user.person?.firstName ?? ""} tenancyPromise={tenancyPromise} />
+        <OverviewActions firstName={user.person?.firstName ?? ""} tenancyPromise={tenancyPromise} roles={user.person?.roles ?? []} />
       </Suspense>
       <Suspense fallback={<PageLoading />}>
         <OverviewDetails personId={user.personId} organizationId={user.organizationId} tenancyPromise={tenancyPromise} />
@@ -51,16 +52,20 @@ export default async function PortalOverviewPage() {
 
 type TenancyPromise = ReturnType<typeof getCurrentActiveTenancy>;
 
-async function OverviewActions({ firstName, tenancyPromise }: { firstName: string; tenancyPromise: TenancyPromise }) {
+async function OverviewActions({ firstName, tenancyPromise, roles }: { firstName: string; tenancyPromise: TenancyPromise; roles: string[] }) {
   const [tenancy, { messages: unreadMessages }] = await Promise.all([tenancyPromise, getMyInboxUnreadCounts()]);
   const isTenant = Boolean(tenancy);
   return (
     <>
       <header>
         <h1 className="text-2xl font-bold text-stone-900">Hej {firstName}!</h1>
+        {roles.length > 0 && <div aria-label="Mina roller" className="mt-2 flex flex-wrap gap-2">
+          {getPersonRoleLabels(roles).map(role => <span key={role} className="badge bg-brand-50 text-brand-800">{role}</span>)}
+        </div>}
         <p className="mt-1 text-stone-500">
           {isTenant
             ? "Här är en översikt över ditt boende, dina fakturor och dina ärenden."
+            : roles.includes("TENANT") ? "Du är registrerad som hyresgäst. Du kan även söka andra bostäder. Boendeuppgifter visas när ett aktivt avtal finns."
             : "Här följer du dina ansökningar, fakturor och ärenden – även efter utflyttning."}
         </p>
       </header>
