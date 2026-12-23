@@ -189,12 +189,23 @@ export async function listMyContracts(options?: {
   roles?: string[];
 }): Promise<Record<string, any>[]> {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.rpc("current_person_contract_catalog", {
+  const params = {
     p_contract_id: options?.contractId ?? null,
     p_statuses: options?.statuses ?? null,
     p_roles: options?.roles ?? null,
-  });
-  if (error) fail("Avtal", error);
+  };
+  // This STABLE read uses POST, so the HTTP client does not retry it. Keep
+  // both attempts in the same authenticated session with identical filters.
+  let response = await supabase.rpc("current_person_contract_catalog", params);
+  if (response.error && [0, 502, 503, 504].includes(response.status) &&
+      !response.error.message?.startsWith("AbortError") && response.error.code !== "42501") {
+    response = await supabase.rpc("current_person_contract_catalog", params);
+  }
+  const { data, error, status } = response;
+  if (error) {
+    console.error("Contract catalog unavailable", { status, code: error.code || "no_code" });
+    throw new Error(`Avtal misslyckades (${error.code || status}).`);
+  }
   return (Array.isArray(data) ? data : [])
     .map((row) => row && typeof row === "object" && "payload" in row ? row.payload : null)
     .filter((row): row is Record<string, any> => Boolean(row) && typeof row === "object");

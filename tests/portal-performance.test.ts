@@ -1,3 +1,4 @@
+import { listMyContracts } from "@/lib/repositories/portal-records";
 import { renderPortal } from "./render-portal";
 import React from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -141,4 +142,28 @@ it("retries a transient read once and surfaces permission failures", async () =>
   await expect(getMySigningStatuses(["a"])).resolves.toEqual(new Map());
   await expect(getMySigningStatuses(["b"])).rejects.toThrow("Avtalsversionerna kunde inte hämtas.");
   expect(mocks.rpc).toHaveBeenCalledTimes(3);
+});
+
+it.each([0, 502, 503, 504])("recovers a temporary contract catalog failure (%i) with the same session and filters", async status => {
+  mocks.rpc.mockResolvedValueOnce({ status, error: { message: "Temporary failure" } })
+    .mockResolvedValueOnce({ status: 200, data: [{ payload: { id: "c" } }], error: null });
+  const result = await listMyContracts({ statuses: ["ACTIVE"], roles: ["TENANT"] });
+  expect(result).toEqual([{ id: "c" }]);
+  const call = ["current_person_contract_catalog", { p_contract_id: null, p_statuses: ["ACTIVE"], p_roles: ["TENANT"] }];
+  expect(mocks.rpc.mock.calls).toEqual([call, call]);
+});
+
+it("never retries a catalog denial or substitutes an empty list after two gateway errors", async () => {
+  mocks.rpc.mockResolvedValueOnce({ status: 403, error: { code: "42501" } })
+    .mockResolvedValue({ status: 502, error: { message: "Gateway" } });
+  await expect(listMyContracts()).rejects.toThrow("42501");
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  await expect(listMyContracts()).rejects.toThrow("502");
+  expect(mocks.rpc).toHaveBeenCalledTimes(3);
+});
+
+it("does not restart an aborted contract read", async () => {
+  mocks.rpc.mockResolvedValue({ status: 0, error: { message: "AbortError: cancelled" } });
+  await expect(listMyContracts()).rejects.toThrow("Avtal");
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
 });
