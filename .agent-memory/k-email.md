@@ -40,3 +40,7 @@ Direct operational notices require organization-wide read permissions for proper
 ## Contact property choice
 
 Migration 20261223190300 extends import_contacts_only without changing its signature or replay path. New CSV contacts can use automatic, unassigned or explicit property choices. Existing identities are preserved on import. Imported contacts have a revision-checked choice on the person card. Active contracts take priority. Neither address nor contract changes on reassignment. Automatic matching uses normalized street, number, postcode and town, removes apartment suffixes, and rejects ambiguous matches. Check the unmatched filter after changing property addresses. Continue with CI, migration and aggregate readback. Roll back the frontend first. No customer mail for acceptance tests.
+
+## Property notice selection
+
+The all-on-page button includes unconfirmed billing contacts with an ordinary email. Contract-only selection replaces any prior checkboxes. Review displays the sender, scope and billing-only count. Six transport tests passed locally including one billing-only recipient, the actual sender resolver, text and subject with a mocked Resend endpoint. No live mail proof. Resume with release checks and a simulated browser preview.

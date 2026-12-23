@@ -38,7 +38,7 @@ export async function sendPropertyNotice(organizationId: string, userId: string,
       const receipts = z.array(z.object({id:z.string().uuid()})).length(messages.length).safeParse(result?.data);
       if (receipts.success) {
         await audit({ ...event, action: "property_notice_accepted", after: { receipts: receipts.data } });
-        return "Resend har tagit emot " + messages.length + " separata mejl. Leverans är ännu inte bekräftad.";
+        return "Resend har tagit emot " + (messages.length === 1 ? "ett mejl" : messages.length + " separata mejl") + ". Leverans är ännu inte bekräftad.";
       }
     }
   } catch { /* No automatic retry after an uncertain provider response. */ }
