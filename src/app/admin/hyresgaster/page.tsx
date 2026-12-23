@@ -122,6 +122,7 @@ export default async function AdminTenantsPage({
                         Personalroll · {staffRole.role?.name ?? "Borttagen roll"}
                       </span>
                     ))}
+                    {p.source === "assigned" && <span className="badge bg-stone-100">Vald fastighet · kontakt</span>}
                     {p.source === "billing" && <span className="badge bg-amber-50 text-amber-900">Fakturaadress · ej bekräftat boende</span>}
                     {p.contractParties.length > 0 && <span className="badge bg-brand-50 text-brand-800">Aktivt boende</span>}
                     {p.roles.length === 0 && <span className="text-xs text-stone-600">Ingen registrerad</span>}

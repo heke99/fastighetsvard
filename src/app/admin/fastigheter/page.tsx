@@ -1,3 +1,4 @@
+import { contactImportAllowed } from "@/lib/import-switches";
 import { RentalOccupancy } from "@/components/admin/RentalOccupancy";
 import { getRentalOccupancy } from "@/lib/repositories/rental-occupancy";
 import { QueryForm } from "@/components/QueryForm";
@@ -164,6 +165,7 @@ export default async function AdminPropertiesPage({ searchParams }: { searchPara
         {selected.photoUrl && <img src={selected.photoUrl} alt={selected.name} width={960} height={480} className="max-h-72 w-full rounded-xl object-cover" />}
         <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Objekt</p><p className="text-2xl font-bold">{selected._count.units}</p></div><div className="rounded-lg bg-stone-50 p-3"><p className="text-sm">Byggnader</p><p className="text-2xl font-bold">{selected._count.buildings}</p></div></div>
         <div className="flex flex-wrap gap-2">
+          {!user.supplierId && contactImportAllowed(user.permissions) && <Link className="btn-secondary" href={`/admin/hyresgaster/import/kontakter?fastighet=${encodeURIComponent(selected.id)}`}>Importera kunder via CSV</Link>}
           {hasPermission(user.permissions, "units", "read") && <Link href={`/admin/objekt?fastighet=${encodeURIComponent(selected.id)}`} className="btn-primary">Visa objekt</Link>}
           {propertyScopeIncludes(listingScope, selected.id) && <Link href={`/admin/annonser?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa annonser</Link>}
           {hasPermission(user.permissions, "maintenance", "read") && <Link href={`/admin/felanmalan?fastighet=${encodeURIComponent(selected.id)}`} className="btn-secondary">Visa felanmälningar</Link>}
@@ -240,7 +242,7 @@ async function PropertyResidents({ organizationId, propertyId }: { organizationI
       <p>Inga aktiva hyresgäster eller matchade fakturaadresser.</p> :
       <ul className="divide-y">{data.map(p => <li className="flex flex-wrap items-center justify-between gap-2 py-2" key={p.id}>
         <Link className="text-brand-700 underline" href={"/admin/hyresgaster/" + encodeURIComponent(p.id)}>{p.firstName} {p.lastName}</Link>
-        <span className="text-sm">{p.source === "contract" ? "Aktivt avtal" : "Fakturaadress · ej bekräftat boende"}</span>
+        <span className="text-sm">{p.source === "contract" ? "Aktivt avtal" : p.source === "assigned" ? "Vald fastighet · kontakt" : "Fakturaadress · ej bekräftat boende"}</span>
       </li>)}</ul>}
     <Link className="btn-secondary" href={href}>Visa alla i Hyresgäster</Link>
   </section>;
