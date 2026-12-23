@@ -1271,7 +1271,7 @@ export async function getAdminDashboardMetrics(organizationId: string): Promise<
 export async function getAdminDashboardPropertyOverview(organizationId: string, propertyId?: string) {
   const user = await getCurrentUser();
   if (!user || user.organizationId !== organizationId || propertyScopeForPermission(user, "properties", "read") !== null) return null;
-  const choices = await listUnitPropertyChoices(organizationId);
+  const choices = await listUnitPropertyChoices(organizationId, true);
   if (choices.error) fail("Fastighetsval", choices.error);
   const properties = choices.data.map(p => ({ id: String(p.id), name: String(p.name) }));
   const selected = properties.find(p => p.id === propertyId);
@@ -1537,17 +1537,23 @@ export async function listAdminUsersAndRoles(organizationId: string, options: { 
   };
 }
 
-async function listUnitPropertyChoices(organizationId:string){
- const admin=createAdminClient(), rows:Row[]=[]; let cursor:string|undefined;
- for(;;){
-  let query=admin.from("Property").select("id,name,address,postalCode,city").eq("organizationId",organizationId).order("id").limit(500);
-  if(cursor) query=query.gt("id",cursor);
-  const {data,error}=await query;
-  if(error) return {data:[],error};
-  const batch=(data??[]) as unknown as Row[];
-  rows.push(...batch);
-  if(batch.length===0)break;
-  cursor=String(batch[batch.length-1].id);
- }
- return {data:rows.sort((a,b)=>String(a.name).localeCompare(String(b.name),"sv-SE")),error:null};
+async function listUnitPropertyChoices(organizationId: string, namesOnly = false) {
+  const admin = createAdminClient();
+  const rows: Row[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    // A short page may be a PostgREST cap. An exact first-page count lets
+    // small portfolios finish in one read without truncating capped results.
+    let query = admin.from("Property")
+      .select(namesOnly ? "id,name" : "id,name,address,postalCode,city", cursor ? {} : { count: "exact" })
+      .eq("organizationId", organizationId).order("id").limit(500);
+    if (cursor) query = query.gt("id", cursor);
+    const { data, error, count } = await query;
+    if (error) return { data: [], error };
+    const batch = (data ?? []) as unknown as Row[];
+    rows.push(...batch);
+    if (!batch.length || (!cursor && count === batch.length)) break;
+    cursor = String(batch[batch.length - 1].id);
+  }
+  return { data: rows.sort((a, b) => String(a.name).localeCompare(String(b.name), "sv-SE")), error: null };
 }

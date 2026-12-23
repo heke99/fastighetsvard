@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { getAdminDashboardMetrics, listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
+import { getAdminDashboardPropertyOverview, getAdminDashboardMetrics, listAdminApplications, listAdminContracts, listAdminListings, listAdminPersons, listAdminUnits, listAdminUsersAndRoles } from "@/lib/repositories/admin-records";
 import { audit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -247,4 +247,13 @@ it("uses an audited separate catalog only for organization-wide superadmins", as
   expect(audit).toHaveBeenCalledWith({organizationId:"org",userId:"actor",action:"protected_person_list",entityType:"person"});
   expect(from.mock.results[0].value.eq).toHaveBeenCalledWith("organizationId","org");
   expect(from.mock.results[0].value.eq).toHaveBeenCalledWith("protectedIdentity",true);
+});
+
+it.each([1, 3])("reads complete property choices under a one-row server cap (%i properties)", async size => {
+  vi.mocked(getCurrentUser).mockResolvedValue({ organizationId: "org", permissions: ["properties:read"] } as NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>);
+  const properties = Array.from({ length: size }, (_, i) => ({ id: String(i), name: "Test " + i }));
+  const from = mockRows({ Property: properties });
+  expect((await getAdminDashboardPropertyOverview("org"))?.properties).toEqual(properties);
+  expect(from.mock.calls.length).toBe(size === 1 ? 1 : size + 1);
+  expect(from.mock.results[0].value.eq).toHaveBeenCalledWith("organizationId", "org");
 });
