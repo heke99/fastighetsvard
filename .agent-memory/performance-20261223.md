@@ -12,3 +12,7 @@ Lokalt produktionsbygge med Chromium gav noll dokumentomladdningar vid tio omgå
 Återuppta vid leveranskontrollen på kandidatens SHA. Kontrollera alla fyra CI-jobb, båda SQL-filerna i ordning, funktionsrättigheter och 258 versioner före publicering. Verifiera båda domänernas SHA, kör gästproven igen och jämför samma mätmetod. Vid regression kan tidigare webbversion återställas med båda tillagda läsfunktionerna kvar. Inga kundposter ska ändras. Den här anteckningen intygar inte produktionsstatus eller inloggade svarstider.
 
 Den separata behörighetskontrollen verify_grants_and_guards.sql upptäckte att den nya statusfunktionen saknades i dess lista. Den kontrollerar nu även att just text[]-signaturen använder STABLE SECURITY INVOKER. Båda behörighetssviterna och de två berörda funktionsproven passerade i samma lokala transaktion med återställning.
+
+## Mobil sidfot
+
+Vid fem kalla anonyma besök per sida på 771b5d0 var medianen av uppmätta layoutförskjutningar 0,496 på startsidan och 0,466 på bostadssökningen. Chromium identifierade sidfoten som flyttade från y=425 till utanför vyn. Den publika väntesidan reserverar nu minst en skärmhöjd. Den färdiga sidans layout och andra arbetsytor är oförändrade. Webbläsarprovet kontrollerar att sidfoten inte flyttas under laddningen av båda sidorna. Kontrollera efter publicering med fem likadana besök per sida i 390 × 844 och pixeltäthet 2.

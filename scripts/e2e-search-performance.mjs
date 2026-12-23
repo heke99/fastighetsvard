@@ -8,7 +8,21 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const errors = [];
   page.on("pageerror", e => errors.push(e.name));
-  await page.goto(new URL("/", base).href);
+  await page.addInitScript(() => {
+    window.footerShifts = [];
+    new PerformanceObserver(list => {
+      for (const shift of list.getEntries()) {
+        if (!shift.hadRecentInput && shift.sources?.some(source => source.node?.closest?.("footer"))) {
+          window.footerShifts.push(shift.value);
+        }
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  const checkFooter = async () => {
+    const shifts = await page.evaluate(() => window.footerShifts);
+    assert.deepEqual(shifts, [], "Footer moved during initial page load");
+  };
+  await page.goto(new URL("/", base).href, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelectorAll("picture img").length >= 4 &&
     [...document.querySelectorAll("picture img")].slice(0, 4).every(i => i.complete && i.naturalWidth));
   const images = await page.locator("section").first().locator("picture img").evaluateAll(items =>
@@ -19,7 +33,9 @@ try {
     assert.deepEqual([width, height], [480, 720]);
   }
 
+  await checkFooter();
   await page.goto(new URL("/lediga-bostader", base).href, { waitUntil: "networkidle" });
+  await checkFooter();
   let documents = 0;
   page.on("request", r => { if (r.resourceType() === "document") documents++; });
   await page.evaluate(() => {
